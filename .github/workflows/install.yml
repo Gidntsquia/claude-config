@@ -66,6 +66,8 @@ jobs:
       - name: test/run quick
         env:
           MSYS: winsymlinks:nativestrict   # Git Bash: real symlinks, as install.sh makes them
+          # Windows: 6 files at a time. Starting a process is slow there and its files wait on that, not on the 4 cores.
+          TEST_JOBS: ${{ runner.os == 'Windows' && '6' || '4' }}
         run: test/run quick
 
       # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test

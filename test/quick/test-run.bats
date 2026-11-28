@@ -201,7 +201,10 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   suite
   assert_success
   run cat "$R/test/results/times.txt"
-  assert_equal "$(printf '%s\n' "$output" | sed 's/^[2-9] /slow /; s/^[01] /fast /' | tr '\n' ',')" "slow test/quick/slow.bats,fast test/quick/fast.bats,"
+  # Windows needs seconds to start bats at all: the lines are checked for their shape and order, not for a fast file
+  assert_equal "$(printf '%s\n' "$output" | sed 's/^[0-9][0-9]* //' | sort | tr '\n' ',')" "test/quick/fast.bats,test/quick/slow.bats,"
+  assert_equal "$(printf '%s\n' "$output" | sort -k1,1nr -k2)" "$output"
+  [ "$(printf '%s\n' "$output" | sed -n 's/^\([0-9][0-9]*\) test\/quick\/slow.bats$/\1/p')" -ge 2 ]
 }
 
 # own <coverage line...>: the case's own features.txt
@@ -484,6 +487,30 @@ fault() {
 }
 
 # bats test_tags=feature:test-runner
+@test "test/run: with no seed the largest test file starts first, so the longest one is not left running alone" {
+  put a.bats "echo a >>\"\$ORDER\""
+  put z.bats "echo z >>\"\$ORDER\""
+  python3 -c 'import sys; open(sys.argv[1], "a").write("# padding\n" * 200)' "$R/test/quick/z.bats"
+  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
+  assert_success
+  assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: pytest runs while the bats files do, and its result is printed after them" {
+  mkdir -p "$R/skills/s/tests" "$BATS_TEST_TMPDIR/py/pytest"
+  printf '# feature:%s\ndef test_one():\n    pass\n' x >"$R/skills/s/tests/test_s.py"
+  : >"$BATS_TEST_TMPDIR/py/pytest/__init__.py"
+  printf 'import os\nopen(os.environ["MARK"], "w").close()\nprint("1 passed in 0.01s")\n' >"$BATS_TEST_TMPDIR/py/pytest/__main__.py"
+  # the bats test passes only once pytest has started
+  put a.bats "python3 -c 'import os, threading, time; end = time.time() + 20; [threading.Event().wait(0.1) for _ in iter(lambda: os.path.exists(os.environ[\"MARK\"]) or time.time() > end, True)]; assert os.path.exists(os.environ[\"MARK\"])'"
+  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" MARK="$BATS_TEST_TMPDIR/mark" --
+  assert_success
+  assert_equal "$(last_line)" "PASS 2 tests"
+  assert_equal "$(printf '%s\n' "$output" | grep -n -e '^ok 1 case' -e '^== pytest' | sed 's/^[0-9]*://' | tr '\n' ',')" "ok 1 case,== pytest,"
+}
+
+# bats test_tags=feature:test-runner
 @test "bin/release/repeat <n> <files>: adds up the runs of several result files against the planned number" {
   printf '# shard\nrun 1 seed 1: PASS 4 tests\nrun 2 seed 2: PASS 4 tests\nagreed 2 of 2\n' >"$BATS_TEST_TMPDIR/one"
   printf 'run 1 seed 3: PASS 4 tests\n' >"$BATS_TEST_TMPDIR/two"
@@ -541,7 +568,7 @@ fault() {
 }
 
 # bats test_tags=feature:test-runner
-@test "bin/release/repeat <n> <files> with REPEAT_RECORD keeps each system's sum, and the trust report shows them side by side" {
+@test "bin/release/repeat <n> <files> with REPEAT_RECORD keeps each system's sum, and the trust report gives each system a row with its commit" {
   put a.bats true
   list
   printf 'run 1 seed 1: PASS 4 tests\nrun 2 seed 2: PASS 4 tests\n' >"$BATS_TEST_TMPDIR/one"
@@ -555,7 +582,8 @@ fault() {
   printf '<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"
   tool trust-report
   assert_success
-  assert_output --partial "| Ubuntu agreed 1 of 3 (failed: x: the late one; y: a / b), macOS agreed 2 of 2 |"
+  assert_output --partial "| Repeated runs, Ubuntu (\`bin/release/repeat <n>\`) | a test that passes only sometimes, or only in one order, is found before you are | agreed 1 of 3 at abc (failed: x: the late one; y: a / b) |"
+  assert_output --partial "| Repeated runs, macOS (\`bin/release/repeat <n>\`) | a test that passes only sometimes, or only in one order, is found before you are | agreed 2 of 2 at abc |"
   assert_output --partial "repeat on macOS CI run 7, 11-27, commit abc"
 }
 

@@ -7,7 +7,8 @@
 | Feature tags | a failure names the feature, and a feature whose last test is deleted fails the run | 26 of 26 features |
 | Planted faults (`bin/release/faults`) | a test that stays green when its feature is broken proves nothing | 78 of 78 planted faults caught |
 | Old bugs replayed (`bin/release/redgreen.sh`) | a past error's test must fail again when its fix is taken out | 12 of 12 went red with the fix removed (12 have a test) |
-| Repeated runs (`bin/release/repeat <n>`) | a test that passes only sometimes, or only in one order, is found before you are | 10 of 10 shuffled runs agreed |
+| Repeated runs, macOS (`bin/release/repeat <n>`) | a test that passes only sometimes, or only in one order, is found before you are | agreed 299 of 300 at 378a9fe (failed: run-agent: a run whose tmux server is gone fires in a new session) |
+| Repeated runs, Ubuntu (`bin/release/repeat <n>`) | a test that passes only sometimes, or only in one order, is found before you are | agreed 300 of 300 at 378a9fe |
 | Stand-in comparisons (`standin:<id>`) | 11 errors reached a real Mac because a stand-in differed from the tool it stood for | 17 compared in the machine tier |
 | Record caps (`FAILED records:`) | this page, `ARCHITECTURE.md` and `.claude/CLAUDE.md` stay short and name only real paths | this page: at most 80 lines |
 
@@ -40,10 +41,10 @@
 | usage-guard | 286 | 0 | 9 | assistant | 0 | 0 | 13 |
 | report-writer | 0 | 0 | 29 | doc-skills | 0 | 0 | 11 |
 | restore-sessions | 0 | 0 | 32 | context-trims | 0 | 0 | 6 |
-| test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 53 |
+| test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 55 |
 
-580 tests, 25 per 1,000 lines of code; six bats projects have 53–112.
-Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 01:13 PM ET on Darwin, commit da20036; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat 2026-11-28 02:24 PM ET on Darwin, commit d906320.
+582 tests, 26 per 1,000 lines of code; six bats projects have 53–112.
+Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 01:13 PM ET on Darwin, commit da20036; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat on macOS CI run 46127728103, commit 378a9fe; repeat on Ubuntu CI run 46127728103, commit 378a9fe.
 <!-- trust-report:end -->
 ## Run the tests
 ```
@@ -52,7 +53,6 @@ test/run all                 # Quick, machine (real tools) and docker. Run it be
 test/run --only <feature>    # One feature's tests. The ids are the first column of test/features.txt
 ```
 The last line is `PASS <n> tests` or `FAIL <failed> of <n>`.
-
 ## Read a failure
 ```
 FAILED run-agent: /run-agent time: a length of time after in counts from now [worker in 90m]
@@ -60,7 +60,6 @@ FAIL 1 of 632
 grep -rn "a length of time after in counts from now" test/    # What the test printed is higher up, under "not ok"
 ```
 Each failed test gets one `FAILED` line with its feature, its name and, for a test that loops over a case list, the failing case in brackets.
-
 ## Add a test
 ```
 worker in an hour => 2026-10-22 19:00 | in an hour |    # A new input for a behaviour with a case list is one line in that list
@@ -70,7 +69,6 @@ cp test/quick/_template.bats test/quick/<id>.bats       # A new feature. It also
 bin/release/repeat 10                                   # A new test file has to pass this before it's committed
 ```
 A new case or test for an existing feature edits no other file, and a bug that reached a real machine adds `,escape:<bug>` to the tag line.
-
 ## What a pass means
 ```
 test/run all                      # CI runs quick on Linux, macOS and Windows, machine on Linux and macOS, docker on Linux

@@ -62,7 +62,7 @@ for t in sorted(n):
 }
 
 report_block() {
-  local all=0 n=0 id f files extra missed="" cell sys measured="" rows i half left right
+  local all=0 n=0 id f files extra missed="" cell sys at why persys measured="" rows i half left right
   files="$(test_files)"
   for id in $(feature_ids); do
     all=$((all + 1))
@@ -80,23 +80,26 @@ report_block() {
   n="$(tags_of escape | grep -c .)"
   if [ -f "$f" ]; then cell="$(result_count "$f" red) went red with the fix removed ($n have a test)"; measured="${measured:+$measured; }old bugs $(result_head "$f")"; else cell="not run ($n have a test)"; fi
   echo "| Old bugs replayed (\`bin/release/redgreen.sh\`) | a past error's test must fail again when its fix is taken out | $cell |"
-  # repeat-<system>.txt (CI's 300 runs per system, recorded with REPEAT_RECORD=<system>) come before this machine's repeat.txt
-  cell=""
+  # repeat-<system>.txt (CI's 300 runs per system, recorded with REPEAT_RECORD=<system>): a row each, in place of this machine's repeat.txt
+  cell=""; why="a test that passes only sometimes, or only in one order, is found before you are"
   for f in "$RESULTS"/repeat-*.txt; do
     [ -f "$f" ] || continue
     sys="$(basename "$f" .txt)"; sys="${sys#repeat-}"
     extra="$(failed_names "$f")"
-    cell="${cell:+$cell, }$sys agreed $(result_count "$f" agreed)${extra:+ (failed: $extra)}"
+    at="$(sed -n '1s/.*commit \([0-9a-f][0-9a-f]*\).*/\1/p' "$f")"
+    cell="agreed $(result_count "$f" agreed)${at:+ at $at}${extra:+ (failed: $extra)}"
+    echo "| Repeated runs, $sys (\`bin/release/repeat <n>\`) | $why | $cell |"
     measured="${measured:+$measured; }repeat on $sys $(result_head "$f")"
   done
   f="$RESULTS/repeat.txt"
+  persys="$cell"
   if [ -n "$cell" ]; then :
   elif [ -f "$f" ]; then
     extra="$(grep -cE '^run [0-9]+ seed [0-9]+: FAIL ' "$f")"
     [ "$extra" = 0 ] && extra="" || extra=" ($extra of the runs failed)"
     cell="$(result_count "$f" agreed) shuffled runs agreed$extra"; measured="${measured:+$measured; }repeat $(result_head "$f")"
   else cell="not run"; fi
-  echo "| Repeated runs (\`bin/release/repeat <n>\`) | a test that passes only sometimes, or only in one order, is found before you are | $cell |"
+  [ -n "$persys" ] || echo "| Repeated runs (\`bin/release/repeat <n>\`) | $why | $cell |"
   echo "| Stand-in comparisons (\`standin:<id>\`) | 11 errors reached a real Mac because a stand-in differed from the tool it stood for | $(tags_of standin | grep -c .) compared in the machine tier |"
   echo "| Record caps (\`FAILED records:\`) | this page, \`ARCHITECTURE.md\` and \`.claude/CLAUDE.md\` stay short and name only real paths | this page: at most 80 lines |"
   # the old bugs by name: `bug <id> | <what happened> | <test that went red>` lines of escapes.txt

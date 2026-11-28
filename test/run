@@ -230,6 +230,8 @@ stop_all() {
   local p
   for p in ${pids[@]+"${pids[@]}"}; do [ -n "$p" ] && kill -9 -- "-$p" 2>/dev/null; done
   [ -n "$WORK" ] && rm -rf "$WORK"
+  [ -n "$PYPID" ] && kill "$PYPID" 2>/dev/null
+  [ -n "$PYWORK" ] && rm -rf "$PYWORK"
 }
 trap stop_all EXIT
 trap 'exit 130' INT
@@ -310,6 +312,12 @@ run_bats() {
     local order=()
     while IFS= read -r f; do order[${#order[@]}]="$f"; done < <(printf '%s\n' "${files[@]}" | shuffle "$SHUFFLE_SEED")
     files=("${order[@]}")
+  elif [ "$n" -gt 1 ]; then
+    # largest file first: the longest files start at once and the short ones fill the end, so no slow file is
+    # left running alone while the other slots stand empty (in name order test-run.bats was, for minutes)
+    local bysize=()
+    while IFS= read -r f; do bysize[${#bysize[@]}]="$f"; done < <(ls -S "${files[@]}")
+    [ "${#bysize[@]}" -eq "$n" ] && files=("${bysize[@]}")
   fi
   echo "== $t ($n files, $JOBS at a time)"
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")"
@@ -343,26 +351,42 @@ run_bats() {
 }
 
 # ---- pytest (the python helpers; quick tier) ----------------------------------------------------------------
-run_pytest() {
-  local dirs="" d out line p f e rc feat
+# pytest_start begins it beside the bats files; pytest_finish waits for it and prints and counts its result.
+PYWORK=""; PYPID=""; PYMISSING=0
+pytest_start() {
+  local dirs="" d f
   for d in "$REPO"/skills/*/tests "$REPO"/hooks/*/tests "$REPO"/helper-mcp/tests "$REPO"/assistant/tests; do
     ls "$d"/test_*.py >/dev/null 2>&1 || continue
     if [ -z "$ONLY_TAG" ]; then dirs="$dirs $d"; continue; fi
     for f in "$d"/test_*.py; do has_tag "$f" "$ONLY_TAG" && dirs="$dirs $f"; done
   done
   [ -n "$dirs" ] || return 0
-  echo "== pytest"
+  PYWORK="$(mktemp -d "${TMPDIR:-/tmp}/test-run-py.XXXXXX")"
   if python3 -c 'import pytest' 2>/dev/null; then
     # shellcheck disable=SC2086
-    out="$(cd "$REPO" && python3 -m pytest -q -p no:cacheprovider $dirs 2>&1)"; rc=$?
+    ( cd "$REPO" && python3 -m pytest -q -p no:cacheprovider $dirs >"$PYWORK/out" 2>&1 </dev/null; echo $? >"$PYWORK/rc" ) &
+    PYPID=$!
   elif command -v uv >/dev/null 2>&1; then
     # shellcheck disable=SC2086
-    out="$(cd "$REPO" && uv run --quiet --group dev python -m pytest -q -p no:cacheprovider $dirs 2>&1)"; rc=$?
+    ( cd "$REPO" && uv run --quiet --group dev python -m pytest -q -p no:cacheprovider $dirs >"$PYWORK/out" 2>&1 </dev/null; echo $? >"$PYWORK/rc" ) &
+    PYPID=$!
   else
+    PYMISSING=1
+  fi
+}
+pytest_finish() {
+  local d out line p f e rc feat
+  [ -n "$PYWORK" ] || return 0
+  echo "== pytest"
+  if [ "$PYMISSING" = 1 ]; then
+    rm -rf "$PYWORK"; PYWORK=""
     echo "pytest is missing: pip install pytest, or install uv"
     fail_line "FAILED pytest: pytest is missing"
     total=$((total + 1)); failed=$((failed + 1)); return
   fi
+  wait "$PYPID" 2>/dev/null; PYPID=""
+  out="$(cat "$PYWORK/out" 2>/dev/null)"; rc="$(cat "$PYWORK/rc" 2>/dev/null)"; rc="${rc:-1}"
+  rm -rf "$PYWORK"; PYWORK=""
   printf '%s\n' "$out"
   line="$(printf '%s\n' "$out" | grep -E '^[0-9]+ (passed|failed|error)|, [0-9]+ (passed|failed|error)' | tail -1)"
   p="$(printf '%s\n' "$line" | sed -n 's/.*[^0-9]\([0-9][0-9]*\) passed.*/\1/p; s/^\([0-9][0-9]*\) passed.*/\1/p' | head -1)"
@@ -391,11 +415,12 @@ case "$mode" in
   only)
     find_bats
     ONLY_TAG="feature:$only"
+    pytest_start
     for t in quick machine; do
       tier_now="$t"
       run_bats "$t"
     done
-    run_pytest
+    pytest_finish
     [ "$total" -gt 0 ] || { echo "test/run: no test is tagged $ONLY_TAG" >&2; exit 2; } ;;
   tiers)
     lint
@@ -404,8 +429,9 @@ case "$mode" in
     find_bats
     for t in $tiers; do
       tier_now="$t"
+      [ "$t" = quick ] && pytest_start
       run_bats "$t"
-      [ "$t" = quick ] && run_pytest
+      [ "$t" = quick ] && pytest_finish
     done ;;
 esac
 
