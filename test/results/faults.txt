@@ -1,4 +1,4 @@
-# bin/release/faults, 2026-11-28 02:17 AM ET on Darwin, commit 26853e3 with uncommitted changes
+# bin/release/faults, 2026-11-28 01:13 PM ET on Darwin, commit da20036
 caught agent-prompts/next-tool-renamed
 caught agent-prompts/planner-cannot-delegate
 caught agent-prompts/show-verb-renamed
@@ -36,6 +36,7 @@ caught report-writer/figures-from-outside-data
 caught report-writer/ledger-duplicates
 caught report-writer/split-table-header-lost
 caught restore-sessions/busy-shell-reused
+caught restore-sessions/resume-without-model
 caught restore-sessions/resumed-after-exit-dropped
 caught run-agent/handoff-commits-plans
 caught run-agent/late-jobs-still-fire
@@ -76,5 +77,4 @@ caught windows-install/statusline-skipped
 caught wsl-tools/default-profile-unasked
 caught wsl-tools/next-ignores-game-guard
 caught wsl-tools/stray-session-on-failed-open
-missed restore-sessions/resume-without-model
-caught 77 of 78
+caught 78 of 78
