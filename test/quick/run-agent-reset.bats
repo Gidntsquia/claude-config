@@ -39,29 +39,29 @@ creds() {
   assert_output 1792714800
 }
 
-# old: time: after window with the API unreachable -> now + 5 h, assumed; the cached 8:20 PM is not used
-@test "/run-agent after window with the usage API unreachable: now + 5 h, assumed, cache not used" {
+@test "/run-agent after window with no live answer is now + 5 h, assumed, whatever the cache or the sessions say" {
   prime_cache
+  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
+  echo "case: API unreachable, a cached reset"
   RUN_AGENT_USAGE_FILE="$T/no-such-usage.json" pcheck 'worker after window' "$ASSUMED_WIN"
-}
-
-# old: time: after window with the API at 429 -> now + 5 h, assumed
-@test "/run-agent after window with the usage API at 429: now + 5 h, assumed" {
-  prime_cache
+  echo "case: API at 429, a cached reset"
   RUN_AGENT_USAGE_FILE="status:429" pcheck 'worker after window' "$ASSUMED_WIN"
+  echo "case: API at 429, no cache, a running session"
+  nocache "$T/proj" pcheck 'worker after window' "$ASSUMED_WIN"
 }
 
-# old: reset: --window-reset with no live answer = now + 5 h, assumed (cache ignored)
-@test "--window-reset with no live answer is now + 5 h, assumed, ignoring the cache" {
-  prime_cache
-  RUN_AGENT_USAGE_FILE="status:429" run python3 "$P" --window-reset
-  assert_output "$A	assumed (now + 5 h)"
-}
-
-# old: reset: --window-reset live = the API reset rounded up to a whole second (…00.251 -> …01)
-@test "--window-reset live is the API reset rounded up to a whole second" {
+@test "--window-reset is the live reset rounded up to a whole second, else now + 5 h, assumed" {
+  echo "case: live (…00.251 becomes …01)"
   run python3 "$P" --window-reset
   assert_output "1792714801	live"
+  prime_cache
+  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
+  echo "case: API at 429, a cached reset"
+  RUN_AGENT_USAGE_FILE="status:429" run python3 "$P" --window-reset
+  assert_output "$A	assumed (now + 5 h)"
+  echo "case: API at 429, no cache, a running session"
+  nocache "$T/proj" run python3 "$P" --window-reset
+  assert_output "$A	assumed (now + 5 h)"
 }
 
 # old: time: two hours before the window with the API at 429 -> cached reset, scheduled (session input)
@@ -99,81 +99,43 @@ creds() {
   [ "$dt" -le 8 ]
 }
 
-# old: reset: no cache -> estimated from transcripts (session 2:30 PM, running) = 7:30 PM
-@test "with no cache the reset is estimated from a running session" {
-  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
-  nocache "$T/proj" run python3 "$P" --reset-shown
-  assert_output "7:30 PM ET (estimated from session activity)"
+@test "with no cache the reset is estimated from a running session, else now + 5 h, assumed" {
+  local c
+  mkdir -p "$T/proj-empty"
+  for c in "running session|2026-10-22T18:30:00.000Z|0|7:30 PM ET (estimated from session activity)" \
+           "old sessions only|2026-10-22T10:00:00.000Z|23400|11:00 PM ET (assumed: no window open, next message starts one)" \
+           "no session||0|11:00 PM ET (assumed: no window open, next message starts one)"; do
+    echo "case: ${c%%|*}"
+    IFS='|' read -r _ stamp ago want <<<"$c"
+    if [ -n "$stamp" ]; then
+      session "$stamp" $(( RUN_AGENT_NOW - ago ))
+      nocache "$T/proj" run python3 "$P" --reset-shown
+    else
+      nocache "$T/proj-empty" run python3 "$P" --reset-shown
+    fi
+    assert_output "$want"
+  done
 }
 
-# old: reset: --window-reset ignores the session estimate (7:30 PM) -> now + 5 h, assumed
-@test "--window-reset ignores the session estimate" {
-  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
-  nocache "$T/proj" run python3 "$P" --window-reset
-  assert_output "$A	assumed (now + 5 h)"
-}
-
-# old: time: after window with a session estimate and no live answer -> now + 5 h, assumed
-@test "/run-agent after window with only a session estimate: now + 5 h, assumed" {
-  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
-  nocache "$T/proj" pcheck 'worker after window' "$ASSUMED_WIN"
-}
-
-# old: token: file token not expired -> used, Keychain not read
-@test "an unexpired credentials file token is used and the Keychain is not read" {
+@test "the API token is the unexpired file token, else the Keychain item, else the expired file token, else none" {
   creds
-  PATH="$T/secbin:$PATH" RUN_AGENT_CRED_FILE="$T/cred-fresh.json" run tokis tok-file-SECRET
-  assert_output yes
-  assert_file_not_exist "$T/sec.calls"
-}
-
-# old: token: file token expired -> Keychain item "Claude Code-credentials"
-@test "an expired file token falls back to the Keychain item" {
-  creds
-  PATH="$T/secbin:$PATH" RUN_AGENT_CRED_FILE="$T/cred-old.json" run tokis tok-keychain-SECRET
-  assert_output yes
-  [ -s "$T/sec.calls" ]
-}
-
-# old: token: no credentials file -> Keychain
-@test "with no credentials file the Keychain token is used" {
-  creds
-  PATH="$T/secbin:$PATH" RUN_AGENT_CRED_FILE="$T/no-cred.json" run tokis tok-keychain-SECRET
-  assert_output yes
-}
-
-# old: token: expired file, Keychain unreadable -> the file token (the API then decides)
-@test "an expired file token is still used when the Keychain cannot be read" {
-  creds
-  PATH="$T/nosec:$PATH" RUN_AGENT_CRED_FILE="$T/cred-old.json" run tokis tok-old-SECRET
-  assert_output yes
-}
-
-# old: token: neither -> none
-@test "with neither a file nor a Keychain item there is no token" {
-  creds
-  PATH="$T/nosec:$PATH" RUN_AGENT_CRED_FILE="$T/no-cred.json" run tokis ''
-  assert_output yes
+  local c sec file want calls
+  # <security command> | <credentials file> | <token> | <is the Keychain read>
+  for c in "secbin|cred-fresh.json|tok-file-SECRET|no" "secbin|cred-old.json|tok-keychain-SECRET|yes" "secbin|no-cred.json|tok-keychain-SECRET|yes" \
+           "nosec|cred-old.json|tok-old-SECRET|" "nosec|no-cred.json||"; do
+    echo "case: ${c%|*|*}"
+    IFS='|' read -r sec file want calls <<<"$c"
+    rm -f "$T/sec.calls"
+    PATH="$T/$sec:$PATH" RUN_AGENT_CRED_FILE="$T/$file" run tokis "$want"
+    assert_output yes
+    case "$calls" in no) assert_file_not_exist "$T/sec.calls" ;; yes) [ -s "$T/sec.calls" ] ;; esac
+  done
 }
 
 # old: tls: verified with /etc/ssl/cert.pem when present
 @test "the usage API call verifies TLS with /etc/ssl/cert.pem when present" {
   grep -q 'cafile=CA_FILE if os.path.isfile(CA_FILE)' "$P"
   grep -q '^CA_FILE = "/etc/ssl/cert.pem"' "$P"
-}
-
-# old: reset: old sessions only -> now + 5 h, assumed
-@test "with only old sessions the reset is now + 5 h, assumed" {
-  session 2026-10-22T10:00:00.000Z $(( RUN_AGENT_NOW - 6*3600 - 1800 ))
-  nocache "$T/proj" run python3 "$P" --reset-shown
-  assert_output "11:00 PM ET (assumed: no window open, next message starts one)"
-}
-
-# old: reset: nothing at all -> now + 5 h, assumed
-@test "with nothing known the reset is now + 5 h, assumed" {
-  mkdir -p "$T/proj-empty"
-  nocache "$T/proj-empty" run python3 "$P" --reset-shown
-  assert_output "11:00 PM ET (assumed: no window open, next message starts one)"
 }
 
 # old: time: two hours before the window, nothing known -> assumed window, still scheduled

@@ -74,30 +74,20 @@ user_process() {
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "registering a window without a title is refused" {
-  file_item
-  evo "$M/win-app.sh" --hidden firefox "$F1"
-  assert_equal "$rc" 2
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "registering a file that does not exist says so" {
-  evo "$M/win-app.sh" --hidden --title z firefox /no/such.html
-  assert_equal "$rc" 1
-  has "$out$(cat "$W/err")" "not hidden: no such file"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "asking for a VS Code window says VS Code is retired" {
-  evo "$M/win-app.sh" code x
-  assert_equal "$rc" 2
-  has "$out$(cat "$W/err")" "not opened: VS Code is retired"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "asking for a Windows Terminal window is refused" {
-  evo "$M/win-app.sh" --hidden --title z wt
-  assert_equal "$rc" 2
+@test "win-app.sh refuses what it cannot register and says why" {
+  : > "$W/real.html"
+  # refused <exit code> <words it says> <win-app.sh arguments>
+  refused() {
+    local want="$1" say="$2"; shift 2
+    echo "case: $*"
+    evo "$M/win-app.sh" "$@"
+    assert_equal "$rc" "$want"
+    has "$out$(cat "$W/err")" "$say"
+  }
+  refused 2 "" --hidden firefox "$W/real.html"
+  refused 1 "not hidden: no such file" --hidden --title z firefox /no/such.html
+  refused 2 "not opened: VS Code is retired" code x
+  refused 2 "" --hidden --title z wt
 }
 
 # bats test_tags=feature:evaluator-tools
@@ -225,29 +215,29 @@ user_process() {
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "closing a window this session did not open is refused" {
-  evo "$M/win.sh" close 4242
-  assert_equal "$rc" 1
-  has "$out$(cat "$W/err")" "refused: window 4242 was not opened by this session"
+@test "win.sh refuses a window that is not this session's, an unknown item and an unknown command" {
+  # refused <exit code> <words it says> <win.sh arguments>
+  refused() {
+    local want="$1" say="$2"; shift 2
+    echo "case: $*"
+    evo "$M/win.sh" "$@"
+    assert_equal "$rc" "$want"
+    has "$out$(cat "$W/err")" "$say"
+  }
+  refused 1 "refused: window 4242 was not opened by this session" close 4242
+  refused 1 "not shown: no window matches" show nothing-here 1 2 3 4
+  refused 2 "" bogus
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "showing an unknown item says no window matches" {
-  evo "$M/win.sh" show nothing-here 1 2 3 4
-  assert_equal "$rc" 1
-  has "$out$(cat "$W/err")" "not shown: no window matches"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "an unknown win.sh command is a usage error" {
-  evo "$M/win.sh" bogus
-  assert_equal "$rc" 2
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "the Firefox path is the program inside the app" {
-  evo "$M/win-app.sh" --path firefox
-  assert_equal "$out" "$W/Firefox.app/Contents/MacOS/firefox"
+@test "the Firefox path is the program inside the app, or open when Firefox is not installed" {
+  local c
+  for c in "Firefox.app|$W/Firefox.app/Contents/MacOS/firefox" "no-Firefox.app|open"; do
+    echo "case: ${c%%|*}"
+    export EVSHOW_FIREFOX_APP="$W/${c%%|*}"
+    evo "$M/win-app.sh" --path firefox
+    assert_equal "$out" "${c#*|}"
+  done
 }
 
 # bats test_tags=feature:evaluator-tools
@@ -269,13 +259,6 @@ user_process() {
   evo "$M/win.sh" show "$PT" 734 30 706 789
   evo "$M/win.sh" close 1001
   has "$out" "closed: 1001 (the page stays in your browser"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "without Firefox installed the Firefox path is open" {
-  export EVSHOW_FIREFOX_APP="$W/no-Firefox.app"
-  evo "$M/win-app.sh" --path firefox
-  assert_equal "$out" "open"
 }
 
 # bats test_tags=feature:evaluator-tools
