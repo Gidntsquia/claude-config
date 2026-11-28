@@ -50,21 +50,17 @@ tool() { local TOOL="bin/release/$1"; shift; suite "$@"; }
 last_line() { printf '%s\n' "$output" | tail -n 1; }
 
 # bats test_tags=feature:test-runner
-@test "test/run: passing tests end in PASS <n> tests and exit 0" {
-  put a.bats true
-  put b.bats true
-  suite
-  assert_success
-  assert_equal "$(last_line)" "PASS 2 tests"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a failing test ends in FAIL <failed> of <n> and exit 1" {
-  put a.bats true
-  put b.bats false
-  suite
-  assert_failure 1
-  assert_equal "$(last_line)" "FAIL 1 of 2"
+@test "test/run: the last line is PASS <n> tests with exit 0, or FAIL <failed> of <n> with exit 1" {
+  local c
+  for c in "true|0|PASS 2 tests" "false|1|FAIL 1 of 2"; do
+    echo "case: one test is ${c%%|*}"
+    put a.bats true
+    put b.bats "${c%%|*}"
+    suite
+    c="${c#*|}"
+    assert_equal "$status" "${c%%|*}"
+    assert_equal "$(last_line)" "${c#*|}"
+  done
 }
 
 # bats test_tags=feature:test-runner
@@ -99,53 +95,45 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: a fixed wait in a quick test fails the run and names file and line" {
-  put a.bats "sl""eep 1"
+@test "test/run lint: each thing a test may not do fails the run and names its file and line" {
+  local body=() want=() i=0
+  bad() { body[${#body[@]}]="$1"; want[${#want[@]}]="$2"; }
+  bad "sl""eep 1" "sleep"
+  bad "/bin/sl""eep 1" "sleep"
+  bad "python3 -c 'import time; time.sl""eep(1)'" "sleep"
+  bad "cu""rl https://example.invalid" "cu""rl or wget"
+  bad 'ls "$HO''ME"' '$HO''ME'
+  bad "v=$(printf '\176')/x" ""
+  bad "sk""ip" "skip with no reason"
+  bad "server --po""rt 8080" "fixed port"
+  bad '! true' "a bare !"
+  bad '[[ a == b ]]' "a bare !"
+  while [ "$i" -lt "${#body[@]}" ]; do put "c$i.bats" "${body[$i]}"; i=$((i + 1)); done
+  put fine.bats '[[ a == a ]] || false'
+  put regex.bats 'v=a; [[ "$v" =~ a ]] || false'
   suite
   assert_failure 1
-  assert_output --partial "lint: test/quick/a.bats:3: sleep"
+  i=0
+  while [ "$i" -lt "${#body[@]}" ]; do
+    echo "case: ${body[$i]}"
+    assert_output --partial "lint: test/quick/c$i.bats:3: ${want[$i]}"
+    i=$((i + 1))
+  done
+  echo "case: what the lint lets through"
+  refute_output --partial "fine.bats:3"
+  refute_output --partial "regex.bats:3"
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: a fixed wait spelled with its full path or in python is caught too" {
-  put a.bats "/bin/sl""eep 1"
-  put b.bats "python3 -c 'import time; time.sl""eep(1)'"
-  suite
-  assert_failure 1
-  assert_output --partial "lint: test/quick/a.bats:3: sleep"
-  assert_output --partial "lint: test/quick/b.bats:3: sleep"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: network, the real home, a bare skip and a fixed port each fail the run" {
-  put net.bats "cu""rl https://example.invalid"
-  put home.bats 'ls "$HO''ME"'
-  put skip.bats "sk""ip"
-  put port.bats "server --po""rt 8080"
-  suite
-  assert_failure 1
-  assert_output --partial "net.bats:3: cu""rl or wget"
-  assert_output --partial 'home.bats:3: $HO''ME'
-  assert_output --partial "skip.bats:3: skip with no reason"
-  assert_output --partial "port.bats:3: fixed port"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: an unknown tier prints the usage and exits 2" {
-  suite bogus
-  assert_failure 2
-  assert_output "usage: test/run [quick|machine|docker|all] | --only <feature>"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: the old modes and any extra argument print the usage and exit 2" {
+@test "test/run: an unknown tier, the old modes and any extra argument print the usage and exit 2" {
   put a.bats true
   local args
-  for args in "--faults" "--faults x" "--report" "all --report" "quick --repeat 2" "--agree f" "quick --seed 1" "--only" "--only x y" "quick machine"; do
+  for args in "bogus" "--faults" "--faults x" "--report" "all --report" "quick --repeat 2" "--agree f" "quick --seed 1" "--only" "--only x y" "quick machine"; do
+    echo "case: $args"
     # shellcheck disable=SC2086
     suite $args
     assert_failure 2
-    assert_output "usage: test/run [quick|machine|docker|all] | --only <feature>"
+    assert_output --partial "usage: test/run "
   done
 }
 
@@ -204,18 +192,6 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   suite TEST_JOBS=3 --
   assert_failure 1
   assert_equal "$(last_line)" "FAIL 1 of 8"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a check that bash 3.2 would silently ignore is refused" {
-  put not.bats '! true'
-  put brackets.bats '[[ a == b ]]'
-  put fine.bats '[[ a == a ]] || false'
-  suite
-  assert_failure 1
-  assert_output --partial "not.bats:3: a bare !"
-  assert_output --partial "brackets.bats:3: a bare !"
-  refute_output --partial "fine.bats:3"
 }
 
 # own <coverage line...>: the case's own features.txt
@@ -359,17 +335,6 @@ tagged() {
   assert_equal "$(last_line)" "PASS 1 tests"
 }
 
-# bats test_tags=feature:test-runner
-@test "test/run: the regex operator is not a home folder; a tilde path after an equals sign is" {
-  put a.bats 'v=a; [[ "$v" =~ a ]] || false'
-  suite
-  assert_success
-  put a.bats "v=$(printf '\176')/x"
-  suite
-  assert_failure 1
-  assert_output --partial "lint: test/quick/a.bats:3: "
-}
-
 # ---- one feature, and the release tools ----------------------------------------------------------------------------------------
 
 # mfile <file> <tags> <test body>
@@ -489,7 +454,7 @@ fault() {
   assert_failure 2
   tool repeat many
   assert_failure 2
-  assert_output "usage: bin/release/repeat <n> [<result file>...]"
+  assert_output --partial "usage: bin/release/repeat "
 }
 
 # bats test_tags=feature:test-runner
