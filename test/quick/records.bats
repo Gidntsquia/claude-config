@@ -50,41 +50,38 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_equal "$(last_line)" "PASS 1 tests"
 }
 
-@test "test/run: ARCHITECTURE.md naming a missing path fails the run and names the line" {
+@test "test/run: a records page that names a missing path, is over its cap, lacks a section or is missing fails the run" {
+  echo "case: ARCHITECTURE.md names two missing paths"
   arch "The tool is in \`bin/gone.sh\`; see [notes](docs/none.md)."
   suite
   assert_failure 1
   assert_line "records: ARCHITECTURE.md:3: names bin/gone.sh, which does not exist"
   assert_line "records: ARCHITECTURE.md:3: names docs/none.md, which does not exist"
-}
-
-@test "test/run: a Decisions section over 20 lines or a Next section over 10 fails the run" {
+  echo "case: 21 Decisions lines, 11 Next lines"
   arch "x" 21 11
   suite
   assert_failure 1
   assert_a_line_matches '## Decisions has 21 lines, at most 20'
   assert_a_line_matches '## Next has 11 lines, at most 10'
-}
-
-@test "test/run: a missing section, a missing page and a long project CLAUDE.md each fail the run" {
+  echo "case: CLAUDE.md imports a file that is not there"
+  arch "x"
+  echo "@../AGENTS.md" >"$R/.claude/CLAUDE.md"
+  suite
+  assert_failure 1
+  assert_line "records: .claude/CLAUDE.md:1: names ../AGENTS.md, which does not exist"
+  echo "case: no Decisions section, CLAUDE.md of 61 lines"
   printf '## Next\n' >"$R/ARCHITECTURE.md"
   i=0; : >"$R/.claude/CLAUDE.md"; while [ "$i" -lt 61 ]; do i=$((i + 1)); echo "line $i" >>"$R/.claude/CLAUDE.md"; done
   suite
   assert_failure 1
   assert_line "records: ARCHITECTURE.md has no ## Decisions section"
   assert_line "records: .claude/CLAUDE.md has 61 lines, at most 60"
+  echo "case: both pages missing"
   rm "$R/ARCHITECTURE.md" "$R/.claude/CLAUDE.md"
   suite
   assert_failure 1
   assert_line "records: ARCHITECTURE.md is missing"
   assert_line "records: .claude/CLAUDE.md is missing"
-}
-
-@test "test/run: a project CLAUDE.md importing a file that is not there fails the run" {
-  echo "@../AGENTS.md" >"$R/.claude/CLAUDE.md"
-  suite
-  assert_failure 1
-  assert_line "records: .claude/CLAUDE.md:1: names ../AGENTS.md, which does not exist"
 }
 
 # status <system> <date|version|failed|total|skipped>: a recorded full run
@@ -93,15 +90,15 @@ status_line_of() {
   run bash -c 'RESULTS="$1/test/results"; . "$1/test/lib/status.bash"; status_line' _ "$R"
 }
 
-@test "README status line: three systems passing the same tests read as one result" {
+@test "README status line: three systems passing the same tests read as one result; one not run, failing, skipping or older says so" {
+  echo "case: all three pass"
   status macos "2026-01-02|27.0|0|9|0"
   status ubuntu "2026-01-02|24.04|0|9|0"
   status windows "2026-01-02||0|9|0"
   status_line_of
   assert_output "Last full run: 2026-01-02, macOS 27.0 / Ubuntu 24.04 / Windows: all 9 tests passed"
-}
-
-@test "README status line: a system not run, failing, skipping or older says so" {
+  echo "case: macOS skips, Ubuntu older and failing, Windows not run"
+  rm "$R/test/results/full-windows.txt"
   status macos "2026-01-02|27.0|0|9|3"
   status ubuntu "2026-01-01|24.04|2|9|0"
   status_line_of

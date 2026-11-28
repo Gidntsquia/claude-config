@@ -96,25 +96,19 @@ panes() {
 }
 
 # bats test_tags=feature:assistant
-@test "assistant guard: typing into the assistant's own pane needs self=True" {
+@test "assistant guard: typing into or closing the assistant's own pane needs self=True" {
   panes
   export ASSISTANT_SELF_PANE="$PANE"
-  hook mcp__assistant__assistant_send "{\"pane_ids\":[\"$PANE\"],\"text\":\"hi\"}"
-  assert_failure 2
-  assert_output --partial "is my own pane"
-  hook mcp__assistant__assistant_send "{\"pane_ids\":[\"$PANE\"],\"text\":\"hi\",\"self\":true}"
-  assert_success
-}
-
-# bats test_tags=feature:assistant
-@test "assistant guard: closing the assistant's own pane needs self=True" {
-  panes
-  export ASSISTANT_SELF_PANE="$PANE"
-  hook mcp__assistant__assistant_layout "{\"action\":\"close\",\"target\":\"$PANE\"}"
-  assert_failure 2
-  assert_output --partial "is my own pane"
-  hook mcp__assistant__assistant_layout "{\"action\":\"close\",\"target\":\"$PANE\",\"self\":true}"
-  assert_success
+  local c tool args
+  for c in "assistant_send|\"pane_ids\":[\"$PANE\"],\"text\":\"hi\"" "assistant_layout|\"action\":\"close\",\"target\":\"$PANE\""; do
+    tool="${c%%|*}"; args="${c#*|}"
+    echo "case: $tool"
+    hook "mcp__assistant__$tool" "{$args}"
+    assert_failure 2
+    assert_output --partial "is my own pane"
+    hook "mcp__assistant__$tool" "{$args,\"self\":true}"
+    assert_success
+  done
 }
 
 # screen_pane <line>...: a second pane that shows these lines and stays open; sets P2 and waits for the last line
@@ -152,31 +146,27 @@ layout_hook() { hook mcp__assistant__assistant_layout "{\"action\":\"close\",\"t
 }
 
 # bats test_tags=feature:assistant
-@test "assistant guard: force on a running pane needs confirmed=True; on an idle shell it does not" {
+@test "assistant guard: force on a pane that is running or waiting on a question needs confirmed=True; on an idle shell it does not" {
   panes
+  local last
+  for last in "  working (esc to interrupt)" "Ready for me to move windows and start? (y/n)"; do
+    echo "case: $last"
+    screen_pane "Claude Code v2.1.0" "$last"
+    layout_hook "$P2" ',"force":true'
+    assert_failure 2
+    assert_output --partial "force=True on"
+    assert_output --partial "needs confirmed=True"
+    layout_hook "$P2" ',"force":true,"confirmed":true'
+    assert_success
+    tmux -S "$SOCK" kill-pane -t "$P2"
+  done
+  echo "case: retile"
   screen_pane "Claude Code v2.1.0" "  working (esc to interrupt)"
-  layout_hook "$P2" ',"force":true'
-  assert_failure 2
-  assert_output --partial "force=True on"
-  assert_output --partial "needs confirmed=True"
-  layout_hook "$P2" ',"force":true,"confirmed":true'
-  assert_success
   hook mcp__assistant__assistant_layout '{"action":"retile","force":true}'
   assert_failure 2
   assert_output --partial "force=True on the retile"
+  echo "case: an idle shell"
   layout_hook "$PANE" ',"force":true'
-  assert_success
-}
-
-# bats test_tags=feature:assistant
-@test "assistant guard: force on a pane waiting on a question needs confirmed=True" {
-  panes
-  screen_pane "Claude Code v2.1.0" "Ready for me to move windows and start? (y/n)"
-  layout_hook "$P2" ',"force":true'
-  assert_failure 2
-  assert_output --partial "force=True on"
-  assert_output --partial "needs confirmed=True"
-  layout_hook "$P2" ',"force":true,"confirmed":true'
   assert_success
 }
 

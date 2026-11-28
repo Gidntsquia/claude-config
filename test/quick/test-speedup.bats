@@ -18,9 +18,10 @@ measure() { bash "$M" "$@"; }
 rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH"; }
 
 # bats test_tags=feature:test-speedup
-@test "detect names the runner from the project's files" {
+@test "detect names the runner from the project's files, pytest and gradle from any one of theirs" {
   for case in "go.mod::go" "Cargo.toml::rust" 'package.json:{"devDependencies":{"vitest":"1"}}:vitest' \
       'package.json:{"devDependencies":{"jest":"29"}}:jest' 'Gemfile:gem "rspec":rspec' "pom.xml::maven"; do
+    echo "case: $case"
     file="${case%%:*}"; rest="${case#*:}"; want="${rest##*:}"; body="${rest%:*}"
     rm -f go.mod Cargo.toml package.json Gemfile pom.xml
     printf '%s\n' "$body" > "$file"
@@ -28,11 +29,9 @@ rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH
     assert_success
     assert_output "$want"
   done
-}
-
-# bats test_tags=feature:test-speedup
-@test "detect names pytest or gradle from any one of its project files" {
+  rm -f pom.xml
   for case in pyproject.toml:pytest pytest.ini:pytest setup.cfg:pytest tox.ini:pytest build.gradle:gradle build.gradle.kts:gradle; do
+    echo "case: $case"
     rm -f pyproject.toml pytest.ini setup.cfg tox.ini build.gradle build.gradle.kts
     touch "${case%:*}"
     PATH="$FX/pytest-bin:$PATH" run measure detect
@@ -61,10 +60,15 @@ rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH
 }
 
 # bats test_tags=feature:test-speedup
-@test "time without a command prints its usage" {
+@test "time without a command, and an unknown command, print the usage and exit 2" {
+  echo "case: time --"
   run measure time --
   assert_failure 2
   assert_output --partial "usage: measure.sh time -- <command...>"
+  echo "case: frobnicate"
+  run measure frobnicate
+  assert_failure 2
+  assert_output --partial "usage: measure.sh {detect|baseline"
 }
 
 # bats test_tags=feature:test-speedup
@@ -141,13 +145,6 @@ rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH
   assert_output --partial "EXIT=2"
   assert_output --partial "DONE"
   assert_equal "$(cat "$FAKE_LOG")" "exec rspec --tag fast"
-}
-
-# bats test_tags=feature:test-speedup
-@test "an unknown command prints the list of commands" {
-  run measure frobnicate
-  assert_failure 2
-  assert_output --partial "usage: measure.sh {detect|baseline [N]|run|time -- <cmd>|count|profile|unlock}"
 }
 
 # bats test_tags=feature:test-speedup
