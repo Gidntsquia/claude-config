@@ -194,6 +194,16 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_equal "$(last_line)" "FAIL 1 of 8"
 }
 
+# bats test_tags=feature:test-runner
+@test "test/run: writes test/results/times.txt, one <seconds> <file> line per test file, slowest first" {
+  put fast.bats true
+  put slow.bats "python3 -c 'import threading; threading.Event().wait(2)'"
+  suite
+  assert_success
+  run cat "$R/test/results/times.txt"
+  assert_equal "$(printf '%s\n' "$output" | sed 's/^[2-9] /slow /; s/^[01] /fast /' | tr '\n' ',')" "slow test/quick/slow.bats,fast test/quick/fast.bats,"
+}
+
 # own <coverage line...>: the case's own features.txt
 own() { printf '%s\n' "$@" >"$R/test/features.txt"; : >"$R/own-list"; }
 # tagged <file> <id> <count>: a file of <count> passing tests tagged feature:<id>
@@ -574,6 +584,20 @@ fault() {
   run grep -n '^| Piece \|^| Old bug \|^| Feature | \|^Written by \|^<!-- trust-report:end' "$R/TESTING.md"
   assert_equal "$(printf '%s\n' "$output" | sed 's/^[0-9]*:\(.\{9\}\).*/\1/' | tr '\n' ',')" "| Piece |,| Old bug,| Feature,Written b,<!-- trus,"
   assert_equal "$(sed -n 3p "$R/TESTING.md")" "| Piece | Why it is kept | Today |"
+}
+
+# bats test_tags=feature:test-runner
+@test "bin/release/trust-report: one line gives the tests per 1,000 lines of code beside six bats projects" {
+  put a.bats true
+  put b.bats true
+  list
+  printf '# Testing\n<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"
+  tool trust-report TRUST_CODE_LINES=500 --
+  assert_success
+  run grep -c 'per 1,000' "$R/TESTING.md"
+  assert_output 1
+  run grep -A1 'per 1,000' "$R/TESTING.md"
+  assert_equal "$(printf '%s\n' "$output" | sed 's/^Written by .*/Written by/' | tr '\n' ',')" "2 tests, 4 per 1,000 lines of code; six bats projects have 53–112.,Written by,"
 }
 
 # workflow_step <step name>: the script of that step of the CI workflow, with its ${{ }} values replaced by 1

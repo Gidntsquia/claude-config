@@ -133,7 +133,10 @@ report_block() {
     missed="$(grep -E '^(missed|error|short) ' "$f" | awk '{ sub(/:$/, "", $2); printf "%s ", $2 }')"
     [ -z "$missed" ] || missed=" Faults not caught: ${missed% }."
   fi
+  # the suite's size beside similar projects (test/review.md has the table); the code lines were counted at 378a9fe
+  n="$(grep -rc '@test' "$HERE" --include='*.bats' --exclude-dir=vendor | awk -F: '{ s += $NF } END { print s + 0 }')"
   echo
+  echo "$n tests, $(awk -v n="$n" -v c="${TRUST_CODE_LINES:-22780}" 'BEGIN { printf "%.0f", n * 1000 / c }') per 1,000 lines of code; six bats projects have 53–112."
   echo "Written by \`bin/release/trust-report\` from the tags and \`test/results/\`${measured:+. Measured: $measured}.${missed:-}"
 }
 

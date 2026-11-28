@@ -17,6 +17,7 @@
 # TEST_SEED=<number> runs the test files in the order that seed gives (bin/release/repeat sets it).
 # bats comes from the submodule test/vendor/bats-core; when that is absent, from a `bats` on PATH
 # (`brew install bats-core`). bash 3.2; pytest for the python files.
+# Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first.
 # Faults, repeated runs and the trust report are release tools: bin/release/faults, repeat, trust-report.
 
 set -u
@@ -223,6 +224,7 @@ WORK=""
 ONLY_TAG=""     # --only: run just the tests with this tag
 SHUFFLE_SEED="${TEST_SEED:-}" # the order of the test files
 pids=()    # slot -> process group of the running file, "" when free
+TIMES=""   # `<seconds> <file>` per finished file, for test/results/times.txt
 
 stop_all() {
   local p
@@ -238,6 +240,8 @@ finish_file() {
   local f="$1" out rc="$3" ok notok plan written missing rel="${1#$REPO/}" map name case why="" TAB="$(printf '\t')"
   out="$(cat "$2")"
   printf -- '-- %s (%s s)\n%s\n' "$rel" "$4" "$out"
+  TIMES="$TIMES$4 $rel
+"
   map="$(test_features "$f")"
   # A looped test prints `case: <input>` before each case; the last one printed by a failed test is the case that
   # failed, and goes on its line in brackets.
@@ -405,6 +409,9 @@ case "$mode" in
     done ;;
 esac
 
+if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
+  printf '%s' "$TIMES" | sort -k1,1nr -k2 > "$HERE/results/times.txt"
+fi
 [ "$skips" -eq 0 ] || echo "skipped $skips (counted in the total below; each says why above)"
 if [ "$failed" -eq 0 ]; then
   echo "PASS $total tests"
