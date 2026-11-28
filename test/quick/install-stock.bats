@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: the stock PATH is a macOS/Linux case
 # Scenario stock: /bin/bash with the stock PATH; python3 and tmux missing.
 # setup_file runs it once (test/helpers/install-run.bash); it needs an installed Claude Code (no login is used).
 

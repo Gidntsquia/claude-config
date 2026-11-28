@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # What /run-agent understands from what people typed: flag spellings, quotes, pasted lines, typos, stray words.
 # The whole JSON answer of --parse is compared, under a frozen clock (2026-10-22 6:00 PM ET) and a fake usage API.
 # A case is one line, `<what is typed> => <the fields that differ from a bare worker launch>`; a line starting

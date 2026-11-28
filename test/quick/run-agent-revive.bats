@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # A runner that died (--revive), and a sleeping job while the scripts change under it.
 load ../helpers/common

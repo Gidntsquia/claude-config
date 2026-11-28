@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # A launch from inside tmux: the pane is replaced by claude in the right folder (private tmux server, fake claude).
 load ../helpers/common

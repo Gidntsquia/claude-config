@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Calls from an agent session: they only ever replace their own pane.
 load ../helpers/common

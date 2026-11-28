@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: the evaluator's readiness watcher needs tools Windows Git Bash lacks
 # One whole run of evshow.sh with two things to show: the user says they are ready, answers about the first, and
 # the evaluator ends the run. The window tool is a stand-in that records its calls. The run happens once, in
 # setup_file; the tests read what it left.

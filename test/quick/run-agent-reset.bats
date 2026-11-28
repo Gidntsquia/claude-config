@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # The five-hour window reset when the usage API is unreachable or answers 429, and where the API token comes from.
 # Frozen clock 2026-10-22 6:00 PM ET; the fake API resets at 8:20 PM ET.
 load ../helpers/common

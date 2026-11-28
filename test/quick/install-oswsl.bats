@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: a pretend WSL or Mac install cannot pass --check on a real Windows host
 # Scenario oswsl: CLAUDE_CONFIG_INSTALL_OS=wsl, then the same home as a Mac.
 # setup_file runs it once (test/helpers/install-run.bash); it needs an installed Claude Code (no login is used).
 

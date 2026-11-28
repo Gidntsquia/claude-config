@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: restore-sessions is for WSL and drives tmux, which Git Bash lacks
 # The restore-sessions skill's scripts, offline: its own eval transcripts, made-up ones, and a fake tmux.
 
 load ../helpers/common

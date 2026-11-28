@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # The time phrases /run-agent understands.
 # The whole JSON answer of --parse is compared, under a frozen clock (2026-10-22 6:00 PM ET) and a fake usage API.
 # A case is one line; a line starting with # is a note on the case below it. Two forms:

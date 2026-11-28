@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Test mode keeps run-agent away from every tmux server but the test's own (a test run once replaced a live pane).
 load ../helpers/common

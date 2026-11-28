@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # The confirm state machine (--step): the script applies the answers, the model only asks. Frozen clock
 # 2026-10-22 6:00 PM ET; the window resets at 8:20 PM ET.

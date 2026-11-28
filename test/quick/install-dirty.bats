@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: the older installers were never run on Windows without WSL
 # Scenario dirty: an install of an older release (v1.2.1, v1.3.0-beta.5) with the user's own commits and edits,
 # updated as UPDATING.md says. setup_file runs both once, side by side (test/helpers/install-run.bash); every test
 # reads each run's checks. It needs an installed Claude Code (no login is used).

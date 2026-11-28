@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # What a scheduled run needs at fire time: a stripped environment, a claude that fails, and old job files.
 load ../helpers/common

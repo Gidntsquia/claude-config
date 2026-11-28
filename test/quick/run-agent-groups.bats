@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Splits, several launches in one call and the confirm window, each on a tmux server of the test's own.
 load ../helpers/common

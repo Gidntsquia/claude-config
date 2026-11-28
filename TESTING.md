@@ -41,10 +41,10 @@
 | usage-guard | 286 | 0 | 9 | assistant | 0 | 0 | 13 |
 | report-writer | 0 | 0 | 29 | doc-skills | 0 | 0 | 11 |
 | restore-sessions | 0 | 0 | 32 | context-trims | 0 | 0 | 6 |
-| test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 55 |
+| test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 56 |
 
-582 tests, 26 per 1,000 lines of code; six bats projects have 53–112.
-Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 01:13 PM ET on Darwin, commit da20036; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat on macOS CI run 46127728103, commit 378a9fe; repeat on Ubuntu CI run 46127728103, commit 378a9fe.
+583 tests, 26 per 1,000 lines of code; six bats projects have 53–112.
+Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 03:40 PM ET on Darwin, commit 5d3eb41 with uncommitted changes; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat on macOS CI run 46127728103, commit 378a9fe; repeat on Ubuntu CI run 46127728103, commit 378a9fe.
 <!-- trust-report:end -->
 ## Run the tests
 ```

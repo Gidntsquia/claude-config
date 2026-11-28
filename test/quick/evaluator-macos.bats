@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not on Windows: the macOS window tools need tmux and process tools Windows Git Bash lacks
 # The macOS window tools (local-tools/macos) with stand-ins for Firefox, tmux and `open`: what is opened for each
 # kind of item, what is closed, what happens when Firefox is missing or dies, and what ending a run leaves.
 

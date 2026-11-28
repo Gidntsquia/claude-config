@@ -296,9 +296,19 @@ finish_file() {
   failed=$((failed + missing))
 }
 
+# A file whose every test skips on Windows says so in one line, `# not on Windows: <why>`. There bats needs about
+# 2 s to skip each test, so on Windows the runner writes the same `ok <n> <name> # skip <why>` lines itself.
+# TEST_UNAME stands in for `uname -s` (the runner's own tests).
+on_windows() { case "${TEST_UNAME:-$(uname -s)}" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+skipped_file() {
+  awk -v why="$2" '
+    /^[ \t]*@test[ \t]/ { name = $0; sub(/^[ \t]*@test[ \t]+"/, "", name); sub(/"[ \t]*\{.*$/, "", name); names[++n] = name }
+    END { print "1.." n; for (i = 1; i <= n; i++) print "ok " i " " names[i] " # skip " why }' "$1"
+}
+
 # Files whose name starts with `_` (the template) are not run.
 run_bats() {
-  local t="$1" f i n next=0 running=0 timed_out rc
+  local t="$1" f i n next=0 running=0 timed_out rc not_here
   local files=() slot_file=() slot_start=()
   for f in "$HERE/$t"/*.bats; do
     [ -f "$f" ] || continue
@@ -326,7 +336,11 @@ run_bats() {
     while [ "$i" -lt "$JOBS" ]; do
       if [ -z "${pids[$i]:-}" ] && [ "$next" -lt "$n" ]; then
         set -m   # a process group of its own, so a hung file can be killed whole
-        ( cd "$REPO" && exec "$BATS" --tap ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
+        if [ -z "$ONLY_TAG" ] && on_windows && not_here="$(sed -n 's/^# not on Windows: //p' "${files[$next]}" | head -1)" && [ -n "$not_here" ]; then
+          ( skipped_file "${files[$next]}" "$not_here" >"$WORK/$i.log" 2>&1 ) &
+        else
+          ( cd "$REPO" && exec "$BATS" --tap ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
+        fi
         pids[$i]=$!
         set +m
         slot_file[$i]="${files[$next]}"; slot_start[$i]=$SECONDS

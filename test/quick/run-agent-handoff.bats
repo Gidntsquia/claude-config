@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # --handoff: stop at the usage limit with a note, a WIP commit and a scheduled relaunch.
 load ../helpers/common

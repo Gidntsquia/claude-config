@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Permission rules for run-agent, cleaning the state folder, groups on paper, and the job-store safety rules.
 load ../helpers/common

@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Scheduled runs: scheduling, listing, cancelling, firing at the stored time, and the fallbacks.
 load ../helpers/common

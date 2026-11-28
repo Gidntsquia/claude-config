@@ -27,8 +27,8 @@
 | assistant | 15 | 13 | 3 of 3 |
 | doc-skills | 11 | 11 | 3 of 3 |
 | context-trims | 6 | 6 | 3 of 3 |
-| test-runner | 62 | 56 | 3 of 3 |
-| **Total** | 666 | 582 | 78 of 78 |
+| test-runner | 62 | 57 | 3 of 3 |
+| **Total** | 666 | 583 | 78 of 78 |
 
 `before` is commit 378a9fe (2026-11-28), `after` the tree now; `@test` lines only, each under its first feature tag. weekly-roundup is tested by 21 pytest functions, which are in no column. Faults are the planted ones of `bin/release/faults`.
 
@@ -47,6 +47,6 @@
 | pyenv | 606 | 9,179 | 66 | f357aa2 |
 | dokku | 1,255 | 23,468 (Go not counted) | 53 | f0bc636 |
 | git-extras | 106 (bats only) | 6,475 | 16 | 5e53d50 |
-| this repo | 582 | 22,780 | 26 | now |
+| this repo | 583 | 22,780 | 26 | now |
 
 This repo's 22,780 counts every line outside `test/`, `wiki/`, `plans/` and vendored folders at 378a9fe, whatever the file type; the other rows count shell files only, so this repo's rate reads low.

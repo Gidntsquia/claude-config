@@ -1,3 +1,4 @@
+# not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Launch targets, the run-agent shell command, the next-step lines and the /run-agent hook.
 load ../helpers/common
