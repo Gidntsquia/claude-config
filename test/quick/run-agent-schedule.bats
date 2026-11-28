@@ -166,9 +166,10 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
 @test "a run whose pane is gone fires in a new window" {
   TM new-window -t t: -n second -c "$T/repo/sub" "$PANE_ENV bash --norc --noprofile"
   ra_ready t:second
-  TARGET=t:second keys "'$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched6.out' 2>&1"
+  TARGET=t:second keys "'$S' worker '.' --at $(( $(date +%s) + 600 )) --at-text 'in 10m' > '$T/sched6.out' 2>&1"
   ra_id "$T/sched6.out"
   TM kill-window -t t:second
+  fire_now "$ID"
   logged 20 "  #$ID  fired in new window  "
   claude_ran 'arg=worker: repo'
   TM list-windows -t t -F '#{window_name}' | grep -qx 'worker: repo'
@@ -176,9 +177,10 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
 
 # old: sched: server gone -> fired in new session | sched: new session 'worker repo' | sched: claude ran in the new session
 @test "a run whose tmux server is gone fires in a new session" {
-  keys "'$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched7.out' 2>&1"
+  keys "'$S' worker '.' --at $(( $(date +%s) + 600 )) --at-text 'in 10m' > '$T/sched7.out' 2>&1"
   ra_id "$T/sched7.out"
   TM kill-server
+  fire_now "$ID"
   logged 20 "  #$ID  fired in new session  "
   claude_ran 'arg=worker: repo'
   TM list-sessions -F '#{session_name}' | grep -qx 'worker repo'

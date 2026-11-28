@@ -241,6 +241,17 @@ ra_asleep_now() { local p; p="$(jget "$1" pid)"; [ -n "$p" ] && [ "$p" != 0 ]; }
 ra_asleep() { wait_until 15 ra_asleep_now "$1" || { echo "job $1 has no runner" >&2; return 1; }; }
 ra_dead_now() { no kill -0 "$1" 2>/dev/null; }
 ra_dead() { wait_until 15 ra_dead_now "$1" || { echo "pid $1 is still alive" >&2; return 1; }; }
+# fire_now <id>: the job's sleeper is still alive (it outlived whatever the test just closed); its wait ends now.
+# A run due in a few seconds fired before the test had closed the pane on a slow machine, so the time is far off
+# and the test ends the wait itself.
+fire_now() {
+  local pid; pid="$(jget "$1" pid)"
+  kill -0 "$pid" 2>/dev/null || { echo "job $1: its sleeper (pid $pid) did not outlive the pane" >&2; return 1; }
+  ra_kill_runner "$pid"; ra_dead "$pid" || return 1
+  python3 -c 'import json, sys, time; j = json.load(open(sys.argv[1])); j["run_at"] = int(time.time()); json.dump(j, open(sys.argv[1], "w"))' "$RUN_AGENT_HOME/jobs/$1.json" || return 1
+  ra_nofds bash "$RA_SRC/runner.sh" "$1" >/dev/null 2>&1 &
+  echo $! >> "$T/runners"
+}
 # ra_id <file>: wait for the "scheduled #N:" line in the file, set ID
 ra_id() {
   wait_until 20 grep -q '^scheduled #[0-9]' "$1" || { echo "nothing scheduled:" >&2; cat "$1" >&2; return 1; }

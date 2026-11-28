@@ -51,11 +51,12 @@ windows() { TM list-windows -t t | wc -l; }
 waiting_job() {
   TM new-window -t t: -n agentwin -c "$T/repo/sub" "$PANE_ENV bash --norc --noprofile"
   ra_ready t:agentwin
-  TARGET=t:agentwin keys "$AG '$S' worker '.' --at $(( $(date +%s) + 5 )) --at-text 'in 5s' --target split > '$T/ag2.out' 2>&1"
+  TARGET=t:agentwin keys "$AG '$S' worker '.' --at $(( $(date +%s) + 600 )) --at-text 'in 10m' --target split > '$T/ag2.out' 2>&1"
   ra_id "$T/ag2.out"
   ra_asleep "$ID"
-  local pid; pid="$(jget "$ID" pid)"
   TM kill-window -t t:agentwin
+  fire_now "$ID"
+  local pid; pid="$(tail -n 1 "$T/runners")"
   # 60 s: a loaded macOS runner took over 20 s from the kill to this line (the runner starts python some 20 times)
   logged 60 "  #$ID  waiting: no pane  "
   ra_dead "$pid"
