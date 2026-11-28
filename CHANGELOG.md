@@ -4,7 +4,7 @@
 
 ### One test command and written records 🧪
 
-- On Windows `test/run` no longer starts bats for a test file marked `# not on Windows: <why>`: it writes the same skip lines itself, and CI there waited about 2 s per skipped test. The runner's own tests are three files instead of one 12-minute file, and CI runs six files at a time on macOS too.
+- On Windows `test/run` no longer starts bats for a test file marked `# not on Windows: <why>`: it writes the same skip lines itself, and CI there waited about 2 s per skipped test. The runner's own tests are three files instead of one 12-minute file, and on macOS CI the machine tier runs beside the quick tier.
 - `test/run` starts the largest test files first and runs pytest beside the bats files, and CI runs six files at a time on Windows. The 300 shuffled runs of the quick tier per system are in `TESTING.md`, a row each: Ubuntu agreed 300 of 300, macOS 299 of 300. The one failure was a test that raced a 4-second timer; it and two like it now close the pane first and then fire the run.
 - `test/run` writes `test/results/times.txt`, the seconds each test file took, slowest first. `TESTING.md` gives the suite's tests per 1,000 lines of code beside six bats projects, and `test/review.md` has the table.
 - Tests with one setup that differed only in input are now one looped test each, in every test file: 666 tests became 578, all 78 planted faults are caught on a Mac (restore-sessions `apply.sh` now runs under bash 3.2), and `test/review.md` is one table per feature.

@@ -3,10 +3,10 @@
 wait_until() {
   local limit="$1" end
   shift
-  end=$(( $(date +%s) + limit ))
+  end=$(( SECONDS + limit ))   # bash's own clock: no `date` started ten times a second per waiting test
   while :; do
     "$@" >/dev/null 2>&1 && return 0
-    [ "$(date +%s)" -ge "$end" ] && return 1
+    [ "$SECONDS" -ge "$end" ] && return 1
     sleep 0.1
   done
 }
