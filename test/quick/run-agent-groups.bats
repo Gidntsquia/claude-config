@@ -54,19 +54,16 @@ confirm_run() {
   SID="$(tail -n 1 "$T/rec.out")"
 }
 
-# old: confirm: claude --session-id <uuid>
-@test "the confirm session is started with a session id of its own" {
+# old: confirm: --session-id | confirm: --name 'run-agent: planner ga at 9:00 PM ET'
+@test "the confirm session is started with a session id of its own and named after the agent, folder and time" {
   confirm_run
-  grep -qx -- '--session-id' "$T/rec.out"
+  local want
+  for want in '--session-id' '--name' 'run-agent: planner ga at 9:00 PM ET'; do
+    echo "case: $want"
+    grep -qx -- "$want" "$T/rec.out"
+  done
   assert_equal "$(grep -cxF -- "$SID" "$T/rec.out")" 2
   grep -qE '^[0-9a-f-]{36}$' <<<"$SID"
-}
-
-# old: confirm: --name 'run-agent: planner ga at 9:00 PM ET'
-@test "the confirm session is named after the agent, folder and time" {
-  confirm_run
-  grep -qx -- '--name' "$T/rec.out"
-  grep -qx -- 'run-agent: planner ga at 9:00 PM ET' "$T/rec.out"
 }
 
 # old: confirm: prompt carries current time, reset time and the time rules

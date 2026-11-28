@@ -63,21 +63,13 @@ calls() { cat "$S/calls"; }
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "the time from question to window is logged" {
+@test "the first wait's log has the time from question to window, the watcher as opener and the next item armed" {
   ran wait0
-  has "$out" "elapsed "
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "the first item is opened by the watcher, not by the wait fallback" {
-  ran wait0
-  has "$out" "fired-by watcher"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "showing the first item arms the next one" {
-  ran wait0
-  has "$out" "item 1 of 2 shown (id 1001); next item 2 armed"
+  local want
+  for want in "elapsed " "fired-by watcher" "item 1 of 2 shown (id 1001); next item 2 armed"; do
+    echo "case: $want"
+    has "$out" "$want"
+  done
 }
 
 # bats test_tags=feature:evaluator-tools

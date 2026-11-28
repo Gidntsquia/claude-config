@@ -110,15 +110,19 @@ labels() {
 }
 
 # bats test_tags=feature:agent-prompts
-@test "every window command an agent calls is one the macOS window script handles" {
-  local v have n=0
-  have="$(labels "$REPO/local-tools/macos/win.sh")"
-  for v in $(verbs win.sh); do
-    echo "win.sh $v"
-    printf '%s\n' "$have" | grep -qx -- "$v"
-    n=$((n + 1))
+@test "every window command an agent calls is one the macOS window script handles, every show command one evshow.sh handles" {
+  local c s min v have n
+  for c in "win.sh macos 8" "evshow.sh common 6"; do
+    read -r s dir min <<<"$c"
+    echo "case: $s"
+    have="$(labels "$REPO/local-tools/$dir/$s")"; n=0
+    for v in $(verbs "$s"); do
+      echo "$s $v"
+      printf '%s\n' "$have" | grep -qx -- "$v"
+      n=$((n + 1))
+    done
+    test "$n" -ge "$min"
   done
-  test "$n" -ge 8
 }
 
 # bats test_tags=feature:agent-prompts
@@ -135,18 +139,6 @@ labels() {
     n=$((n + 1))
   done
   test "$n" -ge 8
-}
-
-# bats test_tags=feature:agent-prompts
-@test "every show command the evaluator calls is one evshow.sh handles" {
-  local v have n=0
-  have="$(labels "$REPO/local-tools/common/evshow.sh")"
-  for v in $(verbs evshow.sh); do
-    echo "evshow.sh $v"
-    printf '%s\n' "$have" | grep -qx -- "$v"
-    n=$((n + 1))
-  done
-  test "$n" -ge 6
 }
 
 # bats test_tags=feature:agent-prompts

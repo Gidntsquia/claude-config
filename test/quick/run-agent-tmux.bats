@@ -18,10 +18,14 @@ planner_in_my_project() {
   assert_equal "$(TM display -p -t t '#{pane_current_path}')" "$T/my project"
 }
 
-# old: tmux: --name "planner: my project (fable)" is one argument
-@test "the session name reaches claude as one argument" {
+# old: tmux: session name is one argument | env caps: a planner launch carries no subagent caps
+@test "the session name reaches claude as one argument and a planner launch carries no subagent limits" {
   planner_in_my_project
-  fhas "$RA_OUT" '^arg=planner: my project (fable)$'
+  local want
+  for want in '^arg=planner: my project (fable)$' '^subenv=///$'; do
+    echo "case: $want"
+    fhas "$RA_OUT" "$want"
+  done
 }
 
 # old: tmux: shell left in the pane
@@ -29,12 +33,6 @@ planner_in_my_project() {
   planner_in_my_project
   ra_ready t
   assert_equal "$(TM display -p -t t '#{pane_dead}')" 0
-}
-
-# old: env caps: a planner launch carries no subagent caps
-@test "a planner launch carries no subagent limits" {
-  planner_in_my_project
-  fhas "$RA_OUT" '^subenv=///$'
 }
 
 # old: env caps: a worker launch carries sonnet subagents, 3 at a time, depth 1, and no MODEL_FORCE | env caps: the shell left in the pane does not keep them

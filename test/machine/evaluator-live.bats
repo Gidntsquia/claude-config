@@ -162,13 +162,10 @@ shown_alone() { # <n>: item n has the run's only Firefox, with one window on scr
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "live: your own Firefox is as it was" {
-  ran end; ran yourff
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "live: every Firefox and iTerm2 window is where it was" {
-  ran end; ran windows
+@test "live: your own Firefox is as it was and every Firefox and iTerm2 window is where it was" {
+  ran end
+  echo "case: yourff"; ran yourff
+  echo "case: windows"; ran windows
 }
 
 # bats test_tags=feature:evaluator-tools

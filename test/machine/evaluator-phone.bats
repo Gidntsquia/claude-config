@@ -60,42 +60,34 @@ png $PH/01-three-p3.png 780x1224"
 }
 
 # bats test_tags=feature:phone-pictures
-@test "a short page becomes one picture no taller than a screen" {
-  printf '<!doctype html><meta name="viewport" content="width=device-width"><p id="o"></p><script>document.getElementById("o").textContent=innerWidth+" "+devicePixelRatio+" "+matchMedia("(max-width:400px)").matches</script>' > "$PH/probe.html"
-  shoot 02-short html "$PH/probe.html"
-  has "$out" "png $PH/02-short.png 780x"
-  h=${out##*x}
-  [ "$h" -ge 240 ] && [ "$h" -le 1688 ]
+@test "a short page becomes one picture no taller than a screen; a one-line page's picture ends near the text" {
+  local c name max
+  printf '<!doctype html><meta name="viewport" content="width=device-width"><p id="o"></p><script>document.getElementById("o").textContent=innerWidth+" "+devicePixelRatio+" "+matchMedia("(max-width:400px)").matches</script>' > "$PH/02-short.html"
+  printf '<!doctype html><meta name="viewport" content="width=device-width"><p>one line</p>' > "$PH/02b-one.html"
+  for c in "02-short 1688" "02b-one 599"; do
+    read -r name max <<<"$c"
+    echo "case: $name"
+    shoot "$name" html "$PH/$name.html"
+    has "$out" "png $PH/$name.png 780x"
+    h=${out##*x}
+    [ "$h" -ge 240 ] && [ "$h" -le "$max" ]
+  done
 }
 
 # bats test_tags=feature:phone-pictures
-@test "the picture of a one-line page ends near the text, with no blank screen below it" {
-  printf '<!doctype html><meta name="viewport" content="width=device-width"><p>one line</p>' > "$PH/one.html"
-  shoot 02b-one html "$PH/one.html"
-  has "$out" "png $PH/02b-one.png 780x"
-  h=${out##*x}
-  [ "$h" -ge 240 ] && [ "$h" -lt 600 ]
-}
-
-# bats test_tags=feature:phone-pictures
-@test "a Markdown file becomes a phone-width picture" {
+@test "a Markdown file, a long text file, a range of its lines and a web address each become phone-width pictures" {
   printf '# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- item\n' > "$PH/doc.md"
-  shoot 03-md md "$PH/doc.md"
-  has "$out" "png $PH/03-md.png 780x"
-}
-
-# bats test_tags=feature:phone-pictures
-@test "a long text file is cut into phone screens" {
   seq 1 400 > "$PH/long.txt"
-  shoot 04-text text "$PH/long.txt"
-  has "$out" "png $PH/04-text-p1.png 780x1688"
-}
-
-# bats test_tags=feature:phone-pictures
-@test "a range of lines of a text file becomes a picture" {
-  seq 1 400 > "$PH/long.txt"
-  shoot 05-range text "$PH/long.txt" 10-12
-  has "$out" "png $PH/05-range.png 780x"
+  three_screens
+  local c name want
+  for c in "03-md|03-md.png 780x|md|$PH/doc.md" "04-text|04-text-p1.png 780x1688|text|$PH/long.txt" \
+      "05-range|05-range.png 780x|text|$PH/long.txt|10-12" "07-url|07-url-p3.png 780x1224|url|file://$PH/three.html"; do
+    local IFS='|'; set -- $c; unset IFS
+    name="$1"; want="$2"; shift 2
+    echo "case: $*"
+    shoot "$name" "$@"
+    has "$out" "png $PH/$want"
+  done
 }
 
 tall() { size "$1" | cut -dx -f2; }
@@ -144,13 +136,6 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
   assert_equal "$rc" 0
   run cat "$PH/06b-colour.html"
   assert_output --partial '<span style="color:#3a3">green</span>'
-}
-
-# bats test_tags=feature:phone-pictures
-@test "a web address becomes phone-width pictures" {
-  three_screens
-  shoot 07-url url "file://$PH/three.html"
-  has "$out" "png $PH/07-url-p3.png 780x1224"
 }
 
 # bats test_tags=feature:phone-pictures

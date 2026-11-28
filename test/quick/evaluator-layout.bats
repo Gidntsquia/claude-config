@@ -17,16 +17,12 @@ code_lines() {
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "the shared evaluator tools are in local-tools/common" {
-  for f in evshow.sh evshow_watch.py evshow_noflash.py evsession.sh file-page.sh md2html.py phone-shot.sh phone-shot.mjs; do
-    assert_file_exist "$LT/common/$f"
+@test "the shared evaluator tools are in local-tools/common, the Mac-only page makers in local-tools/macos" {
+  for f in common/evshow.sh common/evshow_watch.py common/evshow_noflash.py common/evsession.sh common/file-page.sh \
+      common/md2html.py common/phone-shot.sh common/phone-shot.mjs macos/phone-bidi.py macos/termpage.py; do
+    echo "case: $f"
+    assert_file_exist "$LT/$f"
   done
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "the Mac-only page makers are in local-tools/macos" {
-  assert_file_exist "$LT/macos/phone-bidi.py"
-  assert_file_exist "$LT/macos/termpage.py"
 }
 
 # bats test_tags=feature:evaluator-tools

@@ -91,25 +91,19 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
 }
 
 # bats test_tags=feature:statusline
-@test "statusline: an ordinary session shows the plain mascot of its theme" {
-  # session id "s1" rolls above every easter egg band
-  roll="$(printf '%s' s1 | cksum | awk '{print $1 % 10000}')"
-  [ "$roll" -ge 1245 ]
-  line '"session_id":"s1"'
-  assert_output --partial "🦑 my-project"
-  CLAUDE_STATUSLINE_THEME=Plane line '"session_id":"s1"'
-  assert_output --partial "✈️ my-project"
-}
-
-# bats test_tags=feature:statusline
-@test "statusline: a session that rolls an easter egg shows that egg in its theme" {
-  # session id "s19" rolls into the 455-575 band: the octopus, and the prop plane in the plane theme
-  roll="$(printf '%s' s19 | cksum | awk '{print $1 % 10000}')"
-  [ "$roll" -ge 455 ] && [ "$roll" -lt 575 ]
-  line '"session_id":"s19"'
-  assert_output --partial "🐙 my-project"
-  CLAUDE_STATUSLINE_THEME=plane line '"session_id":"s19"'
-  assert_output --partial "🛩️ my-project"
+@test "statusline: an ordinary session shows the plain mascot of its theme, one that rolls an easter egg shows that egg" {
+  # "s1" rolls above every easter egg band; "s19" into the 455-575 band: the octopus, the prop plane in the plane theme
+  local c id lo hi squid plane
+  for c in "s1 1245 10000 🦑 ✈️" "s19 455 575 🐙 🛩️"; do
+    read -r id lo hi squid plane <<<"$c"
+    echo "case: $id"
+    roll="$(printf '%s' "$id" | cksum | awk '{print $1 % 10000}')"
+    [ "$roll" -ge "$lo" ] && [ "$roll" -lt "$hi" ]
+    line "\"session_id\":\"$id\""
+    assert_output --partial "$squid my-project"
+    CLAUDE_STATUSLINE_THEME=plane line "\"session_id\":\"$id\""
+    assert_output --partial "$plane my-project"
+  done
 }
 
 # bats test_tags=feature:statusline
