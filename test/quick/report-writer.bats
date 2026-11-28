@@ -98,70 +98,46 @@ tokens=1234567.0"
 }
 
 # bats test_tags=feature:report-writer
-@test "build refuses to read a figure from a data file the writer made inside the report folder" {
+@test "build refuses to read a figure from a file the writer made, in the report folder or beside it" {
+  local f
   printf '[{"name": "slow", "seconds": 1}]\n' >"$OUT/tally.json"
-  replace "$OUT/numbers.json" '"file": "runs.json", "field": "[name=slow]' '"file": "../report/tally.json", "field": "[name=slow]'
-  run build --no-cards
-  assert_success
-  assert_output --partial "numbers: old_s: file ../report/tally.json is a writer-made data file"
-  run values
-  assert_output --partial "old_s=None"
-}
-
-# bats test_tags=feature:report-writer
-@test "build refuses to read a figure from a file outside the data folder" {
   printf '[{"name": "slow", "seconds": 1}]\n' >"$WORK/side.json"
-  replace "$OUT/numbers.json" '"file": "runs.json", "field": "[name=slow]' '"file": "../side.json", "field": "[name=slow]'
-  run build --no-cards
-  assert_success
-  assert_output --partial "numbers: old_s: file ../side.json is a writer-made data file"
-  run values
-  assert_output --partial "old_s=None"
+  for f in ../report/tally.json ../side.json; do
+    echo "case: $f"
+    cp "$FIX/tiny/report/numbers.json" "$OUT/numbers.json"
+    replace "$OUT/numbers.json" '"file": "runs.json", "field": "[name=slow]' "\"file\": \"$f\", \"field\": \"[name=slow]"
+    run build --no-cards
+    assert_success
+    assert_output --partial "numbers: old_s: file $f is a writer-made data file"
+    run values
+    assert_output --partial "old_s=None"
+  done
 }
 
 # bats test_tags=feature:report-writer
-@test "build stops on a figure the numbers file does not have" {
-  replace "$OUT/report.md" "over {tokens}" "over {nothing}"
-  run build --no-cards
-  assert_failure
-  assert_output --partial "build.py: unknown figure {nothing}"
-  assert_file_not_exist "$OUT/report.html"
-}
+@test "build stops, writing no page, on a report it cannot draw truthfully" {
+  local old=() new=() say=() i=0
+  # stops <text in report.md> <what replaces it> <what build says>
+  stops() { old[${#old[@]}]="$1"; new[${#new[@]}]="$2"; say[${#say[@]}]="$3"; }
+  stops "over {tokens}" "over {nothing}" "build.py: unknown figure {nothing}"
+  stops ";; old | {old_s}" ";; old | 12.5" "::table cell '12.5' holds a typed digit"
+  stops ";; old | {old_s}" ";; old" "::table row 'old' has 1 cells, the header has 2"
+  stops "::checker off" "::split old_s | new_mean saved_share
 
-# bats test_tags=feature:report-writer
-@test "build stops on a digit typed into a table cell" {
-  replace "$OUT/report.md" ";; old | {old_s}" ";; old | 12.5"
-  run build --no-cards
-  assert_failure
-  assert_output --partial "::table cell '12.5' holds a typed digit"
-}
+::checker off" "::split old_s: segments new_mean + saved_share sum to 10.66, total is 12.5 (-14.7%, more than 1% off)"
+  stops "::checker off" "::pair left=old_s right=new_mean | rows=run7
 
-# bats test_tags=feature:report-writer
-@test "build stops on a table row with the wrong number of cells" {
-  replace "$OUT/report.md" ";; old | {old_s}" ";; old"
-  run build --no-cards
-  assert_failure
-  assert_output --partial "::table row 'old' has 1 cells, the header has 2"
-}
-
-# bats test_tags=feature:report-writer
-@test "build stops on a split bar whose parts do not add up to its total" {
-  replace "$OUT/report.md" "::checker off" "::split old_s | new_mean saved_share
-
-::checker off"
-  run build --no-cards
-  assert_failure
-  assert_output --partial "::split old_s: segments new_mean + saved_share sum to 10.66, total is 12.5 (-14.7%, more than 1% off)"
-}
-
-# bats test_tags=feature:report-writer
-@test "build stops on a side-by-side card label that holds a digit" {
-  replace "$OUT/report.md" "::checker off" "::pair left=old_s right=new_mean | rows=run7
-
-::checker off"
-  run build --no-cards
-  assert_failure
-  assert_output --partial "::pair row label 'run7' holds a digit; name it in words"
+::checker off" "::pair row label 'run7' holds a digit; name it in words"
+  while [ "$i" -lt "${#old[@]}" ]; do
+    echo "case: ${new[$i]}"
+    cp "$FIX/tiny/report/report.md" "$OUT/report.md"
+    replace "$OUT/report.md" "${old[$i]}" "${new[$i]}"
+    run build --no-cards
+    assert_failure
+    assert_output --partial "${say[$i]}"
+    assert_file_not_exist "$OUT/report.html"
+    i=$((i + 1))
+  done
 }
 
 # bats test_tags=feature:report-writer

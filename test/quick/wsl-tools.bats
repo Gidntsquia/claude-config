@@ -208,25 +208,17 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
 }
 
 # bats test_tags=feature:wsl-tools
-@test "GAME_GUARD=off allows everything without asking Windows" {
+@test "with GAME_GUARD=off, or off WSL, the game guard allows everything without asking Windows" {
   as_wsl
-  export STUB_GAME=deadlock GAME_GUARD=off
-  run /bin/bash "$T/game-guard.sh" win.sh show Demo
-  assert_failure 1
-  assert_output ""
-  run cat "$STUB_LOG"
-  assert_output ""
-}
-
-# bats test_tags=feature:wsl-tools
-@test "game guard reports no game on a machine that is not WSL" {
-  as_wsl
-  export STUB_WSL=0 STUB_GAME=deadlock
-  run /bin/bash "$T/game-guard.sh" win.sh show Demo
-  assert_failure 1
-  assert_output ""
-  run cat "$STUB_LOG"
-  assert_output ""
+  local c
+  for c in "GAME_GUARD=off" "STUB_WSL=0"; do
+    echo "case: $c"
+    run env STUB_GAME=deadlock "$c" /bin/bash "$T/game-guard.sh" win.sh show Demo
+    assert_failure 1
+    assert_output ""
+    run cat "$STUB_LOG"
+    assert_output ""
+  done
 }
 
 # bats test_tags=feature:wsl-tools
@@ -255,29 +247,21 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
 }
 
 # bats test_tags=feature:wsl-tools
-@test "win.sh will not show a window while a game is running" {
+@test "win.sh will not show a window, or move on to the next, while a game is running" {
   as_wsl
   export EVSHOW_STATE="$BATS_TEST_TMPDIR/state" STUB_GAME=project8
-  run /bin/bash "$T/win.sh" show Demo 0 0 800 600
-  assert_failure 3
-  assert_output --partial "not shown: a full-screen game is running (game-guard.sh)"
-  run cat "$STUB_LOG"
-  refute_output --partial "winctl.ps1"
-  run cat "$DEFERRED"
-  assert_output --partial "refused: win.sh show Demo 0 0 800 600"
-}
-
-# bats test_tags=feature:wsl-tools
-@test "win.sh will not move on to the next window while a game is running" {
-  as_wsl
-  export EVSHOW_STATE="$BATS_TEST_TMPDIR/state" STUB_GAME=project8
-  run /bin/bash "$T/win.sh" next 1001 Demo
-  assert_failure 3
-  assert_output --partial "not shown: a full-screen game is running (game-guard.sh)"
-  run cat "$STUB_LOG"
-  refute_output --partial "winctl.ps1"
-  run cat "$DEFERRED"
-  assert_output --partial "refused: win.sh next 1001 Demo"
+  local c
+  for c in "show Demo 0 0 800 600" "next 1001 Demo"; do
+    echo "case: $c"
+    # shellcheck disable=SC2086
+    run /bin/bash "$T/win.sh" $c
+    assert_failure 3
+    assert_output --partial "not shown: a full-screen game is running (game-guard.sh)"
+    run cat "$STUB_LOG"
+    refute_output --partial "winctl.ps1"
+    run cat "$DEFERRED"
+    assert_output --partial "refused: win.sh $c"
+  done
 }
 
 # bats test_tags=feature:wsl-tools
