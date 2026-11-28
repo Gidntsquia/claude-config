@@ -22,12 +22,16 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   never 'best reading\|--effort'
 }
 
-# old: step: 'Drop it' -> the confirm question for the rest
-@test "answering 'Drop it' moves on to the confirm question" {
+@test "an answer that settles the open question leads to the confirm question" {
+  echo "case: worker zzqx confirm | Drop it"
   step 'worker zzqx confirm | Drop it'
   asks 'Run?'
   says 'Replace this session with: claude --agent worker "." --name "worker: repo (sonnet)"'
   says "--step 'worker confirm | '"
+  echo "case: fable low confirm | worker"
+  step 'fable low confirm | worker'
+  asks 'Run?'
+  says '--model fable --effort low'
 }
 
 # old: step: 'Part of the prompt' -> word moved into the prompt
@@ -42,8 +46,18 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   assert_output 'Reply exactly `nothing changed` and stop.'
 }
 
-# old: step: unsure word dropped, no confirm -> the script schedules at once
-@test "without 'confirm', dropping the unclear word schedules at once" { step 'worker zzqx in 10m | Drop it'; scheduled; }
+@test "once nothing is left to ask the script schedules the run itself, and later answers are not read" {
+  local c
+  for c in 'worker zzqx in 10m | Drop it' 'fable low in 10m | worker'; do
+    echo "case: $c"
+    step "$c"; scheduled
+  done
+  unset RUN_AGENT_NOW
+  for c in 'worker in 10m confirm | Yes' 'worker in 10m confirm | Yes | ignored'; do
+    echo "case: $c"
+    step "$c"; scheduled
+  done
+}
 
 # old: step: three answers without a run -> nothing changed + type by hand
 @test "after three unusable answers nothing changes and you are told to type it by hand" {
@@ -52,29 +66,16 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   has "$output" '^type it by hand'
 }
 
-# old: step: no agent -> agent question
-@test "with no agent named, the question is which agent" {
+@test "with no agent named, even for a prompt alone, the question is which agent" {
+  echo "case: fable low"
   step 'fable low'
   asks Agent
   says "--step 'fable low | '<the chosen agent name>"
-}
-
-# old: step: prompt only -> agent question, no usage line
-@test "a prompt alone asks which agent instead of printing usage" {
+  echo 'case: "fix it"'
   step '"fix it"'
   asks Agent
   no grep -q '^usage' <<<"$output"
 }
-
-# old: step: agent answer -> confirm
-@test "the agent answer leads to the confirm question" {
-  step 'fable low confirm | worker'
-  asks 'Run?'
-  says '--model fable --effort low'
-}
-
-# old: step: agent answer, no confirm -> scheduled at once
-@test "without 'confirm', the agent answer schedules at once" { step 'fable low in 10m | worker'; scheduled; }
 
 # old: step: session 'tomorrow at 1am' -> one Schedule? question
 @test "'tomorrow at 1am' with confirm asks one Schedule? question" {
@@ -112,18 +113,6 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   asks 'Schedule?'
   says 'at 3:00 PM ET (in 45h, in 45h 0m)'
   says "--step 'worker fable low confirm in 45h | '"
-}
-
-# old: step: Yes -> the script schedules (no command handed to haiku)
-@test "answering Yes makes the script schedule the run itself" {
-  unset RUN_AGENT_NOW
-  step 'worker in 10m confirm | Yes'; scheduled
-}
-
-# old: step: answers after a run are not read
-@test "answers after the run is scheduled are ignored" {
-  unset RUN_AGENT_NOW
-  step 'worker in 10m confirm | Yes | ignored'; scheduled
 }
 
 # old: step: no model typed -> 'model: sonnet (default; type fable/opus to change)' and (sonnet, default)
