@@ -4,6 +4,7 @@
 
 ### One test command and written records 🧪
 
+- Tests with one setup that differed only in input are now one looped test each, in every test file: 666 tests became 578, all 78 planted faults are caught on a Mac (restore-sessions `apply.sh` now runs under bash 3.2), and `test/review.md` is one table per feature.
 - `test/run` is the one test command, here and in CI: quick, machine and docker tiers on bats, ending `PASS <n> tests` or `FAIL <failed> of <n>`. The old `test/*.sh` scripts are gone.
 - `test/features.txt` lists every feature; a test belongs to one by its tag, and a run fails when a feature has no test. A failing run names each failed test: `FAILED <feature>: <test name>`.
 - `test/review.md` gives every test a verdict and a reason, one table per feature; 10 duplicate tests were deleted and 59 merged into 18 (805 tests to 757).

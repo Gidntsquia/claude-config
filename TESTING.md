@@ -5,7 +5,7 @@
 | Lint, before any test | a fixed wait, the network, your real home or a fixed port made tests flaky or unsafe | refused by rule: the run fails |
 | Tiers | quick must run anywhere in minutes; real tools and Docker are slower and not on every system | quick, machine, docker |
 | Feature tags | a failure names the feature, and a feature whose last test is deleted fails the run | 26 of 26 features |
-| Planted faults (`bin/release/faults`) | a test that stays green when its feature is broken proves nothing | 77 of 78 planted faults caught |
+| Planted faults (`bin/release/faults`) | a test that stays green when its feature is broken proves nothing | 78 of 78 planted faults caught |
 | Old bugs replayed (`bin/release/redgreen.sh`) | a past error's test must fail again when its fix is taken out | 12 of 12 went red with the fix removed (12 have a test) |
 | Repeated runs (`bin/release/repeat <n>`) | a test that passes only sometimes, or only in one order, is found before you are | 10 of 10 shuffled runs agreed |
 | Stand-in comparisons (`standin:<id>`) | 11 errors reached a real Mac because a stand-in differed from the tool it stood for | 17 compared in the machine tier |
@@ -15,7 +15,7 @@
 |---|---|
 | install.sh linked hooks/usage-guard to itself on an older install | updating a pre-v1.3 layout: hooks becomes a real folder of links and the clone keeps its own |
 | a missing guard script blocked every tool | usage-guard script missing: each of the 7 hook commands exits 0 |
-| a moved clone's broken links were counted as the user's own files | moved clone: plain ./install.sh from the new path relinks everything and calls nothing yours |
+| a moved clone's broken links were counted as the user's own files | moved clone, with or without claude-config.json: plain ./install.sh from the new path relinks everything and calls nothing yours |
 | a pull would have taken away iTerm2's preferences | update from v1.2.1: iTerm2 points at the clone until install.sh runs, and not after |
 | --check failed on kept untracked files | your own files: an untracked file with a personal path is a warning naming it, not a failure |
 | the run-agent tests failed on macOS's BSD tools | an agent's run with no pane left waits, opening no window, session or claude |
@@ -28,21 +28,21 @@
 
 | Feature | checks on main | tests after the port (ab957fb) | now | Feature | main | port | now |
 |---|---|---|---|---|---|---|---|
-| install | 276 | 111 | 107 | weekly-roundup | 18 | 18 | 21 |
-| user-settings | in install | in install | 8 | defer-artifact | 16 | 0 | 5 |
-| updates | in install | in install | 45 | update-by-claude | 0 | 0 | 3 |
-| install-check | in install | in install | 23 | statusline | 0 | 0 | 10 |
-| installed-text | 3 | 3 | 4 | agent-prompts | 0 | 0 | 13 |
-| run-agent | 329 | 275 | 178 | terminal-setup | 19 | 18 | 9 |
-| usage-api | 3 | 2 | 4 | phone-pictures | in evaluator-tools | 11 | 15 |
-| evaluator-tools | 140 | 71 | 73 | wsl-tools | 2 | 0 | 33 |
+| install | 276 | 111 | 95 | weekly-roundup | 18 | 18 | 21 |
+| user-settings | in install | in install | 6 | defer-artifact | 16 | 0 | 5 |
+| updates | in install | in install | 33 | update-by-claude | 0 | 0 | 3 |
+| install-check | in install | in install | 21 | statusline | 0 | 0 | 9 |
+| installed-text | 3 | 3 | 4 | agent-prompts | 0 | 0 | 12 |
+| run-agent | 329 | 275 | 140 | terminal-setup | 19 | 18 | 9 |
+| usage-api | 3 | 2 | 4 | phone-pictures | in evaluator-tools | 11 | 11 |
+| evaluator-tools | 140 | 71 | 63 | wsl-tools | 2 | 0 | 31 |
 | windows-install | in install | 0 | 8 | helper | 0 | 0 | 13 |
-| usage-guard | 286 | 0 | 9 | assistant | 0 | 0 | 15 |
-| report-writer | 0 | 0 | 34 | doc-skills | 0 | 0 | 11 |
+| usage-guard | 286 | 0 | 9 | assistant | 0 | 0 | 13 |
+| report-writer | 0 | 0 | 29 | doc-skills | 0 | 0 | 11 |
 | restore-sessions | 0 | 0 | 32 | context-trims | 0 | 0 | 6 |
-| test-speedup | 0 | 0 | 18 | test-runner | 0 | 11 | 61 |
+| test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 51 |
 
-Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 02:17 AM ET on Darwin, commit 26853e3 with uncommitted changes; old bugs 2026-11-28 01:22 AM ET on Darwin, commit 26853e3; repeat 2026-11-28 03:01 AM ET on Darwin, commit 62a1d61. Faults not caught: restore-sessions/resume-without-model.
+Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 01:13 PM ET on Darwin, commit da20036; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat 2026-11-28 02:24 PM ET on Darwin, commit d906320.
 <!-- trust-report:end -->
 
 ## Run the tests
