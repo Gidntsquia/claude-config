@@ -63,14 +63,6 @@ jobs:
           irm https://claude.ai/install.ps1 | iex
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      # macOS: the machine tier runs beside the quick tier, two files at a time. Its long files wait on a download
-      # and on Firefox, and quick tests live in homes of their own, so the two do not meet.
-      - name: start test/run machine (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          TEST_JOBS=2 nohup test/run machine > "$RUNNER_TEMP/machine.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/machine.pid"
-
       - name: test/run quick
         env:
           MSYS: winsymlinks:nativestrict   # Git Bash: real symlinks, as install.sh makes them
@@ -78,19 +70,11 @@ jobs:
           TEST_JOBS: ${{ runner.os == 'Windows' && '6' || '4' }}
         run: test/run quick
 
-      - name: test/run machine (macOS, started beside the quick tier)
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        timeout-minutes: 20
-        run: |
-          # the step before started it; a shell cannot wait for another shell's child, so watch the pid
-          pid="$(cat "$RUNNER_TEMP/machine.pid")"
-          while kill -0 "$pid" 2>/dev/null; do sleep 1; done
-          cat "$RUNNER_TEMP/machine.log"
-          [ "$(tail -n 1 "$RUNNER_TEMP/machine.log" | cut -c1-5)" = "PASS " ]
-
-      # The real tools: the keychain, the usage API over TLS, iTerm2 (on macOS in the step above).
+      # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test
+      # changes the runner account's real iTerm2 preferences and ~/.claude. Not beside the quick tier: on the
+      # 3-core macOS runner that made a scheduled run wake 21 s late.
       - name: test/run machine
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         timeout-minutes: 20
         run: test/run machine
 

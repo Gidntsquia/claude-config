@@ -20,7 +20,9 @@ ra_setup() {
   S="$RA_SRC/run-agent.sh"
   SOCK="run-agent-test-$$-$BATS_TEST_NUMBER"
   export RUN_AGENT_TEST=1 RUN_AGENT_TEST_DIR="$T" RUN_AGENT_HOME="$T/home" TMUX_TMPDIR="$T"
-  export RUN_AGENT_HUMAN=1 PYTHONDONTWRITEBYTECODE=1 SHELL=/bin/sh TERM=xterm-256color
+  export RUN_AGENT_HUMAN=1 SHELL=/bin/sh TERM=xterm-256color
+  # no __pycache__ in the scripts folder: on macOS temp_home sends compiled modules to a cache of the test file's
+  if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then export PYTHONDONTWRITEBYTECODE=1; fi
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
   mkdir -p "$T/repo/sub" "$T/sibling" "$T/my project" "$T/bin" "$T/agents" "$T/path"
   for a in worker:sonnet planner:fable evaluator:opus helper:opus; do
