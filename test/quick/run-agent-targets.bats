@@ -15,16 +15,12 @@ parsed() {
 under_claude() { (exec -a claude bash -c "$2; true" _ --agent "$1" --model opus --effort high); }
 no_model_flags() { no grep -q -- '--model\|--effort\|opus\|high' <<<"$1"; }
 
-# old: target: split parsed
-@test "'split' after a launch asks for a split" {
+@test "'split' and 'new window' after a launch are targets; 'after window' stays a time" {
+  echo 'case: planner "Plan A" in /tmp split'
   parsed 'planner "Plan A" in /tmp split' "d['target']=='split' and '--target split' in d['run'] and d['dir']=='/tmp' and not d['unsure']"
-}
-
-# old: target: new window parsed
-@test "'new window' after a launch asks for a new window" { parsed 'worker new window' "d['target']=='window'"; }
-
-# old: target: 'after window' stays a time
-@test "'after window' is read as a time, not as a window target" {
+  echo "case: worker new window"
+  parsed 'worker new window' "d['target']=='window'"
+  echo "case: worker after window"
   parsed 'worker after window' "'target' not in d and d['at_text']=='after window'"
 }
 
@@ -58,20 +54,22 @@ no_model_flags() { no grep -q -- '--model\|--effort\|opus\|high' <<<"$1"; }
   has "$(ra --next evaluator phone)" '^Next, .*evaluator on your phone:$'
 }
 
-# old: next worker: no model/effort even from an opus high session
-@test "the next worker lines carry no model or effort from the running session" {
-  local out; out="$(under_claude evaluator "'$S' --next worker .")"
+@test "the next step's lines carry no model or effort from the running session, whichever agent is next" {
+  local out
+  echo "case: worker"
+  out="$(under_claude evaluator "'$S' --next worker .")"
   assert_equal "$(printf '%s\n' "$out" | wc -l)" 3
   has "$out" '^Next, after reading this eval, rerun the worker'
   grep -qx '/run-agent worker "."' <<<"$out"
   grep -qx 'Without run-agent: CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1 claude --agent worker "."' <<<"$out"
-}
-
-# old: next evaluator: no model/effort even from an opus high session
-@test "the next evaluator lines carry no model or effort from the running session" {
-  local out; out="$(under_claude worker "'$S' --next evaluator .")"
+  echo "case: evaluator"
+  out="$(under_claude worker "'$S' --next evaluator .")"
   grep -qx '/run-agent evaluator "."' <<<"$out"
   grep -qx 'Without run-agent: claude --agent evaluator "."' <<<"$out"
+  echo "case: planner"
+  next_named planner
+  echo "case: helper"
+  next_named helper
 }
 
 # next_named <agent>
@@ -81,12 +79,6 @@ next_named() {
   grep -qx "Without run-agent: claude --agent $1 \"Replan based on plans/EVAL.md\"" <<<"$out"
   no_model_flags "$out"
 }
-
-# old: next planner: no model/effort even from an opus high session
-@test "the next planner lines carry no model or effort from the running session" { next_named planner; }
-
-# old: next helper: no model/effort even from an opus high session
-@test "the next helper lines carry no model or effort from the running session" { next_named helper; }
 
 reason() { python3 -c "import json,sys; print(json.loads(sys.argv[1])['reason'])" "$1"; }
 

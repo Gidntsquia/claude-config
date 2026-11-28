@@ -98,14 +98,13 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   assert_equal "$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['run_at'])" "$RUN_AGENT_HOME/done/$ID.json")" "$R"
 }
 
-# old: sched: API moved to run_at + 18000 before firing, until +60 s -> fired at run_at, no wait, no skip (4 s after due) | sched: #n scheduled at the live reset | sched: #n ran claude in the pane | sched: #5 run_at unchanged by the later API answer
+# old: sched: API moved to run_at + 18000 before firing, until +60 s and until +21600 s -> fired at run_at, no wait, no skip
 # bats test_tags=escape:3
 @test "a window run fires at its stored time although the API moved on, until 60 s later" {
+  echo "case: until 60 s later"
   window_run_fires_at_its_time 60
-}
-
-# old: sched: API moved to run_at + 18000 before firing, until +21600 s -> fired at run_at, no wait, no skip (4 s after due) | sched: #6 run_at unchanged by the later API answer | sched: window run fires at its stored run_at (until +21600 s)
-@test "a window run fires at its stored time although the API moved on, until 6 h later" {
+  echo "case: until 6 h later"
+  : > "$RA_OUT"
   window_run_fires_at_its_time 21600
 }
 
@@ -139,19 +138,15 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   no_jobs
 }
 
-# old: sched: --need-tmux with the API down -> scheduled at now + 5 h
-@test "--need-tmux with the usage API down still schedules the run" {
-  in_tmux
-  RUN_AGENT_USAGE_FILE="$T/none.json" run ra worker '.' --at 0 --at-text 'after window' --window --need-tmux
-  assert_success
-  has "$output" "^Relaunch: .* ET (job #[0-9]*)\$"
-}
-
-# old: sched: --need-tmux Relaunch line (scheduled)
-@test "--need-tmux ends with the Relaunch line when it schedules" {
+@test "--need-tmux inside tmux schedules and ends with the Relaunch line, with the usage API answering or down" {
   in_tmux
   local R; R=$(( $(date +%s) + 600 )); usage_at "$R"
+  echo "case: the API answers"
   run ra worker '.' --at "$R" --at-text 'after window' --window --need-tmux
+  assert_success
+  has "$(printf '%s\n' "$output" | tail -n 1)" "^Relaunch: .* ET (job #[0-9]*)\$"
+  echo "case: the API is down"
+  RUN_AGENT_USAGE_FILE="$T/none.json" run ra worker '.' --at 0 --at-text 'after window' --window --need-tmux
   assert_success
   has "$(printf '%s\n' "$output" | tail -n 1)" "^Relaunch: .* ET (job #[0-9]*)\$"
 }

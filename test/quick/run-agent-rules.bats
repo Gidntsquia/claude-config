@@ -8,24 +8,16 @@ teardown() { ra_teardown; }
 
 rules() { python3 "$RA_FIX/rules.py" "$REPO" "$1"; }
 
-# old: rules: pogo incident 1 (clone path run-agent.sh ... | tail) is allowed
-@test "scheduling with the clone's path, piped to tail, needs no permission" { assert_equal "$(rules pogo1)" ok; }
+@test "run-agent's own commands need no permission: the clone's path piped to tail, cd first, bash on a script, the shell command" {
+  echo "case: pogo1"; assert_equal "$(rules pogo1)" ok
+  echo "case: pogo2"; assert_equal "$(rules pogo2)" ok
+  echo "case: other"; assert_equal "$(rules other)" "$(printf 'ok\nok\nok\nok')"
+}
 
-# old: rules: pogo incident 2 (cd; ~/.claude run-agent.sh ...; --jobs | tail) is allowed
-@test "cd, then scheduling and listing through the installed script, needs no permission" { assert_equal "$(rules pogo2)" ok; }
-
-# old: rules: slay-the-spire incident: run-agent parts allowed, only 'export PATH' and 'dotnet test' are not (its own rules)
-@test "in a mixed command only the parts that are not run-agent's ask for permission" {
+@test "only what is not run-agent's asks for permission: the other parts of a mixed command, a prefix before the program" {
+  echo "case: slay"
   assert_equal "$(rules slay)" 'blocked: export PATH=$HO''ME/.dotnet:$PATH / dotnet test src/Advisor.Tests 2>&1'
-}
-
-# old: rules: bash <scripts>/test.sh, run-agent jobs, ~/.local/bin/run-agent are allowed
-@test "bash on a run-agent script and both forms of the shell command need no permission" {
-  assert_equal "$(rules other)" "$(printf 'ok\nok\nok\nok')"
-}
-
-# old: rules: a prefix before the program is not covered (no * before the program)
-@test "something put in front of run-agent still asks for permission" {
+  echo "case: envprefix"
   has "$(rules envprefix)" '^blocked: env X=1 .*run-agent\.sh --jobs$'
 }
 
