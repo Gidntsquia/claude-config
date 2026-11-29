@@ -16,25 +16,33 @@ dir="${1:?usage: apply.sh DIR}"
 ops="$dir/ops.tsv"; [ -f "$ops" ] || { echo "apply.sh: no $ops (run plan.sh first)" >&2; exit 2; }
 log="$dir/actions.log"; : > "$log"
 L=(); [ -n "${RS_TMUX_L:-}" ] && L=(-L "$RS_TMUX_L")
-tm() { printf '%s tmux %s\n' "$(date '+%H:%M:%S %Z')" "${L[*]} $*" >> "$log"; tmux "${L[@]}" "$@"; }
+# bash 3.2 (macOS) under set -u calls an empty array unbound, hence ${L[@]+...}
+tmx() { tmux ${L[@]+"${L[@]}"} "$@"; }
+tm() { printf '%s tmux %s\n' "$(date '+%H:%M:%S %Z')" "${L[*]-} $*" >> "$log"; tmx "$@"; }
 WIN="$HOME/.claude/local-tools/win.sh"
 WTP="${RS_WT_PROFILE:-Ubuntu}"
 WT="$(command -v wt.exe || bash "$HOME/.claude/local-tools/win-app.sh" --path wt || echo wt.exe)"
 PET="$(command -v terminal-pet || echo "$HOME/.cargo/bin/terminal-pet")"
-declare -A key win   # plan key -> pane id; "S:W" -> window id
+# Two lookups kept as lines of "<map> <name><TAB><value>", the last line for a name winning (bash 3.2 has no
+# declare -A): key, plan key -> pane id; win, "S:W" -> window id.
+MAP=""
+mset() { MAP="$MAP$1 $2	$3
+"; }
+mget() { printf '%s' "$MAP" | awk -F'\t' -v k="$1 $2" '$1 == k { v = $2 } END { printf "%s", v }'; }
 : > "$dir/wt.tsv"; warn=()
 
 wid() {  # S:W -> window id (resolved once); fails if the window does not exist, since an empty -t means the
   # current window and would put everything there
-  [ -n "${win[$1]:-}" ] || win[$1]=$(tm list-windows -t "=${1%%:*}" -F '#{window_index} #{window_id}' 2>/dev/null |
+  local w; w=$(mget win "$1")
+  [ -n "$w" ] || w=$(tm list-windows -t "=${1%%:*}" -F '#{window_index} #{window_id}' 2>/dev/null |
     awk -v w="${1#*:}" '$1 == w { print $2 }')
-  [ -n "${win[$1]:-}" ] && printf '%s' "${win[$1]}"
+  [ -n "$w" ] && printf '%s' "$w"
 }
 pid_of() {  # plan key -> pane id (existing panes use their %id as key)
-  case "$1" in new:*) printf '%s' "${key[$1]:-}" ;; *) printf '%s' "$1" ;; esac
+  case "$1" in new:*) mget key "$1" ;; *) printf '%s' "$1" ;; esac
 }
 ready() {  # wait (max 5 s) until a pane's shell has drawn its prompt, so typed keys are not echoed early
-  for _ in $(seq 1 25); do [ -n "$(tmux "${L[@]}" capture-pane -p -t "$1" 2>/dev/null | tr -d '[:space:]')" ] && return; sleep 0.2; done
+  for _ in $(seq 1 25); do [ -n "$(tmx capture-pane -p -t "$1" 2>/dev/null | tr -d '[:space:]')" ] && return; sleep 0.2; done
 }
 hwnds() { [ -x "$WIN" ] && "$WIN" find "$1" 2>&1 | awk '$1 ~ /^[0-9]+$/ && !/ windows? match/ { print $1 }'; }   # every window titled $1
 open_wt() {  # open_wt SESSION TITLE LABEL: a Windows Terminal window attached to tmux SESSION, raised to the front
@@ -42,11 +50,11 @@ open_wt() {  # open_wt SESSION TITLE LABEL: a Windows Terminal window attached t
   old_h=" $(hwnds "$t" | tr '\n' ' ') "   # windows with this title from an earlier run are not ours
   if [ -n "${RS_NO_WT:-}" ]; then printf '%s\t%s\t\tskipped (RS_NO_WT)\n' "$label" "$t" >> "$dir/wt.tsv"; return; fi
   printf '%s wt.exe -w new -p "%s" --title "%s" --suppressApplicationTitle wsl.exe -d %s -- tmux %s attach -t %s\n' \
-    "$(date '+%H:%M:%S %Z')" "$WTP" "$t" "${WSL_DISTRO_NAME:-Ubuntu}" "${L[*]}" "$1" >> "$log"
+    "$(date '+%H:%M:%S %Z')" "$WTP" "$t" "${WSL_DISTRO_NAME:-Ubuntu}" "${L[*]-}" "$1" >> "$log"
   "$WT" -w new -p "$WTP" --title "$t" --suppressApplicationTitle \
-    wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" -- tmux "${L[@]}" attach -t "=$1" >/dev/null 2>&1
-  for _ in $(seq 1 30); do [ -n "$(tmux "${L[@]}" list-clients -t "=$1" 2>/dev/null)" ] && break; sleep 0.5; done
-  attached=$([ -n "$(tmux "${L[@]}" list-clients -t "=$1" 2>/dev/null)" ] && echo yes || echo no)
+    wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" -- tmux ${L[@]+"${L[@]}"} attach -t "=$1" >/dev/null 2>&1
+  for _ in $(seq 1 30); do [ -n "$(tmx list-clients -t "=$1" 2>/dev/null)" ] && break; sleep 0.5; done
+  attached=$([ -n "$(tmx list-clients -t "=$1" 2>/dev/null)" ] && echo yes || echo no)
   status="in the taskbar (win.sh could not bring it to front)"; hwnd=""
   if [ -x "$WIN" ]; then
     for _ in $(seq 1 20); do
@@ -67,14 +75,14 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
     new-session)
       if tm has-session -t "=$a" 2>/dev/null; then warn+=("tmux session $a appeared meanwhile; kept it"); continue; fi
       tm new-session -d -s "$a" -c "$HOME" -x 200 -y 50 || { warn+=("new-session $a failed"); continue; }
-      win["$a:$b"]=$(tm display -p -t "=$a:" '#{window_id}') ;;
+      mset win "$a:$b" "$(tm display -p -t "=$a:" '#{window_id}')" ;;
     new-window)
       w=$(tm new-window -d -t "=$a:" -c "$HOME" -P -F '#{window_index} #{window_id}') || { warn+=("new-window in $a failed"); continue; }
-      win["$a:$b"]=${w#* }
+      mset win "$a:$b" "${w#* }"
       [ "${w%% *}" = "$b" ] || warn+=("window $a:$b was created as $a:${w%% *}") ;;
     first-pane)
       w=$(wid "$a") || { warn+=("window $a does not exist; nothing put there"); continue; }
-      key[$b]=$(tm list-panes -t "$w" -F '#{pane_index} #{pane_id}' | sort -n | head -1 | cut -d' ' -f2) ;;
+      mset key "$b" "$(tm list-panes -t "$w" -F '#{pane_index} #{pane_id}' | sort -n | head -1 | cut -d' ' -f2)" ;;
     split)
       w=$(wid "$a") || { warn+=("window $a does not exist; no pane split there"); continue; }
       p=$(tm split-window -d -t "$(last_pane "$w")" -c "$HOME" -P -F '#{pane_id}' 2>>"$log")
@@ -83,7 +91,7 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
         big=$(tm list-panes -t "$w" -F '#{e|*:#{pane_width},#{pane_height}} #{pane_id}' | sort -n | tail -1 | cut -d' ' -f2)
         p=$(tm split-window -d -t "$big" -c "$HOME" -P -F '#{pane_id}') || { warn+=("split in $a failed"); continue; }
       fi
-      key[$b]=$p; tm select-layout -t "$w" tiled >/dev/null ;;
+      mset key "$b" "$p"; tm select-layout -t "$w" tiled >/dev/null ;;
     swap)
       tm swap-pane -d -s "$(pid_of "$b")" -t "$(pid_of "$c")" ;;
     layout)
@@ -100,8 +108,8 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
       # Save the shell screen showing the typed line now: a later resize (Windows Terminal attaching) can cut it
       # on tmux's saved screen once Claude has switched to the alternate screen.
       for _ in $(seq 1 20); do
-        sc=$(tmux "${L[@]}" capture-pane -p -J -t "$p" 2>/dev/null)
-        [ "$(tmux "${L[@]}" display -p -t "$p" '#{alternate_on}' 2>/dev/null)" = 1 ] && sc=$(tmux "${L[@]}" capture-pane -a -p -J -t "$p" 2>/dev/null)
+        sc=$(tmx capture-pane -p -J -t "$p" 2>/dev/null)
+        [ "$(tmx display -p -t "$p" '#{alternate_on}' 2>/dev/null)" = 1 ] && sc=$(tmx capture-pane -a -p -J -t "$p" 2>/dev/null)
         grep -qF "claude --resume $d" <<<"$sc" && break; sleep 0.1
       done
       printf '%s\n' "$sc" > "$dir/sent-${p#%}.txt" ;;
@@ -113,11 +121,11 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
       while read -r cs cw; do
         [ "$cw" = "$b" ] || continue
         [ "$cs" = "$a" ] && shown=1
-        [ "$(tmux "${L[@]}" display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && shown=1
-      done < <(tmux "${L[@]}" list-clients -F '#{client_session} #{window_index}' 2>/dev/null)
+        [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && shown=1
+      done < <(tmx list-clients -F '#{client_session} #{window_index}' 2>/dev/null)
       [ -n "$shown" ] && continue
-      if [ -z "$(tmux "${L[@]}" list-clients -t "=$a" 2>/dev/null)" ] && ! tmux "${L[@]}" list-clients -F '#{client_session}' 2>/dev/null |
-           while read -r cs; do [ "$(tmux "${L[@]}" display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && exit 0; done; then
+      if [ -z "$(tmx list-clients -t "=$a" 2>/dev/null)" ] && ! tmx list-clients -F '#{client_session}' 2>/dev/null |
+           while read -r cs; do [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && exit 0; done; then
         # nobody watches S: show W in S itself
         tm select-window -t "=$a:$b" || { warn+=("window $a:$b not found"); continue; }
         open_wt "$a" "tmux $a (restored)" "$a"; continue
@@ -136,7 +144,7 @@ done 3< "$ops"
 # Where every planned pane ended up.
 : > "$dir/panes-final.tsv"
 while IFS=$'\t' read -r tgt role how k rest; do
-  p=$(pid_of "$k"); now=$(tmux "${L[@]}" display -p -t "$p" '#{window_index}.#{pane_index}' 2>/dev/null)
+  p=$(pid_of "$k"); now=$(tmx display -p -t "$p" '#{window_index}.#{pane_index}' 2>/dev/null)
   [ -n "$now" ] && now="${tgt%%:*}:$now"   # by its planned session: a grouped <S>-<W> view shares the window
   printf '%s\t%s\t%s\t%s\n' "$k" "$p" "${now:-gone}" "$tgt" >> "$dir/panes-final.tsv"
 done < "$dir/plan.tsv"

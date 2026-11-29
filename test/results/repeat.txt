@@ -1,0 +1,12 @@
+# TEST_SEED=1795905020 bin/release/repeat 10, 2026-11-28 06:23 PM ET on Darwin, commit f6ee45f
+run 1 seed 1795905020: PASS 557 tests
+run 2 seed 1795905021: PASS 557 tests
+run 3 seed 1795905022: PASS 557 tests
+run 4 seed 1795905023: PASS 557 tests
+run 5 seed 1795905024: PASS 557 tests
+run 6 seed 1795905025: PASS 557 tests
+run 7 seed 1795905026: PASS 557 tests
+run 8 seed 1795905027: PASS 557 tests
+run 9 seed 1795905028: PASS 557 tests
+run 10 seed 1795905029: PASS 557 tests
+agreed 10 of 10
