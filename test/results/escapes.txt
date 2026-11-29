@@ -1,4 +1,4 @@
-# bin/release/redgreen.sh, 2026-11-28 08:38 PM ET on Darwin, commit c73180e
+# bin/release/redgreen.sh, 2026-11-28 11:37 PM ET on Darwin, commit a2f1832
 row 1a: 5 FAIL line(s)
 row 1c: 5 FAIL line(s)
 row 1e: 5 FAIL line(s)
@@ -9,9 +9,14 @@ row 1d: 2 FAIL line(s)
 row 1d (plist): 4 FAIL line(s)
 row 5: 7 FAIL line(s)
 row 2: 4 FAIL line(s)
+row 3: 3 FAIL line(s)
+row 4: 2 FAIL line(s)
+row 6: 1 FAIL line(s)
+row windows-stale-copy: 3 FAIL line(s)
+row 6: run 44974710129 (workflow_dispatch on 655041c, Nov 21): the first Windows run after the beta.5 commits
 row 1f: 18 FAIL line(s)
 row 3: 3 FAIL line(s)
-row 4: 1 FAIL line(s)
+row 4: 2 FAIL line(s)
 row 6: 1 FAIL line(s)
 row windows-stale-copy: 3 FAIL line(s)
 row 6: run 44974710129 (workflow_dispatch on 655041c, Nov 21): the first Windows run after the beta.5 commits
