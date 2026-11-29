@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Assistant: the projects list now reads `projects` from `~/.claude/claude-config.json` when `$ASSISTANT_FILES` is unset (before it fell back to `~/files`, which on most machines is not where the projects are). And at the start of every order the assistant answers "Yes, I trust this folder" for any other pane sitting on the folder-trust dialog, naming that folder in its reply; .mcp.json and hooks approvals stay yours.
+
 ## v1.3.1 — 2026-11-29
 
 ### One test command and written records 🧪

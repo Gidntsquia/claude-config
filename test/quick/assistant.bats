@@ -201,3 +201,23 @@ print("sent", len(r.sent))' "$REPO/assistant/mcp/server.py"
   assert_line "%903 no such pane"
   assert_line "sent 0"
 }
+
+# bats test_tags=feature:assistant
+@test "assistant server: the projects root is \$ASSISTANT_FILES, else projects in claude-config.json, else files in the home folder" {
+  mkdir -p "$TEST_HOME/files" "$TEST_HOME/env-root" "$TEST_HOME/cfg-root"
+  root() {
+    python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
+print(a.FILES)' "$REPO/assistant/mcp/server.py"
+  }
+  unset ASSISTANT_FILES
+  run root; assert_success; assert_output "$TEST_HOME/files"
+  printf '{"projects": "%s"}\n' "$TEST_HOME/cfg-root" > "$TEST_HOME/.claude/claude-config.json"
+  run root; assert_success; assert_output "$TEST_HOME/cfg-root"
+  export ASSISTANT_FILES="$TEST_HOME/env-root"
+  run root; assert_success; assert_output "$TEST_HOME/env-root"
+  unset ASSISTANT_FILES
+  printf '{"projects": "%s"}\n' "$TEST_HOME/missing" > "$TEST_HOME/.claude/claude-config.json"
+  run root; assert_success; assert_output "$TEST_HOME/files"
+}
