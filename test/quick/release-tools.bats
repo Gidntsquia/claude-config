@@ -109,11 +109,13 @@ load ../helpers/test-run
   list
   order() { rm -f "$BATS_TEST_TMPDIR/order"; suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 TEST_SEED="$1" --; tr -d '\n' <"$BATS_TEST_TMPDIR/order"; }
   first="$(order 7)"
-  assert_equal "$(order 7)" "$first"
-  suite TEST_SEED=7 --
+  rm -f "$BATS_TEST_TMPDIR/order"
+  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 TEST_SEED=7 --
   assert_line "seed 7"
-  all=""; for f in 1 2 3 4 5 6; do all="$all$(order "$f") "; done
-  [ "$(printf '%s' "$all" | tr ' ' '\n' | grep . | sort -u | wc -l)" -gt 1 ]
+  assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "$first"
+  # some other seed gives another order (the first that does ends the search)
+  other="$first"; for f in 1 2 3 4 5 6; do other="$(order "$f")"; [ "$other" = "$first" ] || break; done
+  [ "$other" != "$first" ]
   suite TEST_SEED=seven --
   assert_failure 2
 }

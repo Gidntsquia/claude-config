@@ -63,31 +63,6 @@ jobs:
           irm https://claude.ai/install.ps1 | iex
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: profile (temporary)
-        if: runner.os == 'Windows'
-        env:
-          MSYS: winsymlinks:nativestrict
-        run: |
-          set +e +o pipefail
-          B=test/vendor/bats-core/bin/bats; [ -f "$B" ] || B=bats
-          ( "$B" --timing test/quick/release-tools.bats > rt.txt 2>&1 ) &
-          ( "$B" --timing test/quick/test-run.bats > tr.txt 2>&1 ) &
-          gaps() {
-            sed -E 's/^\++ //' "$1" | awk '$1 ~ /^[0-9]+\.[0-9]+$/ { if (pt) printf "%.3f\t%s\n", $1-pt, pl; pt=$1; pl=substr($0, index($0,$2)) }' > gaps.txt
-            echo "== $1: $(wc -l < "$1") lines, longest steps"; sort -rn gaps.txt | head -45 | cut -c1-230
-            echo "== $1: by command"; awk -F'\t' '{ split($2,a," "); t[a[2]]+=$1; n[a[2]]++ } END { for (k in t) printf "%.1f %d %s\n", t[k], n[k], k }' gaps.txt | sort -rn | head -25
-          }
-          REALBIN="$HOME/.local/bin"
-          H="$(mktemp -d)"; export HOME="$H" USERPROFILE="$H" PATH="$H/.local/bin:$REALBIN:$PATH"
-          export PS4='+ $EPOCHREALTIME ${BASH_SOURCE##*/}:$LINENO '
-          s=$(date +%s); bash -x ./install.sh --projects '~/files' --no-terminal --statusline squid --settings merge --agent-clash replace > i.log 2> i.trace; echo "install exit $? in $(( $(date +%s) - s )) s"; tail -3 i.log
-          s=$(date +%s); bash -x ./install.sh --check > c.log 2> c.trace; echo "check exit $? in $(( $(date +%s) - s )) s"; tail -3 c.log
-          s=$(date +%s); ./install.sh --check > /dev/null 2>&1; echo "check untraced $(( $(date +%s) - s )) s"
-          gaps i.trace; gaps c.trace
-          wait
-          echo "== release-tools"; grep -E "^(not )?ok|^1\.\." rt.txt | cut -c1-200; echo "== test-run"; grep -E "^(not )?ok|^1\.\." tr.txt | cut -c1-200
-          exit 1
-
       - name: test/run quick
         env:
           MSYS: winsymlinks:nativestrict   # Git Bash: real symlinks, as install.sh makes them

@@ -4,6 +4,7 @@
 
 ### One test command and written records 🧪
 
+- `install.sh --check` is faster, most of all on Windows (about 7 s of its 15 s there): `bin/find-personal-paths.sh` searches the clone's files with one `grep` instead of one per file.
 - On Windows `test/run` no longer starts bats for a test file marked `# not on Windows: <why>`: it writes the same skip lines itself, and CI there waited about 2 s per skipped test. The runner's own tests are three files instead of one 12-minute file, and on macOS the tests share one python bytecode cache per file instead of compiling python's modules again in every throwaway home (a third of the quick tier's CPU).
 - `test/run` starts the largest test files first and runs pytest beside the bats files, and CI runs six files at a time on Windows. The 300 shuffled runs of the quick tier per system are in `TESTING.md`, a row each: Ubuntu agreed 300 of 300, macOS 299 of 300. The one failure was a test that raced a 4-second timer; it and two like it now close the pane first and then fire the run.
 - `test/run` writes `test/results/times.txt`, the seconds each test file took, slowest first. `TESTING.md` gives the suite's tests per 1,000 lines of code beside six bats projects, and `test/review.md` has the table.
