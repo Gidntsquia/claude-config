@@ -1,4 +1,4 @@
-# bin/release/faults, 2026-11-28 03:40 PM ET on Darwin, commit 5d3eb41 with uncommitted changes
+# bin/release/faults, 2026-11-28 09:32 PM ET on Darwin, commit c73180e
 caught agent-prompts/next-tool-renamed
 caught agent-prompts/planner-cannot-delegate
 caught agent-prompts/show-verb-renamed

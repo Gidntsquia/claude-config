@@ -1,4 +1,4 @@
-# bin/release/redgreen.sh, 2026-11-28 04:42 PM ET on Darwin, commit ffd3b2f
+# bin/release/redgreen.sh, 2026-11-28 08:38 PM ET on Darwin, commit c73180e
 row 1a: 5 FAIL line(s)
 row 1c: 5 FAIL line(s)
 row 1e: 5 FAIL line(s)
@@ -11,9 +11,9 @@ row 5: 7 FAIL line(s)
 row 2: 4 FAIL line(s)
 row 1f: 18 FAIL line(s)
 row 3: 3 FAIL line(s)
-row 4: 2 FAIL line(s)
+row 4: 1 FAIL line(s)
 row 6: 1 FAIL line(s)
-row windows-stale-copy: 4 FAIL line(s)
+row windows-stale-copy: 3 FAIL line(s)
 row 6: run 44974710129 (workflow_dispatch on 655041c, Nov 21): the first Windows run after the beta.5 commits
 bug 1a | install.sh linked hooks/usage-guard to itself on an older install | updating a pre-v1.3 layout: hooks becomes a real folder of links and the clone keeps its own
 bug 1b | a missing guard script blocked every tool | usage-guard script missing: each of the 7 hook commands exits 0

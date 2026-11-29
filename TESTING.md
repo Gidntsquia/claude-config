@@ -44,7 +44,7 @@
 | test-speedup | 0 | 0 | 16 | test-runner | 0 | 11 | 56 |
 
 583 tests, 26 per 1,000 lines of code; six bats projects have 53–112.
-Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 03:40 PM ET on Darwin, commit 5d3eb41 with uncommitted changes; old bugs 2026-11-28 01:43 PM ET on Darwin, commit 8dd404c; repeat on macOS CI run 46127728103, commit 378a9fe; repeat on Ubuntu CI run 46127728103, commit 378a9fe.
+Written by `bin/release/trust-report` from the tags and `test/results/`. Measured: faults 2026-11-28 09:32 PM ET on Darwin, commit c73180e; old bugs 2026-11-28 08:38 PM ET on Darwin, commit c73180e; repeat on macOS CI run 46127728103, commit 378a9fe; repeat on Ubuntu CI run 46127728103, commit 378a9fe.
 <!-- trust-report:end -->
 ## Run the tests
 ```
