@@ -63,6 +63,27 @@ jobs:
           irm https://claude.ai/install.ps1 | iex
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      - name: profile (temporary)
+        if: runner.os == 'Windows'
+        env:
+          MSYS: winsymlinks:nativestrict
+        run: |
+          nproc; bash --version | head -1
+          B=test/vendor/bats-core/bin/bats; [ -f "$B" ] || B=bats
+          ( "$B" --timing test/quick/release-tools.bats > rt.txt 2>&1 ) &
+          ( "$B" --timing test/quick/test-run.bats > tr.txt 2>&1 ) &
+          mkdir -p "$RUNNER_TEMP/scn"; : > "$RUNNER_TEMP/scn/checks"
+          s=$(date +%s)
+          env PS4='+ $EPOCHREALTIME ${BASH_SOURCE##*/}:$LINENO ' SHELLOPTS=xtrace SCN_REAL_HOME="$HOME" SCN_OUT="$RUNNER_TEMP/scn" REPO="$PWD" bash test/helpers/install-run.bash b > scn.log 2> trace.txt || echo "scenario exit $?"
+          echo "scenario b: $(( $(date +%s) - s )) s, $(wc -l < trace.txt) trace lines"
+          tail -5 scn.log
+          sed -E 's/^\++ //' trace.txt | awk '$1 ~ /^[0-9]+\.[0-9]+$/ { if (pt) { d=$1-pt; print d "\t" pl }; pt=$1; pl=substr($0, index($0,$2)) }' > gaps.txt
+          echo "== 40 longest steps"; sort -rn gaps.txt | head -40 | cut -c1-220
+          echo "== by file"; awk -F'\t' '{ split($2,a,":"); t[a[1]]+=$1; n[a[1]]++ } END { for (k in t) printf "%.1f %d %s\n", t[k], n[k], k }' gaps.txt | sort -rn | head -15
+          echo "== by command"; awk -F'\t' '{ split($2,a," "); t[a[2]]+=$1; n[a[2]]++ } END { for (k in t) printf "%.1f %d %s\n", t[k], n[k], k }' gaps.txt | sort -rn | head -25
+          wait
+          echo "== release-tools"; grep -E "^(not )?ok|^1\.\." rt.txt | cut -c1-200; echo "== test-run"; grep -E "^(not )?ok|^1\.\." tr.txt | cut -c1-200
+
       - name: test/run quick
         env:
           MSYS: winsymlinks:nativestrict   # Git Bash: real symlinks, as install.sh makes them
