@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- v1.3.1 installs recorded version 1.3.0 in `~/.claude/claude-config.json`: `pyproject.toml` still read 1.3.0. It now reads 1.3.1; rerun `./install.sh` to record it.
+
 ## v1.3.1 — 2026-11-29
 
 ### One test command and written records 🧪
