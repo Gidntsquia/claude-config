@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
 # bats file_tags=feature:autopilot
 # The unattended workflow's script (skills/autopilot/scripts/autopilot.sh) driven the way the orchestrator drives

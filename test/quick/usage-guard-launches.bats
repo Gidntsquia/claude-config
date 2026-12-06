@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # The usage guard's launch rules, asked on every OS the way Claude Code asks them (one PreToolUse hook call each).
 # Its own suite: test/machine/usage-guard-cases.bats (one python process) and test/machine/usage-guard.bats (whole).
 

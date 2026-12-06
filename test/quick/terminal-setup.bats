@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # Terminal setup: what not choosing the Claude profile as the default does to Windows Terminal's settings. The cases
 # that start tmux or install.sh are in test/machine/terminal-setup.bats.
 

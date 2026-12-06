@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # The context trims (skill overrides, denied tools and servers, switched-off features) through bin/merge-settings.py,
 # the merge an install runs, on made-up repo and user files.
 

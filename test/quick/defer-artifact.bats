@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # mods/defer-artifact: its hooks module, loaded through hooks.json by a stand-in host under node.
 
 load ../helpers/common

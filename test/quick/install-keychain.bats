@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # The install tests' own safety guards: no throwaway home without its own keychain on macOS (claude would otherwise
 # put up the "Keychain Not Found" dialog on the real screen), and no --terminal run on WSL (it writes Windows keys).
 

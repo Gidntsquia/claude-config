@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # What installs into ~/.claude carries nothing of the author's own machine or projects.
 # From test/owner-text.sh (its pin on the wording of CLAUDE.md line 8 is dropped: it tested prose, not behaviour)
 # and the personal-path step of the old CI job.

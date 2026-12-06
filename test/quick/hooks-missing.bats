@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # Every hook in settings.json with the script it calls missing: none blocks, each says once that it is off.
 
 load ../helpers/common

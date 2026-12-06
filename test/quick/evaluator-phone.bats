@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# core
 # The Mac phone picture tool when it gets no picture: Firefox missing, or a Firefox that never opens its port.
 # Real pictures are in test/machine/evaluator-phone.bats.
 
