@@ -64,13 +64,14 @@ fault_patch() {
     else
       git -C "$c" add -A && scratch_git -C "$c" commit -q -m "fault $name"
       fault_run "$id" "$w" "$c" > "$w/$id.$short.log" 2>&1; rc=$?
-      catches "$w/$id.$short.log" > "$w/$id.$short.catches"
       case "$rc" in
         1) echo "caught $name" >> "$out" ;;
-        0) if ! on_mac && grep '^ok [0-9][0-9]* .* # skip ' "$w/$id.$short.log" | grep -qv ' # skip .*missing'; then echo "mac-only $name" >> "$out"
-           else echo "missed $name" >> "$out"; fi ;;
+        0) echo "missed $name" >> "$out" ;;
         *) echo "error $name: test/run exited $rc" >> "$out" ;;
       esac
+      catches "$w/$id.$short.log" > "$w/$id.$short.catches"
+      # off macOS, a miss while a test of the feature skipped for a reason other than a missing tool is mac-only
+      if grep -q '^missed ' "$out" && ! on_mac && grep '^ok [0-9][0-9]* .* # skip ' "$w/$id.$short.log" | grep -qv ' # skip .*missing'; then echo "mac-only $name" > "$out"; fi
     fi
   done
 }
