@@ -76,6 +76,14 @@ jobs:
           TEST_MAX_RUN_S: ${{ runner.os == 'Linux' && '' || '30' }}
         run: test/run quick
 
+      # The Windows install scenarios moved to the machine tier; Windows has no machine step, so run them here.
+      - name: test/run --only windows-install
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        env:
+          MSYS: winsymlinks:nativestrict
+          TEST_JOBS: '6'
+        run: test/run --only windows-install
+
       # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test
       # changes the runner account's real iTerm2 preferences and ~/.claude. Not beside the quick tier: on the
       # 3-core macOS runner that made a scheduled run wake 21 s late.
