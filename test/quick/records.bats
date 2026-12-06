@@ -50,40 +50,6 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_equal "$(last_line)" "PASS 1 tests"
 }
 
-@test "test/run: a records page that names a missing path, is over its cap, lacks a section or is missing fails the run" {
-  echo "case: ARCHITECTURE.md names two missing paths"
-  arch "The tool is in \`bin/gone.sh\`; see [notes](docs/none.md)."
-  suite
-  assert_failure 1
-  assert_line "records: ARCHITECTURE.md:3: names bin/gone.sh, which does not exist"
-  assert_line "records: ARCHITECTURE.md:3: names docs/none.md, which does not exist"
-  echo "case: 21 Decisions lines, 11 Next lines"
-  arch "x" 21 11
-  suite
-  assert_failure 1
-  assert_a_line_matches '## Decisions has 21 lines, at most 20'
-  assert_a_line_matches '## Next has 11 lines, at most 10'
-  echo "case: CLAUDE.md imports a file that is not there"
-  arch "x"
-  echo "@../AGENTS.md" >"$R/.claude/CLAUDE.md"
-  suite
-  assert_failure 1
-  assert_line "records: .claude/CLAUDE.md:1: names ../AGENTS.md, which does not exist"
-  echo "case: no Decisions section, CLAUDE.md of 61 lines"
-  printf '## Next\n' >"$R/ARCHITECTURE.md"
-  i=0; : >"$R/.claude/CLAUDE.md"; while [ "$i" -lt 61 ]; do i=$((i + 1)); echo "line $i" >>"$R/.claude/CLAUDE.md"; done
-  suite
-  assert_failure 1
-  assert_line "records: ARCHITECTURE.md has no ## Decisions section"
-  assert_line "records: .claude/CLAUDE.md has 61 lines, at most 60"
-  echo "case: both pages missing"
-  rm "$R/ARCHITECTURE.md" "$R/.claude/CLAUDE.md"
-  suite
-  assert_failure 1
-  assert_line "records: ARCHITECTURE.md is missing"
-  assert_line "records: .claude/CLAUDE.md is missing"
-}
-
 # status <system> <date|version|failed|total|skipped>: a recorded full run
 status() { echo "$2|by hand" >"$R/test/results/full-$1.txt"; }
 status_line_of() {
@@ -123,17 +89,6 @@ status_line_of() {
   TOOL=bin/release/trust-report suite quick
   assert_failure 2
   assert_output "usage: bin/release/trust-report [all]"
-}
-
-@test "test/run: a TESTING.md over 80 lines fails the run; 80 passes" {
-  i=0; : >"$R/TESTING.md"; while [ "$i" -lt 80 ]; do i=$((i + 1)); echo "line $i" >>"$R/TESTING.md"; done
-  suite
-  assert_success
-  echo "one more" >>"$R/TESTING.md"
-  suite
-  assert_failure 1
-  assert_line "records: TESTING.md has 81 lines, at most 80: it is the one page about the tests"
-  assert_line "FAILED records: TESTING.md has 81 lines, at most 80: it is the one page about the tests"
 }
 
 @test "TESTING.md: the tables follow the title, then four sections, each a command and at most one sentence" {

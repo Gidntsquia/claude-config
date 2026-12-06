@@ -386,18 +386,6 @@ verify_says() {
 screen() { printf '──────── worker ──\n%s\n  %s\n' "$1" "$2" > "$FAKE_TMUX_DIR/cap/%2"; }
 
 # bats test_tags=feature:restore-sessions
-@test "verify fails a pane with no Claude prompt, typed input, or a trust question" {
-  applied worker
-  printf 'still loading\n' > "$FAKE_TMUX_DIR/cap/%2"
-  verify_says 0:1.2 "no Claude prompt"
-  screen '❯ half a message' 'auto mode on   Sonnet 5.5'
-  verify_says 0:1.2 "input box is not empty"
-  screen '❯ ' 'auto mode on   Sonnet 5.5'
-  printf 'Do you trust this folder?\n' >> "$FAKE_TMUX_DIR/cap/%2"
-  verify_says 0:1.2 "Claude is asking whether to trust"
-}
-
-# bats test_tags=feature:restore-sessions
 @test "verify fails a pane that came back in another mode or model" {
   applied worker
   screen '❯ ' 'plan mode on   Sonnet 5.5'
@@ -407,35 +395,9 @@ screen() { printf '──────── worker ──\n%s\n  %s\n' "$1" "$2"
 }
 
 # bats test_tags=feature:restore-sessions
-@test "verify fails a pane whose resume line is missing or was typed over, or whose session was not found" {
-  applied worker
-  echo '$ ls' > "$FAKE_TMUX_DIR/cap-shell/%2"
-  verify_says 0:1.2 "resume line not found on the shell screen"
-  applied_line="\$ cd '$WORK/alpha' && claude --resume $A --model claude-sonnet-5-5"
-  printf '%s\n$ echo typed-later\n' "$applied_line" > "$FAKE_TMUX_DIR/cap-shell/%2"
-  verify_says 0:1.2 "more input after the resume line"
-  printf '%s\n' "$applied_line" > "$FAKE_TMUX_DIR/cap-shell/%2"
-  screen 'No conversation found with session ID' 'auto mode on'
-  verify_says 0:1.2 "claude says the session was not found"
-}
-
-# bats test_tags=feature:restore-sessions
 @test "verify fails a pet pane that is not running the pet" {
   applied worker
   sed 's/terminal-pet/bash/' "$FAKE_TMUX_DIR/panes" > "$FAKE_TMUX_DIR/panes.new"
   mv "$FAKE_TMUX_DIR/panes.new" "$FAKE_TMUX_DIR/panes"
   verify_says 0:1.1 "pane runs bash"
-}
-
-# bats test_tags=feature:restore-sessions
-@test "apply resumes each session with the model it was using" {
-  mkdir -p "$OUT" "$WORK/alpha"
-  pane 0 0 0 %0 bash 100
-  echo '$ ' > "$FAKE_TMUX_DIR/cap/%0"
-  printf 'resume\t0:0\t%%0\t%s\t%s\tclaude-sonnet-5-5\n' "$WORK/alpha" "$A" > "$OUT/ops.tsv"
-  : > "$OUT/plan.tsv"
-  RS_NO_WT=1 run bash "$S/apply.sh" "$OUT"
-  assert_success
-  run grep -F "claude --resume $A" "$FAKE_TMUX_DIR/calls.log"
-  assert_output --partial "cd '$WORK/alpha' && claude --resume $A --model claude-sonnet-5-5"
 }

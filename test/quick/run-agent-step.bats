@@ -23,18 +23,6 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   never 'best reading\|--effort'
 }
 
-@test "an answer that settles the open question leads to the confirm question" {
-  echo "case: worker zzqx confirm | Drop it"
-  step 'worker zzqx confirm | Drop it'
-  asks 'Run?'
-  says 'Replace this session with: claude --agent worker "." --name "worker: repo (sonnet)"'
-  says "--step 'worker confirm | '"
-  echo "case: fable low confirm | worker"
-  step 'fable low confirm | worker'
-  asks 'Run?'
-  says '--model fable --effort low'
-}
-
 # old: step: 'Part of the prompt' -> word moved into the prompt
 @test "answering 'Part of the prompt' puts the word in the prompt" {
   step 'worker zzqx confirm | Part of the prompt'
@@ -45,26 +33,6 @@ never() { no grep -qi -- "$1" <<<"$output"; }
 @test "answering No changes nothing" {
   step 'worker zzqx confirm | Drop it | No'
   assert_output 'Reply exactly `nothing changed` and stop.'
-}
-
-@test "once nothing is left to ask the script schedules the run itself, and later answers are not read" {
-  local c
-  for c in 'worker zzqx in 10m | Drop it' 'fable low in 10m | worker'; do
-    echo "case: $c"
-    step "$c"; scheduled
-  done
-  unset RUN_AGENT_NOW
-  for c in 'worker in 10m confirm | Yes' 'worker in 10m confirm | Yes | ignored'; do
-    echo "case: $c"
-    step "$c"; scheduled
-  done
-}
-
-# old: step: three answers without a run -> nothing changed + type by hand
-@test "after three unusable answers nothing changes and you are told to type it by hand" {
-  step 'worker zzqx confirm | foo1 | foo2 | foo3'
-  has "$output" '^nothing changed$'
-  has "$output" '^type it by hand'
 }
 
 @test "with no agent named, even for a prompt alone, the question is which agent" {
@@ -86,26 +54,12 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   no grep -q AskUserQuestion <<<"$(printf '%s\n' "$output" | sed 1d)"
 }
 
-# old: step: session 'two hours before the window' -> scheduled without confirm, no question | step: jobs names the derivation too
-@test "'two hours before the window' schedules without a question, and --jobs shows how the time was worked out" {
-  step 'worker fable low two hours before the window'
-  has "$output" '^scheduled #[0-9]*: claude --agent worker "." --model fable --effort low --name "worker: repo (fable)" at 6:20 PM ET (two hours before window 8:20 PM, in 20m)$'
-  never AskUserQuestion
-  has "$(ra --jobs)" 'at 6:20 PM ET (two hours before window 8:20 PM, in 20m)  \[sleeping'
-}
-
 # old: step: unparsed time words -> haiku resolves, no question to the user
 @test "time words the parser cannot read go to the model to resolve, with no question to you" {
   step 'worker fable low the day after tomorrow 3pm'
   has "$output" "^Resolve the time words \`the day after\` (and the parser's own reading \`tomorrow 3pm\`, which your answer replaces) in: worker fable low the day after tomorrow 3pm yourself"
   says "--step 'worker fable low the day after tomorrow 3pm | time: '<at <clock>|in <delay>>"
   never 'AskUserQuestion\|header "'
-}
-
-# old: step: haiku's time answer -> scheduled at once (no confirm typed)
-@test "the resolved time schedules at once" {
-  step 'worker fable low the day after tomorrow 3pm | time: in 45h'
-  has "$output" '^scheduled #[0-9]*: .* at 3:00 PM ET (in 45h, in 45h 0m)$'
 }
 
 # old: step: 'time: in 45h' replaces the time words and the parser's reading -> Schedule? question

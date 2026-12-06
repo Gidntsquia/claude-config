@@ -1,3 +1,4 @@
+# Moved here from test/quick/run-agent-revive.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # A runner that died (--revive), and a sleeping job while the scripts change under it.
@@ -19,12 +20,6 @@ dead_run() {
   local pid; pid="$(jget "$ID" pid)"
   kill -9 "$pid"
   ra_dead "$pid"
-}
-
-# old: revive: --jobs flags the dead runner
-@test "--jobs marks a run whose runner died as dead" {
-  dead_run
-  has "$(ra --jobs)" "^#$ID  .*\[dead\]\$"
 }
 
 # old: revive: silent, exit 0 | revive: future run gets a new runner, pid recorded | revive: same tmux server keeps the pane | revive: live runner left alone
@@ -68,17 +63,6 @@ copy_scripts() { C2="$T/scripts2"; cp -R "$RA_SRC" "$C2"; S="$C2/run-agent.sh"; 
 sched2() {
   keys "'$S' worker '.' --at $(( $(date +%s) + $1 )) --at-text '$2' > '$T/sched.out' 2>&1"
   ra_id "$T/sched.out"
-}
-
-# old: loop: --jobs shows sleeping (pid N) | loop: the sleeper is the fixed bash -c loop, named runner.sh
-@test "a pending run shows as sleeping and its process is the fixed wait loop" {
-  copy_scripts
-  sched2 600 'in 10m'
-  ra_asleep "$ID"
-  local pid; pid="$(jget "$ID" pid)"
-  has "$(ra --jobs)" "^#$ID  .*\[sleeping (pid $pid)\]\$"
-  has "$(pargs "$pid")" 'exec bash "$r" "$id"'
-  assert_equal "$(pargs "$pid" | grep -o 'runner.sh' | head -n 1)" runner.sh
 }
 
 # old: loop: job fired after runner.sh was rewritten and restored | loop: claude ran | loop: logs/<id>.log empty (no error)
@@ -127,4 +111,21 @@ jobs_has() { ra --jobs | grep -q -- "$1"; }
   sched2 -7200 'in 10m'
   logged 30 "  #$ID  skipped  .*(woke 1[0-9][0-9] min late"
   [ ! -s "$RA_OUT" ]
+}
+
+# old: revive: --jobs flags the dead runner
+@test "--jobs marks a run whose runner died as dead" {
+  dead_run
+  has "$(ra --jobs)" "^#$ID  .*\[dead\]\$"
+}
+
+# old: loop: --jobs shows sleeping (pid N) | loop: the sleeper is the fixed bash -c loop, named runner.sh
+@test "a pending run shows as sleeping and its process is the fixed wait loop" {
+  copy_scripts
+  sched2 600 'in 10m'
+  ra_asleep "$ID"
+  local pid; pid="$(jget "$ID" pid)"
+  has "$(ra --jobs)" "^#$ID  .*\[sleeping (pid $pid)\]\$"
+  has "$(pargs "$pid")" 'exec bash "$r" "$id"'
+  assert_equal "$(pargs "$pid" | grep -o 'runner.sh' | head -n 1)" runner.sh
 }

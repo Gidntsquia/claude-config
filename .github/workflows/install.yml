@@ -69,6 +69,9 @@ jobs:
           # Windows: 6 files at a time. macOS: 5 (3 cores, and most of the long files wait on a clock; 6 made
           # four run-agent tests miss their 20 s waits).
           TEST_JOBS: ${{ runner.os == 'Windows' && '6' || runner.os == 'macOS' && '5' || '4' }}
+          # The quick tier's time limits (5 s a test, 60 s a file), three times as long on the slower runners.
+          TEST_MAX_TEST_S: ${{ runner.os == 'Linux' && '5' || '15' }}
+          TEST_MAX_FILE_S: ${{ runner.os == 'Linux' && '60' || '180' }}
         run: test/run quick
 
       # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test

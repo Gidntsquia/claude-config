@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Moved here from test/quick/install-moved.bats: over 5 s there (docs/test-speed.md lists each test).
 # Scenario moved: install, move the clone, plain ./install.sh from the new path.
 # setup_file runs it once (test/helpers/install-run.bash); it needs an installed Claude Code (no login is used).
 
@@ -8,6 +9,20 @@ load ../helpers/bare-install
 
 setup_file() { install_setup_file moved; }
 teardown_file() { install_teardown_file; }
+
+# bats test_tags=feature:updates
+@test "plain ./install.sh keeps every choice made at the first install" {
+  bare_home
+  cfg="$TEST_HOME/.claude/claude-config.json"
+  run bash "$REPO/install.sh" --projects "$TEST_HOME/work" --no-terminal --agent-clash skip --statusline keep --settings keep
+  assert_success
+  cp "$cfg" "$BATS_TEST_TMPDIR/first.json"
+  run bash "$REPO/install.sh"
+  assert_success
+  run diff "$BATS_TEST_TMPDIR/first.json" "$cfg"
+  assert_output ""
+  assert_success
+}
 
 # bats test_tags=feature:install,feature:updates,escape:1c
 @test "moved clone, with or without claude-config.json: plain ./install.sh from the new path relinks everything and calls nothing yours" {
@@ -48,18 +63,4 @@ teardown_file() { install_teardown_file; }
 # bats test_tags=feature:install,feature:updates
 @test "moved: the whole scenario ran to its end with no failed check" {
   ran_clean
-}
-
-# bats test_tags=feature:updates
-@test "plain ./install.sh keeps every choice made at the first install" {
-  bare_home
-  cfg="$TEST_HOME/.claude/claude-config.json"
-  run bash "$REPO/install.sh" --projects "$TEST_HOME/work" --no-terminal --agent-clash skip --statusline keep --settings keep
-  assert_success
-  cp "$cfg" "$BATS_TEST_TMPDIR/first.json"
-  run bash "$REPO/install.sh"
-  assert_success
-  run diff "$BATS_TEST_TMPDIR/first.json" "$cfg"
-  assert_output ""
-  assert_success
 }

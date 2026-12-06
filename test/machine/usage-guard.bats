@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The usage guard's own suite, whole and as it is: a real process per hook call, and at its end the replay of this
-# machine's real session logs. The quick tier runs the same cases in one python process (test/quick/usage-guard.bats).
+# machine's real session logs. The same cases in one python process: test/machine/usage-guard-cases.bats.
 
 load ../helpers/common
 

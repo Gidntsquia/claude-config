@@ -144,72 +144,6 @@ user_process() {
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "the next item closes the previous Firefox and deletes its profile" {
-  file_item; terminal_item
-  start1
-  old=$(item_pid 1001)
-  next2
-  assert_equal "$(line1 "$out")" "shown: 1002 $TT mode=firefox"
-  died "$old"
-  [ ! -e "$D/ffprof/1001" ]
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "a terminal item is shown as a page of the session's text with its colours kept" {
-  file_item; terminal_item
-  start1
-  next2
-  run grep -E "^capture-pane -e -p -S - -t =$TT:" "$TMUX_LOG"
-  assert_success
-  tp="$D/pages/term-1002.html"
-  assert_equal "$(ff_last)" "-new-instance -profile $D/ffprof/1002 -new-window $tp"
-  for want in '<span style="color:#c33">red words</span> then plain &lt;b&gt;' '<span style="color:#00ff00;font-weight:bold">bold green</span>' "<title>$TT</title>" '<header><b>terminal '; do
-    grep -qF -- "$want" "$tp" || { echo "the page lacks: $want"; cat "$tp"; return 1; }
-  done
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "a web item is shown as its own address and the terminal page's Firefox is closed" {
-  four_items
-  evo "$M/win.sh" show "$TT" 1 2 3 4
-  old=$(item_pid 1002)
-  evo "$M/win.sh" show "web k3" 1 2 3 4
-  assert_equal "$(line1 "$out")" "shown: 1003 web k3 mode=firefox"
-  assert_equal "$(ff_last)" "-new-instance -profile $D/ffprof/1003 -new-window https://example.com/web%20k3"
-  died "$old"
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "your own HTML file is shown as itself, in the only Firefox of the run" {
-  four_items
-  evo "$M/win.sh" show "web k3" 1 2 3 4
-  evo "$M/win.sh" next 1003 "own k4" 1 2 3 4 5 2222
-  assert_equal "$(line1 "$out")" "shown: 1004 own k4 mode=firefox"
-  assert_equal "$(ff_last)" "-new-instance -profile $D/ffprof/1004 -new-window $W/own k4.html"
-  assert_equal "$(evt_ff_count "$D")" 1
-  assert_equal "$(cat "$OPEN_LOG")" ""
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "closing the items ends their tmux session, Firefox and profiles and kills nothing of yours" {
-  four_items
-  evo "$M/win.sh" show "own k4" 1 2 3 4
-  shown=$(item_pid 1004)
-  user_process
-  # a stale pid file that now names a process of yours
-  echo "$USER_PID" > "$D/item/1003.pid"
-  evo "$M/term-close.sh" "$TT" 1002
-  run grep -E "^kill-session -t $TT" "$TMUX_LOG"
-  assert_success
-  evo "$M/win.sh" close 1004
-  assert_equal "$out" "closed: 1004"
-  died "$shown"
-  evo "$M/win.sh" close-cloaked
-  [ ! -e "$D/ffprof" ]
-  alive "$USER_PID"
-}
-
-# bats test_tags=feature:evaluator-tools
 @test "restoring the desktop on a Mac says nothing changed" {
   evo "$M/win.sh" setwin 2222 0 0 1440 900 0
   assert_equal "$out" "now unchanged"
@@ -284,18 +218,6 @@ user_process() {
 }
 
 # bats test_tags=feature:evaluator-tools
-@test "a Firefox still running 10 seconds after its start counts as shown" {
-  export FF_SLOW=1
-  file_item
-  t0=$SECONDS
-  evo "$M/win.sh" show "$PT"
-  took=$((SECONDS - t0))
-  assert_equal "$(line1 "$out")" "shown: 1001 $PT mode=firefox"
-  [ "$took" -ge 9 ] || { echo "printed after $took s"; return 1; }
-  alive "$(item_pid 1001)"
-}
-
-# bats test_tags=feature:evaluator-tools
 @test "a terminal item whose session is gone is not shown and says what tmux said" {
   export TMUX_FAIL="can't find session: gone"
   evo "$M/term-open.sh" "gone-$$" "$W"
@@ -310,38 +232,6 @@ user_process() {
   evo "$M/screen-capture.sh" x
   assert_equal "$rc" 1
   has "$out$(cat "$W/err")" "not captured: "
-}
-
-# bats test_tags=feature:evaluator-tools
-@test "a whole run on the Mac tools shows two items one after the other and ends with no Firefox left" {
-  export EVSHOW_TRANSCRIPTS="$D/tr" EVSHOW_OS=mac
-  mkdir -p "$D/tr"; TR="$D/tr/s.jsonl"; : > "$TR"
-  user_process
-  printf 'a\n' > "$W/a.txt"; printf 'b\n' > "$W/b.txt"
-  page "$W/a.txt"; a=$PT
-  page "$W/b.txt"; b=$PT
-  evo "$T/evshow.sh" arm first "$a" "$b"; assert_equal "$rc" 0
-  evt_question q0 first "$TR" "$D"
-  evt_answer q0 Yes "$TR"
-  wait_until 30 test -e "$D/done"
-  evo "$T/evshow.sh" wait 20
-  has "$out" "shown: 1001 $a"
-  has "$out" "fired-by watcher"
-  evt_question q1 next "$TR" "$D"
-  evt_answer q1 Works "$TR"
-  wait_until 30 test -e "$D/done"
-  evo "$T/evshow.sh" wait 20
-  has "$out" "shown: 1002 $b mode=firefox"
-  second=$(item_pid 1002)
-  alive "$second"
-  evo "$T/evshow.sh" end
-  has "$out" "now unchanged"
-  died "$second"
-  [ ! -e "$D/ffprof" ]
-  assert_equal "$(evt_ff_count "$D")" 0
-  evo "$T/evshow.sh" path shown
-  assert_equal "$out" "no picture (macOS)"
-  alive "$USER_PID"
 }
 
 watcher_judged() { grep -qE 'watcher: (answer was not Yes|answer seen)' "$D/log"; }

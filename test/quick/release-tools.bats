@@ -7,37 +7,6 @@ load ../helpers/common
 load ../helpers/test-run
 
 # bats test_tags=feature:test-runner
-@test "test/run --only: runs the tests of that feature and no others" {
-  mfile a.bats feature:x true
-  mfile b.bats feature:y false
-  features_are "x | one" "y | two"
-  suite --only x
-  assert_success
-  assert_equal "$(last_line)" "PASS 1 tests"
-  suite --only y
-  assert_failure 1
-  suite --only nothing
-  assert_failure 2
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was" {
-  fault_repo
-  fault wrong-total "total 3" "total 4"
-  fault no-total 'echo "total 3"' ':'
-  fault extra-gone '"extra"' '"gone"'
-  before="$(g status --porcelain)$(g rev-parse HEAD)"
-  tool faults --release x
-  assert_failure 1
-  assert_line "caught x/no-total"
-  assert_line "caught x/wrong-total"
-  assert_line "missed x/extra-gone"
-  assert_equal "$(last_line)" "caught 2 of 3"
-  assert_equal "$(g status --porcelain)$(g rev-parse HEAD)" "$before"
-  assert_file_not_exist "$R/test/results/faults.txt"
-}
-
-# bats test_tags=feature:test-runner
 @test "bin/release/faults: all caught exits 0 and a full run records the result" {
   fault_repo
   fault one "total 3" "total 4"
@@ -63,18 +32,6 @@ load ../helpers/test-run
 }
 
 # bats test_tags=feature:test-runner
-@test "bin/release/repeat: passing runs agree, each under its own seed, and the result is recorded" {
-  put a.bats true
-  list
-  tool repeat TEST_SEED=40 -- 3 --release
-  assert_success
-  assert_line "seed 40 (3 runs; rerun the same orders with TEST_SEED=40)"
-  assert_line "run 3 seed 42: PASS 1 tests"
-  assert_equal "$(last_line)" "agreed 3 of 3"
-  assert_equal "$(tail -n 1 "$R/test/results/repeat.txt")" "agreed 3 of 3"
-}
-
-# bats test_tags=feature:test-runner
 @test "bin/release/repeat: with no TEST_SEED it picks a seed and prints it" {
   put a.bats true
   list
@@ -84,50 +41,12 @@ load ../helpers/test-run
 }
 
 # bats test_tags=feature:test-runner
-@test "bin/release/repeat: one run that differs lowers the count, fails and names the test" {
-  put a.bats 'echo >>"$MARKS"; [ "$(wc -l <"$MARKS")" -ne 2 ]'
-  list
-  tool repeat MARKS="$BATS_TEST_TMPDIR/marks" TEST_SEED=1 -- 3 --release
-  assert_failure 1
-  assert_line "run 2 seed 2: FAIL 1 of 1 [x: case;]"
-  assert_equal "$(last_line)" "agreed 2 of 3"
-}
-
-# bats test_tags=feature:test-runner
 @test "bin/release/repeat: no number, or a word for one, prints its usage and exits 2" {
   tool repeat
   assert_failure 2
   tool repeat many
   assert_failure 2
   assert_output --partial "usage: bin/release/repeat "
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: TEST_SEED decides the order of the files, is printed, and the same seed repeats it" {
-  local f
-  for f in a b c d e; do put "$f.bats" "echo $f >>\"\$ORDER\""; done
-  list
-  order() { rm -f "$BATS_TEST_TMPDIR/order"; suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 TEST_SEED="$1" --; tr -d '\n' <"$BATS_TEST_TMPDIR/order"; }
-  first="$(order 7)"
-  rm -f "$BATS_TEST_TMPDIR/order"
-  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 TEST_SEED=7 --
-  assert_line "seed 7"
-  assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "$first"
-  # some other seed gives another order (the first that does ends the search)
-  other="$first"; for f in 1 2 3 4 5 6; do other="$(order "$f")"; [ "$other" = "$first" ] || break; done
-  [ "$other" != "$first" ]
-  suite TEST_SEED=seven --
-  assert_failure 2
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: with no seed the largest test file starts first, so the longest one is not left running alone" {
-  put a.bats "echo a >>\"\$ORDER\""
-  put z.bats "echo z >>\"\$ORDER\""
-  python3 -c 'import sys; open(sys.argv[1], "a").write("# padding\n" * 200)' "$R/test/quick/z.bats"
-  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
-  assert_success
-  assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
 }
 
 # bats test_tags=feature:test-runner
@@ -279,29 +198,6 @@ for line in lines[i + 2:]:
 run_step() {
   workflow_step "$1" >"$BATS_TEST_TMPDIR/step.sh"
   run bash -c 'cd "$1" && PATH=/usr/bin:/bin bash -e "$2"' _ "$R" "$BATS_TEST_TMPDIR/step.sh"
-}
-
-# bats test_tags=feature:test-runner
-@test "weekly repeat job: passes at 300 passing runs on each system, fails when 300 failed the same way or a system is missing" {
-  local i result os
-  for result in "PASS 4 tests" "FAIL 1 of 4 [x]"; do
-    for os in ubuntu-latest macos-latest; do
-      mkdir -p "$R/shards/repeat-$os-0"
-      i=0
-      : >"$R/shards/repeat-$os-0/repeat.txt"
-      while [ "$i" -lt 300 ]; do i=$((i + 1)); echo "run $i seed $i: $result" >>"$R/shards/repeat-$os-0/repeat.txt"; done
-    done
-    run_step "bin/release/repeat 300 (add up each system's shards)"
-    assert_line "ubuntu-latest: agreed 300 of 300"
-    assert_line "macos-latest: agreed 300 of 300"
-    case "$result" in PASS*) assert_success ;; *) assert_failure ;; esac
-  done
-  i=0
-  while [ "$i" -lt 300 ]; do i=$((i + 1)); echo "run $i seed $i: PASS 4 tests"; done >"$R/shards/repeat-ubuntu-latest-0/repeat.txt"
-  rm -r "$R/shards/repeat-macos-latest-0"
-  run_step "bin/release/repeat 300 (add up each system's shards)"
-  assert_failure
-  assert_line "ubuntu-latest: agreed 300 of 300"
 }
 
 # bats test_tags=feature:test-runner

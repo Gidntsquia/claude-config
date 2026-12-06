@@ -1,4 +1,4 @@
-# Shared by test/quick/autopilot.bats and test/machine/autopilot.bats: a scratch project, a stand-in claude and
+# Shared by test/quick/autopilot.bats and test/machine/autopilot*.bats: a scratch project, a stand-in claude and
 # phone-shot (test/fixtures/autopilot/), and the steps an orchestrator runs.
 A="$REPO/skills/autopilot/scripts/autopilot.sh"
 RUN_AGENTS="orchestrator builder checker judge"

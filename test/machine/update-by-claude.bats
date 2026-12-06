@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# Moved here from test/quick/update-by-claude.bats: over 5 s there (docs/test-speed.md lists each test).
 # UPDATING.md's own commands, read out of the page and run on an older install that has the user's edits.
 # What this does not show is Claude following the page: bin/release/rehearsal.sh does that (a real login).
 

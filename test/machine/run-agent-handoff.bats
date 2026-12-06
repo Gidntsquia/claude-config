@@ -1,3 +1,4 @@
+# Moved here from test/quick/run-agent-handoff.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # --handoff: stop at the usage limit with a note, a WIP commit and a scheduled relaunch.
@@ -28,6 +29,46 @@ handoff() {
 }
 NOT_IN_TMUX="Relaunch: not scheduled — not in tmux; run /run-agent worker after window to schedule it by hand"
 full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haiku; }
+
+# old: handoff: empty stdin -> heading + Uncommitted + Relaunch only
+@test "handoff with no text on a clean tree writes only heading, dirty line and relaunch" {
+  git -C "$H" add -A
+  git -C "$H" commit -q -m clean
+  handoff '' worker
+  assert_success
+  assert_equal "$(line 2 "$output")" "Commit: nothing to commit"
+  local n; n="$(tail -n 3 "$H/plans/WORKER_NOTES.md")"
+  has "$(line 1 "$n")" "^## Stopped at usage limit — .* ET\$"
+  assert_equal "$(line 2 "$n")" "Uncommitted/dirty: none"
+  has "$(line 3 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
+}
+
+# old: handoff: 3 at once: the three writers were not held together | handoff: 3 at once in one frozen instant -> 3 distinct job ids, each job its own lane's folder
+# bats test_tags=escape:4
+@test "three handoffs at the same instant get three job ids, each for its own folder" {
+  usage_at $(( $(date +%s) + 600 ))
+  local frozen i id ids="" own=0
+  frozen=$(date +%s)
+  mkdir -p "$T/sync/seen"
+  mkfifo "$T/sync/go"
+  for i in 1 2 3; do
+    mkdir -p "$T/lane$i"; git -C "$T/lane$i" init -q; git -C "$T/lane$i" commit -q --allow-empty -m init
+  done
+  for i in 1 2 3; do
+    ( cd "$T/lane$i" && printf 'Next: lane %s\n' "$i" | PYTHONPATH="$RA_FIX/sync" RA_SYNC_DIR="$T/sync/seen" RA_SYNC_GO="$T/sync/go" RUN_AGENT_NOW="$frozen" ra --handoff worker "lane $i" > "$T/lane$i.out" 2>&1 ) 3>&- &
+  done
+  wait
+  assert_equal "$(ls "$T/sync/seen" | wc -l)" 3
+  for i in 1 2 3; do
+    id="$(sed -n 's/^Relaunch: .* ET (job #\([0-9]*\))$/\1/p' "$T/lane$i.out")"
+    [ -n "$id" ] || { cat "$T/lane$i.out"; return 1; }
+    assert_equal "$(jget "$id" cwd)" "$T/lane$i"
+    ids="$ids$id
+"
+  done
+  assert_equal "$(printf '%s' "$ids" | sort -u | wc -l)" 3
+  assert_equal "$(ra --jobs | grep -c '^#')" 3
+}
 
 # old: handoff: prints Note / Commit / Relaunch
 @test "handoff prints the note, the commit and the relaunch" {
@@ -84,19 +125,6 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   assert_equal "$(git -C "$H" log -1 --format=%s)" "WIP: stopped at usage limit — c"
 }
 
-# old: handoff: empty stdin -> heading + Uncommitted + Relaunch only
-@test "handoff with no text on a clean tree writes only heading, dirty line and relaunch" {
-  git -C "$H" add -A
-  git -C "$H" commit -q -m clean
-  handoff '' worker
-  assert_success
-  assert_equal "$(line 2 "$output")" "Commit: nothing to commit"
-  local n; n="$(tail -n 3 "$H/plans/WORKER_NOTES.md")"
-  has "$(line 1 "$n")" "^## Stopped at usage limit — .* ET\$"
-  assert_equal "$(line 2 "$n")" "Uncommitted/dirty: none"
-  has "$(line 3 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
-}
-
 # old: handoff: non-git dir -> Commit: no git
 @test "handoff outside a git repository writes the note and says there is no git" {
   H="$T/nogit"; mkdir -p "$H"
@@ -104,33 +132,6 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   assert_success
   assert_equal "$(line 2 "$output")" "Commit: no git"
   fhas "$H/plans/WORKER_NOTES.md" "^Next: z\$"
-}
-
-# old: handoff: 3 at once: the three writers were not held together | handoff: 3 at once in one frozen instant -> 3 distinct job ids, each job its own lane's folder
-# bats test_tags=escape:4
-@test "three handoffs at the same instant get three job ids, each for its own folder" {
-  usage_at $(( $(date +%s) + 600 ))
-  local frozen i id ids="" own=0
-  frozen=$(date +%s)
-  mkdir -p "$T/sync/seen"
-  mkfifo "$T/sync/go"
-  for i in 1 2 3; do
-    mkdir -p "$T/lane$i"; git -C "$T/lane$i" init -q; git -C "$T/lane$i" commit -q --allow-empty -m init
-  done
-  for i in 1 2 3; do
-    ( cd "$T/lane$i" && printf 'Next: lane %s\n' "$i" | PYTHONPATH="$RA_FIX/sync" RA_SYNC_DIR="$T/sync/seen" RA_SYNC_GO="$T/sync/go" RUN_AGENT_NOW="$frozen" ra --handoff worker "lane $i" > "$T/lane$i.out" 2>&1 ) 3>&- &
-  done
-  wait
-  assert_equal "$(ls "$T/sync/seen" | wc -l)" 3
-  for i in 1 2 3; do
-    id="$(sed -n 's/^Relaunch: .* ET (job #\([0-9]*\))$/\1/p' "$T/lane$i.out")"
-    [ -n "$id" ] || { cat "$T/lane$i.out"; return 1; }
-    assert_equal "$(jget "$id" cwd)" "$T/lane$i"
-    ids="$ids$id
-"
-  done
-  assert_equal "$(printf '%s' "$ids" | sort -u | wc -l)" 3
-  assert_equal "$(ra --jobs | grep -c '^#')" 3
 }
 
 @test "a handoff keeps plans/ out of the commit even when git does not ignore it" {

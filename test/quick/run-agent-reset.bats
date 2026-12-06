@@ -40,17 +40,6 @@ creds() {
   assert_output 1792714800
 }
 
-@test "/run-agent after window with no live answer is now + 5 h, assumed, whatever the cache or the sessions say" {
-  prime_cache
-  session 2026-10-22T18:30:00.000Z "$RUN_AGENT_NOW"
-  echo "case: API unreachable, a cached reset"
-  RUN_AGENT_USAGE_FILE="$T/no-such-usage.json" pcheck 'worker after window' "$ASSUMED_WIN"
-  echo "case: API at 429, a cached reset"
-  RUN_AGENT_USAGE_FILE="status:429" pcheck 'worker after window' "$ASSUMED_WIN"
-  echo "case: API at 429, no cache, a running session"
-  nocache "$T/proj" pcheck 'worker after window' "$ASSUMED_WIN"
-}
-
 @test "--window-reset is the live reset rounded up to a whole second, else now + 5 h, assumed" {
   echo "case: live (…00.251 becomes …01)"
   run python3 "$P" --window-reset
@@ -86,18 +75,6 @@ creds() {
   assert_output --partial '8:20 PM ET (cached)'
   refute_output --regexp 'HTTPError|429'
 
-}
-
-# old: reset: 429 retried (1 s + 3 s) then cached (4 s)
-@test "a 429 answer is retried after 1 s and 3 s, then the cached reset is shown" {
-  prime_cache
-  local t0 dt
-  t0=$(date +%s)
-  run env -u RUN_AGENT_NO_RETRY RUN_AGENT_USAGE_FILE="status:429" python3 "$P" --reset-shown
-  dt=$(( $(date +%s) - t0 ))
-  assert_output "8:20 PM ET (cached)"
-  [ "$dt" -ge 3 ]
-  [ "$dt" -le 8 ]
 }
 
 @test "with no cache the reset is estimated from a running session, else now + 5 h, assumed" {

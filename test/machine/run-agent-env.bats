@@ -1,3 +1,4 @@
+# Moved here from test/quick/run-agent-env.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # What a scheduled run needs at fire time: a stripped environment, a claude that fails, and old job files.
@@ -18,13 +19,6 @@ stripped_job() {  # <seconds from now>
         RUN_AGENT_TZ=America/New_York RUN_AGENT_AGENTS_DIR="$T/agents" /bin/bash "$S" worker '.' --at $(( $(date +%s) + $1 )) --at-text 'in 10s' 2>&1)
   ID="$(sed -n 's/^scheduled #\([0-9]*\):.*/\1/p' <<<"$OUT")"
   [ -n "$ID" ] || { echo "$OUT"; return 1; }
-}
-
-# old: env: scheduled line names the default model: (sonnet, default) | env: --jobs shows (sonnet, default)
-@test "the scheduled line and --jobs name the agent's default model" {
-  stripped_job 600
-  has "$OUT" "^scheduled #$ID: claude --agent worker \".\" --name \"worker: repo (sonnet)\" (sonnet, default) at .* ET (in 10s, in "
-  has "$(ra --jobs)" "^#$ID  .*  (sonnet, default)  at "
 }
 
 # old: env: job records claude_bin (HOME/.local/bin/claude when none on PATH), env.HOME, model_default | env: job from a stripped env fired | env: the recorded claude binary ran | env caps: a scheduled worker gets them too
@@ -84,15 +78,22 @@ old_job() {  # <seconds from now> <at text>
   strip_new "$ID"
 }
 
-# old: old job: --jobs lists a pre-1.3.1 job file (no default-model note)
-@test "--jobs lists a job file from an older version" {
-  old_job 600 'in 10m'
-  has "$(ra --jobs)" "^#$ID  claude --agent worker \".\" --name \"worker: repo (sonnet)\"  at .* ET (in 10m, in [0-9]*m)  \[sleeping (pid [0-9]*)\]\$"
-}
-
 # old: old job: a pre-1.3.1 job file fires | old job: claude ran (PATH's claude, today's behaviour)
 @test "a job file from an older version still fires" {
   old_job 6 'in 6s'
   logged 30 "  #$ID  fired  "
   claude_ran 'arg=worker: repo (sonnet)'
+}
+
+# old: env: scheduled line names the default model: (sonnet, default) | env: --jobs shows (sonnet, default)
+@test "the scheduled line and --jobs name the agent's default model" {
+  stripped_job 600
+  has "$OUT" "^scheduled #$ID: claude --agent worker \".\" --name \"worker: repo (sonnet)\" (sonnet, default) at .* ET (in 10s, in "
+  has "$(ra --jobs)" "^#$ID  .*  (sonnet, default)  at "
+}
+
+# old: old job: --jobs lists a pre-1.3.1 job file (no default-model note)
+@test "--jobs lists a job file from an older version" {
+  old_job 600 'in 10m'
+  has "$(ra --jobs)" "^#$ID  claude --agent worker \".\" --name \"worker: repo (sonnet)\"  at .* ET (in 10m, in [0-9]*m)  \[sleeping (pid [0-9]*)\]\$"
 }

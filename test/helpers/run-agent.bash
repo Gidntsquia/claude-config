@@ -244,20 +244,7 @@ ra_file_server_stop() {
 }
 # ra_env_sync: the shared server's environment becomes this test's (what a server started by the test would hold),
 # and its default shell the test's.
-ra_env_sync() {
-  local v cmds=() have
-  have="$(TM show-environment -g 2>/dev/null | sed -e 's/^-//' -e 's/=.*//')"
-  for v in $have; do
-    case "$v" in PATH|SHELL) continue ;; esac
-    [ -n "${!v+x}" ] && [ "$(declare -p "$v" 2>/dev/null | cut -c1-10)" = "declare -x" ] || cmds+=(set-environment -g -u "$v" \;)
-  done
-  for v in $(compgen -e); do
-    case "$v" in PATH|SHELL|TMUX|TMUX_PANE|_|SHLVL|RA_FILE_*) continue ;; esac
-    cmds+=(set-environment -g "$v" "${!v}" \;)
-  done
-  TM "${cmds[@]}" set-environment -g PATH "$T/bin:$PATH" \; set-environment -g SHELL "$T/bin/sh-norc" \; \
-    set-option -g default-shell "$T/bin/sh-norc" >/dev/null 2>&1
-}
+ra_env_sync() { ra_nofds python3 "$RA_FIX/envsync.py" "$RA_FILE_SOCK" "$T"; }
 # ra_own_server: from here the test has a server of its own (socket under "$T"), with its session t.
 ra_own_server() { RA_OWN_SERVER=1; ra_server; }
 

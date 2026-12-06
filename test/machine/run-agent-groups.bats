@@ -1,3 +1,4 @@
+# Moved here from test/quick/run-agent-groups.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Splits, several launches in one call and the confirm window, each on a tmux server of the test's own.
@@ -55,51 +56,9 @@ confirm_run() {
   SID="$(tail -n 1 "$T/rec.out")"
 }
 
-# old: confirm: --session-id | confirm: --name 'run-agent: planner ga at 9:00 PM ET'
-@test "the confirm session is started with a session id of its own and named after the agent, folder and time" {
-  confirm_run
-  local want
-  for want in '--session-id' '--name' 'run-agent: planner ga at 9:00 PM ET'; do
-    echo "case: $want"
-    grep -qx -- "$want" "$T/rec.out"
-  done
-  assert_equal "$(grep -cxF -- "$SID" "$T/rec.out")" 2
-  grep -qE '^[0-9a-f-]{36}$' <<<"$SID"
-}
-
-# old: confirm: prompt carries current time, reset time and the time rules
-@test "the confirm prompt carries the current time, the reset time and the time rules" {
-  confirm_run
-  has "$(head -n 1 "$T/rec.out")" '^You are the /run-agent confirm step'
-  has "$(cat "$T/rec.out")" '^Current time: [A-Z][a-z]* 20[0-9-]* [0-9:]* [AP]M ET\. The 5-hour usage window resets at .* ET\.'
-  fhas "$T/rec.out" 'tomorrow = the next calendar day'
-  fhas "$T/rec.out" 'Never ask when the window ends'
-}
-
 gone() { [ ! -e "$1" ]; }
 
-# old: confirm: transcript deleted when the confirm exits
-@test "the confirm session's transcript is deleted when it exits" {
-  confirm_run
-  assert_file_exist "$T/rec.out.transcript-seen"
-  wait_until 15 gone "$T/fakehome/.claude/projects/p1/$SID.jsonl"
-}
-
 grid_ready() { panes_are gp:1 4 && opened "$T/group.out" 4 && ! G list-panes -t gp:1 -F '#{pane_current_path}' | grep -q 'repo/sub'; }
-
-# old: group: one call gives a new 2x2 window, one planner per folder, caller window unchanged
-@test "four planners in one call open a 2x2 window, one per folder, and leave your window alone" {
-  server group.sock gp "$T/fakebin"
-  type_in "$CALLER" "--group \"$RAW\" > '$T/group.out' 2>&1"
-  wait_until 20 grid_ready || { cat "$T/group.out"; return 1; }
-  local panes; panes="$(G list-panes -t gp:1 -F '#{pane_left},#{pane_top} #{pane_current_path}')"
-  caller_alone gp
-  assert_equal "$(printf '%s\n' "$panes" | wc -l)" 4
-  assert_equal "$(cut -d, -f1 <<<"$panes" | sort -u | wc -l)" 2
-  assert_equal "$(cut -d' ' -f1 <<<"$panes" | cut -d, -f2 | sort -u | wc -l)" 2
-  assert_equal "$(awk '{print $2}' <<<"$panes" | xargs -n1 basename | sort | tr '\n' ' ')" "ga gb gc gd "
-  windows_are 2
-}
 
 group_started() { windows_are 2 && opened "$T/group3.out" 4; }
 
@@ -122,14 +81,6 @@ group_confirm() {
   W="$(G display -p -t "$CP" '#{window_id}')"
 }
 
-# old: group: group with confirm asks (confirm opens alone in a new window)
-@test "a group with 'confirm' opens only the confirm, alone in a new window" {
-  group_confirm
-  panes_are "$W" 1
-  windows_are 2
-  caller_alone gp
-}
-
 # old: group: Yes fills the confirm's own window with four panes
 @test "saying Yes fills the confirm's own window with four panes" {
   group_confirm
@@ -137,5 +88,55 @@ group_confirm() {
   wait_until 15 sk_prompt "$CP"
   type_in "$CP" "--group --here \"$RAW confirm\""
   wait_until 20 panes_are "$W" 4 || { G list-panes -t "$W"; return 1; }
+  caller_alone gp
+}
+
+# old: confirm: --session-id | confirm: --name 'run-agent: planner ga at 9:00 PM ET'
+@test "the confirm session is started with a session id of its own and named after the agent, folder and time" {
+  confirm_run
+  local want
+  for want in '--session-id' '--name' 'run-agent: planner ga at 9:00 PM ET'; do
+    echo "case: $want"
+    grep -qx -- "$want" "$T/rec.out"
+  done
+  assert_equal "$(grep -cxF -- "$SID" "$T/rec.out")" 2
+  grep -qE '^[0-9a-f-]{36}$' <<<"$SID"
+}
+
+# old: confirm: prompt carries current time, reset time and the time rules
+@test "the confirm prompt carries the current time, the reset time and the time rules" {
+  confirm_run
+  has "$(head -n 1 "$T/rec.out")" '^You are the /run-agent confirm step'
+  has "$(cat "$T/rec.out")" '^Current time: [A-Z][a-z]* 20[0-9-]* [0-9:]* [AP]M ET\. The 5-hour usage window resets at .* ET\.'
+  fhas "$T/rec.out" 'tomorrow = the next calendar day'
+  fhas "$T/rec.out" 'Never ask when the window ends'
+}
+
+# old: confirm: transcript deleted when the confirm exits
+@test "the confirm session's transcript is deleted when it exits" {
+  confirm_run
+  assert_file_exist "$T/rec.out.transcript-seen"
+  wait_until 15 gone "$T/fakehome/.claude/projects/p1/$SID.jsonl"
+}
+
+# old: group: one call gives a new 2x2 window, one planner per folder, caller window unchanged
+@test "four planners in one call open a 2x2 window, one per folder, and leave your window alone" {
+  server group.sock gp "$T/fakebin"
+  type_in "$CALLER" "--group \"$RAW\" > '$T/group.out' 2>&1"
+  wait_until 20 grid_ready || { cat "$T/group.out"; return 1; }
+  local panes; panes="$(G list-panes -t gp:1 -F '#{pane_left},#{pane_top} #{pane_current_path}')"
+  caller_alone gp
+  assert_equal "$(printf '%s\n' "$panes" | wc -l)" 4
+  assert_equal "$(cut -d, -f1 <<<"$panes" | sort -u | wc -l)" 2
+  assert_equal "$(cut -d' ' -f1 <<<"$panes" | cut -d, -f2 | sort -u | wc -l)" 2
+  assert_equal "$(awk '{print $2}' <<<"$panes" | xargs -n1 basename | sort | tr '\n' ' ')" "ga gb gc gd "
+  windows_are 2
+}
+
+# old: group: group with confirm asks (confirm opens alone in a new window)
+@test "a group with 'confirm' opens only the confirm, alone in a new window" {
+  group_confirm
+  panes_are "$W" 1
+  windows_are 2
   caller_alone gp
 }

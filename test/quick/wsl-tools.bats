@@ -381,20 +381,6 @@ tmux send-keys -t demo-1 Enter"
 }
 
 # bats test_tags=feature:wsl-tools
-@test "term-open fails when the opened window cannot be found" {
-  as_wsl
-  stand_in win-app.sh
-  stand_in win.sh
-  export STUB_APP_SILENT=1 STUB_WIN_EXIT=1
-  run /bin/bash "$T/term-open.sh" demo-6 "$BATS_TEST_TMPDIR" echo hello
-  assert_failure 1
-  refute_output --partial "opened demo-6"
-  run cat "$STUB_LOG"
-  assert_output --partial "tmux kill-session -t demo-6"
-  refute_output --partial "send-keys"
-}
-
-# bats test_tags=feature:wsl-tools
 @test "term-open does nothing while a game is running" {
   as_wsl
   stand_in win-app.sh

@@ -1,3 +1,4 @@
+# Moved here from test/quick/run-agent-guard.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Test mode keeps run-agent away from every tmux server but the test's own (a test run once replaced a live pane).
@@ -58,15 +59,6 @@ other_server() {
 }
 O() { ra_nofds tmux -S "$OTHER/o.sock" "$@"; }
 
-# old: guard: --relaunch worker on a server that is not the test's -> refused, exit 2, pane untouched
-@test "in test mode a pane on someone else's tmux server is not replaced" {
-  other_server
-  TMUX="$OSOCK,0,0" TMUX_PANE="$OPANE" run ra --relaunch worker
-  assert_failure 2
-  assert_equal "$(printf '%s\n' "$output" | tail -n 1)" "test mode: refusing tmux respawn-pane on $OSOCK"
-  assert_equal "$(O display -p -t o '#{pane_pid}')" "$OPID"
-}
-
 # old: guard: split on a server that is not the test's -> no window opened, exit 2
 @test "in test mode no window is opened on someone else's tmux server" {
   other_server
@@ -74,6 +66,15 @@ O() { ra_nofds tmux -S "$OTHER/o.sock" "$@"; }
   assert_failure 2
   grep -qxF "test mode: refusing tmux new-window on $OSOCK" <<<"$output"
   assert_equal "$(O list-windows -t o | wc -l)" 1
+}
+
+# old: guard: --relaunch worker on a server that is not the test's -> refused, exit 2, pane untouched
+@test "in test mode a pane on someone else's tmux server is not replaced" {
+  other_server
+  TMUX="$OSOCK,0,0" TMUX_PANE="$OPANE" run ra --relaunch worker
+  assert_failure 2
+  assert_equal "$(printf '%s\n' "$output" | tail -n 1)" "test mode: refusing tmux respawn-pane on $OSOCK"
+  assert_equal "$(O display -p -t o '#{pane_pid}')" "$OPID"
 }
 
 # old: guard: the default server's socket is refused
