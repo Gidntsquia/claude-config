@@ -6,7 +6,7 @@
 # `caught`, exit 0 is `missed`. A patch may not edit test/. Prints `caught <n> of <m>`; exit 0 only when all are
 # caught and every feature has three patches. A run of all features records test/results/faults.txt.
 # Each run holds only the tests tagged with the fault's feature; a `<id>: each fault ran the <n> tests tagged
-# feature:<id> (<k> files)` line says so. FAULT_JOBS runs at a time (half the cores, at least 3), each with
+# feature:<id> (<k> files)` line says so. FAULT_JOBS (3) runs at a time, each with
 # TEST_JOBS 2; FAULT_LOGS=<dir> keeps each run's output.
 set -u
 export TZ=UTC LC_ALL=C
@@ -50,22 +50,23 @@ fault_base() {
 
 # fault_patch <id> <work dir> <patch>: one patch in its own clone; one line in <work>/<id>.<patch>.line
 fault_patch() {
-  local id="$1" w="$2" p="$3" short name c rc
-  short="$(basename "$p" .patch)"; name="$id/$short"; c="$w/$id.$short"
-  {
+  local id="$1" w="$2" p short name c rc out
+  for p in "$3"; do
+    short="$(basename "$p" .patch)"; name="$id/$short"; c="$w/$id.$short"; out="$w/$id.$short.line"
+    : > "$out"
     git clone -q "$w/base" "$c"
-    if grep -E '^(\+\+\+|---) [ab]/test/' "$p" | grep -qvE "$([ "$id" = test-runner ] && echo ' [ab]/test/(run([[:space:]]|$)|lib/)' || echo '^$')"; then echo "error $name: a fault may not edit test/"
-    elif ! git -C "$c" apply --whitespace=nowarn "$p" 2>"$w/apply.$id.$short"; then echo "error $name: the patch does not apply: $(head -1 "$w/apply.$id.$short")"
+    if grep -E '^(\+\+\+|---) [ab]/test/' "$p" | grep -qvE "$([ "$id" = test-runner ] && echo ' [ab]/test/(run([[:space:]]|$)|lib/)' || echo '^$')"; then echo "error $name: a fault may not edit test/" >> "$out"
+    elif ! git -C "$c" apply --whitespace=nowarn "$p" 2>"$w/apply.$id.$short"; then echo "error $name: the patch does not apply: $(head -1 "$w/apply.$id.$short")" >> "$out"
     else
       git -C "$c" add -A && scratch_git -C "$c" commit -q -m "fault $name"
       fault_run "$id" "$w" "$c" > "$w/$id.$short.log" 2>&1; rc=$?
       case "$rc" in
-        1) echo "caught $name" ;;
-        0) echo "missed $name" ;;
-        *) echo "error $name: test/run exited $rc" ;;
+        1) echo "caught $name" >> "$out" ;;
+        0) echo "missed $name" >> "$out" ;;
+        *) echo "error $name: test/run exited $rc" >> "$out" ;;
       esac
     fi
-  } > "$w/$id.$short.line"
+  done
 }
 
 release=0; ids=""
@@ -73,9 +74,7 @@ for a in "$@"; do if [ "$a" = --release ]; then release=1; else ids="$ids $a"; f
 ids="${ids# }"
 if [ "$release" = 0 ] && [ "${CI:-}" != true ]; then echo "release-only: add --release"; exit 2; fi
 full=0; short=0
-cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-case "$cores" in ''|*[!0-9]*|0) cores=4 ;; esac
-jobs="${FAULT_JOBS:-$(( cores / 2 > 3 ? cores / 2 : 3 ))}"
+jobs="${FAULT_JOBS:-3}"
 [ -n "$ids" ] || { full=1; ids="$(feature_ids)"; }
 for id in $ids; do
   feature_ids | grep -qx -- "$id" || { echo "faults: no feature $id in test/features.txt" >&2; echo "usage: bin/release/faults --release [<feature>...]" >&2; exit 2; }

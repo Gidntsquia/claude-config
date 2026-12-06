@@ -3,6 +3,9 @@
 install_setup_file() {  # <scenario>
   local cmd rc=0
   export SCN_OUT="$BATS_FILE_TMPDIR/scn"
+  # A Claude Code session exports its own plugin dirs, which install.sh would add to the settings: in a clone at
+  # another path (bin/release/faults) they are not the clone's, and "your dirs, then the mod" no longer held.
+  unset CLAUDE_CODE_PLUGIN_DIRS
   mkdir -p "$SCN_OUT" && : > "$SCN_OUT/checks"
   BATS_TEST_TMPDIR="$BATS_FILE_TMPDIR" temp_home   # the driver's own HOME; it makes a further home per scenario
   export SCN_REAL_HOME="$REAL_HOME"                # where the Claude Code install is; read, never written
