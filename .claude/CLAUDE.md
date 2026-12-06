@@ -20,7 +20,8 @@ Hand-off rules: `agents/USAGE.txt`.
 
 ## Every change
 
-`test/run` is the one test command; a change is done when it ends `PASS <n> tests`. Add the test first, as
+Plain `test/run` is the one command a change runs (never `all`, `faults` or `repeat`: those are for a release); a
+change is done when it ends `PASS <n> tests`. Add the test first, as
 `TESTING.md` says, and see it fail. Features are listed in `test/features.txt`. A new part, folder or decision goes
 into `ARCHITECTURE.md`; add a `CHANGELOG.md` line under `## Unreleased`.
 

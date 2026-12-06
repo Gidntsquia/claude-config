@@ -49,7 +49,8 @@ Written by `bin/release/trust-report` from the tags and `test/results/`. Measure
 ## Run the tests
 ```
 test/run                     # Quick tier: runs on every OS, uses no network and a throwaway home
-test/run all                 # Quick, machine (real tools) and docker. Run it before a release
+test/run all --release       # Quick, machine (real tools) and docker. For a release only
+test/run all                 # Prints "release-only: add --release", exit 2. So do machine, docker, bin/release/faults and bin/release/repeat
 test/run --only <feature>    # One feature's tests. The ids are the first column of test/features.txt
 ```
 The last line is `PASS <n> tests` or `FAIL <failed> of <n>`.
@@ -66,12 +67,13 @@ worker in an hour => 2026-10-22 19:00 | in an hour |    # A new input for a beha
 # bats test_tags=feature:<id>                           # Otherwise copy a neighbouring @test with this line above it and rename it
 test/run --only <id>                                    # It should fail before the code exists and pass after
 cp test/quick/_template.bats test/quick/<id>.bats       # A new feature. It also needs a row in test/features.txt
-bin/release/repeat 10                                   # A new test file has to pass this before it's committed
+test/run                                                # Fails a quick test over 5 s or a quick file over 60 s (TEST_MAX_TEST_S, TEST_MAX_FILE_S)
+git mv test/quick/<file>.bats test/machine/             # A test that cannot be made faster moves, unchanged
 ```
 A new case or test for an existing feature edits no other file, and a bug that reached a real machine adds `,escape:<bug>` to the tag line.
 ## What a pass means
 ```
-test/run all                      # CI runs quick on Linux, macOS and Windows, machine on Linux and macOS, docker on Linux
+test/run all --release            # CI runs quick on Linux, macOS and Windows, machine on Linux and macOS, docker on Linux
 EVSHOW_LIVE=1 test/run machine    # Opens real Firefox windows on a Mac. Without it only CI does
 bin/release/rehearsal.sh          # Covers what only a signed-in session shows (the usage API's success answer, Claude Code's hooks, mods, permissions)
 ```

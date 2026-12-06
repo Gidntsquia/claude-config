@@ -37,6 +37,7 @@ to this repo. `test/run` checks that every path named here exists.
 - One test command, `test/run`, locally and in CI, so a pass means the same thing everywhere.
 - bats-core runs the tests: the maintained runner that works on bash 3.2 and Windows Git Bash.
 - `test/run` takes a tier or `--only <feature>` and nothing else; faults, repeat and the report are release tools.
+- A change runs plain `test/run`, which must stay under 2 minutes: a quick test has 5 s and a quick file 60 s, enforced by the run, and a slower test moves to `test/machine/`. `all`, `machine`, `docker`, faults and repeat refuse without `--release` (CI passes); why: `docs/test-speed.md`.
 - Tests are counted from their tags; the feature list holds no numbers, so adding a test edits one file.
 - Tests that differ only in input and expected answer are one test over a case list (`pcases` in `test/helpers/run-agent.bash`); it prints `case: <input>` and a failure names the case. Different behaviours are never merged; a test is deleted only when a named test covers it.
 - Stand-ins in the quick tier must be compared with the real tool in the machine tier (a test tagged `standin:<id>`).

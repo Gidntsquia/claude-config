@@ -1,0 +1,300 @@
+# Test speed: what went wrong, and the seconds before and after
+
+Plain `test/run` (the quick tier) took 333 to 352 s on this machine (WSL2, 12 logical cores, 4 files at a time). It now takes 79 to 80 s. The full suite, the planted faults and the repeated runs are for a release and ask for `--release`.
+
+| `test/run`, three runs | Seconds | Tests | Result |
+|---|---|---|---|
+| Before (commit 12e3ca3, `TEST_JOBS` 4) | 352, 335, 333 | 577 | `PASS` once; twice `FAIL 1 of 577`, the guard's own suite between 11:40 PM and midnight ET (see the end) |
+| After (`TEST_JOBS` 12, the core count) | 80, 79, 79 | 415 | `PASS 415 tests` three times |
+
+The 415 are what stays in the quick tier: 172 tests moved to the machine tier unchanged and none was deleted.
+
+## Where it went wrong
+
+1. Old shell checks were ported one to one into bats (5927bb2, ab957fb, 2026-11-27): 0 to 503 tests in a day, one process per test. It bought a failure that names its feature, and it cost a bats start per check.
+2. Most quick tests go end to end through a real tmux server and a real `install.sh`: 44 quick files, 62% of the quick seconds.
+3. No time limit was written down or enforced. `TESTING.md` said only "in minutes", so a test added for a bug was free.
+4. `.claude/CLAUDE.md` made every change run the whole tier, and the runner used 4 slots on 12 cores.
+5. The release tools multiply the suite: `faults` ran it once per planted fault (78), `repeat` 300 times per system each week, and `TESTING.md` asked for `bin/release/repeat 10` before any new test file was committed.
+6. CI has no cache: about 34 s per job. Minor, and unchanged.
+
+## Published practice
+
+- A time budget. DORA: feedback in "a few minutes", 10 at most; Fowler: the ten-minute build; Beck: a commit suite under 10 minutes. ([DORA](https://dora.dev/capabilities/continuous-integration), [Fowler](https://martinfowler.com/articles/continuousIntegration.html))
+- Stages: a fast run on every commit and a slower run later; a bug the later run catches gets a fast test. (Fowler)
+- Sizes: small is one process with no sleep, disk or network; medium is several processes on localhost; about 80/15/5 by count. Bazel enforces 60/300/900 s. ([Software Engineering at Google, ch. 11](https://abseil.io/resources/swe-book/html/ch11.html), [Bazel](https://bazel.build/reference/test-encyclopedia))
+- No sleeps; a fake clock, because real-time tests are "slow or flaky, usually both". ([Go blog](https://go.dev/blog/testing-time))
+- Test doubles in the commit stage, real tools later. Feathers: a test that touches the filesystem or the network is not a unit test. ([Feathers](https://www.artima.com/weblogs/viewpost.jsp?thread=126923))
+- Fast, isolated, deterministic. ([Test Desiderata](https://testdesiderata.com))
+- The same script locally and in CI. ([Trunk Based Development](https://trunkbaseddevelopment.com/continuous-integration))
+
+## What changed
+
+| Change | Effect measured here |
+|---|---|
+| `TEST_JOBS` defaults to the core count (was 4) | 12 files at a time; each test then runs 2 to 3 times slower than alone, because the machine is CPU-bound at about 6 files' worth |
+| Limits: 5 s a quick test, 60 s a quick file, enforced by `test/run` | a slow test fails the run with `FAILED <feature>: <name> took <n> s (limit 5 s)` |
+| Tests over the limit moved to `test/machine/`, unchanged | 172 tests; the quick files' seconds went from 1,323 to 837 (the table's sum), with three times as many files running at once |
+| Run-agent tests: one tmux server per file, teardown with one `find`, parse cases after the first in one python process | `run-agent-words` 34 to 11 s alone, teardown 0.55 to 0.05 s a test |
+| The guard's suite: its hook calls in one python process (`test/fixtures/usage-guard/suite.sh`) | 37 to 22 s with the replay of real logs, 5.4 s without |
+| Autopilot's fixed waits scale with `AUTOPILOT_POLL` | `autopilot.bats` 100 s to 65 s alone before its tests moved |
+| `test/run all`, `machine`, `docker`, `bin/release/faults`, `bin/release/repeat` need `--release` (or `CI=true`) | a change runs plain `test/run` only |
+| `faults` runs, per fault, only the tests tagged with that feature | printed as `<id>: each fault ran the <n> tests tagged feature:<id>` |
+
+## Seconds per quick file
+
+Median of three runs, whole seconds as `test/results/times.txt` records them. Before: 4 files at a time. After: 12 at a time, so a file that did not change can read higher than before; the run as a whole is what got shorter.
+
+| File in `test/quick/` | Before | After | What happened |
+|---|---|---|---|
+| `autopilot.bats` | 101 | 4 | 18 tests moved; the moved ones split into `autopilot-run`, `-recover`, `-report` |
+| `run-agent-schedule.bats` | 85 | 7 | 11 tests moved |
+| `run-agent-revive.bats` | 84 | 0 | every test moved to `test/machine/` |
+| `run-agent-env.bats` | 67 | 0 | every test moved to `test/machine/` |
+| `usage-guard.bats` | 65 | 0 | split: `usage-guard-launches.bats`, `hooks-missing.bats`; its suite test moved |
+| `run-agent-groups.bats` | 47 | 0 | every test moved to `test/machine/` |
+| `run-agent-step.bats` | 44 | 24 | 5 tests moved |
+| `evaluator-macos.bats` | 44 | 43 | 7 tests moved |
+| `run-agent-handoff.bats` | 42 | 0 | every test moved to `test/machine/` |
+| `run-agent-times.bats` | 39 | 15 | 3 tests moved |
+| `run-agent-agents.bats` | 36 | 16 | 4 tests moved |
+| `run-agent-words.bats` | 35 | 15 | 3 tests moved |
+| `release-tools.bats` | 32 | 23 | 7 tests moved |
+| `run-agent-rules.bats` | 30 | 25 | 1 tests moved |
+| `run-agent-reset.bats` | 30 | 23 | 2 tests moved |
+| `run-agent-targets.bats` | 28 | 28 |  |
+| `test-run.bats` | 27 | 19 | 5 tests moved |
+| `wsl-tools.bats` | 26 | 35 | 1 tests moved |
+| `install-stock.bats` | 26 | 0 | every test moved to `test/machine/` |
+| `install-moved.bats` | 25 | 0 | every test moved to `test/machine/` |
+| `update-by-claude.bats` | 25 | 0 | every test moved to `test/machine/` |
+| `restore-sessions.bats` | 24 | 37 | 3 tests moved |
+| `install-existing.bats` | 23 | 0 | every test moved to `test/machine/` |
+| `install-windows.bats` | 21 | 42 |  |
+| `install-dirty.bats` | 20 | 0 | every test moved to `test/machine/` |
+| `run-agent-guard.bats` | 19 | 0 | every test moved to `test/machine/` |
+| `install-oswsl.bats` | 18 | 0 | every test moved to `test/machine/` |
+| `install-osmac.bats` | 18 | 34 |  |
+| `install-sep22.bats` | 17 | 0 | every test moved to `test/machine/` |
+| `install-odd.bats` | 17 | 31 |  |
+| `install-fresh.bats` | 16 | 34 |  |
+| `install-assistant.bats` | 15 | 29 |  |
+| `run-agent-dirs.bats` | 15 | 12 |  |
+| `report-writer.bats` | 15 | 32 |  |
+| `install-noguard.bats` | 14 | 28 |  |
+| `run-agent-tmux.bats` | 14 | 18 |  |
+| `install-theirs.bats` | 14 | 31 |  |
+| `test-run-features.bats` | 14 | 19 | 3 tests moved |
+| `install-plist.bats` | 13 | 27 |  |
+| `install-oldtag.bats` | 13 | 27 |  |
+| `assistant.bats` | 12 | 15 | 2 tests moved |
+| `records.bats` | 9 | 10 | 2 tests moved |
+| `install-nohook.bats` | 8 | 20 |  |
+| `evaluator-run.bats` | 6 | 14 |  |
+| `helper.bats` | 6 | 14 |  |
+| `statusline.bats` | 5 | 14 |  |
+| `test-speedup.bats` | 4 | 13 |  |
+| `agent-prompts.bats` | 3 | 9 |  |
+| `doc-skills.bats` | 3 | 7 |  |
+| `evaluator-layout.bats` | 2 | 5 |  |
+| `context-trims.bats` | 2 | 4 |  |
+| `installed-text.bats` | 1 | 4 |  |
+| `defer-artifact.bats` | 1 | 3 |  |
+| `install-keychain.bats` | 1 | 3 |  |
+| `evaluator-phone.bats` | 1 | 2 |  |
+| `terminal-setup.bats` | 1 | 2 |  |
+| `usage-guard-launches.bats` | new | 5 |  |
+| `test-run-release.bats` | new | 11 | 6 tests moved |
+| `hooks-missing.bats` | new | 4 |  |
+
+Sum: 1323 s before, 837 s after.
+
+## Moved tests
+
+Each of these took over 5 s in a full quick run (the first 46 with 4 files at a time, the rest with 12; the last 19 took 3.8 to 5 s and would have failed some runs). They are unchanged, in the file of the same name under `test/machine/` unless a file is named, and `test/run --only <feature>` still runs them. No quick test asserts the same behaviour on the same inputs, so the covering test is "none" for every one: until a release or CI runs the machine tier, these behaviours are checked only by `--only`.
+
+Four install files moved whole (`install-stock`, `install-dirty`, `install-oswsl`, `install-sep22`) and so did the rest of `install-existing` and `install-moved`: their tests take no time, but the scenario they read runs once in `setup_file` and took 43 to 56 s in a full run, close to the 60 s file limit.
+
+| Test | Was in `test/quick/` | Now in `test/machine/` | Quick test that covers it |
+|---|---|---|---|
+| rewriting runner.sh while a run sleeps does not break it | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| a runner that errors is shown by --jobs and --health, and cancel removes its log | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| a run that wakes late by less than an hour fires at once and is logged as late | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| --revive silently gives a future run a new runner and leaves a live one alone | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| a run that wakes more than an hour late is skipped and does not start claude | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| --revive forgets the pane when the tmux server is a new one | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| --revive skips and logs an overdue run without starting claude | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| --jobs marks a run whose runner died as dead | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| a pending run shows as sleeping and its process is the fixed wait loop | `run-agent-revive.bats` | `run-agent-revive.bats` | none |
+| a window run fires at its stored time although the API moved on, until 60 s later | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| a scheduled run fires into its pane, is logged with its due time and leaves the list | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| a run whose pane is gone fires in a new window | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| a run whose tmux server is gone fires in a new session | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| with two runs pending --cancel asks which, and --cancel <id> removes each | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| --need-tmux inside tmux schedules and ends with the Relaunch line, with the usage API answering or down | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| --cancel removes the only pending run, stops its runner and logs it | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| with the usage API unreachable a window run is set 5 h ahead and shown as assumed | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| scheduling prints one line, writes the job and --jobs lists it | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| --dry-run shows command, folder, time and reset and schedules nothing | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| a reset later than 'until' is skipped, logged and nothing is scheduled | `run-agent-schedule.bats` | `run-agent-schedule.bats` | none |
+| a run scheduled from a stripped environment still starts the claude it recorded, with worker limits | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| a job file from an older version still fires | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| --jobs reports a failed run once | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| a claude that is seen running and exits 127 a moment later is logged as failed, never as fired | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| a claude that fails to start is logged with its error, which stays on screen | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| --jobs lists a job file from an older version | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| the scheduled line and --jobs name the agent's default model | `run-agent-env.bats` | `run-agent-env.bats` | none |
+| update: what the release added is linked and install.sh --check finds every link | `update-by-claude.bats` | `update-by-claude.bats` | none |
+| update: the user's edits and own files are still there afterwards | `update-by-claude.bats` | `update-by-claude.bats` | none |
+| update: UPDATING.md's commands move the install to the latest release, not a pre-release | `update-by-claude.bats` | `update-by-claude.bats` | none |
+| a Firefox still running 10 seconds after its start counts as shown | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| a whole run on the Mac tools shows two items one after the other and ends with no Firefox left | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| closing the items ends their tmux session, Firefox and profiles and kills nothing of yours | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| your own HTML file is shown as itself, in the only Firefox of the run | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| a web item is shown as its own address and the terminal page's Firefox is closed | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| the next item closes the previous Firefox and deletes its profile | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| a terminal item is shown as a page of the session's text with its colours kept | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
+| term-open fails when the opened window cannot be found | `wsl-tools.bats` | `wsl-tools.bats` | none |
+| the report gives the run's real length from start to merge: minutes under an hour, hours and minutes above | `autopilot.bats` | `autopilot-report.bats` | none |
+| the script has no time, round or cost cap, and every subcommand an agent file names exists | `autopilot.bats` | `autopilot-run.bats` | none |
+| at the usage limit a job waits for the reset and starts again by itself | `autopilot.bats` | `autopilot-recover.bats` | none |
+| the report is numbered 780x1688 screens, bannered, verdict first, with every part the plan names | `autopilot.bats` | `autopilot-report.bats` | none |
+| no build passes: each builder gets its findings and a second round passes | `autopilot.bats` | `autopilot-run.bats` | none |
+| a new orchestrator continues from the run's files and repeats no finished step | `autopilot.bats` | `autopilot-recover.bats` | none |
+| a killed builder is reported exited without its done marker, restarts, and the run finishes | `autopilot.bats` | `autopilot-recover.bats` | none |
+| a whole run: builders, checkers from clean checkouts, a judge, the merge on main | `autopilot.bats` | `autopilot-run.bats` | none |
+| checks that fail on main undo the merge and the run goes another round | `autopilot.bats` | `autopilot-run.bats` | none |
+| a checker's fail verdict takes a build out, and a checker with no verdict line is not a pass | `autopilot.bats` | `autopilot-run.bats` | none |
+| a builder that goes silent is reported stalled and restarts in its worktree | `autopilot.bats` | `autopilot-recover.bats` | none |
+| a run that did not merge says NOT MERGED first and lists what is not done | `autopilot.bats` | `autopilot-report.bats` | none |
+| one passing build is kept without a judge | `autopilot.bats` | `autopilot-run.bats` | none |
+| a refused action and an assumption reach ASSUMED.md and the report | `autopilot.bats` | `autopilot-report.bats` | none |
+| headless sessions run in auto mode with no permission prompt, and never with bypassPermissions | `autopilot.bats` | `autopilot-run.bats` | none |
+| a criterion without a check or a screen capture is refused, and start needs a clean try | `autopilot.bats` | `autopilot-run.bats` | none |
+| three builders get a worktree and a branch each, outside the project | `autopilot.bats` | `autopilot-run.bats` | none |
+| the criteria are frozen once the run has started | `autopilot.bats` | `autopilot-run.bats` | none |
+| an agent's run with no pane left waits, opening no window, session or claude | `run-agent-agents.bats` | `run-agent-agents.bats` | none |
+| the next run-agent call by a person starts the waiting run in a new window | `run-agent-agents.bats` | `run-agent-agents.bats` | none |
+| a waiting run passes --health, and neither --revive nor an agent's call starts it | `run-agent-agents.bats` | `run-agent-agents.bats` | none |
+| a run scheduled by an agent is marked as such and loses its split target | `run-agent-agents.bats` | `run-agent-agents.bats` | none |
+| saying Yes fills the confirm's own window with four panes | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| four split launches give four new one-pane windows at once and leave your window alone | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| a group without 'confirm' starts all four at once, with no question | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| four planners in one call open a 2x2 window, one per folder, and leave your window alone | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| a group with 'confirm' opens only the confirm, alone in a new window | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| the confirm prompt carries the current time, the reset time and the time rules | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| the confirm session is started with a session id of its own and named after the agent, folder and time | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| the confirm session's transcript is deleted when it exits | `run-agent-groups.bats` | `run-agent-groups.bats` | none |
+| once nothing is left to ask the script schedules the run itself, and later answers are not read | `run-agent-step.bats` | `run-agent-step.bats` | none |
+| 'two hours before the window' schedules without a question, and --jobs shows how the time was worked out | `run-agent-step.bats` | `run-agent-step.bats` | none |
+| the resolved time schedules at once | `run-agent-step.bats` | `run-agent-step.bats` | none |
+| an answer that settles the open question leads to the confirm question | `run-agent-step.bats` | `run-agent-step.bats` | none |
+| after three unusable answers nothing changes and you are told to type it by hand | `run-agent-step.bats` | `run-agent-step.bats` | none |
+| three handoffs at the same instant get three job ids, each for its own folder | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff with no text on a clean tree writes only heading, dirty line and relaunch | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| a handoff keeps plans/ out of the commit even when git does not ignore it | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| the handoff relaunch is listed by --jobs | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff with no reset from the API still schedules, notes and commits | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff prints the note, the commit and the relaunch | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| the handoff note has a timed heading, the text given, the dirty files and the relaunch | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff commits the work and leaves a clean tree without plans/ | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff outside a git repository writes the note and says there is no git | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| handoff outside tmux still writes note and commit and says nothing was scheduled | `run-agent-handoff.bats` | `run-agent-handoff.bats` | none |
+| plain ./install.sh keeps every choice made at the first install | `install-moved.bats` | `install-moved.bats` | none |
+| moved clone without claude-config.json: the status line and the terminal setup stay installed | `install-moved.bats` | `install-moved.bats` | none |
+| moved clone, with or without claude-config.json: --check passes, the clone is unchanged, no .pre-link file | `install-moved.bats` | `install-moved.bats` | none |
+| moved clone, with or without claude-config.json: plain ./install.sh from the new path relinks everything and calls nothing yours | `install-moved.bats` | `install-moved.bats` | none |
+| moved clone: settings.json names the new path only | `install-moved.bats` | `install-moved.bats` | none |
+| moved: the whole scenario ran to its end with no failed check | `install-moved.bats` | `install-moved.bats` | none |
+| usage-guard: the cases of its own suite pass | `usage-guard.bats` | `usage-guard-cases.bats` | none |
+| test/run: TEST_SEED decides the order of the files, is printed, and the same seed repeats it | `release-tools.bats` | `release-tools.bats` | none |
+| weekly repeat job: passes at 300 passing runs on each system, fails when 300 failed the same way or a system is missing | `release-tools.bats` | `release-tools.bats` | none |
+| bin/release/repeat: passing runs agree, each under its own seed, and the result is recorded | `release-tools.bats` | `release-tools.bats` | none |
+| bin/release/repeat: one run that differs lowers the count, fails and names the test | `release-tools.bats` | `release-tools.bats` | none |
+| test/run --only: runs the tests of that feature and no others | `release-tools.bats` | `release-tools.bats` | none |
+| test/run: with no seed the largest test file starts first, so the longest one is not left running alone | `release-tools.bats` | `release-tools.bats` | none |
+| bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was | `release-tools.bats` | `release-tools.bats` | none |
+| test/run: the time limits are for the quick tier; a slow machine test and --only pass | `test-run-release.bats` | `test-run-release.bats` | none |
+| test/run: a quick test over TEST_MAX_TEST_S fails the run with its name and its time | `test-run-release.bats` | `test-run-release.bats` | none |
+| test/run: plain, quick and --only never ask for --release | `test-run-release.bats` | `test-run-release.bats` | none |
+| test/run: a release-only tier runs with --release, before or after the tier, and with CI=true | `test-run-release.bats` | `test-run-release.bats` | none |
+| test/run: runs as many files at a time as the machine has cores, unless TEST_JOBS says otherwise | `test-run-release.bats` | `test-run-release.bats` | none |
+| test/run: a quick file over TEST_MAX_FILE_S fails the run with a FAILED time line | `test-run-release.bats` | `test-run-release.bats` | none |
+| without test mode the same run replaces the pane, so the guard is what protects it | `run-agent-guard.bats` | `run-agent-guard.bats` | none |
+| a test run inside a claude tmux pane leaves that pane alone | `run-agent-guard.bats` | `run-agent-guard.bats` | none |
+| in test mode no window is opened on someone else's tmux server | `run-agent-guard.bats` | `run-agent-guard.bats` | none |
+| in test mode a pane on someone else's tmux server is not replaced | `run-agent-guard.bats` | `run-agent-guard.bats` | none |
+| in test mode a socket named like the default server is refused | `run-agent-guard.bats` | `run-agent-guard.bats` | none |
+| test/run: a records page that names a missing path, is over its cap, lacks a section or is missing fails the run | `records.bats` | `records.bats` | none |
+| test/run: a TESTING.md over 80 lines fails the run; 80 passes | `records.bats` | `records.bats` | none |
+| apply resumes each session with the model it was using | `restore-sessions.bats` | `restore-sessions.bats` | none |
+| verify fails a pane with no Claude prompt, typed input, or a trust question | `restore-sessions.bats` | `restore-sessions.bats` | none |
+| verify fails a pane whose resume line is missing or was typed over, or whose session was not found | `restore-sessions.bats` | `restore-sessions.bats` | none |
+| test/run: a test file that hangs is killed after the time limit and fails the run | `test-run.bats` | `test-run.bats` | none |
+| test/run: more files than slots all run and are all counted | `test-run.bats` | `test-run.bats` | none |
+| test/run lint: each thing a test may not do fails the run and names its file and line | `test-run.bats` | `test-run.bats` | none |
+| test/run: the last line is PASS <n> tests with exit 0, or FAIL <failed> of <n> with exit 1 | `test-run.bats` | `test-run.bats` | none |
+| test/run: writes test/results/times.txt, one <seconds> <file> line per test file, slowest first | `test-run.bats` | `test-run.bats` | none |
+| assistant guard: force on a pane that is running or waiting on a question needs confirmed=True; on an idle shell it does not | `assistant.bats` | `assistant.bats` | none |
+| assistant guard: typing into or closing the assistant's own pane needs self=True | `assistant.bats` | `assistant.bats` | none |
+| a skill of yours with the same name stays as it is when --agent-clash is not given | `install-existing.bats` | `install-existing.bats` | none |
+| --check names a leftover .pre-link backup inside skills and agents | `install-existing.bats` | `install-existing.bats` | none |
+| b: the whole scenario ran to its end with no failed check | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: CLAUDE.md stays byte-identical and --agent-clash replace installs the repo's planner | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: a rerun with no flags reuses the saved choices and lists the mod dir once | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: claude doctor exits 0 | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: claude-config.json names this clone | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: install.sh exits 0 and install.sh --check passes | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: no .pre-link file is left and --check shows every repo agent installed or kept | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: your model, status line and deny list stay, and the repo's keys are added | `install-existing.bats` | `install-existing.bats` | none |
+| existing settings: your plugin dirs and hooks stay, with the repo's added after them | `install-existing.bats` | `install-existing.bats` | none |
+| test/run: a pytest file's test functions count for the feature its comment names | `test-run-features.bats` | `test-run-features.bats` | none |
+| test/run: on Windows a file marked 'not on Windows' has its tests counted as skipped without starting bats | `test-run-features.bats` | `test-run-features.bats` | none |
+| test/run: a new tagged test passes with no other file edited, and so does deleting one | `test-run-features.bats` | `test-run-features.bats` | none |
+| a 429 answer is retried after 1 s and 3 s, then the cached reset is shown | `run-agent-reset.bats` | `run-agent-reset.bats` | none |
+| /run-agent after window with no live answer is now + 5 h, assumed, whatever the cache or the sessions say | `run-agent-reset.bats` | `run-agent-reset.bats` | none |
+| /run-agent time: a length of time after in counts from now | `run-agent-times.bats` | `run-agent-times.bats` | none |
+| /run-agent time: day words (tomorrow, tonight, today, noon, midnight, a weekday) pick the day and a default hour | `run-agent-times.bats` | `run-agent-times.bats` | none |
+| /run-agent time: a length before or after the window or a clock time counts from that point | `run-agent-times.bats` | `run-agent-times.bats` | none |
+| twelve runs scheduled at the same instant each get their own id and job | `run-agent-rules.bats` | `run-agent-rules.bats` | none |
+| /run-agent words: a word that cannot be placed is asked about, never guessed | `run-agent-words.bats` | `run-agent-words.bats` | none |
+| /run-agent words: model, effort and other flags, however they are spelled, become the launch's flags | `run-agent-words.bats` | `run-agent-words.bats` | none |
+| /run-agent words: the prompt is what sits in quotes, straight or curly, with its line breaks; planner has no default prompt | `run-agent-words.bats` | `run-agent-words.bats` | none |
+| python3 and tmux missing: install.sh stops, names both with their install commands, changes nothing | `install-stock.bats` | `install-stock.bats` | none |
+| tmux missing with --terminal: install.sh stops, names it, changes nothing | `install-stock.bats` | `install-stock.bats` | none |
+| stock PATH: the install works and prints the claude mcp add command while claude is absent | `install-stock.bats` | `install-stock.bats` | none |
+| stock PATH: a rerun with claude present works | `install-stock.bats` | `install-stock.bats` | none |
+| stock PATH: --check passes, the clone is unchanged, no .pre-link file | `install-stock.bats` | `install-stock.bats` | none |
+| stock: the whole scenario ran to its end with no failed check | `install-stock.bats` | `install-stock.bats` | none |
+| update from an older release with your edits: the starting install is as described | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: the merge, the settings conflict and install.sh keeping your skill happen | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: your commits, your files in them and your branch are still there | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: session files, history and plugins are byte-identical | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: your settings file stays yours, with your keys and your edit | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: your uncommitted lines and notes file are back and the stash is empty | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: the clone's settings file keeps your edit, takes the release's values, no conflict markers | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: your own skill folder is untouched and everything else links into the clone | `install-dirty.bats` | `install-dirty.bats` | none |
+| update from an older release with your edits: --check passes, no new .pre-link copy, git status lists only your four files | `install-dirty.bats` | `install-dirty.bats` | none |
+| dirty: each whole scenario ran to its end with no failed check | `install-dirty.bats` | `install-dirty.bats` | none |
+| install as WSL: the common and WSL tools are linked and no macOS tool | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| install as WSL: --check passes and lists win.sh and evshow.sh | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| --check as a Mac on a WSL install fails and names the WSL tools | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| rerun as a Mac: the WSL tools are swapped for the macOS ones | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| install as WSL: the clone is unchanged | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| oswsl: the whole scenario ran to its end with no failed check | `install-oswsl.bats` | `install-oswsl.bats` | none |
+| updating a pre-v1.3 layout: hooks becomes a real folder of links and the clone keeps its own | `install-sep22.bats` | `install-sep22.bats` | none |
+| updating a pre-v1.3 layout: links to things gone from the repo are removed, and it says so | `install-sep22.bats` | `install-sep22.bats` | none |
+| updating a pre-v1.3 layout: settings.json becomes a real file | `install-sep22.bats` | `install-sep22.bats` | none |
+| updating a pre-v1.3 layout: iTerm2 stops loading its preferences from the clone | `install-sep22.bats` | `install-sep22.bats` | none |
+| updating a pre-v1.3 layout: --check passes, the clone is unchanged, no .pre-link file | `install-sep22.bats` | `install-sep22.bats` | none |
+| updating a pre-v1.3 layout: a second run with no flags passes the same checks | `install-sep22.bats` | `install-sep22.bats` | none |
+| sep22: the whole scenario ran to its end with no failed check | `install-sep22.bats` | `install-sep22.bats` | none |
+
+## Deleted tests
+
+None. No two tests were found that assert the same behaviour on the same inputs.
+
+## Not fixed here
+
+- `hooks/usage-guard/test.sh` fails 4 of its cases between 11:40 PM and midnight ET: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only.
+- The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
