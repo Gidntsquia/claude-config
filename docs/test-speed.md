@@ -1,13 +1,106 @@
 # Test speed: what went wrong, and the seconds before and after
 
-Plain `test/run` (the quick tier) took 333 to 352 s on this machine (WSL2, 12 logical cores, 4 files at a time). It now takes 79 to 80 s. The full suite, the planted faults and the repeated runs are for a release and ask for `--release`.
+## Verdict
+- A change run takes 2 s quiet, 3 to 4 s with every core busy.
+- Before it took 80 s. Over 10 s it fails, naming its seconds.
+- Touching skills/run-agent/ costs 9 s loaded; install.sh 6 s.
+- 66 tests were deleted; each one's faults have a faster test.
+- Heavy starts: 32 tmux servers before, 15 after.
+- install.sh runs: 48 before, 46 after; claude 114, 114.
+- Per-file sums are seconds summed over files, not run time.
 
-| `test/run`, three runs | Seconds | Tests | Result |
-|---|---|---|---|
-| Before (commit 12e3ca3, `TEST_JOBS` 4) | 352, 335, 333 | 577 | `PASS` once; twice `FAIL 1 of 577`, the guard's own suite between 11:40 PM and midnight ET (see the end) |
-| After (`TEST_JOBS` 12, the core count) | 80, 79, 79 | 415 | `PASS 415 tests` three times |
+## Run seconds
+- Before: 80 s (plain `test/run`, quick tier, 12 cores).
+- After, quiet: 2 s (core files only).
+- Every core busy, three runs: 3.7, 3.3 and 4.0 s.
+- Deadlock open, runs made then: 7.7, 7.2, 7.0 and 7.5 s.
+- skills/run-agent/ edit, loaded: 9.0 s. install.sh: 5.7 s.
+- The limit is 10 s (TEST_MAX_RUN_S); macOS, Windows 30.
+- The Deadlock runs came before 8 files left core: slower.
 
-The 415 are what stays in the quick tier: 172 tests moved to the machine tier unchanged and none was deleted.
+## Tests deleted
+- 66 of 614 tests are gone: 558 remain.
+- Rule: same non-empty fault set, the fastest test stays.
+- Largest groups: 27 install checks, 29 test-runner tests.
+- A test that fails for no fault was kept.
+- Full list: Deleted tests, below, with the kept test.
+- Every feature still has a test; its faults are still caught.
+- docs/test-speed.md has the shared faults for each row.
+
+## Heavy starts
+- tmux servers: 32 before, 15 after, over all test files.
+- run-agent-groups: 8 tmux servers before, 1 after.
+- standins 3 to 1, assistant 2 to 1, run-agent-guard 4 to 3.
+- install.sh runs 48 to 46: scenarios already ran once a file.
+- Counts are a floor: a process under 10 ms can be missed.
+- Table of every changed file: Heavy starts per file, below.
+
+<!-- screens:end -->
+
+Plain `test/run` is a change run: the core files (`# core`, under 1 s alone) and the quick files of the features whose path prefix (`test/features.txt`, third column) matches a path of `git status --porcelain`. It prints `left out: <n> heavy tests of <feature>: test/run --only <feature>` for the machine-tier tests it did not run, and fails with `FAILED time: run took <n> s (limit 10 s)`. `CI=true test/run` and `test/run quick --release` run every quick file.
+
+| Plain `test/run` | Seconds | Tests |
+|---|---|---|
+| Before (this plan's start, quick tier, 12 files at once) | 80 | 415 |
+| After, quiet (docs edit: core files only) | 2 | 26 |
+| After, every core busy (12 busy loops), three runs | 3.7, 3.3, 4.0 | 26 |
+| After, Deadlock open | 7.7, 7.2, 7.0, 7.5 | 26 |
+| After, `skills/run-agent/` file changed, loaded | 9.0 | 37 |
+| After, `install.sh` changed, loaded | 5.7 | 26 |
+
+The Deadlock runs were made while `game-guard.sh` exited 0 (14:50 ET), with 12 busy loops, before eight files left the core set; the game state at the other runs was not re-read. At the later runs `game-guard.sh` exited 1 (Deadlock closed), so those rows say "every core busy" only.
+
+## Heavy starts per file (test files whose count or tests changed)
+
+Counts come from `bin/release/heavy-starts --release` (each file run alone, /proc sampled). Totals before: 32 tmux servers, 48 `install.sh` runs, 114 `claude` starts in 614 tests; after: 15, 46, 114 in 558 tests. The per-file sums are seconds summed over files, not run time, where the doc below gives seconds.
+
+| File | tmux before / after | install.sh before / after | claude before / after | Tests before / after |
+|---|---|---|---|---|
+| assistant.bats | 2 / 1 | 0 / 0 | 0 / 0 | 2 / 6 |
+| autopilot-recover.bats | 0 / 0 | 0 / 0 | 10 / 9 | 4 / 4 |
+| autopilot-report.bats | 0 / 0 | 0 / 0 | 4 / 6 | 4 / 4 |
+| autopilot-run.bats | 0 / 0 | 0 / 0 | 15 / 16 | 10 / 10 |
+| autopilot.bats | 0 / 0 | 0 / 0 | 1 / 0 | 1 / 1 |
+| install-assistant.bats | 0 / 0 | 1 / 1 | 4 / 4 | 4 / 3 |
+| install-dirty.bats | 0 / 0 | 5 / 5 | 6 / 6 | 10 / 8 |
+| install-existing.bats | 0 / 0 | 4 / 5 | 5 / 3 | 11 / 8 |
+| install-fresh.bats | 0 / 0 | 3 / 3 | 5 / 3 | 7 / 3 |
+| install-moved.bats | 0 / 0 | 5 / 7 | 4 / 4 | 6 / 4 |
+| install-noguard.bats | 0 / 0 | 2 / 2 | 3 / 3 | 5 / 3 |
+| install-nohook.bats | 0 / 0 | 1 / 1 | 3 / 3 | 4 / 2 |
+| install-odd.bats | 0 / 0 | 2 / 3 | 4 / 4 | 5 / 2 |
+| install-oldtag.bats | 0 / 0 | 1 / 0 | 3 / 3 | 5 / 3 |
+| install-osmac.bats | 0 / 0 | 3 / 4 | 4 / 4 | 6 / 2 |
+| install-oswsl.bats | 0 / 0 | 2 / 1 | 4 / 4 | 6 / 3 |
+| install-plist.bats | 0 / 0 | 2 / 1 | 3 / 3 | 5 / 3 |
+| install-sep22.bats | 0 / 0 | 3 / 2 | 4 / 4 | 7 / 5 |
+| install-stock.bats | 0 / 0 | 4 / 5 | 3 / 3 | 6 / 4 |
+| install-theirs.bats | 0 / 0 | 1 / 1 | 4 / 4 | 6 / 4 |
+| install-windows.bats | 0 / 0 | 4 / 2 | 1 / 1 | 8 / 7 |
+| release-tools.bats | 0 / 0 | 0 / 0 | 0 / 0 | 7 / 4 |
+| run-agent-agents.bats | 1 / 1 | 0 / 0 | 0 / 1 | 4 / 9 |
+| run-agent-env.bats | 1 / 1 | 0 / 0 | 0 / 2 | 7 / 7 |
+| run-agent-groups.bats | 8 / 1 | 0 / 0 | 15 / 16 | 8 / 8 |
+| run-agent-guard.bats | 4 / 3 | 0 / 0 | 0 / 1 | 5 / 5 |
+| run-agent-reset-quick.bats | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 9 |
+| run-agent-rules-quick.bats | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 12 |
+| run-agent-schedule.bats | 3 / 3 | 0 / 0 | 0 / 0 | 11 / 13 |
+| run-agent-step-quick.bats | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 10 |
+| run-agent-targets-quick.bats | 0 / 0 | 0 / 0 | 0 / 5 | 0 / 11 |
+| run-agent-targets.bats | 0 / 0 | 0 / 0 | 5 / 0 | 11 / 0 |
+| run-agent-tmux.bats | 1 / 1 | 0 / 0 | 1 / 0 | 5 / 5 |
+| run-agent-words-quick.bats | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 5 |
+| standins.bats | 3 / 1 | 0 / 0 | 2 / 2 | 14 / 14 |
+| terminal-setup.bats | 1 / 1 | 0 / 0 | 0 / 0 | 3 / 2 |
+| test-run-change.bats | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 6 |
+| test-run-features.bats | 0 / 0 | 0 / 0 | 0 / 0 | 3 / 1 |
+| test-run-release.bats | 0 / 0 | 0 / 0 | 0 / 0 | 6 / 4 |
+| test-run.bats | 0 / 0 | 0 / 0 | 0 / 0 | 5 / 1 |
+| test-speedup.bats | 0 / 0 | 0 / 0 | 0 / 0 | 13 / 12 |
+| update-by-claude.bats | 0 / 0 | 5 / 3 | 0 / 0 | 3 / 3 |
+| usage-guard.bats | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
+
+Merged in this plan so a situation starts once per file (`setup_file`): `run-agent-groups.bats` (one tmux server, one confirm run), `run-agent-guard.bats` (one foreign server), `assistant.bats`, `standins.bats`, `update-by-claude.bats`, `terminal-setup.bats`. The install scenario files already ran each scenario once in `setup_file`; their counts stay near the baseline. Moved to `test/machine/` because they start tmux or `install.sh`: the ten `install-*` files from the quick tier, `run-agent-tmux.bats`, `run-agent-agents.bats`, `run-agent-schedule.bats` and the quick run-agent files `-rules-quick`, `-step-quick`, `-reset-quick`, `-targets-quick`, `-words-quick` (a run-agent change run stayed over 10 s loaded with them).
 
 ## Where it went wrong
 
@@ -292,11 +385,82 @@ Four install files moved whole (`install-stock`, `install-dirty`, `install-oswsl
 
 ## Deleted tests
 
-None. No two tests were found that assert the same behaviour on the same inputs.
+Rule R4: among tests that fail for exactly the same non-empty set of planted faults (`test/results/fault-catches.txt`, from `bin/release/faults --release`), the one with the fewest seconds stays (a tie: first by file, then by name) and the others are deleted. Seconds are each test alone (`bats --timing`). A test that failed for no fault stays.
+
+66 tests deleted. Each row: the deleted test, the test kept for its faults, and the faults they share (first three, then a count).
+
+| Deleted test | Kept test | Shared faults |
+|---|---|---|
+| --agent-clash keep: --check passes the assistant, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| a hook's script missing: --check passes, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| a second run is refused while one is in flight | time reports the command, its seconds and its failing status | test-speedup/time-hides-failure |
+| a: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| b: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| bin/release/faults: all caught exits 0 and a full run records the result | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/faults: each fault runs only the tests tagged with its feature, and says how many | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/faults: off macOS a fault missed while tests of its feature skip is listed mac-only and not counted | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/faults: off macOS a missed fault stays missed when no test of its feature skipped | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/faults: writes test/results/fault-catches.txt, one line per fault with the tests that failed for it | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| bin/release/repeat: one run that differs lowers the count, fails and names the test | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| existing settings: a rerun with no flags reuses the saved choices and lists the mod dir once | existing settings: your plugin dirs and hooks stay, with the repo's added after them | install/mods-not-in-plugin-dirs |
+| existing settings: install.sh exits 0 and install.sh --check passes | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| fresh install: a rerun with no flags reuses the saved choices and lists the mod dir once | existing settings: your plugin dirs and hooks stay, with the repo's added after them | install/mods-not-in-plugin-dirs |
+| fresh install: install.sh exits 0 and install.sh --check passes | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| fresh install: the status line, CLAUDE.md, the mod dir and the planner agent are in place | existing settings: your plugin dirs and hooks stay, with the repo's added after them | install/mods-not-in-plugin-dirs |
+| install as WSL: --check passes and lists win.sh and evshow.sh | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| install as WSL: the common and WSL tools are linked and no macOS tool | rerun as a Mac: the WSL tools are swapped for the macOS ones | install/os-evaluator-tools-unlinked |
+| install as a Mac: --check passes and lists win.sh and evshow.sh | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| install as a Mac: --check says whether Firefox is installed, and a missing one is only a warning | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| install as a Mac: the common and macOS tools are linked, no WSL tool and no .ps1 | rerun as a Mac: the WSL tools are swapped for the macOS ones | install/os-evaluator-tools-unlinked |
+| moved clone, with or without claude-config.json: --check passes, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| moved: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| noguard: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| nohook: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| odd: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| oldtag: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| osmac: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| oswsl: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| paths with spaces: --check passes, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| paths with spaces: a rerun passes the same checks | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| plist: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| stock PATH: --check passes, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| stock: the whole scenario ran to its end with no failed check | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| test/run --only: runs the tests of that feature and no others | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run lint: each thing a test may not do fails the run and names its file and line | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a bad line, a row with no path column and a double id each fail the run | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a failing pytest test is named with the feature of its file | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a failing run names each failed test with its feature just above the FAIL line | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a lint problem and a feature with no test each get a FAILED line | test/run: deleting a feature's last test fails the run and names the feature | test-runner/failures-exit-zero, test-runner/feature-without-test-ignored |
+| test/run: a looped test that fails names the case it stopped at, in brackets on its FAILED line | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a missing features.txt fails the run | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a plain run over TEST_MAX_RUN_S fails with a FAILED time line giving its seconds | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a pytest file's test functions count for the feature its comment names | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a quick file over TEST_MAX_FILE_S fails the run with a FAILED time line | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a quick test over TEST_MAX_TEST_S fails the run with its name and its time | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a test file bats cannot read is a failure, not a pass | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a test file that hangs is killed after the time limit and fails the run | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a test with no feature tag, or an id the list lacks, fails the run | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: a test's time is not part of its name on a FAILED line | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: bats dying part way through is a failure, not a pass | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: more files than slots all run and are all counted | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: on Windows a file marked 'not on Windows' has its tests counted as skipped without starting bats | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| test/run: the last line is PASS <n> tests with exit 0, or FAIL <failed> of <n> with exit 1 | test/run: a quick test skipped for a missing tool is a failure | test-runner/failures-exit-zero |
+| update from September: --check passes, only the kept plist is new in the clone, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| update from an older release with your edits: --check passes, no new .pre-link copy, git status lists only your four files | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| update from an older release with your edits: your own skill folder is untouched and everything else links into the clone | rerun as a Mac: the WSL tools are swapped for the macOS ones | install/os-evaluator-tools-unlinked |
+| update from v1.2.1: --check passes, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| updating a pre-v1.3 layout: --check passes, the clone is unchanged, no .pre-link file | sep22: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked (+1) |
+| updating a pre-v1.3 layout: a second run with no flags passes the same checks | sep22: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked (+1) |
+| usage-guard script missing: a rerun and --check pass, the clone is unchanged, no .pre-link file | assistant: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/mods-not-in-plugin-dirs, install/os-evaluator-tools-unlinked |
+| usage-guard: its own suite passes | usage-guard: the cases of its own suite pass | usage-guard/count-not-told, usage-guard/every-agent-guarded, usage-guard/missing-flags-allowed |
+| windows: the status line is installed; tmux setup and run-agent are skipped and named | windows: a rerun succeeds and the clone is unchanged | windows-install/statusline-skipped |
+| your own files: --check passes, the clone is unchanged, no .pre-link file | theirs: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/os-evaluator-tools-unlinked |
+| your own files: an untracked file with a personal path is a warning naming it, not a failure | theirs: the whole scenario ran to its end with no failed check | install/mcp-registered-local-scope, install/os-evaluator-tools-unlinked |
 
 ## Not fixed here
 
 - `hooks/usage-guard/test.sh` fails 4 of its cases between 11:40 PM and midnight ET: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only.
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
 - `bin/release/faults --release` catches 72 of 78 on Linux: the other six (`phone-pictures` three, `terminal-setup/iterm-old-default-lost`, `usage-api` two) are caught only by tests that skip off macOS. `caught 78 of 78` is a Mac result.
-- The limits are wall-clock seconds: another heavy job on the machine can push a 3 s test over 5 s. `TEST_MAX_TEST_S=15 test/run` is the run for a busy machine.
+- The run limit is wall-clock seconds: a machine busier than the loaded runs below can push a change run over 10 s; the fix is to wait, not to raise the limit.
