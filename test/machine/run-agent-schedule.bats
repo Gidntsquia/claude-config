@@ -1,4 +1,4 @@
-# Moved here from test/quick/run-agent-schedule.bats: over 5 s there (docs/test-speed.md lists each test).
+# Moved here from test/quick/run-agent-schedule.bats: its tests use a tmux server (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Scheduled runs: scheduling, listing, cancelling, firing at the stored time, and the fallbacks.
@@ -173,5 +173,20 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   has "$output" "^dir: $T/repo/sub\$"
   has "$output" "^run at: .* ET (in 1h, in 1h 0m)\$"
   has "$output" "^usage reset: .* ET\$"
+  no_jobs
+}
+
+# old: runner: no usage API / parse.py --reset call at fire time
+@test "the runner never asks for the reset time when it fires" {
+  run grep -n 'reset' "$RA_SRC/runner.sh"
+  refute_output --regexp 'parse\.py|\$P|--reset'
+}
+
+# old: sched: --need-tmux outside tmux -> exit 1 | sched: --need-tmux Relaunch line (no tmux)
+@test "--need-tmux outside tmux schedules nothing and says how to do it by hand" {
+  run ra worker '.' --at 0 --at-text 'after window' --window --need-tmux
+  assert_failure 1
+  assert_equal "$(line 1 "$output")" "not scheduled — not in tmux"
+  assert_equal "$(printf '%s\n' "$output" | tail -n 1)" "Relaunch: not scheduled — not in tmux; run /run-agent worker after window to schedule it by hand"
   no_jobs
 }

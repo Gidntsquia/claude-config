@@ -13,12 +13,23 @@ setup() {
   unset PHONE_FIREFOX_APP PHONE_PORT_WAIT PHONE_SETTLE_MS PHONE_OVERLAY_SCROLLBARS
 }
 
-teardown() {
-  if [ -n "${TMUX_DIR:-}" ]; then
-    TMUX_TMPDIR="$TMUX_DIR" tmux kill-server >/dev/null 2>&1
-    rm -rf "$TMUX_DIR"
-  fi
-  evt_cleanup
+teardown() { evt_cleanup; }
+
+# one tmux server for the file: session evt-phone, which has printed a green word. The two terminal tests read it.
+setup_file() {
+  [ "$(uname -s)" = Darwin ] && [ -x /Applications/Firefox.app/Contents/MacOS/firefox ] || return 0
+  command -v tmux >/dev/null 2>&1 || return 0
+  export PHONE_TMUX_DIR="$(mktemp -d /tmp/evt.XXXXXX)"
+  (
+    unset TMUX TMUX_PANE; export TMUX_TMPDIR="$PHONE_TMUX_DIR"
+    without_bats_fds tmux -f /dev/null new-session -d -s evt-phone -x 100 -y 40 >/dev/null 2>&1
+    tmux send-keys -t evt-phone "printf '\\033[32mgreen\\033[0m\\n'" Enter
+  )
+}
+teardown_file() {
+  [ -n "${PHONE_TMUX_DIR:-}" ] || return 0
+  TMUX_TMPDIR="$PHONE_TMUX_DIR" tmux kill-server >/dev/null 2>&1
+  rm -rf "$PHONE_TMUX_DIR"
 }
 
 none_running() { ! pgrep -f -- "$(evt_re "$W/tmp/phone-ff-")" >/dev/null; }
@@ -108,11 +119,9 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
 @test "a terminal session becomes a phone-width picture" {
   command -v tmux >/dev/null 2>&1 || skip "tmux is not installed"
   unset TMUX TMUX_PANE
-  TMUX_DIR=$(mktemp -d /tmp/evt.XXXXXX)
+  TMUX_DIR="$PHONE_TMUX_DIR"
   export TMUX_TMPDIR="$TMUX_DIR"
   EVT_PATH=$(dirname "$(command -v tmux)")
-  without_bats_fds tmux -f /dev/null new-session -d -s evt-phone -x 100 -y 40 >/dev/null 2>&1
-  tmux send-keys -t evt-phone "printf '\\033[32mgreen\\033[0m\\n'" Enter
   wait_until 20 green_printed
   shoot 06-tmux tmux evt-phone
   has "$out" "png $PH/06-tmux.png 780x"
@@ -122,11 +131,9 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
 @test "text a terminal prints in green stays green in its picture" {
   command -v tmux >/dev/null 2>&1 || skip "tmux is not installed"
   unset TMUX TMUX_PANE
-  TMUX_DIR=$(mktemp -d /tmp/evt.XXXXXX)
+  TMUX_DIR="$PHONE_TMUX_DIR"
   export TMUX_TMPDIR="$TMUX_DIR"
   EVT_PATH=$(dirname "$(command -v tmux)")
-  without_bats_fds tmux -f /dev/null new-session -d -s evt-phone -x 100 -y 40 >/dev/null 2>&1
-  tmux send-keys -t evt-phone "printf '\\033[32mgreen\\033[0m\\n'" Enter
   wait_until 20 green_printed
   # the tool beside a picture taker that keeps the page it was handed, as <out>.html
   mkdir "$W/cap"

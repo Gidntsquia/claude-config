@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# Moved here from test/quick/assistant.bats: over 5 s there (docs/test-speed.md lists each test).
+# The cases of the assistant's guard and server that read real tmux panes (the rest: test/quick/assistant.bats).
 # The assistant agent's guard hook (assistant/hooks/guard.py) and the server code it reads panes with.
-# The `mcp` package is the stand-in in test/fixtures/mcp-stub; tmux is real, on a socket of this test's own.
+# The `mcp` package is the stand-in in test/fixtures/mcp-stub; tmux is real: one server for the file, started in setup_file.
 
 load ../helpers/common
 
@@ -13,12 +13,26 @@ setup() {
   export ASSISTANT_CLAUDE_BIN="$TEST_HOME/bin/no-claude" ASSISTANT_FILES="$TEST_HOME/files"
   export PYTHONPATH="$REPO/test/fixtures/mcp-stub" PYTHONDONTWRITEBYTECODE=1
   unset TMUX TMUX_PANE ASSISTANT_SELF_PANE ASSISTANT_GUARD_LOG
-  SOCK=""
 }
 
+# one tmux server for the file: an idle shell pane (ASST_PANE); a test adds the panes it needs and teardown closes them
+setup_file() {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  # a socket path under the test's folder is too long for a Unix socket
+  export ASST_SOCK="$(mktemp -d /tmp/asst.XXXXXX)/s"
+  without_bats_fds tmux -S "$ASST_SOCK" -f /dev/null new-session -d -s t -x 120 -y 40 'bash --norc --noprofile' >/dev/null 2>&1
+  export ASST_PANE="$(tmux -S "$ASST_SOCK" list-panes -F '#{pane_id}')"
+}
+teardown_file() {
+  [ -z "${ASST_SOCK:-}" ] || tmux -S "$ASST_SOCK" kill-server 2>/dev/null || true
+  [ -z "${ASST_SOCK:-}" ] || rm -rf "$(dirname "$ASST_SOCK")"
+}
 teardown() {
-  [ -z "$SOCK" ] || tmux -S "$SOCK" kill-server 2>/dev/null || true
-  [ -z "$SOCK" ] || rm -rf "$(dirname "$SOCK")"
+  local p
+  [ -n "${ASST_SOCK:-}" ] || return 0
+  for p in $(tmux -S "$ASST_SOCK" list-panes -a -F '#{pane_id}' 2>/dev/null); do
+    [ "$p" = "$ASST_PANE" ] || tmux -S "$ASST_SOCK" kill-pane -t "$p" 2>/dev/null || true
+  done
 }
 
 # hook <tool name> <tool input as JSON>: run the guard as Claude Code does
@@ -28,13 +42,10 @@ hook() {
 }
 bash_hook() { hook Bash "{\"command\":\"$1\"}"; }
 
-# a private tmux server with one idle shell pane; sets PANE
+# the file's tmux server and its idle shell pane; sets SOCK and PANE
 panes() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "Windows Git Bash has no tmux" ;; esac
-  # a socket path under the test's folder is too long for a Unix socket
-  SOCK="$(mktemp -d /tmp/asst.XXXXXX)/s"
-  without_bats_fds tmux -S "$SOCK" -f /dev/null new-session -d -s t -x 120 -y 40 'bash --norc --noprofile' >/dev/null 2>&1
-  PANE="$(tmux -S "$SOCK" list-panes -F '#{pane_id}')"
+  SOCK="$ASST_SOCK"; PANE="$ASST_PANE"
   export TMUX="$SOCK,0,0"
 }
 
@@ -87,4 +98,60 @@ layout_hook() { hook mcp__assistant__assistant_layout "{\"action\":\"close\",\"t
   echo "case: an idle shell"
   layout_hook "$PANE" ',"force":true'
   assert_success
+}
+
+# bats test_tags=feature:assistant
+@test "assistant guard: a pet pane takes no text and is not closed by itself" {
+  panes
+  screen_pane "  a squid" "[f] feed   [p] pet"
+  send_hook '"text":"hi"'
+  assert_failure 2
+  assert_output --partial "pets take no text"
+  layout_hook "$P2" ''
+  assert_failure 2
+  assert_output --partial "close its window"
+}
+
+# bats test_tags=feature:assistant
+@test "assistant guard: answering a judgement menu is blocked, quoting the question; plain text is not" {
+  panes
+  screen_pane "Claude Code v2.1.0" "Ready for me to move windows and start? (y/n)"
+  send_hook '"answer":"y"'
+  assert_failure 2
+  assert_output --partial "is on a judgement call"
+  assert_output --partial "Ready for me to move windows and start?"
+  send_hook '"text":"hi"'
+  assert_success
+}
+
+# bats test_tags=feature:assistant
+@test "assistant server: it offers the seven assistant_ tools and sees the panes of this tmux server" {
+  panes
+  run python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
+print(" ".join(sorted(a.mcp.tools)))
+print(" ".join(d["id"] for d in a.list_panes()))
+print([argv[0] for _, _, argv in a._proc_tree(a.list_panes()[0]["pane_pid"])][0])' "$REPO/assistant/mcp/server.py"
+  assert_success
+  assert_line "assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send"
+  assert_line "$PANE"
+  assert_line "bash"
+}
+
+# bats test_tags=feature:assistant
+@test "assistant server: pane ids given as one comma-separated line are answered one by one" {
+  panes
+  run python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
+r = a.assistant_send(pane_ids="%901,%902, %903", text="hi", enter=True, allow_running=False, self=False, answer="")
+for item in r.refused:
+    print(item.pane_id, item.reason.split(";")[0])
+print("sent", len(r.sent))' "$REPO/assistant/mcp/server.py"
+  assert_success
+  assert_line "%901 no such pane"
+  assert_line "%902 no such pane"
+  assert_line "%903 no such pane"
+  assert_line "sent 0"
 }

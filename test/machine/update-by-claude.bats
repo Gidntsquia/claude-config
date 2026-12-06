@@ -23,8 +23,10 @@ git_as() { git -c user.name=test -c user.email=test@example.invalid -c commit.gp
 release() { git -C "$ORIGIN" add -A && git_as -C "$ORIGIN" commit -qm "$1" && git -C "$ORIGIN" tag "$1"; }
 
 # An origin holding this working tree as v9.0.0, then v9.1.0 (a new skill) and a pre-release; a clone installed at
-# v9.0.0 into the test's home, with an edited CLAUDE.md and a file of the user's own.
-setup() {
+# v9.0.0 into the file's home, with an edited CLAUDE.md and a file of the user's own. Built once, then updated once
+# by UPDATING.md's commands (update_as_documented); every test reads that one updated install.
+setup_file() {
+  local BATS_TEST_TMPDIR="$BATS_FILE_TMPDIR"
   temp_home
   mkdir -p "$TEST_HOME/bin"
   printf '#!/bin/sh\nexit 0\n' > "$TEST_HOME/bin/claude"
@@ -50,6 +52,12 @@ setup() {
   release v9.2.0-beta.1
   echo "my own rule" >> "$REPO_UNDER_UPDATE/CLAUDE.md"
   echo "my own notes" > "$REPO_UNDER_UPDATE/my-notes.txt"
+  update_as_documented > "$BATS_FILE_TMPDIR/update.log" 2>&1
+  echo $? > "$BATS_FILE_TMPDIR/update.rc"
+}
+# updated: the update in setup_file went through; its output is shown when it did not
+updated() {
+  [ "$(cat "$BATS_FILE_TMPDIR/update.rc")" = 0 ] || { echo "update_as_documented failed:"; cat "$BATS_FILE_TMPDIR/update.log"; return 1; }
 }
 
 # Steps 3 to 8 as the page gives them (without gh).
@@ -69,16 +77,14 @@ update_as_documented() {
 
 # bats test_tags=feature:update-by-claude
 @test "update: UPDATING.md's commands move the install to the latest release, not a pre-release" {
-  run update_as_documented
-  assert_success
+  updated
   run git -C "$REPO_UNDER_UPDATE" describe --tags --exact-match
   assert_output "v9.1.0"
 }
 
 # bats test_tags=feature:update-by-claude
 @test "update: the user's edits and own files are still there afterwards" {
-  run update_as_documented
-  assert_success
+  updated
   run grep -x "my own rule" "$TEST_HOME/.claude/CLAUDE.md"
   assert_success
   run cat "$REPO_UNDER_UPDATE/my-notes.txt"
@@ -89,8 +95,7 @@ update_as_documented() {
 
 # bats test_tags=feature:update-by-claude
 @test "update: what the release added is linked and install.sh --check finds every link" {
-  run update_as_documented
-  assert_success
+  updated
   assert_file_exist "$TEST_HOME/.claude/skills/zz-new-in-release/SKILL.md"
   cd "$REPO_UNDER_UPDATE"
   run ./install.sh --check

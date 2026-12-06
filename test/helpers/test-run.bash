@@ -18,13 +18,14 @@ setup() {
   echo "scratch" >"$R/.claude/CLAUDE.md"
 }
 
-# put <file under test/quick> <test body>: one test in a file of its own.
-put() { printf '# bats file_%s=feature:x\n@%s "case" {\n  %s\n}\n' tags test "$2" >"$R/test/quick/$1"; }
+# put <file under test/quick> <test body>: one test in a file of its own. Like tagged and mfile it writes a core
+# file (`# core`), so a plain run in the scratch repo holds it.
+put() { printf '# core\n# bats file_%s=feature:x\n@%s "case" {\n  %s\n}\n' tags test "$2" >"$R/test/quick/$1"; }
 
 # list: a features.txt that matches the scratch files, unless the case wrote its own
 list() {
   [ -f "$R/own-list" ] && return 0
-  echo "x | the scratch feature" >"$R/test/features.txt"
+  echo "x | the scratch feature | -" >"$R/test/features.txt"
 }
 
 # A clean environment, so the inner bats does not read the outer run's BATS_* variables.
@@ -50,7 +51,7 @@ own() { printf '%s\n' "$@" >"$R/test/features.txt"; : >"$R/own-list"; }
 # tagged <file> <id> <count>: a file of <count> passing tests tagged feature:<id>
 tagged() {
   local i=0
-  : >"$R/test/quick/$1"
+  echo "# core" >"$R/test/quick/$1"
   while [ "$i" -lt "$3" ]; do
     printf '# bats test_%s=feature:%s\n@%s "case %s" {\n  true\n}\n' tags "$2" test "$i" >>"$R/test/quick/$1"
     i=$((i + 1))
@@ -59,7 +60,7 @@ tagged() {
 
 
 # mfile <file> <tags> <test body>
-mfile() { printf '# bats file_%s=%s\n@%s "case %s" {\n  %s\n}\n' tags "$2" test "$1" "$3" >"$R/test/quick/$1"; }
+mfile() { printf '# core\n# bats file_%s=%s\n@%s "case %s" {\n  %s\n}\n' tags "$2" test "$1" "$3" >"$R/test/quick/$1"; }
 features_are() { printf '%s\n' "$@" >"$R/test/features.txt"; : >"$R/own-list"; }
 g() { git -C "$R" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 # a repo with one program, its feature x, and one test that reads what the program prints

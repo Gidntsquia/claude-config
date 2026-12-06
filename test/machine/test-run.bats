@@ -43,7 +43,7 @@ load ../helpers/test-run
   i=0
   while [ "$i" -lt "${#body[@]}" ]; do
     echo "case: ${body[$i]}"
-    assert_output --partial "lint: test/quick/c$i.bats:3: ${want[$i]}"
+    assert_output --partial "lint: test/quick/c$i.bats:4: ${want[$i]}"
     i=$((i + 1))
   done
   echo "case: what the lint lets through"
@@ -81,4 +81,14 @@ load ../helpers/test-run
   assert_equal "$(printf '%s\n' "$output" | sed 's/^[0-9][0-9]* //' | sort | tr '\n' ',')" "test/quick/fast.bats,test/quick/slow.bats,"
   assert_equal "$(printf '%s\n' "$output" | sort -k1,1nr -k2)" "$output"
   [ "$(printf '%s\n' "$output" | sed -n 's/^\([0-9][0-9]*\) test\/quick\/slow.bats$/\1/p')" -ge 2 ]
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: a lint problem and a feature with no test each get a FAILED line" {
+  put a.bats "sl""eep 1"
+  own "x | X | -" "beta | B | -"
+  suite
+  assert_failure 1
+  assert_line "FAILED lint: test/quick/a.bats:4: sleep: use wait_until <seconds> <command>"
+  assert_line "FAILED features: beta has no test"
 }

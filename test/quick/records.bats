@@ -15,8 +15,8 @@ setup() {
   cp -R "$UNDER/lib" "$R/test/lib"
   mkdir -p "$R/bin/release"
   cp "$UNDER/../bin/release/trust-report" "$R/bin/release/"
-  printf '# bats file_%s=feature:x\n@%s "case" {\n  true\n}\n' tags test >"$R/test/quick/a.bats"
-  echo "x | the scratch feature" >"$R/test/features.txt"
+  printf '# core\n# bats file_%s=feature:x\n@%s "case" {\n  true\n}\n' tags test >"$R/test/quick/a.bats"
+  echo "x | the scratch feature | -" >"$R/test/features.txt"
   arch "One part lives in \`test/\`."
   echo "scratch" >"$R/.claude/CLAUDE.md"
 }

@@ -9,16 +9,30 @@ setup() {
   W="$BATS_TEST_TMPDIR"
 }
 
+# one tmux server for the file, on a socket in a short folder (a socket path has a length limit), holding the
+# three sessions the tmux tests read: col (coloured text), there and work (both run cat)
+setup_file() {
+  command -v tmux >/dev/null 2>&1 || return 0
+  export STANDIN_TMUX_DIR="$(mktemp -d /tmp/stin.XXXXXX)"
+  local TMUX_DIR="$STANDIN_TMUX_DIR" W="$STANDIN_TMUX_DIR"
+  unset TMUX TMUX_PANE
+  new_session col "printf '\\033[31mred words\\033[0m then plain\\n'; exec cat"
+  tm new-session -d -s there "exec cat"
+  tm new-session -d -s work "exec cat"
+}
+teardown_file() {
+  [ -z "${STANDIN_TMUX_DIR:-}" ] || { env TMUX_TMPDIR="$STANDIN_TMUX_DIR" tmux -L standin kill-server >/dev/null 2>&1 || true; rm -rf "${STANDIN_TMUX_DIR:?}"; }
+}
+
 teardown() {
-  [ -z "${TMUX_DIR:-}" ] || { env TMUX_TMPDIR="$TMUX_DIR" tmux -L standin kill-server >/dev/null 2>&1 || true; rm -rf "${TMUX_DIR:?}"; }
   [ -z "${FF_PID:-}" ] || kill -9 "$FF_PID" 2>/dev/null || true
   [ -z "${DOMAIN:-}" ] || defaults delete "$DOMAIN" >/dev/null 2>&1 || true
 }
 
-# a tmux server of this test's own, on a socket in a short folder (a socket path has a length limit)
+# the file's tmux server (setup_file)
 own_tmux() {
   command -v tmux >/dev/null 2>&1 || skip "tmux missing"
-  TMUX_DIR="$(mktemp -d /tmp/stin.XXXXXX)"
+  TMUX_DIR="$STANDIN_TMUX_DIR"
   unset TMUX TMUX_PANE
 }
 tm() { env TMUX_TMPDIR="$TMUX_DIR" tmux -L standin -f /dev/null "$@"; }
@@ -53,7 +67,6 @@ real_firefox() {
 # bats test_tags=feature:evaluator-tools,standin:tmux
 @test "the real tmux captures a pane's text with its colours" {
   own_tmux
-  new_session col "printf '\\033[31mred words\\033[0m then plain\\n'; exec cat"
   wait_until 15 pane_shows col "then plain"
   run tm capture-pane -e -p -S - -t "=col:"
   assert_success
@@ -64,7 +77,6 @@ real_firefox() {
 # bats test_tags=feature:evaluator-tools,standin:tmux
 @test "the real tmux says no to has-session for a name that does not exist" {
   own_tmux
-  new_session there "exec cat"
   run tm has-session -t "=there"
   assert_success
   run tm has-session -t "=not-there"
@@ -123,7 +135,6 @@ real_firefox() {
 # bats test_tags=feature:restore-sessions,standin:restore-tmux
 @test "the real tmux answers the pane questions restore-sessions asks" {
   own_tmux
-  new_session work "exec cat"
   export LC_ALL=C
   # just after new-session the pane's command is still tmux itself (seen on the Ubuntu runner): wait for cat
   pane_runs() { [ "$(tm display -p -t "=$1:" '#{pane_current_command}')" = "$2" ]; }
@@ -132,7 +143,7 @@ real_firefox() {
   assert_success
   assert_a_line_matches '^work	[0-9]+	[0-9]+	%[0-9]+	cat	[0-9]+$'
   local id
-  id="$(printf '%s\n' "$output" | cut -f4)"
+  id="$(printf '%s\n' "$output" | awk -F'\t' '$1 == "work" { print $4 }')"
   run tm show -gv base-index
   assert_success
   assert_output --regexp '^[0-9]+$'

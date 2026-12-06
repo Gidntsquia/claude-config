@@ -3,8 +3,9 @@
 #                         test/run --only <feature>                (that feature's quick and machine tests)
 #                         test/run machine|docker|all --release    (a release, or CI)
 #
-#   quick    test/quick/*.bats and the pytest files: temp HOME, no network, no installed app. Every OS.
-#   machine  test/machine/*.bats: the real tools (Firefox, keychain, network). macOS and Linux.
+#   quick    test/quick/*.bats: temp HOME, no network, no installed app, no tmux server, no install.sh. Every OS.
+#   machine  test/machine/*.bats and the pytest files: the real tools (tmux, install.sh, Firefox, keychain,
+#            network). macOS and Linux.
 #   docker   test/docker/*.bats: needs Docker. Linux.
 #   all      the three tiers in that order.
 #
@@ -20,6 +21,13 @@
 # (`brew install bats-core`). bash 3.2; pytest for the python files.
 # machine, docker and all are for a release: without --release (or CI=true, which CI sets) they print
 # `release-only: add --release`, exit 2 and start nothing. quick and --only never refuse.
+# A plain run is a change run: it holds the core files (quick files with a `# core` line) and the quick files of the
+# features the change touched, and nothing else. A feature is touched when a path of `git status --porcelain`
+# starts with one of the path prefixes in its third column of test/features.txt; a changed quick file runs itself;
+# a path no feature claims adds nothing. For a touched feature with machine-tier tests the run prints
+# `left out: <n> heavy tests of <feature>: test/run --only <feature>`. `CI=true test/run` and `test/run quick
+# --release` run every quick file. A change run that took over TEST_MAX_RUN_S seconds (10) fails as
+# `FAILED time: run took <n> s (limit 10 s)`; where TEST_MAX_RUN_S is set, a run of every quick file has it too.
 # The quick tier has two time limits, so it stays quick: a passing test that took over TEST_MAX_TEST_S seconds (5)
 # fails as `FAILED <feature>: <test name> took <n> s (limit 5 s)`, and a file that took over TEST_MAX_FILE_S (60)
 # as `FAILED time: <file> took <n> s (limit 60 s)`. A test that cannot be made faster moves to test/machine/.
@@ -49,12 +57,16 @@ case "$#:${1:-}" in
   *) usage ;;
 esac
 case "${TEST_SEED:-}" in *[!0-9]*) echo "test/run: TEST_SEED takes a number" >&2; usage ;; esac
+case "${TEST_MAX_RUN_S:-}" in *[!0-9]*) echo "test/run: TEST_MAX_RUN_S takes a number" >&2; usage ;; esac
 
 if [ "$tier" != quick ] && [ "$release" = 0 ] && [ "${CI:-}" != true ]; then
   echo "release-only: add --release"
   exit 2
 fi
 if [ "$tier" = all ]; then tiers="quick machine docker"; else tiers="$tier"; fi
+# a change run: plain `test/run` (or `test/run quick`) outside CI
+CHANGE=0
+[ "$mode" = tiers ] && [ "$tier" = quick ] && [ "$release" = 0 ] && [ "${CI:-}" != true ] && CHANGE=1
 
 total=0
 failed=0
@@ -119,7 +131,7 @@ lint() {
 }
 
 # ---- feature list -------------------------------------------------------------------------------------------
-# test/features.txt: `<id> | <description>`. A test carries `# bats test_tags=feature:<id>` (or its file
+# test/features.txt: `<id> | <description> | <path prefixes, or ->`. A test carries `# bats test_tags=feature:<id>` (or its file
 # `# bats file_tags=...`); a pytest file carries a `# feature:<id>` line and its `def test_` functions count.
 # The run fails when a listed feature has no test, or a test's feature tag is missing or not in the list.
 # Nothing is counted by hand: adding or deleting a test needs no edit here.
@@ -153,7 +165,7 @@ features() {
         if ($0 ~ /^[ \t\r]*(#|$)/) next
         n = split($0, col, "|")
         id = trim(col[1])
-        if (n != 2 || id == "" || trim(col[2]) == "") { bad("test/features.txt:" FNR ": wanted `<id> | <description>`"); next }
+        if (n != 3 || id == "" || trim(col[2]) == "" || trim(col[3]) == "") { bad("test/features.txt:" FNR ": wanted `<id> | <description> | <path prefixes, or ->`"); next }
         if (id in listed) { bad(id ": listed twice"); next }
         listed[id] = 1; order[++count] = id
         next
@@ -213,6 +225,53 @@ feature_of() {
     END { if (!hit) print (fallback == "" ? "untagged" : fallback) }'
 }
 
+# ---- a change run: what it holds ----------------------------------------------------------------------------
+CHANGED=""   # the paths of `git status --porcelain`, one per line
+TOUCHED=""   # the ids of the features whose path prefix one of them starts with
+changed_paths() {
+  git -C "$REPO" status --porcelain --untracked-files=all 2>/dev/null |
+    sed -e 's/^...//' -e 's/^.* -> //' -e 's/^"\(.*\)"$/\1/'
+}
+touched_features() {
+  [ -f "$HERE/features.txt" ] || return 0
+  paths="$CHANGED" awk '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    BEGIN { np = split(ENVIRON["paths"], path, "\n") }
+    /^[ \t\r]*(#|$)/ { next }
+    {
+      if (split($0, col, "|") != 3) next
+      n = split(trim(col[3]), pre, /[ \t]+/)
+      for (i = 1; i <= n; i++) {
+        if (pre[i] == "-" || pre[i] == "") continue
+        for (j = 1; j <= np; j++) if (path[j] != "" && index(path[j], pre[i]) == 1) { print trim(col[1]); next }
+      }
+    }' "$HERE/features.txt"
+}
+# picked <quick file>: a change run holds it (core, changed itself, or tagged with a touched feature)
+picked() {
+  local id
+  grep -qx '# core' "$1" && return 0
+  printf '%s\n' "$CHANGED" | grep -qxF -- "${1#$REPO/}" && return 0
+  for id in $TOUCHED; do has_tag "$1" "feature:$id" && return 0; done
+  return 1
+}
+# the lines a change run opens with: what was touched, and the heavy tests it leaves out
+change_plan() {
+  local id f n
+  CHANGED="$(changed_paths)"
+  TOUCHED="$(touched_features)"
+  echo "change run: the core files${TOUCHED:+ and the quick files of: $(echo $TOUCHED)}"
+  for id in $TOUCHED; do
+    n=0
+    for f in "$HERE"/machine/*.bats; do
+      [ -f "$f" ] || continue
+      case "$(basename "$f")" in _*) continue ;; esac
+      n=$((n + $(test_features "$f" | grep -c "^$id	")))
+    done
+    [ "$n" -eq 0 ] || echo "left out: $n heavy tests of $id: test/run --only $id"
+  done
+}
+
 # ---- bats ---------------------------------------------------------------------------------------------------
 # The submodule's bats; without it a bats on PATH. Neither: exit 2 (or 1 when the lint already failed).
 find_bats() {
@@ -242,6 +301,7 @@ cores() {
 JOBS="${TEST_JOBS:-$(cores)}"
 MAX_TEST_S="${TEST_MAX_TEST_S:-5}"     # quick tier: a passing test over this many seconds fails
 MAX_FILE_S="${TEST_MAX_FILE_S:-60}"    # quick tier: a file over this many seconds fails
+MAX_RUN_S="${TEST_MAX_RUN_S:-10}"      # a change run over this many seconds fails
 LIMITS=0                               # 1 while the quick tier of a plain run is running
 FILE_TIMEOUT="${TEST_FILE_TIMEOUT:-900}"
 WORK=""
@@ -368,6 +428,7 @@ run_bats() {
     [ -f "$f" ] || continue
     case "$(basename "$f")" in _*) continue ;; esac
     [ -z "$ONLY_TAG" ] || has_tag "$f" "$ONLY_TAG" || continue
+    if [ "$CHANGE" = 1 ] && [ "$t" = quick ]; then picked "$f" || continue; fi
     files[${#files[@]}]="$f"
   done
   n=${#files[@]}
@@ -418,7 +479,7 @@ run_bats() {
   rm -rf "$WORK"; WORK=""
 }
 
-# ---- pytest (the python helpers; quick tier) ----------------------------------------------------------------
+# ---- pytest (the python helpers; machine tier and --only) ----------------------------------------------------------------
 # pytest_start begins it beside the bats files; pytest_finish waits for it and prints and counts its result.
 PYWORK=""; PYPID=""; PYMISSING=0
 pytest_start() {
@@ -495,14 +556,21 @@ case "$mode" in
     features
     records
     find_bats
+    [ "$CHANGE" = 0 ] || change_plan
     for t in $tiers; do
       tier_now="$t"
-      [ "$t" = quick ] && pytest_start
+      [ "$t" = machine ] && pytest_start
       [ "$t" = quick ] && LIMITS=1 || LIMITS=0
       run_bats "$t"
-      [ "$t" = quick ] && pytest_finish
+      [ "$t" = machine ] && pytest_finish
     done ;;
 esac
+# the run limit: a change run, and a run of every quick file where TEST_MAX_RUN_S is set (CI on macOS and Windows)
+if [ "$mode" = tiers ] && [ "$tier" = quick ] && { [ "$CHANGE" = 1 ] || [ -n "${TEST_MAX_RUN_S:-}" ]; } && [ "$SECONDS" -gt "$MAX_RUN_S" ]; then
+  echo "run: took $SECONDS s (limit $MAX_RUN_S s)"
+  fail_line "FAILED time: run took $SECONDS s (limit $MAX_RUN_S s)"
+  total=$((total + 1)); failed=$((failed + 1))
+fi
 
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
   printf '%s' "$TIMES" | sort -k1,1nr -k2 > "$HERE/results/times.txt"

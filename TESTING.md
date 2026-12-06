@@ -48,12 +48,12 @@ Written by `bin/release/trust-report` from the tags and `test/results/`. Measure
 <!-- trust-report:end -->
 ## Run the tests
 ```
-test/run                     # Quick tier: runs on every OS, uses no network and a throwaway home
+test/run                     # A change run, under 10 s: the core files (`# core`) and the quick files of the features the change touched
 test/run all --release       # Quick, machine (real tools) and docker. For a release only
 test/run all                 # Prints "release-only: add --release", exit 2. So do machine, docker, bin/release/faults and bin/release/repeat
-test/run --only <feature>    # One feature's tests. The ids are the first column of test/features.txt
+test/run --only <feature>    # One feature's tests, quick and machine. The ids are the first column of test/features.txt
 ```
-The last line is `PASS <n> tests` or `FAIL <failed> of <n>`.
+The last line is `PASS <n> tests` or `FAIL <failed> of <n>`; a feature is touched when a `git status --porcelain` path starts with a prefix in column 3 of `test/features.txt`, and its machine tests are named on a `left out` line, while `CI=true test/run` runs every quick file.
 ## Read a failure
 ```
 FAILED run-agent: /run-agent time: a length of time after in counts from now [worker in 90m]
@@ -66,9 +66,9 @@ Each failed test gets one `FAILED` line with its feature, its name and, for a te
 worker in an hour => 2026-10-22 19:00 | in an hour |    # A new input for a behaviour with a case list is one line in that list
 # bats test_tags=feature:<id>                           # Otherwise copy a neighbouring @test with this line above it and rename it
 test/run --only <id>                                    # It should fail before the code exists and pass after
-cp test/quick/_template.bats test/quick/<id>.bats       # A new feature. It also needs a row in test/features.txt
-test/run                                                # Fails a quick test over 5 s or a quick file over 60 s (TEST_MAX_TEST_S, TEST_MAX_FILE_S)
-git mv test/quick/<file>.bats test/machine/             # A test that cannot be made faster moves, unchanged
+cp test/quick/_template.bats test/quick/<id>.bats       # A new feature. It also needs a row in test/features.txt: <id> | <description> | <path prefixes, or ->
+test/run                                                # Fails a run over 10 s, a quick test over 5 s or a quick file over 60 s (TEST_MAX_RUN_S, TEST_MAX_TEST_S, TEST_MAX_FILE_S)
+git mv test/quick/<file>.bats test/machine/             # A test that starts tmux or install.sh, or takes over 1 s alone, goes here; pytest runs in this tier
 ```
 A new case or test for an existing feature edits no other file, and a bug that reached a real machine adds `,escape:<bug>` to the tag line.
 ## What a pass means

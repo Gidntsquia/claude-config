@@ -10,7 +10,7 @@ load ../helpers/test-run
 # bats test_tags=feature:test-runner
 @test "test/run: a new tagged test passes with no other file edited, and so does deleting one" {
   tagged a.bats alpha 2
-  own "alpha | A"
+  own "alpha | A | -"
   suite
   assert_equal "$(last_line)" "PASS 2 tests"
   list_before="$(cat "$R/test/features.txt")"
@@ -30,10 +30,10 @@ load ../helpers/test-run
   tagged a.bats alpha 1
   mkdir -p "$R/skills/s/tests"
   printf '# feature:%s\ndef test_one():\n    pass\ndef test_two():\n    pass\n' py >"$R/skills/s/tests/test_s.py"
-  own "alpha | A" "py | P"
+  own "alpha | A | -" "py | P | -"
   suite
   assert_line "features: 2 features, 3 tests, every feature has one"
-  own "alpha | A"
+  own "alpha | A | -"
   suite
   assert_failure 1
   assert_output --partial "features: skills/s/tests/test_s.py: feature:py names an id that is not in test/features.txt"
@@ -41,7 +41,7 @@ load ../helpers/test-run
 
 # bats test_tags=feature:test-runner
 @test "test/run: on Windows a file marked 'not on Windows' has its tests counted as skipped without starting bats" {
-  printf '# not on Windows: needs tmux\n# bats file_%s=feature:x\n@%s "first one" {\n  false\n}\n@%s "second" { false; }\n' tags test test >"$R/test/quick/a.bats"
+  printf '# core\n# not on Windows: needs tmux\n# bats file_%s=feature:x\n@%s "first one" {\n  false\n}\n@%s "second" { false; }\n' tags test test >"$R/test/quick/a.bats"
   put b.bats true
   suite TEST_UNAME=MINGW64_NT-10.0 --
   assert_success

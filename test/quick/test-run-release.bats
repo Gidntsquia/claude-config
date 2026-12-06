@@ -48,23 +48,6 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
 }
 
 # bats test_tags=feature:test-runner
-@test "bin/release/faults: each fault runs only the tests tagged with its feature, and says how many" {
-  fault_repo
-  mfile other.bats feature:y 'touch "$BATS_TEST_DIRNAME/../../other-ran"; false'
-  features_are "x | one" "y | two"
-  g add test && g commit -qm "a second feature"
-  fault one "total 3" "total 4"
-  fault two "total 3" "total 5"
-  fault three "total 3" "sum 3"
-  tool faults FAULT_LOGS="$BATS_TEST_TMPDIR/logs" -- --release x
-  assert_success
-  assert_line "x: each fault ran the 1 tests tagged feature:x (1 files)"
-  assert_equal "$(last_line)" "caught 3 of 3"
-  run cat "$BATS_TEST_TMPDIR"/logs/*.log
-  refute_output --partial "other.bats"
-}
-
-# bats test_tags=feature:test-runner
 @test "test/run: a test's time is not part of its name on a FAILED line" {
   put a.bats false
   suite

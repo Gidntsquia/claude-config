@@ -93,7 +93,7 @@ run_step() {
 @test "test/run --only: runs the tests of that feature and no others" {
   mfile a.bats feature:x true
   mfile b.bats feature:y false
-  features_are "x | one" "y | two"
+  features_are "x | one | -" "y | two | -"
   suite --only x
   assert_success
   assert_equal "$(last_line)" "PASS 1 tests"
@@ -177,4 +177,16 @@ run_step() {
   assert_failure 1
   assert_line "missed x/extra-gone"
   assert_equal "$(last_line)" "caught 2 of 3"
+}
+
+# bats test_tags=feature:test-runner
+@test "bin/release/faults: all caught exits 0 and a full run records the result" {
+  fault_repo
+  fault one "total 3" "total 4"
+  fault two "total 3" "total 5"
+  fault three "total 3" "sum 3"
+  tool faults --release
+  assert_success
+  assert_equal "$(last_line)" "caught 3 of 3"
+  assert_equal "$(tail -n 1 "$R/test/results/faults.txt")" "caught 3 of 3"
 }

@@ -72,6 +72,8 @@ jobs:
           # The quick tier's time limits (5 s a test, 60 s a file), three times as long on the slower runners.
           TEST_MAX_TEST_S: ${{ runner.os == 'Linux' && '5' || '15' }}
           TEST_MAX_FILE_S: ${{ runner.os == 'Linux' && '60' || '180' }}
+          # The run limit (10 s for a change run): 30 s for every quick file on the slower runners. Linux sets none.
+          TEST_MAX_RUN_S: ${{ runner.os == 'Linux' && '' || '30' }}
         run: test/run quick
 
       # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test

@@ -5,10 +5,20 @@
 load ../helpers/common
 load ../helpers/run-agent
 
-setup() { ra_setup; ra_clock; unset RUN_AGENT_NOW; need_tmux; OTHER=""; }
-teardown() {
-  if [ -n "$OTHER" ]; then ra_nofds tmux -S "$OTHER/o.sock" kill-server >/dev/null 2>&1; rm -rf "$OTHER"; fi
-  ra_teardown
+setup() { ra_setup; ra_clock; unset RUN_AGENT_NOW; need_tmux; }
+teardown() { ra_teardown; }
+
+# A tmux server that is not the test's (socket outside the test folder, not named run-agent-test*): one for the
+# file, read by the two tests that are refused on it.
+setup_file() {
+  ra_on_windows && return 0
+  command -v tmux >/dev/null 2>&1 || return 0
+  RA_OTHER="$(mktemp -d /tmp/ra-o.XXXXXX)"; RA_OTHER="$(cd "$RA_OTHER" && pwd -P)"; export RA_OTHER
+  TMUX= ra_nofds tmux -S "$RA_OTHER/o.sock" -f /dev/null new-session -d -s o "bash --norc --noprofile" >/dev/null 2>&1
+}
+teardown_file() {
+  [ -n "${RA_OTHER:-}" ] || return 0
+  ra_nofds tmux -S "$RA_OTHER/o.sock" kill-server >/dev/null 2>&1; rm -rf "$RA_OTHER"
 }
 
 # canary <flag>: a pane on the test's server whose process is named `claude` (so it looks like a live session holding
@@ -50,10 +60,9 @@ hook_reason() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[
   assert_file_not_exist "$T/canary.done"
 }
 
-# A tmux server that is not the test's: socket outside the test folder, not named run-agent-test*.
+# the file's foreign server: sets OSOCK, OPANE and OPID
 other_server() {
-  OTHER="$(mktemp -d /tmp/ra-o.XXXXXX)"; OTHER="$(cd "$OTHER" && pwd -P)"
-  TMUX= ra_nofds tmux -S "$OTHER/o.sock" -f /dev/null new-session -d -s o "bash --norc --noprofile" >/dev/null 2>&1
+  OTHER="$RA_OTHER"
   OSOCK="$(O display -p '#{socket_path}')"; OPANE="$(O display -p -t o '#{pane_id}')"; OPID="$(O display -p -t o '#{pane_pid}')"
   [ -n "$OPID" ]
 }
@@ -81,8 +90,7 @@ O() { ra_nofds tmux -S "$OTHER/o.sock" "$@"; }
 @test "in test mode a socket named like the default server is refused" {
   # a socket path of the default server's shape, in a folder of the test's making: if the guard ever broke, the
   # command would find no server there instead of reaching yours
-  OTHER="$(mktemp -d /tmp/ra-o.XXXXXX)"; OTHER="$(cd "$OTHER" && pwd -P)"
-  local sock; sock="$OTHER/tmux-$(id -u)/default"
+  local sock; sock="$BATS_TEST_TMPDIR/tmux-$(id -u)/default"
   TMUX="$sock,1,0" TMUX_PANE="%0" run ra --relaunch worker
   assert_failure 2
   assert_equal "$(printf '%s\n' "$output" | tail -n 1)" "test mode: refusing tmux respawn-pane on $sock"

@@ -7,18 +7,6 @@ load ../helpers/common
 load ../helpers/test-run
 
 # bats test_tags=feature:test-runner
-@test "bin/release/faults: all caught exits 0 and a full run records the result" {
-  fault_repo
-  fault one "total 3" "total 4"
-  fault two "total 3" "total 5"
-  fault three "total 3" "sum 3"
-  tool faults --release
-  assert_success
-  assert_equal "$(last_line)" "caught 3 of 3"
-  assert_equal "$(tail -n 1 "$R/test/results/faults.txt")" "caught 3 of 3"
-}
-
-# bats test_tags=feature:test-runner
 @test "bin/release/faults: fewer than three faults, a patch that edits tests and one that does not apply all fail" {
   fault_repo
   fault edits-test "case a.bats" "case b" test/quick/a.bats
@@ -50,14 +38,15 @@ load ../helpers/test-run
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: pytest runs while the bats files do, and its result is printed after them" {
-  mkdir -p "$R/skills/s/tests" "$BATS_TEST_TMPDIR/py/pytest"
+@test "test/run machine: pytest runs while the bats files do, and its result is printed after them" {
+  mkdir -p "$R/skills/s/tests" "$BATS_TEST_TMPDIR/py/pytest" "$R/test/machine"
   printf '# feature:%s\ndef test_one():\n    pass\n' x >"$R/skills/s/tests/test_s.py"
   : >"$BATS_TEST_TMPDIR/py/pytest/__init__.py"
   printf 'import os\nopen(os.environ["MARK"], "w").close()\nprint("1 passed in 0.01s")\n' >"$BATS_TEST_TMPDIR/py/pytest/__main__.py"
   # the bats test passes only once pytest has started
   put a.bats "python3 -c 'import os, threading, time; end = time.time() + 20; [threading.Event().wait(0.1) for _ in iter(lambda: os.path.exists(os.environ[\"MARK\"]) or time.time() > end, True)]; assert os.path.exists(os.environ[\"MARK\"])'"
-  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" MARK="$BATS_TEST_TMPDIR/mark" --
+  mv "$R/test/quick/a.bats" "$R/test/machine/a.bats"
+  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" MARK="$BATS_TEST_TMPDIR/mark" -- machine --release
   assert_success
   assert_equal "$(last_line)" "PASS 2 tests"
   assert_equal "$(printf '%s\n' "$output" | grep -n -e '^ok 1 case' -e '^== pytest' | sed 's/^[0-9]*://' | tr '\n' ',')" "ok 1 case,== pytest,"
@@ -83,7 +72,7 @@ load ../helpers/test-run
 @test "bin/release/trust-report: writes the five numbers between the marks and keeps the rest of TESTING.md" {
   mkdir -p "$R/test/results" "$R/test/machine"
   put a.bats true
-  features_are "x | one" "y | two"
+  features_are "x | one | -" "y | two | -"
   printf '# %s file_tags=feature:x,escape:e1,standin:s1\n' bats >"$R/test/machine/m.bats"
   printf '# by hand, 11-27 on Test, commit abc\ncaught x/a\nmissed x/b\nshort y: 0 of 3 faults planted\ncaught 5 of 6\n' >"$R/test/results/faults.txt"
   printf '# by hand, 11-27 on Test, commit abc\nagreed 9 of 9\n' >"$R/test/results/repeat.txt"
@@ -109,7 +98,7 @@ load ../helpers/test-run
   mkdir -p "$R/test/results"
   put a.bats true
   put b.bats true
-  features_are "x | one" "y | two" "z | three"
+  features_are "x | one | -" "y | two | -" "z | three | -"
   printf '# by hand, 11-27 on Test, commit abc\nrow e1: 2 FAIL line(s)\nbug e1 | the clock ran backwards | clock: it counts forwards\nred 1 of 1\n' >"$R/test/results/escapes.txt"
   printf '# a comment\nx | 7 | 3\ny | in x | 0\n' >"$R/test/results/before.txt"
   printf '<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"
@@ -156,7 +145,7 @@ load ../helpers/test-run
 @test "bin/release/trust-report: the three tables come first and the line saying when each was measured comes last" {
   mkdir -p "$R/test/results"
   put a.bats true
-  features_are "x | one"
+  features_are "x | one | -"
   printf '# by hand, 11-27 on Test, commit abc\nbug e1 | the clock ran backwards | clock: it counts forwards\nred 1 of 1\n' >"$R/test/results/escapes.txt"
   printf 'x | 7 | 3\n' >"$R/test/results/before.txt"
   printf '# Testing\n<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"

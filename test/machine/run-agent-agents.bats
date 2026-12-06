@@ -1,4 +1,4 @@
-# Moved here from test/quick/run-agent-agents.bats: over 5 s there (docs/test-speed.md lists each test).
+# Moved here from test/quick/run-agent-agents.bats: its tests use a tmux server (docs/test-speed.md lists each test).
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # bats file_tags=feature:run-agent
 # Calls from an agent session: they only ever replace their own pane.
@@ -72,4 +72,42 @@ waiting_job() {
   fhas "$T/ag2.out" '^ignored: agents replace their own pane$'
   assert_equal "$(jget "$ID" from_agent)" 1
   assert_equal "$(jget "$ID" target)" ""
+}
+
+# old: agent: split from an agent -> ignored line, then the dry text (own pane)
+@test "an agent asking for a split is told it is ignored and gets its own pane" {
+  as_agent --relaunch "planner \"x\" in $T/sibling split dry"
+  assert_equal "$(line 1 "$output")" "ignored: agents replace their own pane"
+  has "$output" '^command: claude --agent planner'
+  refute_a_line_matches '^opens in'
+}
+
+# old: agent: + group from an agent -> ignored, exit 2
+@test "an agent asking for several launches at once is refused" {
+  mkdir -p "$T/ga" "$T/gb"
+  as_agent --relaunch "planner \"A\" in $T/ga + planner \"B\" in $T/gb"
+  assert_failure 2
+  assert_equal "$output" "ignored: agents replace their own pane"
+}
+
+# old: agent: caller detected from the parent claude --agent flag
+@test "a caller under claude --agent is recognised as that agent" {
+  local out
+  out=$( (exec -a claude bash -c "env -u RUN_AGENT_HUMAN -u RUN_AGENT_FROM '$S' --from-agent; true" _ --agent evaluator --model opus) )
+  assert_equal "$out" evaluator
+}
+
+# old: agent: RUN_AGENT_HUMAN=1 means a human caller
+@test "a caller marked as human is not taken for an agent" {
+  assert_equal "$(ra --from-agent)" ""
+}
+
+# old: agent: split in tmux -> own pane replaced, no new window or pane
+@test "an agent's split launch in tmux replaces its pane, with no new window or pane" {
+  local n; n="$(windows)"
+  keys "$AG '$S' worker '.' --target split > '$T/ag1.out' 2>&1"
+  claude_ran 'arg=worker: repo'
+  fhas "$T/ag1.out" '^ignored: agents replace their own pane$'
+  assert_equal "$(windows)" "$n"
+  assert_equal "$(TM list-panes -t t:0 | wc -l)" 1
 }

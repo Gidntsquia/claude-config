@@ -10,7 +10,7 @@ load ../helpers/test-run
 @test "test/run: a list whose features all have tests passes and says how many it counted" {
   tagged a.bats alpha 2
   tagged b.bats beta 1
-  own "# comment" "alpha | A" "beta | B"
+  own "# comment" "alpha | A | -" "beta | B | -"
   suite
   assert_success
   assert_line "features: 2 features, 3 tests, every feature has one"
@@ -19,7 +19,7 @@ load ../helpers/test-run
 # bats test_tags=feature:test-runner
 @test "test/run: deleting a feature's last test fails the run and names the feature" {
   tagged a.bats alpha 1
-  own "alpha | A" "beta | B"
+  own "alpha | A | -" "beta | B | -"
   suite
   assert_failure 1
   assert_line "features: beta has no test"
@@ -31,17 +31,17 @@ load ../helpers/test-run
   tagged a.bats alpha 1
   printf '@%s "bare" {\n  true\n}\n' test >"$R/test/quick/b.bats"
   tagged c.bats stray 1
-  own "alpha | A"
+  own "alpha | A | -"
   suite
   assert_failure 1
   assert_output --partial "features: test/quick/b.bats:1: a test with no feature tag"
-  assert_output --partial "features: test/quick/c.bats:2: feature:stray names an id that is not in test/features.txt"
+  assert_output --partial "features: test/quick/c.bats:3: feature:stray names an id that is not in test/features.txt"
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: a bad line, a row with a third column and a double id each fail the run" {
+@test "test/run: a bad line, a row with no path column and a double id each fail the run" {
   tagged a.bats alpha 1
-  own "alpha | A" "gamma" "alpha | A again" "delta | D | feature:delta=1"
+  own "alpha | A | -" "gamma" "alpha | A again | -" "delta | D"
   suite
   assert_failure 1
   assert_output --partial "features: test/features.txt:2: wanted"

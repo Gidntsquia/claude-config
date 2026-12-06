@@ -54,8 +54,8 @@ load ../helpers/test-run
 @test "test/run: a failing run names each failed test with its feature just above the FAIL line" {
   tagged a.bats alpha 2
   printf '# bats test_%s=feature:beta\n@%s "beta: the total is right" {\n  false\n}\n' tags test >>"$R/test/quick/a.bats"
-  printf '# bats file_%s=feature:gamma\n@%s "gamma works" {\n  false\n}\n@%s "gamma passes" {\n  true\n}\n' tags test test >"$R/test/quick/b.bats"
-  own "alpha | A" "beta | B" "gamma | C"
+  printf '# core\n# bats file_%s=feature:gamma\n@%s "gamma works" {\n  false\n}\n@%s "gamma passes" {\n  true\n}\n' tags test test >"$R/test/quick/b.bats"
+  own "alpha | A | -" "beta | B | -" "gamma | C | -"
   suite
   assert_failure 1
   assert_equal "$(printf '%s\n' "$output" | tail -n 3 | sort)" "$(printf '%s\n' "FAIL 2 of 5" "FAILED beta: beta: the total is right" "FAILED gamma: gamma works")"
@@ -67,23 +67,13 @@ load ../helpers/test-run
   tagged a.bats alpha 1
   mkdir -p "$R/skills/s/tests" "$BATS_TEST_TMPDIR/py/pytest"
   printf '# feature:%s\ndef test_one():\n    assert 1 == 2\ndef test_two():\n    pass\n' py >"$R/skills/s/tests/test_s.py"
-  own "alpha | A" "py | P"
+  own "alpha | A | -" "py | P | -"
   # pytest's own closing lines for that file, printed by a module of the same name: the scratch repo has no
   # project for uv to install the real one from
   : >"$BATS_TEST_TMPDIR/py/pytest/__init__.py"
   printf 'import sys\nprint("FAILED skills/s/tests/test_s.py::test_one - assert 1 == 2")\nprint("1 failed, 1 passed in 0.01s")\nsys.exit(1)\n' >"$BATS_TEST_TMPDIR/py/pytest/__main__.py"
-  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" --
+  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" -- all --release
   assert_failure 1
   assert_line "FAILED py: skills/s/tests/test_s.py::test_one"
   assert_equal "$(last_line)" "FAIL 1 of 3"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a lint problem and a feature with no test each get a FAILED line" {
-  put a.bats "sl""eep 1"
-  own "x | X" "beta | B"
-  suite
-  assert_failure 1
-  assert_line "FAILED lint: test/quick/a.bats:3: sleep: use wait_until <seconds> <command>"
-  assert_line "FAILED features: beta has no test"
 }
