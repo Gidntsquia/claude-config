@@ -71,8 +71,8 @@ change to the repo state (if the user asks for one, record it as an amendment or
   title (the failed attempt's hidden window is already closed) and `show` again. If the third open fails too, open nothing else
   (any other opener would put a window on screen before its question): quote the helper's error line verbatim in that item's
   question with the item's path or URL, so the user can open it; record the line in EVAL.md and continue with the next item.
-- Exit 3 (`... a full-screen game is running`): the user is in a game, so retry nothing and open nothing; put the item's path or
-  URL in its question with the game line quoted and continue.
+- A running game (Deadlock) does not stop an open: the helpers open and show the item all the same. Exit 3
+  (`... a full-screen game is running`) comes only when a helper was run with `GAME_GUARD=refuse`; run it again without that.
 - Side by side: the item's window must never cover your question. The watcher takes the terminal `win.sh me` found (never what the
   user clicked meanwhile), puts it on the left and every item on the right, beside it, at every show (the helpers size both to this display). On normal end and
   on user cancel `evshow.sh end` puts your terminal back and prints `now`, which must equal the saved line.
@@ -91,7 +91,7 @@ an item lands (a browser window, or beside you inside your terminal) is the help
 through the helpers: never a bare browser command, `open`, `xdg-open` or `code`. Every helper lives in `~/.claude/local-tools/`
 (the install links the set for this computer) and takes and prints the same lines everywhere; quote a helper's line as it printed
 it, whatever follows the prefix. Where a helper prints or takes a number for a window, that is its window id.
-Exit codes everywhere: 1 failed (one line says why), 2 usage, 3 game.
+Exit codes everywhere: 1 failed (one line says why), 2 usage, 3 game (only with `GAME_GUARD=refuse`).
 - Firefox new window: `win-app.sh --hidden --title "<title>" firefox -new-window "<abs path or url>"`
 - File page: `file-page.sh "<path>" [A-B]` writes one HTML page (a `.md` rendered; any other file as numbered text, `A-B` = only those lines; path and modified time on top) and prints `page: <html path>|<title>`; open it with `win-app.sh --hidden --title "<title>" firefox "<html path>"`. Build it anew for every open, retries too (each build has its own title); EVAL.md quotes its `elapsed N s (answer -> shown)` line.
   `not built: <reason>` (exit 1: missing, unreadable, binary): open nothing; quote the line and give the file's path in that item's question. `win-app.sh code ...` only prints `not opened: VS Code is retired; use file-page.sh "<path>"` (exit 2).
@@ -99,7 +99,7 @@ Exit codes everywhere: 1 failed (one line says why), 2 usage, 3 game.
   Exit 0: `hidden: <window id> <visible-ms> <hidden-ms> <title> (...)` (hidden-ms - visible-ms = the longest a frame could have
   shown, 0 = never visible; `(deferred)` = the window itself opens at its `show`); nothing is on screen until `show`. Failure is
   ONE line. Exit 1: `not hidden: <cause>` | `<App> dialog: <its text>` | `error: <message>`. Exit 2: usage (`--title is required`,
-  unknown app). Exit 3: `not hidden: a full-screen game is running`.
+  unknown app). Exit 3: `not hidden: a full-screen game is running` (only with `GAME_GUARD=refuse`).
 - `term-open.sh <Title> "<dir>" '<command>'`: a terminal item titled <Title> on a tmux session <Title> you own, nothing on screen
   yet; prints `opened <Title> ...` with its window id, exit 1 or 3 `not opened: ...`; the shell stays open. Drive it only via
   `tmux send-keys -t <Title>`; close: `term-close.sh <Title> <window id>`.

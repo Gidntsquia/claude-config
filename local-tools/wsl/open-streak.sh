@@ -13,7 +13,7 @@
 #   open N <app>: shown HWND L T W H title-ok cloaked=0 nonblank <p>%     (p = share of the content area that is NOT its main colour)
 #   open N <app>: FAIL <stage>: <reason>          stage = build (file-page.sh's `not built:` line) | open | show | rect | list | blank | close; reason = the helper's own line
 # and last `streak: firefox <k>/<n> shown, page <k>/<n> shown`. Exit 0 only when every open of every app was shown.
-# While a full-screen game runs: `not run: a full-screen game is running`, exit 3 (GAME_GUARD_CMD=<script> replaces game-guard.sh).
+# It runs while a full-screen game runs; with GAME_GUARD=refuse: `not run: a full-screen game is running`, exit 3 (GAME_GUARD_CMD=<script> replaces game-guard.sh).
 # OST_KEEP=<dir> keeps each content-area capture as <dir>/<app>-<N>.png and the helper's show-note:/show-tries: lines in <dir>/notes.txt. A window that is covered, minimized or closed by someone
 # else between `show` and the capture fails stage `show` with that reason, the age of the last user input and the focused window.
 # Every line is also appended, with its ET time, to ~/.cache/claude-config/open-streak.log (OST_LOG=<file> replaces it).
@@ -25,7 +25,7 @@ n=10; case "${1:-}" in ''|*[!0-9]*) ;; *) n=$1; shift;; esac
 apps=("$@"); [ ${#apps[@]} -gt 0 ] || apps=(firefox page)
 T="$HOME/.claude/local-tools"
 grep -qi microsoft /proc/version 2>/dev/null || { echo "open-streak.sh: WSL only (this is $(uname))" >&2; exit 1; }
-"${GAME_GUARD_CMD:-$T/game-guard.sh}" >/dev/null 2>&1 && { echo "not run: a full-screen game is running"; exit 3; }
+[ "${GAME_GUARD:-}" = refuse ] && "${GAME_GUARD_CMD:-$T/game-guard.sh}" >/dev/null 2>&1 && { echo "not run: a full-screen game is running"; exit 3; }
 S="$(mktemp -d)"; export EVSHOW_STATE="$S/state"; mkdir -p "$EVSHOW_STATE"; trap 'rm -rf "$S"' EXIT
 X=1030; Y=0; W=1530; H=1400
 one() {  # one open of app $1, number $2; prints the line, returns 0 when shown

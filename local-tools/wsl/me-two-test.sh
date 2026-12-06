@@ -8,7 +8,7 @@
 #      foreground window is one of the two (the foreground rule decides, not z-order); when neither is foreground it must name
 #      the hidden one (topmost in z-order).
 # Prints the helper's lines, then `me-two: PASS` (exit 0) or `me-two: FAIL <why>` (exit 1). The hidden terminal is closed at the end.
-# While a full-screen game runs win-app.sh refuses: `me-two: not run: <its line>`, exit 3.
+# With GAME_GUARD=refuse and a full-screen game running win-app.sh refuses: `me-two: not run: <its line>`, exit 3.
 set -u
 T="$HOME/.claude/local-tools"
 [ -n "${TMUX:-}" ] || { echo "me-two: FAIL not inside tmux"; exit 1; }

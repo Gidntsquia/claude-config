@@ -47,6 +47,7 @@ Plain `test/run` is a change run: the core files (`# core`, under 1 s alone) and
 | After, Deadlock open | 7.7, 7.2, 7.0, 7.5 | 26 |
 | After, `skills/run-agent/` file changed, loaded | 9.0 | 37 |
 | After, `install.sh` changed, loaded | 5.7 | 26 |
+| After, `local-tools/wsl/`, `wsl/` and `agents/evaluator.md` changed, Deadlock open (2026-12-06, 18:2x ET), three runs | 9.2, 9.5, 9.3 | 84 |
 
 The Deadlock runs were made while `game-guard.sh` exited 0 (14:50 ET), with 12 busy loops, before eight files left the core set; the game state at the other runs was not re-read. At the later runs `game-guard.sh` exited 1 (Deadlock closed), so those rows say "every core busy" only.
 

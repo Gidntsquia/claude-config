@@ -9,7 +9,7 @@
 # Noise: this terminal's own repaints and other windows' animations (a tmux pet, spinners) are masked by the 1 s baseline when they
 # move within it; what they change after that stays under 3 %, so a frame counts at > 5 % (the smallest of these windows is > 15 %
 # of a 2560x1440 screen). Do not print to the terminal and do not open anything while it runs.
-# Refuses while a full-screen game runs (game-guard.sh). Needs the session state dir (evsession.sh / EVSHOW_STATE).
+# Runs while a full-screen game runs; refuses then only with GAME_GUARD=refuse (game-guard.sh). Needs the session state dir (evsession.sh / EVSHOW_STATE).
 set -u
 app="${1:?usage: flash-test.sh firefox|wt [launches]}"; n="${2:-20}"
 T="$HOME/.claude/local-tools"

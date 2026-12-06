@@ -18,7 +18,7 @@
 #        Failure is ONE line `not hidden: <cause>`; exit 1 unless noted:
 #          title not loaded within Ns (want '<t>'; hidden N window(s): '<titles seen>')   the page/file did not load under that title
 #          <App> dialog: <its text>                      the app answered with a dialog; it is closed, never shown
-#          a full-screen game is running                 exit 3; also appended to ~/.cache/claude-config/game-deferred.log
+#          a full-screen game is running                 exit 3, only with GAME_GUARD=refuse (default: it opens while a game runs); logged in ~/.cache/claude-config/game-deferred.log
 #          error: <PowerShell message> | <exe> not found | --title is required (exit 2)
 #        A new window is this run's when its process is the launched pid, a descendant, or an image under the app's install folder.
 #        firefox (both modes): an argument that is an existing Linux path becomes a file:/// URL (Firefox cannot load a bare
@@ -39,7 +39,7 @@ esac
 for x in "${c[@]}"; do [ -n "$x" ] && [ -x "$x" ] && { exe="$x"; break; }; done
 [ -n "${exe:-}" ] || { echo "win-app.sh: $app not found (tried: ${c[*]})" >&2; exit 1; }
 [ -n "$p" ] && { echo "$exe"; exit 0; }
-if g=$("${GAME_GUARD_CMD:-$HOME/.claude/local-tools/game-guard.sh}" 2>/dev/null); then   # a full-screen game has the screen: open nothing, say so, log it
+if [ "${GAME_GUARD:-}" = refuse ] && g=$("${GAME_GUARD_CMD:-$HOME/.claude/local-tools/game-guard.sh}" 2>/dev/null); then   # asked to refuse while a game runs: open nothing, say so, log it
   gl="${GAME_DEFERRED_LOG:-$HOME/.cache/claude-config/game-deferred.log}"; mkdir -p "$(dirname "$gl")"
   echo "$(TZ=America/New_York date '+%F %T') ET  game=${g#game: }  refused: win-app.sh ${hidden:+--hidden }${title:+--title $title }$app $*  -> not hidden: a full-screen game is running" >> "$gl"
   echo "not hidden: a full-screen game is running"; exit 3
