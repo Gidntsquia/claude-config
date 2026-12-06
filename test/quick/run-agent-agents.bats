@@ -6,6 +6,8 @@ load ../helpers/run-agent
 
 setup() { ra_setup; ra_tmux_setup; : > "$RA_OUT"; AG="env -u RUN_AGENT_HUMAN RUN_AGENT_FROM=worker"; }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 as_agent() { RUN_AGENT_FROM=worker RUN_AGENT_HUMAN= run ra "$@"; }
 windows() { TM list-windows -t t | wc -l; }

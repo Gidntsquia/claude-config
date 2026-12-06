@@ -130,7 +130,7 @@ load ../helpers/test-run
   list
   mv "$R/test/quick/a.bats" "$R/test/machine/a.bats"
   : > "$R/own-list"
-  suite machine
+  suite machine --release
   assert_success
   assert_equal "$(last_line)" "PASS 1 tests"
 }

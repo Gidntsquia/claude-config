@@ -16,6 +16,8 @@ setup() {
   usage_at $(( $(date +%s) + 120 ))
 }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 # handoff <stdin text> <run-agent arguments...>: run it from the folder $H; sets status and output
 handoff() {

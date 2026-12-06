@@ -6,6 +6,8 @@ load ../helpers/run-agent
 
 setup() { ra_setup; ra_tmux_setup; : > "$RA_OUT"; }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 # Schedule with only HOME and the tmux ids in the environment; the claude to find is $FH/.local/bin/claude. Sets ID, OUT.
 stripped_job() {  # <seconds from now>

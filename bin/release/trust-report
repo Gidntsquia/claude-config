@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: bin/release/trust-report          rewrite the trust numbers in TESTING.md (between its two marks)
-#        bin/release/trust-report all      first run `test/run all`, keep this system's result in
+#        bin/release/trust-report all      first run `test/run all --release`, keep this system's result in
 #                                          test/results/full-<system>.txt and rewrite the README status line
 # The trust report: why each piece of the test system is kept and its number today, the old bugs replayed by name and
 # the tests per feature before and after, then one line saying when each was measured. All of it is read from the
@@ -151,7 +151,7 @@ scratch
 if [ "${1:-}" = all ]; then
   grep -q '^\[Last full run: ' "$REPO/README.md" 2>/dev/null ||
     { echo "trust-report: README.md lacks its \`[Last full run: ...](TESTING.md)\` line" >&2; exit 2; }
-  "$HERE/run" all | tee "$WORK_EXTRA/full"; rc="${PIPESTATUS[0]}"
+  "$HERE/run" all --release | tee "$WORK_EXTRA/full"; rc="${PIPESTATUS[0]}"
   last="$(tail -n 1 "$WORK_EXTRA/full")"
   case "$last" in
     "PASS "*) total="${last#PASS }"; total="${total% tests}"; failed=0 ;;

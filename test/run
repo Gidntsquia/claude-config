@@ -1,6 +1,7 @@
 #!/bin/bash
-# The one test command.   test/run [quick|machine|docker|all]      (default: quick)
+# The one test command.   test/run [quick]                          (default: quick; what a change runs)
 #                         test/run --only <feature>                (that feature's quick and machine tests)
+#                         test/run machine|docker|all --release    (a release, or CI)
 #
 #   quick    test/quick/*.bats and the pytest files: temp HOME, no network, no installed app. Every OS.
 #   machine  test/machine/*.bats: the real tools (Firefox, keychain, network). macOS and Linux.
@@ -8,7 +9,7 @@
 #   all      the three tiers in that order.
 #
 # Order: lint over the test files, the feature list (test/features.txt), the records (test/lib/records.bash), then
-# the tier's tests (several files at once: TEST_JOBS). A failing run ends with one `FAILED <feature>: <test name>`
+# the tier's tests (several files at once: TEST_JOBS, by default one per core). A failing run ends with one `FAILED <feature>: <test name>`
 # line per failure (`FAILED <feature>: <test name> [<case>]` when a looped test printed `case: <input>` lines), then
 # `FAIL <failed> of <n>` (exit 1). A passing run ends `PASS <n> tests` (exit 0). Exit 2 means
 # the suite could not start (bad argument, no bats).
@@ -17,7 +18,13 @@
 # TEST_SEED=<number> runs the test files in the order that seed gives (bin/release/repeat sets it).
 # bats comes from the submodule test/vendor/bats-core; when that is absent, from a `bats` on PATH
 # (`brew install bats-core`). bash 3.2; pytest for the python files.
-# Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first.
+# machine, docker and all are for a release: without --release (or CI=true, which CI sets) they print
+# `release-only: add --release`, exit 2 and start nothing. quick and --only never refuse.
+# The quick tier has two time limits, so it stays quick: a passing test that took over TEST_MAX_TEST_S seconds (5)
+# fails as `FAILED <feature>: <test name> took <n> s (limit 5 s)`, and a file that took over TEST_MAX_FILE_S (60)
+# as `FAILED time: <file> took <n> s (limit 60 s)`. A test that cannot be made faster moves to test/machine/.
+# Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first, and
+# test/results/test-times.txt: one `<seconds> <file>: <test name>` line per test.
 # Faults, repeated runs and the trust report are release tools: bin/release/faults, repeat, trust-report.
 
 set -u
@@ -27,10 +34,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 BATS="$HERE/vendor/bats-core/bin/bats"
 
-USAGE="usage: test/run [quick|machine|docker|all] | --only <feature>"
+USAGE="usage: test/run [quick] | --only <feature> | machine|docker|all --release"
 usage() { echo "$USAGE" >&2; exit 2; }
 
-mode="tiers"; tier="quick"; only=""
+mode="tiers"; tier="quick"; only=""; release=0
+for a in "$@"; do
+  shift
+  if [ "$a" = --release ]; then release=1; else set -- "$@" "$a"; fi
+done
 case "$#:${1:-}" in
   0:) ;;
   1:quick|1:machine|1:docker|1:all) tier="$1" ;;
@@ -39,6 +50,10 @@ case "$#:${1:-}" in
 esac
 case "${TEST_SEED:-}" in *[!0-9]*) echo "test/run: TEST_SEED takes a number" >&2; usage ;; esac
 
+if [ "$tier" != quick ] && [ "$release" = 0 ] && [ "${CI:-}" != true ]; then
+  echo "release-only: add --release"
+  exit 2
+fi
 if [ "$tier" = all ]; then tiers="quick machine docker"; else tiers="$tier"; fi
 
 total=0
@@ -214,17 +229,27 @@ find_bats() {
   exit 2
 }
 
-# Each file runs in its own bats process, TEST_JOBS (4) at a time; tests inside a file run in order. A file's
+# Each file runs in its own bats process, TEST_JOBS at a time (default: the number of cores); tests inside a file run in order. A file's
 # output is printed whole when it ends. A file still running after TEST_FILE_TIMEOUT seconds (900) is killed with
 # everything it started and counts as failed. bats' own BATS_TEST_TIMEOUT is not used: it leaves a sleep behind
 # for every test, and a test that calls `wait` then waits for it.
-JOBS="${TEST_JOBS:-4}"
+cores() {
+  local n
+  n="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null)"
+  case "$n" in ''|*[!0-9]*|0) n=4 ;; esac
+  echo "$n"
+}
+JOBS="${TEST_JOBS:-$(cores)}"
+MAX_TEST_S="${TEST_MAX_TEST_S:-5}"     # quick tier: a passing test over this many seconds fails
+MAX_FILE_S="${TEST_MAX_FILE_S:-60}"    # quick tier: a file over this many seconds fails
+LIMITS=0                               # 1 while the quick tier of a plain run is running
 FILE_TIMEOUT="${TEST_FILE_TIMEOUT:-900}"
 WORK=""
 ONLY_TAG=""     # --only: run just the tests with this tag
 SHUFFLE_SEED="${TEST_SEED:-}" # the order of the test files
 pids=()    # slot -> process group of the running file, "" when free
 TIMES=""   # `<seconds> <file>` per finished file, for test/results/times.txt
+TEST_TIMES=""   # `<seconds> <file>: <test name>` per test, for test/results/test-times.txt
 
 stop_all() {
   local p
@@ -240,7 +265,10 @@ trap 'exit 143' TERM
 # finish_file <file> <log> <exit status> <seconds> <timed out: 0|1>: print the output and add up its tests.
 finish_file() {
   local f="$1" out rc="$3" ok notok plan written missing rel="${1#$REPO/}" map name case why="" TAB="$(printf '\t')"
-  out="$(cat "$2")"
+  local raw slow=0 secs
+  raw="$(cat "$2")"
+  # bats --timing ends each result with ` in <n>ms` (before a `# skip`): taken off here, so names stay as written
+  out="$(printf '%s\n' "$raw" | sed -E 's/^((not )?ok [0-9]+ .*) in [0-9]+ms( # skip .*)?$/\1\3/')"
   printf -- '-- %s (%s s)\n%s\n' "$rel" "$4" "$out"
   TIMES="$TIMES$4 $rel
 "
@@ -259,6 +287,32 @@ finish_file() {
   notok="$(printf '%s\n' "$out" | grep -c '^not ok ')"
   total=$((total + ok + notok))
   failed=$((failed + notok))
+  TEST_TIMES="$TEST_TIMES$(printf '%s\n' "$raw" | awk -v rel="$rel" '
+    /^(not )?ok [0-9]+ .* in [0-9]+ms( # skip .*)?$/ {
+      name = $0; sub(/^(not )?ok [0-9]+ /, "", name); sub(/ # skip .*$/, "", name)
+      ms = name; sub(/^.* in /, "", ms); sub(/ms$/, "", ms); sub(/ in [0-9]+ms$/, "", name)
+      printf "%.1f %s: %s\n", ms / 1000, rel, name
+    }')
+"
+  if [ "$LIMITS" = 1 ]; then
+    while IFS="$TAB" read -r secs name; do
+      echo "$rel: $name took $secs s (limit $MAX_TEST_S s)"
+      fail_line "FAILED $(feature_of "$map" "$name"): $name took $secs s (limit $MAX_TEST_S s)"
+      slow=$((slow + 1))
+    done < <(printf '%s\n' "$raw" | awk -v max="$MAX_TEST_S" '
+      /^ok [0-9]+ .* in [0-9]+ms$/ {
+        ms = $NF; sub(/ms$/, "", ms)
+        if (ms + 0 <= max * 1000) next
+        name = $0; sub(/^ok [0-9]+ /, "", name); sub(/ in [0-9]+ms$/, "", name)
+        printf "%.1f\t%s\n", ms / 1000, name
+      }')
+    failed=$((failed + slow))
+    if [ "$5" != 1 ] && [ "$4" -gt "$MAX_FILE_S" ]; then
+      echo "$rel: took $4 s (limit $MAX_FILE_S s)"
+      fail_line "FAILED time: $rel took $4 s (limit $MAX_FILE_S s)"
+      total=$((total + 1)); failed=$((failed + 1))
+    fi
+  fi
   skips=$((skips + $(printf '%s\n' "$out" | grep -c '^ok .* # skip')))
   # In the quick tier a missing tool is a failure, never a skip.
   if [ "$tier_now" = quick ]; then
@@ -339,7 +393,7 @@ run_bats() {
         if [ -z "$ONLY_TAG" ] && on_windows && not_here="$(sed -n 's/^# not on Windows: //p' "${files[$next]}" | head -1)" && [ -n "$not_here" ]; then
           ( skipped_file "${files[$next]}" "$not_here" >"$WORK/$i.log" 2>&1 ) &
         else
-          ( cd "$REPO" && exec "$BATS" --tap ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
+          ( cd "$REPO" && exec "$BATS" --tap --timing ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
         fi
         pids[$i]=$!
         set +m
@@ -444,6 +498,7 @@ case "$mode" in
     for t in $tiers; do
       tier_now="$t"
       [ "$t" = quick ] && pytest_start
+      [ "$t" = quick ] && LIMITS=1 || LIMITS=0
       run_bats "$t"
       [ "$t" = quick ] && pytest_finish
     done ;;
@@ -451,6 +506,7 @@ esac
 
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
   printf '%s' "$TIMES" | sort -k1,1nr -k2 > "$HERE/results/times.txt"
+  printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 > "$HERE/results/test-times.txt"
 fi
 [ "$skips" -eq 0 ] || echo "skipped $skips (counted in the total below; each says why above)"
 if [ "$failed" -eq 0 ]; then

@@ -51,6 +51,11 @@ ra_teardown() {
   local pid s
   cd / || return 1
   for pid in $(ra_runner_pids); do ra_kill_runner "$pid"; done
+  if [ -n "${RA_FILE_SOCK:-}" ] && command -v tmux >/dev/null 2>&1; then
+    tmux -S "$RA_FILE_SOCK" list-sessions -F '#{session_id} #{session_name}' 2>/dev/null | while read -r pid s; do
+      [ "$s" = keeper ] || tmux -S "$RA_FILE_SOCK" kill-session -t "$pid" >/dev/null 2>&1
+    done
+  fi
   if command -v tmux >/dev/null 2>&1; then
     find "$T" -type s 2>/dev/null | while IFS= read -r s; do tmux -S "$s" kill-server >/dev/null 2>&1; done
   fi
@@ -69,8 +74,9 @@ ra_inside() {
   local dir p
   dir="$(cd "$1" && pwd -P)" || return 0
   if [ -d /proc/self ]; then
-    for p in /proc/[0-9]*; do
-      case "$(readlink "$p/cwd" 2>/dev/null)" in "$dir"|"$dir"/*) [ "${p#/proc/}" = "$$" ] || echo "${p#/proc/}" ;; esac
+    # one find for the whole table: a readlink per process was half a second of every test's teardown
+    find /proc -maxdepth 2 -name cwd \( -lname "$dir" -o -lname "$dir/*" \) 2>/dev/null | while IFS=/ read -r _ _ p _; do
+      [ "$p" = "$$" ] || echo "$p"
     done
   else
     lsof -a -c '/^sleep$/' -d cwd -Fpn 2>/dev/null | D="$dir/" awk '/^p/ { p = substr($0, 2) } /^n/ && index(substr($0, 2) "/", ENVIRON["D"]) == 1 { print p }'
@@ -79,8 +85,10 @@ ra_inside() {
 
 ra_runner_pids() {
   cat "$T/runners" 2>/dev/null
-  [ -n "$(find "$T" -name '*.json' -path '*/[jd]o[bn]*' 2>/dev/null | head -n 1)" ] || return 0
-  find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f 2>/dev/null | python3 -c '
+  local files
+  files="$(find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f 2>/dev/null)"
+  [ -n "$files" ] || return 0
+  printf '%s\n' "$files" | python3 -c '
 import json, sys
 for f in sys.stdin.read().splitlines():
     try:
@@ -180,20 +188,24 @@ ra_tcase() {
   tcheck "$1" "$when" "$(ra_trim "$text")" "$(ra_trim "$shown")" "$(ra_trim "$extra")"
 }
 ra_trim() { local v="$1"; v="${v#"${v%%[! ]*}"}"; printf '%s' "${v%"${v##*[! ]}"}"; }
-# ra_cases <check>: the list is read whole first, so nothing a case runs can eat the rest of it.
+# ra_cases <check>: the list is read whole first, so nothing a case runs can eat the rest of it. The first case goes
+# through run-agent.sh as typed, a process of its own (pcheck, tcheck); the rest are answered by parse.py's main() in
+# one python process (test/fixtures/run-agent/pbatch.py): a process per case was most of these tests' time.
 ra_cases() {
   local l list=() n=0 nl='
-'
+' kind=p TAB="$(printf '\t')"
+  [ "$1" = ra_tcase ] && kind=t
   while IFS= read -r l; do
     case "$l" in ''|'#'*) continue ;; esac
     case "$l" in *' => '*) ;; *) echo "not a case line (wanted: <typed> => <expected>): $l"; return 1 ;; esac
     list[${#list[@]}]="$l"
   done
   [ "${#list[@]}" -gt 0 ] || { echo "an empty case list"; return 1; }
-  for l in "${list[@]}"; do
-    echo "case: ${l%% => *}"
-    "$1" "$(ra_typed "${l%% => *}" "$nl")" "${l#* => }" || return 1
-  done
+  l="${list[0]}"
+  echo "case: ${l%% => *}"
+  "$1" "$(ra_typed "${l%% => *}" "$nl")" "${l#* => }" || return 1
+  [ "${#list[@]}" -gt 1 ] || return 0
+  for l in "${list[@]:1}"; do printf '%s\n' "${l%% => *}$TAB${l#* => }"; done | ra_nofds python3 "$RA_FIX/pbatch.py" "$RA_SRC" "$kind" "{$RESET}" 2>&1
 }
 ra_typed() { local v="$1"; printf '%s' "${v//\\n/$2}"; }
 
@@ -203,7 +215,51 @@ need_tmux() {
   command -v tmux >/dev/null 2>&1 || { echo "tmux is missing" >&2; return 1; }
 }
 ra_on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
-TM() { ra_nofds tmux -L "$SOCK" "$@"; }
+# TM: tmux on the test's server: the file's shared one (ra_file_server), else one of the test's own.
+TM() {
+  if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_nofds tmux -S "$RA_FILE_SOCK" "$@"
+  else ra_nofds tmux -L "$SOCK" "$@"; fi
+}
+
+# ---- one tmux server per test file ------------------------------------------------------------------------------
+# ra_file_server (in setup_file): one server for the whole file, held open by a session `keeper`. Each test still
+# gets its own session `t`, its own folders and its own environment (ra_server), and ra_teardown ends every session
+# but the keeper. A test that kills the server starts one of its own first: ra_own_server.
+# The socket is named run-agent-test-*, the name run-agent's test mode lets a test change panes on.
+ra_file_server() {
+  ra_on_windows && return 0
+  command -v tmux >/dev/null 2>&1 || return 0
+  RA_FILE_DIR="$(mktemp -d /tmp/raf.XXXXXX)" || return 1
+  RA_FILE_DIR="$(cd "$RA_FILE_DIR" && pwd -P)" || return 1
+  RA_FILE_SOCK="$RA_FILE_DIR/run-agent-test-file"
+  export RA_FILE_DIR RA_FILE_SOCK
+  ra_nofds env -i PATH="$PATH" HOME="$RA_FILE_DIR" TERM=xterm-256color "$(command -v tmux)" -S "$RA_FILE_SOCK" -f /dev/null \
+    new-session -d -s keeper -c "$RA_FILE_DIR" 'exec tail -f /dev/null' >/dev/null 2>&1 || return 1
+}
+ra_file_server_stop() {
+  [ -n "${RA_FILE_SOCK:-}" ] || return 0
+  ra_nofds tmux -S "$RA_FILE_SOCK" kill-server >/dev/null 2>&1
+  rm -rf "$RA_FILE_DIR"
+  return 0
+}
+# ra_env_sync: the shared server's environment becomes this test's (what a server started by the test would hold),
+# and its default shell the test's.
+ra_env_sync() {
+  local v cmds=() have
+  have="$(TM show-environment -g 2>/dev/null | sed -e 's/^-//' -e 's/=.*//')"
+  for v in $have; do
+    case "$v" in PATH|SHELL) continue ;; esac
+    [ -n "${!v+x}" ] && [ "$(declare -p "$v" 2>/dev/null | cut -c1-10)" = "declare -x" ] || cmds+=(set-environment -g -u "$v" \;)
+  done
+  for v in $(compgen -e); do
+    case "$v" in PATH|SHELL|TMUX|TMUX_PANE|_|SHLVL|RA_FILE_*) continue ;; esac
+    cmds+=(set-environment -g "$v" "${!v}" \;)
+  done
+  TM "${cmds[@]}" set-environment -g PATH "$T/bin:$PATH" \; set-environment -g SHELL "$T/bin/sh-norc" \; \
+    set-option -g default-shell "$T/bin/sh-norc" >/dev/null 2>&1
+}
+# ra_own_server: from here the test has a server of its own (socket under "$T"), with its session t.
+ra_own_server() { RA_OWN_SERVER=1; ra_server; }
 
 # has <text> <grep regex>: a line of the text matches; shows the text when none does.
 has() { grep -q -- "$2" <<<"$1" || { printf 'no line matches: %s\nin:\n%s\n' "$2" "$1" >&2; return 1; }; }
@@ -228,6 +284,7 @@ ra_tmux_setup() {
   ra_server
 }
 ra_server() {
+  if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_env_sync || return 1; fi
   PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo/sub" "$PANE_ENV bash --norc --noprofile" >/dev/null 2>&1 || return 1
   ra_ready t
 }

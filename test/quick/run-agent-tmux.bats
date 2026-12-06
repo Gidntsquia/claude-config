@@ -6,6 +6,8 @@ load ../helpers/run-agent
 
 setup() { ra_setup; ra_tmux_setup; : > "$RA_OUT"; }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 planner_in_my_project() {
   keys "'$S' planner 'fetch it' --cwd '$T/my project'"

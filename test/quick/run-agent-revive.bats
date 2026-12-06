@@ -6,6 +6,8 @@ load ../helpers/run-agent
 
 setup() { ra_setup; ra_tmux_setup; : > "$RA_OUT"; }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 # A run 10 minutes ahead, scheduled from a pane of session r, whose runner is then killed. Sets ID.
 dead_run() {

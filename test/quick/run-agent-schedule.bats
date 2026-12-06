@@ -6,6 +6,8 @@ load ../helpers/run-agent
 
 setup() { ra_setup; ra_tmux_setup; : > "$RA_OUT"; }
 teardown() { ra_teardown; }
+setup_file() { ra_file_server; }
+teardown_file() { ra_file_server_stop; }
 
 no_jobs() { assert_equal "$(ra --jobs)" "no scheduled runs"; }
 in_tmux() { export TMUX="$(TM display -p '#{socket_path}'),0,0" TMUX_PANE="$(TM display -p -t t '#{pane_id}')"; }
@@ -178,6 +180,7 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
 
 # old: sched: server gone -> fired in new session | sched: new session 'worker repo' | sched: claude ran in the new session
 @test "a run whose tmux server is gone fires in a new session" {
+  ra_own_server   # this test kills its server: not the file's shared one
   keys "'$S' worker '.' --at $(( $(date +%s) + 600 )) --at-text 'in 10m' > '$T/sched7.out' 2>&1"
   ra_id "$T/sched7.out"
   TM kill-server

@@ -28,3 +28,4 @@ mods/*/tsconfig.json
 
 # written by every test/run
 /test/results/times.txt
+/test/results/test-times.txt

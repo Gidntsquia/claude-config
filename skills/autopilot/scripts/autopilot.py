@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 SH = os.path.join(HERE, "autopilot.sh")
 ME = os.path.realpath(__file__)
 POLL = float(os.environ.get("AUTOPILOT_POLL", "5"))
+WAIT = POLL / 5  # the fixed waits below are these seconds at the default poll and shrink with it (tests set 0.1)
 CHECK_TIMEOUT = float(os.environ.get("AUTOPILOT_CHECK_TIMEOUT", "1800"))
 LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|out of (extra )?usage|rate.?limit", re.I)
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -281,9 +282,9 @@ def run_checks(run, items, cwd, label):
                     urllib.request.urlopen(url, timeout=2).close()
                     break
                 except Exception:  # noqa: BLE001
-                    time.sleep(0.5)
+                    time.sleep(0.5 * WAIT)
             if not url:
-                time.sleep(1)
+                time.sleep(1 * WAIT)
         try:
             if check:
                 with open(outfile, "wb") as f:
@@ -344,7 +345,7 @@ def checkout(st, name, sha):
         except RuntimeError:
             if attempt == 4:
                 raise
-            time.sleep(0.5 * attempt)
+            time.sleep(0.5 * attempt * WAIT)
     return path
 
 

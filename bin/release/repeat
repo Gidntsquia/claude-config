@@ -1,5 +1,5 @@
 #!/bin/bash
-# usage: bin/release/repeat <n>                       the quick tier <n> times, test files in a new order each time
+# usage: bin/release/repeat <n> --release             the quick tier <n> times, test files in a new order each time
 #        bin/release/repeat <n> <result file>...      add up result files (CI runs 300 as 10 shards of 30 per system)
 #        REPEAT_RECORD=<system> bin/release/repeat <n> <result file>...   also keep the sum as
 #                                                     test/results/repeat-<system>.txt (REPEAT_NOTE: where it ran)
@@ -7,11 +7,18 @@
 # per run, then `agreed <k> of <n>`; exit 0 only when all <n> passed with the same count. Nothing is retried.
 # The first seed is printed; TEST_SEED=<s> starts from that one again (run <i> uses seed + <i> - 1).
 # Records test/results/repeat.txt.
+# Running is for a release: without --release (or CI=true) it prints `release-only: add --release`, exits 2 and
+# starts nothing. Adding up result files runs nothing and needs no flag.
 set -u
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$REPO/test"
 . "$HERE/lib/common.bash"
-usage() { echo "usage: bin/release/repeat <n> [<result file>...]" >&2; exit 2; }
+usage() { echo "usage: bin/release/repeat <n> --release | <n> <result file>..." >&2; exit 2; }
+release=0
+for a in "$@"; do
+  shift
+  if [ "$a" = --release ]; then release=1; else set -- "$@" "$a"; fi
+done
 case "${1:-}" in ''|*[!0-9]*|0) usage ;; esac
 n="$1"; shift
 WORK_EXTRA=""
@@ -46,6 +53,7 @@ if [ $# -gt 0 ]; then
   echo "$result"; exit "$rc"
 fi
 
+if [ "$release" = 0 ] && [ "${CI:-}" != true ]; then echo "release-only: add --release"; exit 2; fi
 seed="${TEST_SEED:-$(date +%s)}"
 case "$seed" in ''|*[!0-9]*) echo "repeat: TEST_SEED takes a number" >&2; usage ;; esac
 echo "seed $seed ($n runs; rerun the same orders with TEST_SEED=$seed)"

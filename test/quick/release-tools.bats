@@ -27,7 +27,7 @@ load ../helpers/test-run
   fault no-total 'echo "total 3"' ':'
   fault extra-gone '"extra"' '"gone"'
   before="$(g status --porcelain)$(g rev-parse HEAD)"
-  tool faults x
+  tool faults --release x
   assert_failure 1
   assert_line "caught x/no-total"
   assert_line "caught x/wrong-total"
@@ -43,7 +43,7 @@ load ../helpers/test-run
   fault one "total 3" "total 4"
   fault two "total 3" "total 5"
   fault three "total 3" "sum 3"
-  tool faults
+  tool faults --release
   assert_success
   assert_equal "$(last_line)" "caught 3 of 3"
   assert_equal "$(tail -n 1 "$R/test/results/faults.txt")" "caught 3 of 3"
@@ -54,7 +54,7 @@ load ../helpers/test-run
   fault_repo
   fault edits-test "case a.bats" "case b" test/quick/a.bats
   printf -- '--- a/app.sh\n+++ b/app.sh\n@@ -1 +1 @@\n-nothing like this\n+x\n' >"$R/test/faults/x/stale.patch"
-  tool faults x
+  tool faults --release x
   assert_failure 1
   assert_line "error x/edits-test: a fault may not edit test/"
   assert_output --partial "error x/stale: the patch does not apply"
@@ -66,7 +66,7 @@ load ../helpers/test-run
 @test "bin/release/repeat: passing runs agree, each under its own seed, and the result is recorded" {
   put a.bats true
   list
-  tool repeat TEST_SEED=40 -- 3
+  tool repeat TEST_SEED=40 -- 3 --release
   assert_success
   assert_line "seed 40 (3 runs; rerun the same orders with TEST_SEED=40)"
   assert_line "run 3 seed 42: PASS 1 tests"
@@ -78,7 +78,7 @@ load ../helpers/test-run
 @test "bin/release/repeat: with no TEST_SEED it picks a seed and prints it" {
   put a.bats true
   list
-  tool repeat 1
+  tool repeat 1 --release
   assert_success
   assert_a_line_matches '^seed [0-9]+ \(1 runs; rerun the same orders with TEST_SEED=[0-9]+\)$'
 }
@@ -87,7 +87,7 @@ load ../helpers/test-run
 @test "bin/release/repeat: one run that differs lowers the count, fails and names the test" {
   put a.bats 'echo >>"$MARKS"; [ "$(wc -l <"$MARKS")" -ne 2 ]'
   list
-  tool repeat MARKS="$BATS_TEST_TMPDIR/marks" TEST_SEED=1 -- 3
+  tool repeat MARKS="$BATS_TEST_TMPDIR/marks" TEST_SEED=1 -- 3 --release
   assert_failure 1
   assert_line "run 2 seed 2: FAIL 1 of 1 [x: case;]"
   assert_equal "$(last_line)" "agreed 2 of 3"

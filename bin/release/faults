@@ -1,10 +1,13 @@
 #!/bin/bash
-# usage: bin/release/faults [<feature>...]        (no feature: all of them, about an hour; run one at a time)
+# usage: bin/release/faults --release [<feature>...]     (no feature: all of them; run one at a time)
+# A release tool: without --release (or CI=true) it prints `release-only: add --release`, exits 2, starts nothing.
 # Planted faults: does a broken feature turn its tests red? Each test/faults/<feature>/*.patch is applied in a
 # scratch clone of the working tree and that feature's tests run there (`test/run --only <feature>`): exit 1 is
 # `caught`, exit 0 is `missed`. A patch may not edit test/. Prints `caught <n> of <m>`; exit 0 only when all are
 # caught and every feature has three patches. A run of all features records test/results/faults.txt.
-# FAULT_JOBS (3) features at a time; FAULT_LOGS=<dir> keeps each run's output.
+# Each run holds only the tests tagged with the fault's feature; a `<id>: each fault ran the <n> tests tagged
+# feature:<id> (<k> files)` line says so. FAULT_JOBS runs at a time (half the cores, at least 3), each with
+# TEST_JOBS 2; FAULT_LOGS=<dir> keeps each run's output.
 set -u
 export TZ=UTC LC_ALL=C
 # Windows git turns LF into CRLF on checkout by default; the scratch clones keep every file byte for byte.
@@ -38,47 +41,74 @@ fault_run() {
   else "$3/test/run" --only "$1"; fi
 }
 
-# fault_feature <id> <work dir>: the baseline, then each patch. One line per patch in <work>/<id>.result.
-fault_feature() {
-  local id="$1" w="$2" p name short c rc base_rc out="$2/$1.result" patches=()
-  : > "$out"
-  for p in "$HERE/faults/$id"/*.patch; do [ -f "$p" ] && patches[${#patches[@]}]="$p"; done
-  [ "${#patches[@]}" -gt 0 ] || return 0
-  c="$w/$id.base"
-  git clone -q "$w/base" "$c" && fault_run "$id" "$w" "$c" > "$w/$id.base.log" 2>&1; base_rc=$?
-  for p in "${patches[@]}"; do
-    short="$(basename "$p" .patch)"; name="$id/$short"
-    if [ "$base_rc" != 0 ]; then echo "error $name: the tests of $id do not pass without the fault (exit $base_rc)" >> "$out"; continue; fi
-    c="$w/$id.$short"
+# fault_base <id> <work dir>: the tests of <id> with no fault; the exit status goes to <work>/<id>.base.rc
+fault_base() {
+  local id="$1" w="$2" c="$2/$1.base"
+  git clone -q "$w/base" "$c" && fault_run "$id" "$w" "$c" > "$w/$id.base.log" 2>&1
+  echo $? > "$w/$id.base.rc"
+}
+
+# fault_patch <id> <work dir> <patch>: one patch in its own clone; one line in <work>/<id>.<patch>.line
+fault_patch() {
+  local id="$1" w="$2" p="$3" short name c rc
+  short="$(basename "$p" .patch)"; name="$id/$short"; c="$w/$id.$short"
+  {
     git clone -q "$w/base" "$c"
-    if grep -E '^(\+\+\+|---) [ab]/test/' "$p" | grep -qvE "$([ "$id" = test-runner ] && echo ' [ab]/test/(run([[:space:]]|$)|lib/)' || echo '^$')"; then echo "error $name: a fault may not edit test/" >> "$out"
-    elif ! git -C "$c" apply --whitespace=nowarn "$p" 2>"$w/apply.$id"; then echo "error $name: the patch does not apply: $(head -1 "$w/apply.$id")" >> "$out"
+    if grep -E '^(\+\+\+|---) [ab]/test/' "$p" | grep -qvE "$([ "$id" = test-runner ] && echo ' [ab]/test/(run([[:space:]]|$)|lib/)' || echo '^$')"; then echo "error $name: a fault may not edit test/"
+    elif ! git -C "$c" apply --whitespace=nowarn "$p" 2>"$w/apply.$id.$short"; then echo "error $name: the patch does not apply: $(head -1 "$w/apply.$id.$short")"
     else
       git -C "$c" add -A && scratch_git -C "$c" commit -q -m "fault $name"
       fault_run "$id" "$w" "$c" > "$w/$id.$short.log" 2>&1; rc=$?
       case "$rc" in
-        1) echo "caught $name" >> "$out" ;;
-        0) echo "missed $name" >> "$out" ;;
-        *) echo "error $name: test/run exited $rc" >> "$out" ;;
+        1) echo "caught $name" ;;
+        0) echo "missed $name" ;;
+        *) echo "error $name: test/run exited $rc" ;;
       esac
     fi
-  done
+  } > "$w/$id.$short.line"
 }
 
-ids="$*"; full=0; jobs="${FAULT_JOBS:-3}"; short=0
+release=0; ids=""
+for a in "$@"; do if [ "$a" = --release ]; then release=1; else ids="$ids $a"; fi; done
+ids="${ids# }"
+if [ "$release" = 0 ] && [ "${CI:-}" != true ]; then echo "release-only: add --release"; exit 2; fi
+full=0; short=0
+cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+case "$cores" in ''|*[!0-9]*|0) cores=4 ;; esac
+jobs="${FAULT_JOBS:-$(( cores / 2 > 3 ? cores / 2 : 3 ))}"
 [ -n "$ids" ] || { full=1; ids="$(feature_ids)"; }
 for id in $ids; do
-  feature_ids | grep -qx -- "$id" || { echo "faults: no feature $id in test/features.txt" >&2; echo "usage: bin/release/faults [<feature>...]" >&2; exit 2; }
+  feature_ids | grep -qx -- "$id" || { echo "faults: no feature $id in test/features.txt" >&2; echo "usage: bin/release/faults --release [<feature>...]" >&2; exit 2; }
 done
 scratch; w="$WORK_EXTRA"
 make_base "$w/base" "$w/index" || { echo "faults: could not make the scratch clone" >&2; exit 2; }
+export TEST_JOBS="${TEST_JOBS:-2}"
+# every run (a feature's tests with no fault, and each of its patches) is its own job, $jobs at a time
 for id in $ids; do
+  ls "$HERE/faults/$id"/*.patch >/dev/null 2>&1 || continue
   while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.5; done
-  ( trap - EXIT; export TEST_JOBS="${TEST_JOBS:-2}"; fault_feature "$id" "$w"; cat "$w/$id.result" ) &
+  ( trap - EXIT; fault_base "$id" "$w" ) &
+  for p in "$HERE/faults/$id"/*.patch; do
+    while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.5; done
+    ( trap - EXIT; fault_patch "$id" "$w" "$p" ) &
+  done
 done
 wait
 : > "$w/all"
 for id in $ids; do
+  : > "$w/$id.result"
+  base_rc="$(cat "$w/$id.base.rc" 2>/dev/null)"
+  for p in "$HERE/faults/$id"/*.patch; do
+    [ -f "$p" ] || continue
+    name="$id/$(basename "$p" .patch)"
+    if [ "$base_rc" != 0 ]; then echo "error $name: the tests of $id do not pass without the fault (exit $base_rc)" >> "$w/$id.result"
+    else cat "$w/$id.$(basename "$p" .patch).line" >> "$w/$id.result"; fi
+  done
+  cat "$w/$id.result"
+  # what a fault's run was made of: only the tests carrying the feature's tag (`test/run --only <id>`)
+  if [ "$base_rc" = 0 ]; then
+    echo "$id: each fault ran the $(sed -n '$s/^PASS \([0-9]*\) tests$/\1/p' "$w/$id.base.log") tests tagged feature:$id ($(grep -c '^-- ' "$w/$id.base.log") files)"
+  fi
   cat "$w/$id.result" >> "$w/all"
   count="$(grep -c . "$w/$id.result")"
   [ "$count" -ge 3 ] || { echo "short $id: $count of 3 faults planted" >> "$w/all"; short=1; }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# The usage guard: its own suite from one wrapper (that file is run as it is), the same rules asked on every OS
+# The usage guard: its own suite's cases in one python process (test/fixtures/usage-guard/suite.sh; the file whole,
+# a process per hook call and its replay of real logs, is test/machine/usage-guard.bats), the same rules asked on every OS
 # the way Claude Code asks them, and every hook in settings.json with the script it calls missing.
 
 load ../helpers/common
@@ -27,11 +28,11 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
 }
 
 # bats test_tags=feature:usage-guard
-@test "usage-guard: its own suite passes" {
+@test "usage-guard: the cases of its own suite pass" {
   [ "$(uname -s)" = Linux ] || skip "hooks/usage-guard/test.sh needs bash 4 and GNU date: it runs on Linux"
   # The account's own home, as in a terminal: under any other HOME five of its "refuses inside a Claude session"
   # cases fail. The suite makes its own scratch folders.
-  run env -i PATH="$PATH" HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/hooks/usage-guard/test.sh"
+  run env -i PATH="$PATH" HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases
   assert_success
   assert_a_line_matches '^[0-9]+ passed, 0 failed$'
 }
