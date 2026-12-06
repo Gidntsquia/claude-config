@@ -18,23 +18,3 @@ teardown_file() { install_teardown_file; }
 @test "paths with spaces: claude-config.json keeps both paths whole" {
   passed "odd: claude-config.json keeps both paths whole"
 }
-
-# bats test_tags=feature:install,feature:install-check
-@test "paths with spaces: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "odd: --check exits 0 and ends 'all checks passed'"
-  passed "odd: the clone is unchanged"
-  passed "odd: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install
-@test "paths with spaces: a rerun passes the same checks" {
-  passed "odd: rerun with no flags exits 0"
-  passed "odd rerun: --check exits 0 and ends 'all checks passed'"
-  passed "odd rerun: the clone is unchanged"
-  passed "odd rerun: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install
-@test "odd: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

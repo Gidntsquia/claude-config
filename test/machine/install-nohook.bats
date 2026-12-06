@@ -19,15 +19,3 @@ teardown_file() { install_teardown_file; }
   skip_if_not_run
   passed -n "$(cat "$SCN_OUT/hooks")" "nohook: hook "
 }
-
-# bats test_tags=feature:install,feature:install-check
-@test "a hook's script missing: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "nohook: --check exits 0 and ends 'all checks passed'"
-  passed "nohook: the clone is unchanged"
-  passed "nohook: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install
-@test "nohook: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

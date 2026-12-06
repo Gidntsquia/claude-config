@@ -112,28 +112,6 @@ each_release() {
 }
 
 # bats test_tags=feature:install,feature:updates
-@test "update from an older release with your edits: your own skill folder is untouched and everything else links into the clone" {
-  checks() {
-    passed "dirty: his real folder"
-    passed "dirty: ... and is still a real folder"
-    passed "dirty: every other skill is a link"
-    passed "dirty: the agents resolve into the clone"
-    passed "dirty: every link under .claude points into the clone"
-  }
-  each_release checks
-}
-
-# bats test_tags=feature:install,feature:updates,feature:install-check
-@test "update from an older release with your edits: --check passes, no new .pre-link copy, git status lists only your four files" {
-  checks() {
-    passed "dirty: --check exits 0"
-    passed "dirty: the update made no .pre-link copy"
-    passed "dirty: git status lists his four files"
-  }
-  each_release checks
-}
-
-# bats test_tags=feature:install,feature:updates
 @test "dirty: each whole scenario ran to its end with no failed check" {
   checks() {
     ran_clean

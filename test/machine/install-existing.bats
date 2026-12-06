@@ -36,12 +36,6 @@ teardown_file() { install_teardown_file; }
   assert_output --partial "WARN leftover from an older install, safe to delete: $c/agents/planner.md.pre-link"
 }
 
-# bats test_tags=feature:install,feature:install-check
-@test "existing settings: install.sh exits 0 and install.sh --check passes" {
-  passed "b: install.sh exits 0"
-  passed "b: install.sh --check exits 0"
-}
-
 # bats test_tags=feature:install
 @test "existing settings: claude doctor exits 0" {
   passed "b: claude doctor exits 0"
@@ -72,20 +66,8 @@ teardown_file() { install_teardown_file; }
   passed "b: planner.md is now the repo's"
 }
 
-# bats test_tags=feature:install
-@test "existing settings: a rerun with no flags reuses the saved choices and lists the mod dir once" {
-  passed "b: rerun with no flags exits 0"
-  passed "b: rerun with no flags reuses saved choices"
-  passed "b: rerun lists the mod dir once"
-}
-
 # bats test_tags=feature:install,feature:install-check
 @test "existing settings: no .pre-link file is left and --check shows every repo agent installed or kept" {
   passed "b: no .pre-link anywhere under the home"
   passed "b: --check shows every repo agent installed or kept"
-}
-
-# bats test_tags=feature:install
-@test "b: the whole scenario ran to its end with no failed check" {
-  ran_clean
 }

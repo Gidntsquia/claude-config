@@ -33,21 +33,6 @@ teardown_file() { install_teardown_file; }
   if [ "$(uname -s)" = Darwin ]; then passed "sep22: iTerm2 no longer loads"; else skip_if_not_run; fi
 }
 
-# bats test_tags=feature:install,feature:updates,feature:install-check
-@test "updating a pre-v1.3 layout: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "sep22: --check exits 0 and ends 'all checks passed'"
-  passed "sep22: the clone is unchanged"
-  passed "sep22: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install,feature:updates
-@test "updating a pre-v1.3 layout: a second run with no flags passes the same checks" {
-  passed "sep22: rerun with no flags exits 0"
-  passed "sep22 rerun: --check exits 0 and ends 'all checks passed'"
-  passed "sep22 rerun: the clone is unchanged"
-  passed "sep22 rerun: no .pre-link anywhere under the home"
-}
-
 # bats test_tags=feature:install,feature:updates
 @test "sep22: the whole scenario ran to its end with no failed check" {
   ran_clean

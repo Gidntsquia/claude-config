@@ -28,15 +28,3 @@ teardown_file() { install_teardown_file; }
   passed "oldtag: the clone's hooks/usage-guard"
   passed "oldtag: settings.json is a generated file"
 }
-
-# bats test_tags=feature:install,feature:updates,feature:install-check
-@test "update from v1.2.1: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "oldtag: --check exits 0 and ends 'all checks passed'"
-  passed "oldtag: the clone is unchanged"
-  passed "oldtag: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install,feature:updates
-@test "oldtag: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

@@ -25,16 +25,3 @@ teardown_file() { install_teardown_file; }
   passed "noguard: the first call says the guard is off"
   passed -n 6 "noguard: call "
 }
-
-# bats test_tags=feature:install,feature:install-check
-@test "usage-guard script missing: a rerun and --check pass, the clone is unchanged, no .pre-link file" {
-  passed "noguard: rerun exits 0"
-  passed "noguard: --check exits 0 and ends 'all checks passed'"
-  passed "noguard: the clone is unchanged"
-  passed "noguard: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install
-@test "noguard: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

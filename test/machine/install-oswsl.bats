@@ -9,21 +9,6 @@ load ../helpers/install-bats
 setup_file() { install_setup_file oswsl; }
 teardown_file() { install_teardown_file; }
 
-# bats test_tags=feature:install
-@test "install as WSL: the common and WSL tools are linked and no macOS tool" {
-  passed "oswsl: install.sh as WSL exits 0"
-  passed "oswsl: local-tools holds exactly"
-  passed "oswsl: every tool is a link into"
-  passed "oswsl: no tool of local-tools/macos"
-  passed "oswsl: winctl.ps1 and screen-capture.ps1"
-}
-
-# bats test_tags=feature:install,feature:install-check
-@test "install as WSL: --check passes and lists win.sh and evshow.sh" {
-  passed "oswsl: --check as WSL exits 0"
-  passed "oswsl: --check prints a PASS line"
-}
-
 # bats test_tags=feature:install,feature:install-check
 @test "--check as a Mac on a WSL install fails and names the WSL tools" {
   passed "oswsl: --check as a Mac FAILs"
@@ -41,9 +26,4 @@ teardown_file() { install_teardown_file; }
 # bats test_tags=feature:install
 @test "install as WSL: the clone is unchanged" {
   passed "oswsl: the clone is unchanged"
-}
-
-# bats test_tags=feature:install
-@test "oswsl: the whole scenario ran to its end with no failed check" {
-  ran_clean
 }

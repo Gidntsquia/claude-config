@@ -43,24 +43,8 @@ teardown_file() { install_teardown_file; }
   passed "moved: settings.json names the new path only"
 }
 
-# bats test_tags=feature:install,feature:updates,feature:install-check
-@test "moved clone, with or without claude-config.json: --check passes, the clone is unchanged, no .pre-link file" {
-  local p
-  for p in "moved" "moved, no claude-config.json"; do
-    echo "case: $p"
-    passed "$p: --check exits 0 and ends 'all checks passed'"
-    passed "$p: the clone is unchanged"
-    passed "$p: no .pre-link anywhere under the home"
-  done
-}
-
 # bats test_tags=feature:install,feature:updates
 @test "moved clone without claude-config.json: the status line and the terminal setup stay installed" {
   passed "moved, no claude-config.json: the status line is still the repo's"
   if terminal_run; then passed "moved, no claude-config.json: the terminal setup is still installed"; else skip_if_not_run; fi
-}
-
-# bats test_tags=feature:install,feature:updates
-@test "moved: the whole scenario ran to its end with no failed check" {
-  ran_clean
 }

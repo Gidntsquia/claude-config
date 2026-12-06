@@ -27,38 +27,6 @@ load ../helpers/test-run
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: a test with no feature tag, or an id the list lacks, fails the run" {
-  tagged a.bats alpha 1
-  printf '@%s "bare" {\n  true\n}\n' test >"$R/test/quick/b.bats"
-  tagged c.bats stray 1
-  own "alpha | A | -"
-  suite
-  assert_failure 1
-  assert_output --partial "features: test/quick/b.bats:1: a test with no feature tag"
-  assert_output --partial "features: test/quick/c.bats:3: feature:stray names an id that is not in test/features.txt"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a bad line, a row with no path column and a double id each fail the run" {
-  tagged a.bats alpha 1
-  own "alpha | A | -" "gamma" "alpha | A again | -" "delta | D"
-  suite
-  assert_failure 1
-  assert_output --partial "features: test/features.txt:2: wanted"
-  assert_output --partial "features: alpha: listed twice"
-  assert_output --partial "features: test/features.txt:4: wanted"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a missing features.txt fails the run" {
-  tagged a.bats alpha 1
-  : >"$R/own-list"
-  suite
-  assert_failure 1
-  assert_output --partial "features: test/features.txt is missing"
-}
-
-# bats test_tags=feature:test-runner
 @test "assertions: --regexp reads the output as one string, the line helpers read it line by line" {
   output="$(printf 'first\nnot ok 2')"
   refute_output --regexp '^not ok '

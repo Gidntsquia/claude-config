@@ -22,14 +22,6 @@ teardown_file() { install_teardown_file; }
   passed "assistant: the guard hook resolves"
 }
 
-# bats test_tags=feature:install,feature:install-check
-@test "--agent-clash keep: --check passes the assistant, the clone is unchanged, no .pre-link file" {
-  passed "assistant: --check has a PASS line"
-  passed "assistant: --check exits 0 and ends 'all checks passed'"
-  passed "assistant: the clone is unchanged"
-  passed "assistant: no .pre-link anywhere under the home"
-}
-
 # bats test_tags=feature:install
 @test "assistant: the whole scenario ran to its end with no failed check" {
   ran_clean

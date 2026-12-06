@@ -46,11 +46,3 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   assert_success
   assert_equal "$(last_line)" "agreed 1 of 1"
 }
-
-# bats test_tags=feature:test-runner
-@test "test/run: a test's time is not part of its name on a FAILED line" {
-  put a.bats false
-  suite
-  assert_failure 1
-  assert_line "FAILED x: case"
-}

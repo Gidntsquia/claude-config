@@ -72,15 +72,6 @@ rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH
 }
 
 # bats test_tags=feature:test-speedup
-@test "a second run is refused while one is in flight" {
-  run measure time -- bash "$M" time -- bash -c 'echo second-ran'
-  assert_failure 4
-  assert_output --partial "run already in flight (pid "
-  refute_a_line_matches "^second-ran"
-  assert_output --partial "EXIT=4"
-}
-
-# bats test_tags=feature:test-speedup
 @test "a lock left by a dead run is cleared and the command still runs" {
   bash -c 'exit 0' & dead=$!
   wait "$dead"

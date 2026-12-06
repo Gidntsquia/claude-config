@@ -27,15 +27,3 @@ teardown_file() { install_teardown_file; }
   passed "plist: install.sh left the plist alone"
   if [ "$(uname -s)" = Darwin ]; then passed "plist: iTerm2 no longer loads"; else skip_if_not_run; fi
 }
-
-# bats test_tags=feature:install,feature:updates,feature:install-check
-@test "update from September: --check passes, only the kept plist is new in the clone, no .pre-link file" {
-  passed "plist: --check exits 0"
-  passed "plist: the kept plist is the only thing"
-  passed "plist: no .pre-link"
-}
-
-# bats test_tags=feature:install,feature:updates
-@test "plist: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

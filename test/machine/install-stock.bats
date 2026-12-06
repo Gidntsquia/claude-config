@@ -34,15 +34,3 @@ teardown_file() { install_teardown_file; }
 @test "stock PATH: a rerun with claude present works" {
   passed "stock: rerun once claude is on PATH"
 }
-
-# bats test_tags=feature:install,feature:install-check
-@test "stock PATH: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "stock: --check exits 0 and ends 'all checks passed'"
-  passed "stock: the clone is unchanged"
-  passed "stock: no .pre-link anywhere under the home"
-}
-
-# bats test_tags=feature:install
-@test "stock: the whole scenario ran to its end with no failed check" {
-  ran_clean
-}

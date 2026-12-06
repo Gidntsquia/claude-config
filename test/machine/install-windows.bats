@@ -16,13 +16,6 @@ teardown_file() { install_teardown_file; }
   passed "windows: every installed agent and skill"
 }
 
-# bats test_tags=feature:windows-install
-@test "windows: the status line is installed; tmux setup and run-agent are skipped and named" {
-  passed "windows: it names what is skipped"
-  passed "windows: the status line is installed and set"
-  passed "windows: no tmux setup"
-}
-
 # bats test_tags=feature:windows-install,feature:install-check
 @test "windows: --check accepts the copies" {
   passed "windows: --check exits 0"

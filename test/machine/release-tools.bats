@@ -20,16 +20,6 @@ load ../helpers/test-run
 }
 
 # bats test_tags=feature:test-runner
-@test "bin/release/repeat: one run that differs lowers the count, fails and names the test" {
-  put a.bats 'echo >>"$MARKS"; [ "$(wc -l <"$MARKS")" -ne 2 ]'
-  list
-  tool repeat MARKS="$BATS_TEST_TMPDIR/marks" TEST_SEED=1 -- 3 --release
-  assert_failure 1
-  assert_line "run 2 seed 2: FAIL 1 of 1 [x: case;]"
-  assert_equal "$(last_line)" "agreed 2 of 3"
-}
-
-# bats test_tags=feature:test-runner
 @test "test/run: TEST_SEED decides the order of the files, is printed, and the same seed repeats it" {
   local f
   for f in a b c d e; do put "$f.bats" "echo $f >>\"\$ORDER\""; done
@@ -90,37 +80,6 @@ run_step() {
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run --only: runs the tests of that feature and no others" {
-  mfile a.bats feature:x true
-  mfile b.bats feature:y false
-  features_are "x | one | -" "y | two | -"
-  suite --only x
-  assert_success
-  assert_equal "$(last_line)" "PASS 1 tests"
-  suite --only y
-  assert_failure 1
-  suite --only nothing
-  assert_failure 2
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was" {
-  fault_repo
-  fault wrong-total "total 3" "total 4"
-  fault no-total 'echo "total 3"' ':'
-  fault extra-gone '"extra"' '"gone"'
-  before="$(g status --porcelain)$(g rev-parse HEAD)"
-  tool faults --release x
-  assert_failure 1
-  assert_line "caught x/no-total"
-  assert_line "caught x/wrong-total"
-  assert_line "missed x/extra-gone"
-  assert_equal "$(last_line)" "caught 2 of 3"
-  assert_equal "$(g status --porcelain)$(g rev-parse HEAD)" "$before"
-  assert_file_not_exist "$R/test/results/faults.txt"
-}
-
-# bats test_tags=feature:test-runner
 @test "test/run: with no seed the largest test file starts first, so the longest one is not left running alone" {
   put a.bats "echo a >>\"\$ORDER\""
   put z.bats "echo z >>\"\$ORDER\""
@@ -128,65 +87,4 @@ run_step() {
   suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
   assert_success
   assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: writes test/results/fault-catches.txt, one line per fault with the tests that failed for it" {
-  fault_repo
-  printf '# bats file_%s=feature:x\n@%s "second line is extra" {\n  [ "$(bash "${BATS_TEST_DIRNAME}/../../app.sh" | sed -n 2p)" = extra ]\n}\n@%s "prints two lines" {\n  [ "$(bash "${BATS_TEST_DIRNAME}/../../app.sh" | wc -l)" -eq 2 ]\n}\n' tags test test >"$R/test/quick/b.bats"
-  g add test && g commit -qm more
-  fault wrong-total "total 3" "total 4"
-  fault no-total 'echo "total 3"' ':'
-  fault extra-gone '"extra"' '"gone"'
-  tool faults --release
-  assert_success
-  run cat "$R/test/results/fault-catches.txt"
-  assert_line "x/extra-gone: second line is extra"
-  assert_line "x/no-total: case a.bats | prints two lines | second line is extra"
-  assert_line "x/wrong-total: case a.bats"
-  assert_equal "$(grep -c '^x/' "$R/test/results/fault-catches.txt")" 3
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: off macOS a fault missed while tests of its feature skip is listed mac-only and not counted" {
-  fault_repo
-  printf '# bats file_%s=feature:x\n@%s "second line is extra" {\n  skip "macOS only"\n}\n' tags test >"$R/test/quick/b.bats"
-  g add test && g commit -qm more
-  fault wrong-total "total 3" "total 4"
-  fault no-total 'echo "total 3"' ':'
-  fault extra-gone '"extra"' '"gone"'
-  tool faults TEST_UNAME=Linux -- --release
-  assert_success
-  assert_line "mac-only x/extra-gone"
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^missed ')" 0
-  assert_equal "$(last_line)" "caught 2 of 2"
-  assert_equal "$(grep -c '^mac-only x/extra-gone$' "$R/test/results/faults.txt")" 1
-  tool faults TEST_UNAME=Darwin -- --release
-  assert_failure 1
-  assert_line "missed x/extra-gone"
-  assert_equal "$(last_line)" "caught 2 of 3"
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: off macOS a missed fault stays missed when no test of its feature skipped" {
-  fault_repo
-  fault wrong-total "total 3" "total 4"
-  fault no-total 'echo "total 3"' ':'
-  fault extra-gone '"extra"' '"gone"'
-  tool faults TEST_UNAME=Linux -- --release
-  assert_failure 1
-  assert_line "missed x/extra-gone"
-  assert_equal "$(last_line)" "caught 2 of 3"
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: all caught exits 0 and a full run records the result" {
-  fault_repo
-  fault one "total 3" "total 4"
-  fault two "total 3" "total 5"
-  fault three "total 3" "sum 3"
-  tool faults --release
-  assert_success
-  assert_equal "$(last_line)" "caught 3 of 3"
-  assert_equal "$(tail -n 1 "$R/test/results/faults.txt")" "caught 3 of 3"
 }

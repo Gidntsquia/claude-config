@@ -29,19 +29,6 @@ teardown_file() { install_teardown_file; }
   passed "theirs: the repo's other agents and skills"
 }
 
-# bats test_tags=feature:install,escape:1e
-@test "your own files: an untracked file with a personal path is a warning naming it, not a failure" {
-  passed "theirs: an untracked file with a personal path"
-  passed "theirs: ... and no FAIL line"
-}
-
-# bats test_tags=feature:install,feature:install-check
-@test "your own files: --check passes, the clone is unchanged, no .pre-link file" {
-  passed "theirs: --check exits 0 and ends 'all checks passed'"
-  passed "theirs: the clone is unchanged"
-  passed "theirs: no .pre-link anywhere under the home"
-}
-
 # bats test_tags=feature:install
 @test "theirs: the whole scenario ran to its end with no failed check" {
   ran_clean

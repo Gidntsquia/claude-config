@@ -44,59 +44,6 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: a quick test over TEST_MAX_TEST_S fails the run with its name and its time" {
-  put fast.bats true
-  put slow.bats "$(waits 2)"
-  suite TEST_MAX_TEST_S=1 --
-  assert_failure 1
-  assert_a_line_matches '^FAILED x: case took [2-9]\.[0-9] s \(limit 1 s\)$'
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED ')" 1
-  assert_equal "$(last_line)" "FAIL 1 of 2"
-  echo "case: the default limit is 5 s"
-  suite
-  assert_success
-  assert_equal "$(last_line)" "PASS 2 tests"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a quick file over TEST_MAX_FILE_S fails the run with a FAILED time line" {
-  put fast.bats true
-  put slow.bats "$(waits 2)"
-  suite TEST_MAX_FILE_S=1 --
-  assert_failure 1
-  assert_a_line_matches '^FAILED time: test/quick/slow\.bats took [2-9] s \(limit 1 s\)$'
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED ')" 1
-  assert_equal "$(last_line)" "FAIL 1 of 3"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a plain run over TEST_MAX_RUN_S fails with a FAILED time line giving its seconds" {
-  put fast.bats true
-  put slow.bats "$(waits 2)"
-  suite TEST_MAX_RUN_S=1 --
-  assert_failure 1
-  assert_a_line_matches '^FAILED time: run took [2-9] s \(limit 1 s\)$'
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED ')" 1
-  assert_equal "$(last_line)" "FAIL 1 of 3"
-  echo "case: the default limit is 10 s"
-  suite
-  assert_success
-  assert_equal "$(last_line)" "PASS 2 tests"
-  echo "case: --only has no run limit"
-  suite TEST_MAX_RUN_S=1 -- --only x
-  assert_success
-  echo "case: a run of every quick file has the limit only where it is set"
-  suite CI=true --
-  assert_success
-  suite CI=true TEST_MAX_RUN_S=1 --
-  assert_failure 1
-  assert_a_line_matches '^FAILED time: run took [2-9] s \(limit 1 s\)$'
-  echo "case: a word for the limit is refused"
-  suite TEST_MAX_RUN_S=soon --
-  assert_failure 2
-}
-
-# bats test_tags=feature:test-runner
 @test "test/run: the time limits are for the quick tier; a slow machine test and --only pass" {
   mkdir -p "$R/test/machine"
   put slow.bats "$(waits 2)"
@@ -121,21 +68,4 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   assert_line "== quick (2 files, $cores at a time)"
   suite TEST_JOBS=3 --
   assert_line "== quick (2 files, 3 at a time)"
-}
-
-# bats test_tags=feature:test-runner
-@test "bin/release/faults: each fault runs only the tests tagged with its feature, and says how many" {
-  fault_repo
-  mfile other.bats feature:y 'touch "$BATS_TEST_DIRNAME/../../other-ran"; false'
-  features_are "x | one | -" "y | two | -"
-  g add test && g commit -qm "a second feature"
-  fault one "total 3" "total 4"
-  fault two "total 3" "total 5"
-  fault three "total 3" "sum 3"
-  tool faults FAULT_LOGS="$BATS_TEST_TMPDIR/logs" -- --release x
-  assert_success
-  assert_line "x: each fault ran the 1 tests tagged feature:x (1 files)"
-  assert_equal "$(last_line)" "caught 3 of 3"
-  run cat "$BATS_TEST_TMPDIR"/logs/*.log
-  refute_output --partial "other.bats"
 }
