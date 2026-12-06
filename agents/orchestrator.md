@@ -59,6 +59,6 @@ The relaunched orchestrator starts at step 1.
 
 1. After `S report`, read `plans/auto/<run-id>/report/screens.txt` and Read each PNG in order, one Read call per
    picture. Each is one phone screen (780x1688) with a banner `RUN <id> - k of n`: the verdict, one screen per
-   criterion, why the build was kept, Assumed, Not done, rounds and hours.
+   criterion, why the build was kept, Assumed, Not done, rounds and run time.
 2. Run `S cleanup`.
 3. End with three lines: the first line of the verdict screen, the commit on main, and the path of `REPORT.md`.

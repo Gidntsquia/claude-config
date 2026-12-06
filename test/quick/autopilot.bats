@@ -293,7 +293,7 @@ teardown() { ap_teardown; }
   assert_output --partial "1 of 7: MERGED"
   run grep "^## RUN" "$D/REPORT.md"
   assert_equal "$(printf '%s\n' "$output" | sed 's/.* of 7: //; s/Why b[1-3] was kept/Why kept/' | tr '\n' '|')" \
-    "MERGED|c1: pass|c2: pass|Why kept|Assumed|Not done|Rounds and hours|"
+    "MERGED|c1: pass|c2: pass|Why kept|Assumed|Not done|Rounds and time|"
   run grep -A2 ": Assumed" "$D/REPORT.md"
   assert_output --partial "none"
   # each screen: 5 to 8 lines under its banner (a title and 4 to 7 short lines)
@@ -306,6 +306,36 @@ teardown() { ap_teardown; }
   until_status 'next: done'
   assert_equal "$(git worktree list | grep -c .)" 1
   assert_equal "$(git branch | grep -c 'auto/')" 3
+}
+
+@test "the report gives the run's real length from start to merge: minutes under an hour, hours and minutes above" {
+  settled
+  built
+  ap judge
+  until_status 'next: merge'
+  ap merge
+  until_status 'next: report'
+  ap report
+  # a run of a few seconds is 1 min, never 0.0 hours
+  run cat "$D/REPORT.md"
+  refute_output --partial "0.0"
+  refute_output --partial "hours"
+  assert_output --partial "3 builders, 1 round, 1 min."
+  assert_output --partial "- Run time: 1 min"
+  span() {
+    python3 -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p)); s["started"] = s["finished"] - float(sys.argv[2]); json.dump(s, open(p, "w"))' "$D/state.json" "$1"
+    ap report
+    cat "$D/REPORT.md"
+  }
+  run span 840
+  assert_output --partial "3 builders, 1 round, 14 min."
+  assert_output --partial "- Run time: 14 min"
+  run span 3590
+  assert_output --partial "- Run time: 1 h 0 min"
+  run span 7500
+  assert_output --partial "3 builders, 1 round, 2 h 5 min."
+  assert_output --partial "- Run time: 2 h 5 min"
+  refute_output --partial "hours"
 }
 
 @test "a run that did not merge says NOT MERGED first and lists what is not done" {

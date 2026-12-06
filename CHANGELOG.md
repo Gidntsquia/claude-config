@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New unattended workflow, separate from planner, worker and evaluator: `claude --agent director` asks through menus until every success criterion is a command or a screen capture, then an orchestrator runs 3 builders (1 to 5) in parallel git worktrees, a fresh checker tests each build from a clean checkout, a judge keeps one of the passing builds, and it is merged into main; checks that fail on main undo the merge and start another round. A stalled or crashed builder is restarted, the run waits out a usage limit, and the result is shown as numbered 780x1688 pictures. Run files are in `plans/auto/<run-id>/`; the script is `skills/autopilot/scripts/autopilot.sh`. Rerun `./install.sh` to link the new skill.
+- Unattended workflow report: the run time is the wall-clock length from `start` to the merge, written as "14 min" under an hour and "2 h 5 min" above; it no longer reads "0.0 hours". The last screen is titled "Rounds and time".
 - v1.3.1 installs recorded version 1.3.0 in `~/.claude/claude-config.json`: `pyproject.toml` still read 1.3.0. It now reads 1.3.1; rerun `./install.sh` to record it.
 
 ## v1.3.1 — 2026-11-29

@@ -118,6 +118,12 @@ def mins(seconds):
     return f"{int(seconds // 60)}m"
 
 
+def span(seconds):
+    """a run's length for the report: "14 min" under an hour, "2 h 5 min" from an hour on; never less than 1 min"""
+    m = max(1, round(seconds / 60))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min"
+
+
 # ------------------------------------------------------------------------------------------------ runs and state
 def project_root(cwd):
     try:
@@ -1128,13 +1134,13 @@ def screens(run, st):
         nd += [f"{c['id']} passes in no build of round {rnd}" for c in items if c["id"] not in won]
         nd.insert(0, clip(f"Not merged into {target}: {mdone or 'the run is not over'}", 56))
     end = st.get("finished") or time.time()
-    hours = (end - st.get("started", end)) / 3600
+    took = span(end - st.get("started", end))   # wall clock, from `start` to the merge (or to now while it runs)
     n_pass = sum(1 for c in items if main.get(c["id"], {}).get("pass"))
     out = []
     out.append(("MERGED" if merged else "NOT MERGED", [
         f"Build {kept} (builder {kn} of {st['builders']}) is on {target}." if merged else f"No build is on {target} yet.",
         f"{n_pass} of {len(items)} criteria pass on {target}.",
-        f"{st['builders']} builders, {rnd} round{'s' if rnd != 1 else ''}, {hours:.1f} hours.",
+        f"{st['builders']} builders, {rnd} round{'s' if rnd != 1 else ''}, {took}.",
         f"Assumed: {len(asm)}. Not done: {len(nd)}.",
         f"Commit {merged[:10]} on {target}." if merged else f"Round {rnd} is the latest.",
         f"Files: plans/auto/{st['run']}/",
@@ -1179,7 +1185,7 @@ def screens(run, st):
     waits = len(read(os.path.join(run, "jobs", "limit.log")).splitlines())
     hl = [clip(f"Round {h['round']}: " + ", ".join(f"{b} {v}" for b, v in sorted(h["builds"].items())) + f"; {h['merge']}", 56)
           for h in (st.get("history") or [])[-3:]]
-    out.append(("Rounds and hours", [f"Rounds: {rnd}", f"Hours: {hours:.1f}" + (f" ({max(1, round(hours * 60))} min)" if hours < 1 else ""),
+    out.append(("Rounds and time", [f"Rounds: {rnd}", f"Run time: {took}",
                                      f"Started {et(st.get('started'))}, ended {et(end)}",
                                      f"Restarts: {st.get('restarts', 0)}. Usage-limit waits: {waits}."] + hl, ""))
     return out

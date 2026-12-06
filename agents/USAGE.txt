@@ -41,7 +41,7 @@ judge                      # headless, fresh: compares the passing builds in pai
     # Failing builds are out; one passer is kept without a judge; none passing, or checks failing on main after
     # the merge (which is then undone), starts another round with each checker's findings. No time, round or
     # cost cap. Refused actions and points nobody settled: ASSUMED.md. The report is 780x1688 pictures bannered
-    # "RUN <id> - k of n": verdict, each criterion's evidence, why kept, Assumed, Not done, rounds and hours.
+    # "RUN <id> - k of n": verdict, each criterion's evidence, why kept, Assumed, Not done, rounds and run time.
     # Script: ~/.claude/skills/autopilot/scripts/autopilot.sh (status | report | cleanup).
 
 Two side agents for study data (not part of the plan loop):
