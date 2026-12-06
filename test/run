@@ -217,6 +217,15 @@ test_features() {
       print first(pending " " filetags) "\t" name; pending = ""
     }' "$1"
 }
+# test_features_many <file>...: test_features over several files, in one awk run
+test_features_many() {
+  awk '
+    function first(t,   n, a, i) { n = split(t, a, /[, \t\r]+/); for (i = 1; i <= n; i++) if (a[i] ~ /^feature:/) return substr(a[i], 9); return "untagged" }
+    FNR == 1 { filetags = ""; pending = "" }
+    /^[ \t]*#[ \t]*bats[ \t]+file_tags=/ { t = $0; sub(/^[^=]*=/, "", t); filetags = filetags " " t; next }
+    /^[ \t]*#[ \t]*bats[ \t]+test_tags=/ { t = $0; sub(/^[^=]*=/, "", t); pending = pending " " t; next }
+    /^[ \t]*@test[ \t]/ { print first(pending " " filetags) "\tx"; pending = "" }' "$@"
+}
 # feature_of <map from test_features> <test name>: the feature of that test, else of the file's first test
 feature_of() {
   printf '%s\n' "$1" | name="$2" awk -F'\t' '
@@ -261,13 +270,18 @@ change_plan() {
   CHANGED="$(changed_paths)"
   TOUCHED="$(touched_features)"
   echo "change run: the core files${TOUCHED:+ and the quick files of: $(echo $TOUCHED)}"
-  for id in $TOUCHED; do
-    n=0
+  local counts="" ids=""
+  if [ -n "$TOUCHED" ]; then
+    # one pass over every machine file: "<feature> <count>" for each feature that has a test there
     for f in "$HERE"/machine/*.bats; do
-      [ -f "$f" ] || continue
-      case "$(basename "$f")" in _*) continue ;; esac
-      n=$((n + $(test_features "$f" | grep -c "^$id	")))
+      case "$(basename "$f")" in _*) ;; *) [ -f "$f" ] && ids="$ids $f" ;; esac
     done
+    # shellcheck disable=SC2086
+    counts="$(test_features_many $ids | cut -f1 | sort | uniq -c)"
+  fi
+  for id in $TOUCHED; do
+    n="$(printf '%s\n' "$counts" | awk -v id="$id" '$2 == id { print $1 }')"
+    n="${n:-0}"
     [ "$n" -eq 0 ] || echo "left out: $n heavy tests of $id: test/run --only $id"
   done
 }
