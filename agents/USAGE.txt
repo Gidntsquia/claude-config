@@ -26,6 +26,24 @@ claude --agent assistant   # runs your tmux sessions: status, launch, send, clos
                            # lives in assistant/ (not agents/): starts only in a project whose
                            # .claude/agents/assistant.md links to <clone>/assistant/assistant.md
 
+The unattended workflow (separate from the plan loop; its files are in plans/auto/<run-id>/, not plans/PLAN.md):
+
+claude --agent director    # the one session that asks: menus until every criterion is a command or a screen
+                           # capture, each check run once, 3 builders unless you name 1-5; refuses a dirty tree;
+                           # then starts the orchestrator in the same pane     → DIRECTIVE.md, criteria.json
+orchestrator "<run-id>"    # asks nothing. Starts the builders, restarts one that is silent for 15 minutes or
+                           # ended without finishing, runs checkers and the judge, merges, shows the report.
+                           # At the usage limit it schedules itself `after window`; a relaunch continues from
+                           # state.json. By hand: claude --agent orchestrator "<run-id>"
+builder                    # headless, one per git worktree (branch auto/<run-id>/b<k>); runs the checks itself
+checker                    # headless, fresh per build: the checks in a clean checkout, then reads the diff
+judge                      # headless, fresh: compares the passing builds in pairs   → JUDGE.md
+    # Failing builds are out; one passer is kept without a judge; none passing, or checks failing on main after
+    # the merge (which is then undone), starts another round with each checker's findings. No time, round or
+    # cost cap. Refused actions and points nobody settled: ASSUMED.md. The report is 780x1688 pictures bannered
+    # "RUN <id> - k of n": verdict, each criterion's evidence, why kept, Assumed, Not done, rounds and hours.
+    # Script: ~/.claude/skills/autopilot/scripts/autopilot.sh (status | report | cleanup).
+
 Two side agents for study data (not part of the plan loop):
 
 cd "<data dir>" && claude -p --agent report-writer ". — <question> --out <dir>"

@@ -6,7 +6,7 @@
 
 [Last full run: 2026-11-29, macOS 27.0.1: all 603 tests passed (23 skipped); Ubuntu 24.04: all 796 tests passed (60 skipped) on 2026-11-27; Windows: not run](TESTING.md)
 
-My [Claude Code](https://claude.com/claude-code) setup: eight agents, seven skills, a custom status line, and my global `CLAUDE.md` and `settings.json`. The files live in this repo and `~/.claude` holds symlinks to them, so edits made from either place end up here.
+My [Claude Code](https://claude.com/claude-code) setup: thirteen agents, eight skills, a custom status line, and my global `CLAUDE.md` and `settings.json`. The files live in this repo and `~/.claude` holds symlinks to them, so edits made from either place end up here.
 
 The agents split a project into planning, building and checking. The [wiki](https://github.com/Gidntsquia/claude-config/wiki) is a beginner's guide to that workflow, starting from a fresh Windows or Mac install.
 
@@ -41,6 +41,7 @@ claude --agent worker             # Builds what PLAN.md specifies
 claude --agent evaluator "."      # Launches the result, asks you if it works, writes plans/EVAL.md
 claude --agent evaluator "phone"  # The same check from your phone, as pictures in the chat
 claude --agent helper             # Guides a beginner through the planner, worker and evaluator
+claude --agent director           # Unattended: asks until the criteria are checkable, then builds, checks and merges alone
 ```
 
 To update, tell Claude: "update my claude-config to the latest release, following https://github.com/Gidntsquia/claude-config/blob/main/UPDATING.md". The steps keep your own edits and relink everything.
@@ -53,6 +54,7 @@ To update, tell Claude: "update my claude-config to the latest release, followin
 - Every agent ends with the `/run-agent` line that starts the next one in the same tmux pane. Add a time like `in 2h` or `after window` to schedule the run.
 - With `evaluator "phone"` each item arrives as a picture in the chat, so you can check the work away from the desktop.
 - usage-guard stops a worker before it starts more than 2 headless `claude` runs at once, 3 subagents at once or 30 launches a day in a project.
+- The director starts an unattended run. It asks through menus until every success criterion is a command or a screen capture, then an orchestrator runs 3 builders in parallel git worktrees, a fresh checker tests each build from a clean checkout, a judge keeps one, and it is merged into main. The result arrives as numbered phone-sized pictures.
 - The helper asks where you are in the workflow, then helps one step at a time. It answers only from the agent files, the wiki and the Claude Code docs.
 - The assistant runs your tmux sessions from one chat. It reports where each project is, starts agents in free panes and schedules runs.
 - `/restore-sessions` reopens the Claude Code sessions a restart killed, and `write-readme` writes a README like this one.

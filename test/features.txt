@@ -26,3 +26,4 @@ assistant | assistant agent, its MCP server and guard hook
 doc-skills | write-readme, write-report and review-skill instructions
 context-trims | context trims survive the settings merge
 test-runner | test/run: tiers, lint, feature list
+autopilot | unattended workflow: director, orchestrator, builders, checkers, judge and their script

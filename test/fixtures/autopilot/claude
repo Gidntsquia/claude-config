@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Stand-in claude for the autopilot tests: plays a builder, a checker or a judge and prints the stream-json
+# `result` line a headless claude ends with. A file in "$FAKE_CTL" named <job>.<what> changes one start of that job:
+#   limit  answer as at the usage limit and exit 1      hang   print one line and never end
+#   crash  exit 3 with no result                        bad    (builder) build something that fails its check
+#   fail   (checker) verdict: fail                      noline (checker, judge) end without the closing line
+# "$FAKE_CTL/keep" names the build the judge keeps (default b2); <job>.denials is a JSON list of refused actions.
+agent="" prompt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) prompt="$2"; shift 2 ;;
+    --agent) agent="$2"; shift 2 ;;
+    *) echo "$1" >> "$FAKE_CTL/flags.$AUTOPILOT_JOB"; shift ;;
+  esac
+done
+job="$AUTOPILOT_JOB" ctl="$FAKE_CTL"
+echo "$job $agent $PWD" >> "$ctl/calls"
+printf '%s\n' "$prompt" > "$ctl/prompt.$job"
+once() { [ -e "$ctl/$job.$1" ] && rm -f "$ctl/$job.$1"; }
+result() {
+  python3 -c 'import json, sys
+print(json.dumps({"type": "result", "is_error": sys.argv[2] == "1", "result": sys.argv[1], "permission_denials": json.loads(sys.argv[3])}))' \
+    "$1" "${2:-0}" "$(cat "$ctl/$job.denials" 2>/dev/null || echo '[]')"
+}
+if once limit; then result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1; fi
+if once hang; then echo '{"type":"system","subtype":"init"}'; exec tail -f /dev/null; fi
+if once crash; then exit 3; fi
+case "$agent" in
+  builder)
+    if once bad; then echo wrong > answer.txt; else echo 42 > answer.txt; fi
+    echo "built by $job" > who.txt
+    git add answer.txt who.txt && git commit -qm "$job: the answer"
+    "$AUTOPILOT_SH" self-check
+    "$AUTOPILOT_SH" finish
+    result "built and finished" ;;
+  checker)
+    if once noline; then result "looked at it"
+    elif once fail; then result "the check was edited to pass
+verdict: fail"
+    else result "read the diff and ran the checks again
+verdict: pass"; fi ;;
+  judge)
+    if once noline; then result "they are all fine"
+    else result "b1 vs b2: b2, the smaller change
+reason: the smallest change that passes every check
+keep: $(cat "$ctl/keep" 2>/dev/null || echo b2)"; fi ;;
+esac

@@ -13,6 +13,7 @@ to this repo. `test/run` checks that every path named here exists.
 | Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | build steps in the first, checks and golden reports in the second |
 | Skills | `skills/` | `skills/<name>/SKILL.md`, its scripts beside it |
 | Run scheduling | `skills/run-agent/`, `bin/run-agent` | `skills/run-agent/scripts/`, the MCP tools in `skills/run-agent/mcp/` |
+| Unattended workflow | `agents/director.md`, `agents/orchestrator.md`, `agents/builder.md`, `agents/checker.md`, `agents/judge.md`, `skills/autopilot/` | decisions in the agent files, every mechanical step a subcommand of `skills/autopilot/scripts/autopilot.py` that prints one line |
 | Hooks | `hooks/` (the usage guard, `hooks/usage-guard/`) | `hooks/<name>/`, wired in `settings.json` |
 | Mods | `mods/defer-artifact/` | `mods/<name>/` |
 | Evaluator tools | `local-tools/common/`, `local-tools/macos/`, `local-tools/wsl/` | by the system that can run it; Mac-only helpers never in `common/` |
