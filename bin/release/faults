@@ -5,6 +5,10 @@
 # scratch clone of the working tree and that feature's tests run there (`test/run --only <feature>`): exit 1 is
 # `caught`, exit 0 is `missed`. A patch may not edit test/. Prints `caught <n> of <m>`; exit 0 only when all are
 # caught and every feature has three patches. A run of all features records test/results/faults.txt.
+# It also writes test/results/fault-catches.txt: one `<feature>/<fault>: <test names that failed>` line per fault
+# (names joined by ` | `, a looped test without its case; FAULT_CATCHES=<file> gets the same lines from any run).
+# Off macOS a fault that no test caught while tests of its feature skipped (for a reason other than a missing
+# tool) is printed as `mac-only <feature>/<fault>` and left out of the count: its tests run on a Mac.
 # Each run holds only the tests tagged with the fault's feature; a `<id>: each fault ran the <n> tests tagged
 # feature:<id> (<k> files)` line says so. FAULT_JOBS (3) runs at a time, each with
 # TEST_JOBS 2; FAULT_LOGS=<dir> keeps each run's output.
@@ -60,13 +64,22 @@ fault_patch() {
     else
       git -C "$c" add -A && scratch_git -C "$c" commit -q -m "fault $name"
       fault_run "$id" "$w" "$c" > "$w/$id.$short.log" 2>&1; rc=$?
+      catches "$w/$id.$short.log" > "$w/$id.$short.catches"
       case "$rc" in
         1) echo "caught $name" >> "$out" ;;
-        0) echo "missed $name" >> "$out" ;;
+        0) if ! on_mac && grep '^ok [0-9][0-9]* .* # skip ' "$w/$id.$short.log" | grep -qv ' # skip .*missing'; then echo "mac-only $name" >> "$out"
+           else echo "missed $name" >> "$out"; fi ;;
         *) echo "error $name: test/run exited $rc" >> "$out" ;;
       esac
     fi
   done
+}
+
+on_mac() { [ "${TEST_UNAME:-$(uname -s)}" = Darwin ]; }
+# catches <log of a fault's run>: the tests that failed in it, joined by ` | ` (a time-limit line is not a catch)
+catches() {
+  sed -n 's/^FAILED [^ :]*: //p' "$1" | grep -vE ' took [0-9.]+ s \(limit [0-9]+ s\)$' | sed -E 's/ \[[^]]*\]$//' | sort |
+    awk '!seen[$0]++ { out = out (n++ ? " | " : "") $0 } END { print out }'
 }
 
 release=0; ids=""
@@ -93,7 +106,7 @@ for id in $ids; do
   done
 done
 wait
-: > "$w/all"
+: > "$w/all"; : > "$w/catches"
 for id in $ids; do
   : > "$w/$id.result"
   base_rc="$(cat "$w/$id.base.rc" 2>/dev/null)"
@@ -109,6 +122,11 @@ for id in $ids; do
     echo "$id: each fault ran the $(sed -n '$s/^PASS \([0-9]*\) tests$/\1/p' "$w/$id.base.log") tests tagged feature:$id ($(grep -c '^-- ' "$w/$id.base.log") files)"
   fi
   cat "$w/$id.result" >> "$w/all"
+  for p in "$HERE/faults/$id"/*.patch; do
+    [ -f "$p" ] || continue
+    fname="$(basename "$p" .patch)"
+    [ "$base_rc" = 0 ] && [ -f "$w/$id.$fname.catches" ] && echo "$id/$fname: $(cat "$w/$id.$fname.catches")" >> "$w/catches"
+  done
   count="$(grep -c . "$w/$id.result")"
   [ "$count" -ge 3 ] || { echo "short $id: $count of 3 faults planted" >> "$w/all"; short=1; }
 done
@@ -119,7 +137,9 @@ sort "$w/all"
 if [ "$full" = 1 ]; then
   mkdir -p "$RESULTS"
   { echo "# bin/release/faults, $(stamp)"; sort "$w/all"; echo "caught $n of $m"; } > "$RESULTS/faults.txt"
+  { echo "# bin/release/faults: <feature>/<fault>: <tests that failed for it>, $(stamp)"; sort "$w/catches"; } > "$RESULTS/fault-catches.txt"
 fi
+[ -z "${FAULT_CATCHES:-}" ] || sort "$w/catches" > "$FAULT_CATCHES"
 if [ -n "${FAULT_LOGS:-}" ]; then mkdir -p "$FAULT_LOGS" && cp "$w"/*.log "$FAULT_LOGS"/; fi
 echo "caught $n of $m"
 [ "$n" = "$m" ] && [ "$short" = 0 ]

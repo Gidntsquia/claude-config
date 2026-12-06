@@ -129,3 +129,52 @@ run_step() {
   assert_success
   assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
 }
+
+# bats test_tags=feature:test-runner
+@test "bin/release/faults: writes test/results/fault-catches.txt, one line per fault with the tests that failed for it" {
+  fault_repo
+  printf '# bats file_%s=feature:x\n@%s "second line is extra" {\n  [ "$(bash "${BATS_TEST_DIRNAME}/../../app.sh" | sed -n 2p)" = extra ]\n}\n@%s "prints two lines" {\n  [ "$(bash "${BATS_TEST_DIRNAME}/../../app.sh" | wc -l)" -eq 2 ]\n}\n' tags test test >"$R/test/quick/b.bats"
+  g add test && g commit -qm more
+  fault wrong-total "total 3" "total 4"
+  fault no-total 'echo "total 3"' ':'
+  fault extra-gone '"extra"' '"gone"'
+  tool faults --release
+  assert_success
+  run cat "$R/test/results/fault-catches.txt"
+  assert_line "x/extra-gone: second line is extra"
+  assert_line "x/no-total: case a.bats | prints two lines | second line is extra"
+  assert_line "x/wrong-total: case a.bats"
+  assert_equal "$(grep -c '^x/' "$R/test/results/fault-catches.txt")" 3
+}
+
+# bats test_tags=feature:test-runner
+@test "bin/release/faults: off macOS a fault missed while tests of its feature skip is listed mac-only and not counted" {
+  fault_repo
+  printf '# bats file_%s=feature:x\n@%s "second line is extra" {\n  skip "macOS only"\n}\n' tags test >"$R/test/quick/b.bats"
+  g add test && g commit -qm more
+  fault wrong-total "total 3" "total 4"
+  fault no-total 'echo "total 3"' ':'
+  fault extra-gone '"extra"' '"gone"'
+  tool faults TEST_UNAME=Linux -- --release
+  assert_success
+  assert_line "mac-only x/extra-gone"
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^missed ')" 0
+  assert_equal "$(last_line)" "caught 2 of 2"
+  assert_equal "$(grep -c '^mac-only x/extra-gone$' "$R/test/results/faults.txt")" 1
+  tool faults TEST_UNAME=Darwin -- --release
+  assert_failure 1
+  assert_line "missed x/extra-gone"
+  assert_equal "$(last_line)" "caught 2 of 3"
+}
+
+# bats test_tags=feature:test-runner
+@test "bin/release/faults: off macOS a missed fault stays missed when no test of its feature skipped" {
+  fault_repo
+  fault wrong-total "total 3" "total 4"
+  fault no-total 'echo "total 3"' ':'
+  fault extra-gone '"extra"' '"gone"'
+  tool faults TEST_UNAME=Linux -- --release
+  assert_failure 1
+  assert_line "missed x/extra-gone"
+  assert_equal "$(last_line)" "caught 2 of 3"
+}
