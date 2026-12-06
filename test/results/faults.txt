@@ -1,4 +1,4 @@
-# bin/release/faults, 2026-12-06 05:18 PM ET on Linux, commit 63c9a2f
+# bin/release/faults, 2026-12-06 06:35 PM ET on Linux, commit c382d7c
 caught agent-prompts/next-tool-renamed
 caught agent-prompts/planner-cannot-delegate
 caught agent-prompts/show-verb-renamed
@@ -45,6 +45,7 @@ caught terminal-setup/three-panes
 caught terminal-setup/wt-default-without-asking
 caught test-runner/failures-exit-zero
 caught test-runner/feature-without-test-ignored
+caught test-runner/missed-fault-counted-caught
 caught test-speedup/cleanup-drops-others-lock
 caught test-speedup/count-passed-only
 caught test-speedup/time-hides-failure
@@ -76,6 +77,5 @@ mac-only phone-pictures/terminal-colours-lost
 mac-only terminal-setup/iterm-old-default-lost
 mac-only usage-api/keychain-item-name
 mac-only usage-api/system-ca-dropped
-missed test-runner/missed-fault-counted-caught
 short autopilot: 0 of 3 faults planted
-caught 71 of 72
+caught 72 of 72

@@ -1,4 +1,4 @@
-# bin/release/faults: <feature>/<fault>: <tests that failed for it>, 2026-12-06 05:18 PM ET on Linux, commit 63c9a2f
+# bin/release/faults: <feature>/<fault>: <tests that failed for it>, 2026-12-06 06:35 PM ET on Linux, commit c382d7c
 agent-prompts/next-tool-renamed: every MCP tool an agent names is one its server offers
 agent-prompts/planner-cannot-delegate: the planner can start the researcher it is told to use
 agent-prompts/show-verb-renamed: every window command an agent calls is one the macOS window script handles, every show command one evshow.sh handles
@@ -47,9 +47,9 @@ statusline/unlock-time-utc: statusline: while guard allow is in force it shows t
 terminal-setup/iterm-old-default-lost: 
 terminal-setup/three-panes: opening the Claude terminal shows four panes
 terminal-setup/wt-default-without-asking: Windows Terminal keeps your default profile when --default-profile is not chosen
-test-runner/failures-exit-zero: test/run: a TESTING.md over 80 lines fails the run; 80 passes | test/run: a quick test skipped for a missing tool is a failure | test/run: a records page that names a missing path, is over its cap, lacks a section or is missing fails the run | test/run: deleting a feature's last test fails the run and names the feature
+test-runner/failures-exit-zero: bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was | test/run: a TESTING.md over 80 lines fails the run; 80 passes | test/run: a quick test skipped for a missing tool is a failure | test/run: a records page that names a missing path, is over its cap, lacks a section or is missing fails the run | test/run: deleting a feature's last test fails the run and names the feature
 test-runner/feature-without-test-ignored: test/run: deleting a feature's last test fails the run and names the feature
-test-runner/missed-fault-counted-caught: 
+test-runner/missed-fault-counted-caught: bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was
 test-speedup/cleanup-drops-others-lock: a refused second run leaves the first run's lock in place
 test-speedup/count-passed-only: a pytest baseline counts failed, skipped and expected-to-fail tests as well as passed | baseline reads the count of every outcome from a real pytest run
 test-speedup/time-hides-failure: time reports the command, its seconds and its failing status
