@@ -88,3 +88,20 @@ run_step() {
   assert_success
   assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
 }
+
+# bats test_tags=feature:test-runner
+@test "bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was" {
+  fault_repo
+  fault wrong-total "total 3" "total 4"
+  fault no-total 'echo "total 3"' ':'
+  fault extra-gone '"extra"' '"gone"'
+  before="$(g status --porcelain)$(g rev-parse HEAD)"
+  tool faults --release x
+  assert_failure 1
+  assert_line "caught x/no-total"
+  assert_line "caught x/wrong-total"
+  assert_line "missed x/extra-gone"
+  assert_equal "$(last_line)" "caught 2 of 3"
+  assert_equal "$(g status --porcelain)$(g rev-parse HEAD)" "$before"
+  assert_file_not_exist "$R/test/results/faults.txt"
+}
