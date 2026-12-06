@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # The assistant agent's guard hook (assistant/hooks/guard.py) and the server code it reads panes with.
 # The `mcp` package is the stand-in in test/fixtures/mcp-stub.
 # The cases that read real tmux panes are in test/machine/assistant.bats.

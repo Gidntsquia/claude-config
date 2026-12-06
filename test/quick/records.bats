@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # The records a new session reads (ARCHITECTURE.md, .claude/CLAUDE.md, the README status line) and the checks
 # test/run holds them to. The runner cases use a copy of test/run in a scratch repo, as test-run.bats does.
 

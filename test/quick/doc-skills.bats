@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # The three documentation skills (write-readme, write-report, review-skill): what can be checked offline.
 
 load ../helpers/common

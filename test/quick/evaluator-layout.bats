@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # not on Windows: the evaluator's tools are for WSL, Linux and macOS
 # local-tools/ as shipped: which file lives in which folder, that every script parses, and that the macOS tools do
 # not reach for commands a Mac lacks.

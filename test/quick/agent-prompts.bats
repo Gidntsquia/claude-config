@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # The agent files: their frontmatter, and the repo files, scripts, tools and agents they send a session to.
 
 load ../helpers/common
