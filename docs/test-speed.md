@@ -39,7 +39,7 @@ The 415 are what stays in the quick tier: 172 tests moved to the machine tier un
 | The guard's suite: its hook calls in one python process (`test/fixtures/usage-guard/suite.sh`) | 37 to 22 s with the replay of real logs, 5.4 s without |
 | Autopilot's fixed waits scale with `AUTOPILOT_POLL` | `autopilot.bats` 100 s to 65 s alone before its tests moved |
 | `test/run all`, `machine`, `docker`, `bin/release/faults`, `bin/release/repeat` need `--release` (or `CI=true`) | a change runs plain `test/run` only |
-| `faults` runs, per fault, only the tests tagged with that feature | printed as `<id>: each fault ran the <n> tests tagged feature:<id>` |
+| `faults` runs, per fault, only the tests tagged with that feature, each run its own job | 23 min for all 78; printed as `<id>: each fault ran the <n> tests tagged feature:<id>` |
 
 ## Seconds per quick file
 
@@ -60,11 +60,11 @@ Median of three runs, whole seconds as `test/results/times.txt` records them. Be
 | `run-agent-agents.bats` | 36 | 16 | 4 tests moved |
 | `run-agent-words.bats` | 35 | 15 | 3 tests moved |
 | `release-tools.bats` | 32 | 23 | 7 tests moved |
-| `run-agent-rules.bats` | 30 | 25 | 1 tests moved |
+| `run-agent-rules.bats` | 30 | 25 | 1 test moved |
 | `run-agent-reset.bats` | 30 | 23 | 2 tests moved |
 | `run-agent-targets.bats` | 28 | 28 |  |
 | `test-run.bats` | 27 | 19 | 5 tests moved |
-| `wsl-tools.bats` | 26 | 35 | 1 tests moved |
+| `wsl-tools.bats` | 26 | 35 | 1 test moved |
 | `install-stock.bats` | 26 | 0 | every test moved to `test/machine/` |
 | `install-moved.bats` | 25 | 0 | every test moved to `test/machine/` |
 | `update-by-claude.bats` | 25 | 0 | every test moved to `test/machine/` |
@@ -298,3 +298,5 @@ None. No two tests were found that assert the same behaviour on the same inputs.
 
 - `hooks/usage-guard/test.sh` fails 4 of its cases between 11:40 PM and midnight ET: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only.
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
+- `bin/release/faults --release` catches 72 of 78 on Linux: the other six (`phone-pictures` three, `terminal-setup/iterm-old-default-lost`, `usage-api` two) are caught only by tests that skip off macOS. `caught 78 of 78` is a Mac result.
+- The limits are wall-clock seconds: another heavy job on the machine can push a 3 s test over 5 s. `TEST_MAX_TEST_S=15 test/run` is the run for a busy machine.
