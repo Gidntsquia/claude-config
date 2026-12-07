@@ -22,7 +22,8 @@ refute_output() {
   case "${1:-}" in
     --partial) case "$output" in *"$2"*) _show "output holds: $2" ;; esac ;;
     --regexp)  if _re_match "$2"; then _show "the output matches: $2"; fi ;;
-    *)         [ -z "$output" ] || _show "wanted no output" ;;
+    *)         if [ $# -gt 0 ]; then [ "$output" != "$1" ] || _show "output is: $1"
+               else [ -z "$output" ] || _show "wanted no output"; fi ;;
   esac
 }
 assert_file_exist()     { [ -f "$1" ] || { echo "no such file: $1" >&2; return 1; }; }
