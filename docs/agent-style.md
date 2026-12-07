@@ -21,11 +21,11 @@ Rules for writing agent definitions (the files in `agents/`, and any agent, skil
    > "Trim the `description` fields of your subagents, and move detail into each subagent's system prompt"
    https://code.claude.com/docs/en/sub-agents
 7. **The launch command is for people.** `claude --agent …` lives in the READMEs; the agent reads its own file only after it has been launched.
-   > "For each line, ask: Would removing this cause Claude to make mistakes? If not, cut it."
-   https://code.claude.com/docs/en/best-practices
+   > "Longer files consume more context and reduce adherence."
+   https://code.claude.com/docs/en/memory
 8. **One place per rule.** Each rule is stated once, where it applies, so the file stays short enough to be followed.
-   > "If Claude keeps doing something you don't want despite having a rule against it, the file is probably too long and the rule is getting lost."
-   https://code.claude.com/docs/en/best-practices
+   > "Longer files consume more context and reduce adherence."
+   https://code.claude.com/docs/en/memory
 9. **Documented frontmatter only.** Fields are from the sub-agents reference (name, description, tools, model, effort, permissionMode, color, …).
    > "Claude Code ignores a field it doesn't recognize without reporting an error."
    https://code.claude.com/docs/en/sub-agents
@@ -39,3 +39,25 @@ Rules for writing agent definitions (the files in `agents/`, and any agent, skil
 13. **Token-lean memory.** Give each memory file a size limit (tokens counted as characters / 4) and keep in `CLAUDE.md` only what every session needs, because whatever loads each session is paid for in every one.
     > "Longer files consume more context and reduce adherence."
     https://code.claude.com/docs/en/memory
+14. **State `effort` in every agent.** Opus and Sonnet agents whose work takes under 30 minutes get `medium`; a higher level is for a run measured longer than that, because a subagent on another model than the session's takes no level from the session.
+    > "Start at `medium`, the default"
+    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5
+    > "over 30 minutes"
+    https://platform.claude.com/docs/en/build-with-claude/effort
+    > "set the `effort` field"
+    https://code.claude.com/docs/en/sub-agents
+15. **A finish-the-task line at low or medium effort.** The file names the last step and says the turn ends there and not before.
+    > "The model is more likely to stop early at lower effort levels"
+    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5
+16. **A prohibition comes with its exception and its scope.** Write where the rule holds and the one case it gives way, since a bare "never" is followed in every case, the ones you did not mean included.
+    > "The model treats an instruction that contains 'never' as absolute"
+    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5
+17. **A checker or judge reviews against the plan, from a fresh context, and skips style.** Its file says what counts as a finding (the plan or directive is not met) and that taste in naming or layout is not one.
+    > "A reviewer that's asked to find problems will always find *something*"
+    https://code.claude.com/docs/en/best-practices
+18. **Final reports and hand-offs stand alone.** The last message and any prompt handed to another agent name the run, the files and the state in full, because the reader saw none of the work.
+    > "Write for an intelligent but low-context reader."
+    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2
+19. **Review standing "delegate" lines.** A line in an agent file that invites subagents is kept only where the work splits into independent parts, because each one is paid for.
+    > "In an agentic coding product whose prompts invite delegation, it delegated readily."
+    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2

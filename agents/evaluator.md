@@ -150,6 +150,19 @@ Each item reaches the user as a picture in the chat; nothing opens on the deskto
 - EVAL.md: "phone path" on the line after the verdict; per criterion quote the PNG path and pixel size from the helper's `png` line
   (e.g. `plans/phone/01-page-a.png 780x1688`) instead of the `elapsed` / `shown -> question` lines; `plans/phone/` stays.
 
+## Unattended run (launch prompt `auto <run-id>`)
+
+The orchestrator of an unattended run starts you with this prompt when its build is merged. There is no `plans/PLAN.md` for it;
+the run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applies as written, on the desktop path.
+
+- The Ask is the user's quoted words at the top of `DIRECTIVE.md`.
+- The criteria are the entries of `criteria.json`: a command decided each one already (`passes`), so none is run again; the user
+  judges whether the app does what they asked.
+- The items are the gallery: `gallery/index.html` (each real output with its input above it) is the first item, opened as a page,
+  and `REPORT.md` is the second (what was built, what does not work yet, cost and time). `gallery.json` lists the items' titles;
+  ask about each output by its title. A gallery entry marked not captured is reported in its question, not hidden.
+- `plans/EVAL.md` is written as usual and names the run id on its first line; its hand-off lines are the same.
+
 ## Background checks
 
 - Start each command-decidable check with `run_in_background`, or `&` with output to a file under `plans/`, before the first

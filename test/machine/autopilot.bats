@@ -18,19 +18,18 @@ teardown() { ap_teardown; }
 
 size() { python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print("%dx%d" % struct.unpack(">II", b[16:24]))' "$1"; }
 
-@test "the report's screens from the real phone-shot are each 780x1688" {
+@test "the report's screens from the real phone-shot are each 780x1688, and the gallery screen shows the output" {
   settled --builders 1
-  built
-  ap judge
-  until_status 'next: merge'
-  ap merge
-  until_status 'next: report'
+  merged
   run ap report
   assert_success
-  assert_output --partial "7 screens of 780x1688"
+  assert_output --partial "5 screens of 780x1688"
   local f
-  for f in "$D"/report/0[1-7].png; do
+  for f in "$D"/report/0[1-5].png; do
     assert_equal "$(size "$f")" 780x1688
     test "$(wc -c < "$f")" -gt 10000
   done
+  # the gallery picture is real, and the screen that shows it is larger than a screen of text alone
+  test "$(wc -c < "$D/gallery/1.png")" -gt 3000
+  test "$(wc -c < "$D/report/02.png")" -gt 10000
 }

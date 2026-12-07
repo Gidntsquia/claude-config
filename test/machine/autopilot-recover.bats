@@ -44,7 +44,7 @@ teardown() { ap_teardown; }
   ap judge
   until_status 'next: merge'
   ap merge
-  until_status 'next: report'
+  until_status 'next: gallery'
   assert_equal "$(cat answer.txt)" 42
 }
 
@@ -68,7 +68,7 @@ teardown() { ap_teardown; }
   run ap judge
   assert_output --partial "already"
   ap merge
-  until_status 'next: report'
+  until_status 'next: gallery'
   run ap merge
   assert_output --partial "already done"
   assert_equal "$(git log --oneline | grep -c 'merge b')" 1
@@ -88,8 +88,12 @@ teardown() { ap_teardown; }
   ap judge
   until_status 'next: merge'
   ap merge
+  until_status 'next: gallery'
+  ap gallery
   until_status 'next: report'
   ap report
-  run cat "$D/REPORT.md"
-  assert_output --partial "Usage-limit waits: 1"
+  # the 2 s wait for the reset is waiting, not working, and the limit is in the run's files
+  assert_equal "$(grep -c . "$D/jobs/limit.log")" 1
+  run python3 -c 'import json, sys; f = json.load(open(sys.argv[1]))["figures"]; print(f["waiting_s"] >= 2, f["working_s"] < f["wall_s"])' "$D/state.json"
+  assert_output "True True"
 }

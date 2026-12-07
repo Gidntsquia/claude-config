@@ -3,17 +3,18 @@
 
 A run lives in <project>/plans/auto/<run-id>/: DIRECTIVE.md, criteria.json, state.json, ASSUMED.md, NOTDONE.md,
 JUDGE.md, jobs/ (pid, done and wait files), logs/, results/ (check output), checks/ (checker findings), findings/
-(what each builder gets in the next round), judge/, report/. Worktrees are outside the project, under
+(what each builder gets in the next round), judge/, gallery/ (the app's real outputs on the merged branch), report/. Worktrees are outside the project, under
 $AUTOPILOT_HOME/wt/<project>-<run-id>/ (default ~/.claude/autopilot), so criteria and checks are never inside one.
 
-Jobs (b<k> a builder, k<k> the checker of builder k, j the judge, m the merge) run detached in their own process
+Jobs (b<k> a builder, k<k> the checker of builder k, j the judge, m the merge, g the gallery) run detached in their own process
 group and are known by their files, so an orchestrator that died loses nothing: `status` reads the files again.
 There is no time, round or cost limit on a run. A single check command is stopped after AUTOPILOT_CHECK_TIMEOUT
 seconds (default 1800) and counts as failed, so one hung command cannot hold a run for ever.
 
 Env: AUTOPILOT_HOME, AUTOPILOT_CLAUDE (the claude binary; tests use a stand-in), AUTOPILOT_CLAUDE_FLAGS (extra
 claude flags), AUTOPILOT_STALL_MIN (15), AUTOPILOT_POLL (5 s), AUTOPILOT_PHONE_SHOT, AUTOPILOT_RESET_IN (tests:
-seconds until the usage reset), AUTOPILOT_CHECK_TIMEOUT. Stdlib only; Python 3.8+.
+seconds until the usage reset), AUTOPILOT_CHECK_TIMEOUT, AUTOPILOT_RUN_AGENT (run-agent.sh), AUTOPILOT_PROJECTS (the
+folder of interactive session logs, default ~/.claude/projects). Stdlib only; Python 3.8+.
 """
 import argparse
 import datetime
@@ -42,6 +43,8 @@ CHECK_TIMEOUT = float(os.environ.get("AUTOPILOT_CHECK_TIMEOUT", "1800"))
 LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|out of (extra )?usage|rate.?limit", re.I)
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCREEN_RE = re.compile(r"^(url|html|md|text) \S")
+ALLOW_RULE = "Bash(~/.claude/skills/autopilot/scripts/autopilot.sh:*)"
+SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREEN_WORDS, SCREENS_MAX = 60, 25, 40, 60, 10
 HEADLESS = ["--permission-mode", "auto", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
 
 for _s in (sys.stdout, sys.stderr):
@@ -164,7 +167,9 @@ def save(run, st):
     write(os.path.join(run, "state.json"), json.dumps(st, indent=1) + "\n")
 
 
-def criteria(run):
+def criteria(run, strict=False):
+    """(criteria, error). strict: what a new run needs before it starts (`short` on each, a gallery); a run started
+    before those fields existed still loads without them."""
     try:
         data = json.loads(read(os.path.join(run, "criteria.json")))
     except ValueError as e:
@@ -189,11 +194,54 @@ def criteria(run):
             return None, f"{cid}: screen is '<url|html|md|text> <source>', not {screen!r}"
         if not isinstance(c.get("passes"), bool):
             return None, f"{cid}: passes is true or false"
+        if "model" in c and not isinstance(c["model"], bool):
+            return None, f"{cid}: model is true or false"
+        short = " ".join(str(c.get("short") or "").split())
+        if strict and not short:
+            return None, f"{cid} has no short (what the report prints for it, {SHORT_MAX} characters at most)"
+        if len(short) > SHORT_MAX:
+            return None, f"{cid}: short is {len(short)} characters; {SHORT_MAX} at most"
+    gal = data.get("gallery") if isinstance(data, dict) else None
+    if strict and not gal:
+        return None, "criteria.json has no gallery (1 to 4 items: title, input, screen)"
+    if gal is not None:
+        if not isinstance(gal, list) or not 1 <= len(gal) <= 4:
+            return None, "gallery is a list of 1 to 4 items"
+        for i, g in enumerate(gal, 1):
+            if not isinstance(g, dict):
+                return None, f"gallery item {i} is not an object"
+            title, text = (" ".join(str(g.get(k) or "").split()) for k in ("title", "input"))
+            if not title or len(title) > SHORT_MAX:
+                return None, f"gallery item {i}: title is 1 to {SHORT_MAX} characters"
+            if not text or len(text.split()) > INPUT_WORDS:
+                return None, f"gallery item {i}: input is the text given to the app, 1 to {INPUT_WORDS} words"
+            if not SCREEN_RE.match(str(g.get("screen") or "").strip()):
+                return None, f"gallery item {i}: screen is '<url|html|md|text> <source>' of the output"
     return items, ""
 
 
-def crit_hash(items):
-    core = [{k: str(c.get(k) or "") for k in ("id", "text", "check", "screen", "serve")} for c in items]
+def gallery_items(run):
+    try:
+        data = json.loads(read(os.path.join(run, "criteria.json")))
+    except ValueError:
+        return []
+    gal = data.get("gallery") if isinstance(data, dict) else None
+    return gal if isinstance(gal, list) else []
+
+
+def crit_hash(items, gallery=None):
+    """a fingerprint of everything but `passes`; the newer fields count only where present, so a run started before
+    they existed keeps its fingerprint"""
+    core = []
+    for c in items:
+        d = {k: str(c.get(k) or "") for k in ("id", "text", "check", "screen", "serve")}
+        if c.get("short"):
+            d["short"] = str(c["short"])
+        if c.get("model"):
+            d["model"] = "true"
+        core.append(d)
+    if gallery:
+        core = {"criteria": core, "gallery": [{k: str(g.get(k) or "") for k in ("title", "input", "screen", "run", "serve")} for g in gallery]}
     return hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()
 
 
@@ -202,7 +250,7 @@ def frozen(run, st):
     items, err = criteria(run)
     if err:
         die(f"refused: {err}")
-    if st.get("criteria_sha") and crit_hash(items) != st["criteria_sha"]:
+    if st.get("criteria_sha") and crit_hash(items, gallery_items(run)) != st["criteria_sha"]:
         die("refused: criteria.json changed after the start (only `passes` may change); restore it")
     return items
 
@@ -258,6 +306,35 @@ def kill_group(pid, wait=3.0):
             time.sleep(0.1)
 
 
+def start_server(serve, screen, cwd, env, logfile):
+    """start a criterion's or gallery item's `serve` command and wait until its url answers (30 s at most)"""
+    server = subprocess.Popen(["bash", "-c", serve], cwd=cwd, stdin=subprocess.DEVNULL, env=env,
+                              stdout=open(logfile, "wb"), stderr=subprocess.STDOUT, start_new_session=True)
+    url = screen.split(" ", 1)[1] if screen.startswith("url ") else ""
+    end = time.time() + 30
+    while url and time.time() < end:
+        try:
+            urllib.request.urlopen(url, timeout=2).close()
+            break
+        except Exception:  # noqa: BLE001
+            time.sleep(0.5 * WAIT)
+    if not url:
+        time.sleep(1 * WAIT)
+    return server
+
+
+def run_command(cmd, cwd, env, outfile):
+    """(exit code, error) of one bash command, its output in outfile; stopped after CHECK_TIMEOUT seconds"""
+    with open(outfile, "wb") as f:
+        p = subprocess.Popen(["bash", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=f,
+                             stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        try:
+            return p.wait(timeout=CHECK_TIMEOUT), ""
+        except subprocess.TimeoutExpired:
+            kill_group(p.pid)
+            return 124, f"no end after {int(CHECK_TIMEOUT)} s"
+
+
 def run_checks(run, items, cwd, label):
     """run every criterion's check (and screen capture) in cwd; results go to results/<label>.json"""
     out_dir = os.path.join(run, "results")
@@ -272,29 +349,18 @@ def run_checks(run, items, cwd, label):
         t0 = time.time()
         server = None
         if serve:
-            server = subprocess.Popen(["bash", "-c", serve], cwd=cwd, stdin=subprocess.DEVNULL, env=env,
-                                      stdout=open(outfile + ".serve", "wb"), stderr=subprocess.STDOUT,
-                                      start_new_session=True)
-            url = screen.split(" ", 1)[1] if screen.startswith("url ") else ""
-            end = time.time() + 30
-            while url and time.time() < end:
-                try:
-                    urllib.request.urlopen(url, timeout=2).close()
-                    break
-                except Exception:  # noqa: BLE001
-                    time.sleep(0.5 * WAIT)
-            if not url:
-                time.sleep(1 * WAIT)
+            server = start_server(serve, screen, cwd, env, outfile + ".serve")
         try:
             if check:
-                with open(outfile, "wb") as f:
-                    p = subprocess.Popen(["bash", "-c", check], cwd=cwd, stdin=subprocess.DEVNULL, stdout=f,
-                                         stderr=subprocess.STDOUT, env=env, start_new_session=True)
-                    try:
-                        r["exit"] = p.wait(timeout=CHECK_TIMEOUT)
-                    except subprocess.TimeoutExpired:
-                        kill_group(p.pid)
-                        r["exit"], r["error"] = 124, f"no end after {int(CHECK_TIMEOUT)} s"
+                # a check that asks a model is run up to 3 times and passes on 2, so one unlucky answer decides nothing
+                need, tries, good, bad = (2, 3, 0, 0) if c.get("model") is True else (1, 1, 0, 0)
+                while good < need and bad <= tries - need:
+                    r["exit"], r["error"] = run_command(check, cwd, env, outfile)
+                    good, bad = good + (r["exit"] == 0), bad + (r["exit"] != 0)
+                if c.get("model") is True:
+                    r["runs"], r["passed_runs"] = good + bad, good
+                    if good >= need:
+                        r["exit"] = 0
                 text = read(outfile)
                 lines = [l for l in text.splitlines() if l.strip()]
                 r["tail"] = clip(lines[-1], 200) if lines else ""
@@ -576,11 +642,12 @@ def job_builder(run, st, items, k, rnd, attempt, log):
               f"{branch(st, k)}, started from {st['base'][:10]}.\n\n## Directive\n\n{read(os.path.join(run, 'DIRECTIVE.md')).strip()}\n\n"
               f"## Criteria\n\nEach is decided by its check, run from the top of this folder in a clean checkout.\n\n{crit_list(items, q)}\n\n"
               f"## Commands\n\n- `{q} self-check` runs every check here and prints which fail.\n"
-              f"- `{q} finish` records your committed work as done; run it last.\n"
-              f"- `{q} assume \"<text>\"` records a refused action or a point you settled yourself.\n")
+              f"- `{q} finish --what \"<what you built, {WHAT_WORDS} words at most>\" --start \"<the command that starts it>\"` "
+              f"records your committed work as done; run it last. The user reads both first, and the checker fails a build where either is untrue.\n"
+              f"- `{q} assume \"<text>\"` records a refused action or a point you settled yourself; add `--not-done` for a part of the directive you left unbuilt.\n")
     found = read(os.path.join(run, "findings", f"b{k}.r{rnd - 1}.md")).strip()
     if found:
-        prompt += f"\n## Findings on your build from round {rnd - 1}\n\n{found[-12000:]}\n"
+        prompt += f"\n## Findings from round {rnd - 1}\n\n{found[:12000]}\n"
     if attempt > 1:
         prompt += "\nYou were started again after a stall or a crash: read `git status` and `git log` first, then go on.\n"
     run_claude(run, st, f"b{k}", rnd, "builder", prompt, wt(st, f"b{k}"), log)
@@ -600,10 +667,15 @@ def job_checker(run, st, items, k, rnd, log):
         write(out, head + f"\nverdict: fail ({failing(results)})\n")
         verdict = "fail"
     else:
+        what = build_says(run, k, rnd)
         prompt = (f"Run {st['run']}: check build b{k}, round {rnd}. This folder is a clean checkout of its commit {sha[:10]}; "
                   f"the builder started from {st['base'][:10]} (`git diff {st['base'][:10]} HEAD` is its whole change).\n\n"
                   f"## Directive\n\n{read(os.path.join(run, 'DIRECTIVE.md')).strip()}\n\n## Criteria and what their commands gave here\n\n"
-                  f"{summary}\n\nEnd with one line: `verdict: pass` or `verdict: fail`.\n")
+                  f"{summary}\n\n## What the builder says it built\n\n- What: {what.get('what') or 'not given'}\n"
+                  f"- Start command: `{what.get('start') or 'not given'}`\n\nRun the start command here; fail the build when it does not "
+                  f"start what the first line describes, or when that line is untrue.\n\n"
+                  f"Write each reason to fail as one line `finding: <one sentence the user can read>`, and each thing the user should "
+                  f"know that does not fail the build as `note: <one sentence>`. End with one line: `verdict: pass` or `verdict: fail`.\n")
         said = run_claude(run, st, f"k{k}", rnd, "checker", prompt, co, log)
         m = re.findall(r"(?mi)^\W*verdict:\s*(pass|fail)\b", said or "")
         if not m:
@@ -616,9 +688,43 @@ def job_checker(run, st, items, k, rnd, log):
     write(jf(run, f"k{k}", rnd, "done"), verdict)
 
 
+def out_of_round(run, k, rnd):
+    """"dropped" (after stalls), "stopped" (another build passed first) or "" for a build still in the round"""
+    for word in ("dropped", "stopped"):
+        if os.path.exists(jf(run, f"b{k}", rnd, word)):
+            return word
+    return ""
+
+
 def passers(run, st, rnd):
     return [k for k in range(1, st["builders"] + 1)
-            if not os.path.exists(jf(run, f"b{k}", rnd, "dropped")) and read(jf(run, f"k{k}", rnd, "done")).strip() == "pass"]
+            if not out_of_round(run, k, rnd) and read(jf(run, f"k{k}", rnd, "done")).strip() == "pass"]
+
+
+def build_says(run, k, rnd):
+    """what build k said of itself at `finish`: {"what": ..., "start": ...}, empty for a run older than those flags"""
+    try:
+        d = json.loads(read(jf(run, f"b{k}", rnd, "what.json"), "{}"))
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def checker_lines(run, k, rnd, word):
+    """the checker's `finding:` or `note:` lines on build k, without the label"""
+    text = read(os.path.join(run, "checks", f"b{k}.r{rnd}.md")).split("\n## Checker\n", 1)
+    out = []
+    for line in (text[1] if len(text) == 2 else "").splitlines():
+        m = re.match(rf"(?i)^\W*{word}:\s*(.+)$", line)
+        if m:
+            out.append(m.group(1).strip())
+    return out
+
+
+def keep_only(run, st, rnd, k):
+    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, round {rnd}\n\nkept: b{k}\npassed every check: b{k}\n\n"
+          f"## Reason\n\nreason: b{k} is the only build that passed every check, so no judge compared it.\nkeep: b{k}\n")
+    write(jf(run, "j", rnd, "done"), f"b{k}")
 
 
 def job_judge(run, st, items, rnd, log):
@@ -683,6 +789,192 @@ def job_merge(run, st, items, rnd, log):
     write(done, f"undone {failing(results)} failed on {target} after the merge of {keep}")
 
 
+def natural(path):
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
+
+
+GALLERY_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{name}: what it makes</title><style>
+body{{margin:0;padding:0 0 40px;background:#fff;color:#111;font:18px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}}
+h1{{font-size:26px;margin:20px 16px 6px}}h2{{font-size:22px;margin:34px 16px 10px}}
+p{{margin:0 16px 12px;overflow-wrap:anywhere}}.in{{margin:0 16px 14px;padding:12px 14px;background:#eef2f7;border-radius:10px;overflow-wrap:anywhere}}
+.lab{{font-size:14px;font-weight:700;color:#555;margin:0 16px 4px;text-transform:uppercase}}
+img{{display:block;width:100%;border-top:1px solid #ccc;border-bottom:1px solid #ccc}}.bad{{color:#b00020}}
+</style></head><body><h1>{name}</h1><p>What it makes, on {target}.</p>
+{items}
+</body></html>
+"""
+
+
+def write_gallery(run, st, recs):
+    """gallery/gallery.json and gallery/index.html: per item its title, the input, then the output's pictures"""
+    d = os.path.join(run, "gallery")
+    parts = []
+    for r in recs:
+        pics = "\n".join(f'<img src="{html.escape(os.path.basename(p))}" alt="output">' for p in r["pictures"])
+        if not pics:
+            pics = f'<p class="bad">No picture: {html.escape(r["error"] or "nothing was captured")}</p>'
+        parts.append(f'<h2>{html.escape(r["title"])}</h2>\n<div class="lab">Input</div>\n<div class="in">{html.escape(r["input"])}</div>\n'
+                     f'<div class="lab">Output</div>\n{pics}')
+    write(os.path.join(d, "gallery.json"), json.dumps(recs, indent=1) + "\n")
+    write(os.path.join(d, "index.html"), GALLERY_PAGE.format(name=html.escape(os.path.basename(st["project"])),
+                                                             target=html.escape(st.get("target", "main")), items="\n".join(parts)))
+
+
+def job_gallery(run, st, rnd, log):
+    """capture each gallery item on the merged commit: its `run` command (if any), then a picture of its `screen`"""
+    d = os.path.join(run, "gallery")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    tool = phone_shot()
+    env = dict(os.environ, AUTOPILOT_RUN_DIR=run)
+    recs = []
+    with Beat(log):
+        co = checkout(st, "gal", st["merged"])
+        for i, g in enumerate(gallery_items(run), 1):
+            screen, serve, cmd = (str(g.get(k) or "").strip() for k in ("screen", "serve", "run"))
+            rec = {"title": " ".join(str(g["title"]).split()), "input": " ".join(str(g["input"]).split()), "pictures": [], "error": ""}
+            base = os.path.join(d, str(i))
+            server = start_server(serve, screen, co, env, base + ".serve.txt") if serve else None
+            try:
+                if cmd:
+                    code, err = run_command(cmd, co, env, base + ".run.txt")
+                    if code != 0:
+                        rec["error"] = "the command that makes this output failed" + (f" ({err})" if err else "")
+                if not tool:
+                    rec["error"] = "phone-shot.sh is not installed"
+                if not rec["error"]:
+                    kind, src = screen.split(" ", 1)
+                    s = subprocess.run([tool, base, kind, *shlex.split(src)], cwd=co, capture_output=True, text=True)
+                    rec["pictures"] = sorted(glob.glob(base + "*.png"), key=natural)
+                    if s.returncode != 0 or not rec["pictures"]:
+                        rec["error"] = "no picture of this output could be taken"
+                        note(f"g: item {i}: {(s.stdout + s.stderr).strip()[-300:]}")
+            finally:
+                if server:
+                    kill_group(server.pid)
+            recs.append(rec)
+        drop_checkout(st, "gal")
+    write_gallery(run, st, recs)
+    good = sum(1 for r in recs if r["pictures"])
+    write(jf(run, "g", rnd, "done"), f"{good} of {len(recs)} captured")
+
+
+# ------------------------------------------------------------------------------------------------ cost and time
+def log_cost(path):
+    """what one job log says the session cost: its `result` lines (one per start; a job stopped at the usage limit
+    has several), or, for a session killed before its result, the usage of each message once"""
+    out = {"size": os.path.getsize(path), "dollars": 0.0, "seconds": 0.0, "turns": 0, "tokens": 0, "model": ""}
+    msgs, results = {}, 0
+    tok = lambda u: sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))  # noqa: E731
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            kind = ev.get("type")
+            if kind == "system" and ev.get("model"):
+                out["model"] = str(ev["model"])
+            elif kind == "assistant" and isinstance(ev.get("message"), dict):
+                m = ev["message"]
+                msgs[m.get("id") or len(msgs)] = tok(m.get("usage") or {})
+                out["model"] = out["model"] or str(m.get("model") or "")
+            elif kind == "result":
+                results += 1
+                out["dollars"] += float(ev.get("total_cost_usd") or 0)
+                out["seconds"] += float(ev.get("duration_ms") or 0) / 1000
+                out["turns"] += int(ev.get("num_turns") or 0)
+                out["tokens"] += tok(ev.get("usage") or {})
+                if not out["model"] and isinstance(ev.get("modelUsage"), dict) and ev["modelUsage"]:
+                    out["model"] = sorted(ev["modelUsage"])[0]
+    if not results:
+        out["tokens"] = sum(msgs.values())
+    out["dollars"], out["seconds"] = round(out["dollars"], 4), round(out["seconds"], 1)
+    return out
+
+
+def ledger(run, st):
+    """fold the logs of ended headless jobs into st["jobs"]; True when something changed. A log is read again only
+    when its size changed."""
+    jobs, changed = st.setdefault("jobs", {}), False
+    for path in glob.glob(os.path.join(run, "logs", "*.log")):
+        m = re.match(r"(.+)\.r(\d+)\.a\d+\.log$", os.path.basename(path))
+        if not m or m.group(1) in ("m", "g"):
+            continue
+        name = os.path.basename(path)[:-4]
+        try:
+            if jobs.get(name, {}).get("size") == os.path.getsize(path):
+                continue
+            if job_state(run, st, m.group(1), int(m.group(2)))[0] in ("running", "waiting"):
+                continue
+            jobs[name] = log_cost(path)
+        except OSError:
+            continue
+        changed = True
+    return changed
+
+
+def interactive_tokens(st, t0, t1):
+    """tokens of the project's interactive sessions (the director, the orchestrator and their subagents) between t0
+    and t1, each message id once. Headless jobs run in other folders, so their logs are not under this one."""
+    root = os.environ.get("AUTOPILOT_PROJECTS") or os.path.join(os.path.expanduser("~"), ".claude", "projects")
+    slug = re.sub(r"[^A-Za-z0-9]", "-", st["project"])
+    seen = {}
+    for path in glob.glob(os.path.join(root, slug, "**", "*.jsonl"), recursive=True):
+        try:
+            if os.path.getmtime(path) < t0:
+                continue
+            f = open(path, encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        with f:
+            for line in f:
+                if '"usage"' not in line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                    m = ev["message"]
+                    ts = datetime.datetime.fromisoformat(str(ev["timestamp"]).replace("Z", "+00:00")).timestamp()
+                    u = m["usage"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if ev.get("type") != "assistant" or not t0 <= ts <= t1:
+                    continue
+                n = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+                seen[m.get("id") or len(seen)] = max(n, seen.get(m.get("id"), 0))
+    return sum(seen.values())
+
+
+def figures(run, st):
+    """the run's cost and time: dollars and tokens, asking (created to start), waiting (start to the first launch,
+    plus waits for the usage reset), working (first launch to merge, less those waits), builds started/stopped/kept"""
+    now = st.get("reported_at") or time.time()
+    created = st.get("created") or st.get("started") or now
+    started = st.get("started") or now
+    launched = st.get("launched")
+    if not launched:   # a run from before `launched` was kept: the first builder's pid file
+        first = [os.path.getmtime(p) for p in glob.glob(os.path.join(run, "jobs", "b*.r1.pid"))]
+        launched = min([t for t in first if t >= started] or [started])
+    finished = st.get("finished") or now
+    waits, until_seen = 0.0, set()
+    for line in read(os.path.join(run, "jobs", "limit.log")).splitlines():
+        w = line.split()
+        if len(w) == 5 and w[4] not in until_seen:
+            until_seen.add(w[4])
+            waits += max(0.0, float(w[4]) - float(w[2]))
+    waits = min(waits, max(0.0, finished - launched))
+    jobs = (st.get("jobs") or {}).values()
+    return {"run": st["run"], "dollars": round(sum(j["dollars"] for j in jobs), 2),
+            "tokens": sum(j["tokens"] for j in jobs) + interactive_tokens(st, created, now),
+            "asking_s": int(max(0, started - created)), "waiting_s": int(max(0, launched - started) + waits),
+            "working_s": int(max(0, finished - launched - waits)), "wall_s": int(max(0, finished - created)),
+            "started": len(glob.glob(os.path.join(run, "jobs", "b*.r*.pid"))),
+            "stopped": len(glob.glob(os.path.join(run, "jobs", "b*.r*.stopped"))), "kept": 1 if st.get("merged") else 0}
+
+
 def cmd_job(a):
     run, job, rnd, attempt = a.rundir, a.job, int(a.round), int(a.attempt)
     st = load(run)
@@ -694,6 +986,8 @@ def cmd_job(a):
             job_judge(run, st, items, rnd, log)
         elif job == "m":
             job_merge(run, st, items, rnd, log)
+        elif job == "g":
+            job_gallery(run, st, rnd, log)
         elif job[0] == "b":
             job_builder(run, st, items, int(job[1:]), rnd, attempt, log)
         else:
@@ -721,14 +1015,16 @@ def absorb(run, st):
             c["passes"] = bool(main.get(c["id"]))
         write(os.path.join(run, "criteria.json"), json.dumps(raw, indent=1) + "\n")
         save(run, st)
+    if ledger(run, st):
+        save(run, st)
     return st
 
 
 def round_record(run, st, rnd, merge):
     rec = {"round": rnd, "builds": {}, "kept": read(jf(run, "j", rnd, "done")).strip(), "merge": merge}
     for k in range(1, st["builders"] + 1):
-        if os.path.exists(jf(run, f"b{k}", rnd, "dropped")):
-            rec["builds"][f"b{k}"] = "dropped"
+        if out_of_round(run, k, rnd):
+            rec["builds"][f"b{k}"] = out_of_round(run, k, rnd)
         else:
             rec["builds"][f"b{k}"] = read(jf(run, f"k{k}", rnd, "done")).strip() or "unfinished"
     return rec
@@ -740,14 +1036,22 @@ def survey(run, st):
     if not st.get("base"):
         return ["not started"], ["start"]
     if st.get("merged"):
-        nxt = ["report"] if not st.get("reported") else (["cleanup"] if not st.get("cleaned") else ["done"])
-        return [f"{st.get('kept')} merged into {st['target']} at {st['merged'][:10]}"], nxt
+        parts = [f"{st.get('kept')} merged into {st['target']} at {st['merged'][:10]}"]
+        gs, gd = job_state(run, st, "g", rnd)
+        if gallery_items(run) and gs != "done" and not st.get("reported"):
+            parts.append(f"gallery: {gs}" + (f" ({gd})" if gd else ""))
+            return parts, ["gallery" if gs == "idle" else "gallery --restart" if gs in ("exited", "stalled") else "wait"]
+        if not st.get("reported"):
+            return parts, ["report"]
+        if not st.get("cleaned"):
+            return parts, ["cleanup"]
+        return parts, ["done" if st.get("evaluator") else "evaluator"]
     if not all(os.path.isdir(wt(st, f"b{k}")) for k in range(1, n + 1)):
         return ["no worktrees yet"], ["worktrees"]
     builds, checks, nxt, settled = [], [], [], True
     for k in range(1, n + 1):
-        if os.path.exists(jf(run, f"b{k}", rnd, "dropped")):
-            builds.append(f"b{k} dropped")
+        if out_of_round(run, k, rnd):
+            builds.append(f"b{k} {out_of_round(run, k, rnd)}")
             continue
         s, d = job_state(run, st, f"b{k}", rnd)
         builds.append(f"b{k} {s}" + (f" ({d})" if s not in ("done", "idle") else ""))
@@ -767,6 +1071,9 @@ def survey(run, st):
         if ks != "done":
             settled = False
     parts = [", ".join(builds), "checks: " + (", ".join(checks) or "none yet")]
+    if not settled and passers(run, st, rnd):
+        # one build passed its commands and its checker: the others are not waited for
+        return parts, ["stop-others"]
     if settled:
         ps = passers(run, st, rnd)
         if not ps:
@@ -835,7 +1142,7 @@ def cmd_init(a):
 
 def cmd_validate(a):
     run = find_run(a.run)
-    items, err = criteria(run)
+    items, err = criteria(run, strict=True)
     if err:
         die(f"criteria: invalid: {err}")
     if not read(os.path.join(run, "DIRECTIVE.md")).strip():
@@ -843,13 +1150,13 @@ def cmd_validate(a):
     not_false = [c["id"] for c in items if c["passes"]]
     if not_false and not load(run).get("base"):
         die(f"criteria: invalid: passes starts false ({', '.join(not_false)})")
-    say(f"criteria: {len(items)} ok, each with a check or a screen capture; next: try")
+    say(f"criteria: {len(items)} ok, each with a short line and a check or a screen capture; gallery: {len(gallery_items(run))} item(s); next: try")
 
 
 def cmd_try(a):
     run = find_run(a.run)
     st = load(run)
-    items, err = criteria(run)
+    items, err = criteria(run, strict=True)
     if err:
         die(f"criteria: invalid: {err}")
     head = git(st["project"], "rev-parse", "HEAD")
@@ -859,11 +1166,25 @@ def cmd_try(a):
     finally:
         drop_checkout(st, "try")
     bad = [r for r in results if r["error"]]
-    st["tried"] = "" if bad else crit_hash(items)
+    st["tried"] = "" if bad else crit_hash(items, gallery_items(run))
     save(run, st)
     if bad:
         die(f"try: {len(bad)} of {len(results)} checks errored, rewrite them: " + "; ".join(f"{r['id']} ({clip(r['error'], 90)})" for r in bad))
-    say(f"try: {len(results)} checks ran without an error ({passed(results)} already pass, {len(results) - passed(results)} fail as the work is not built); next: start")
+    say(f"try: {len(results)} checks ran without an error ({passed(results)} already pass, {len(results) - passed(results)} fail as the work is not built); {allow_note()}next: start")
+
+
+def allow_note():
+    """empty when the user's settings allow this script; else the rule to add, because a refused `start` cannot
+    print anything itself (the permission check stops the command before the script runs)"""
+    for f in (os.path.join(os.path.expanduser("~"), ".claude", "settings.json"),
+              os.path.join(os.path.expanduser("~"), ".claude", "settings.local.json")):
+        try:
+            allow = json.loads(read(f, "{}")).get("permissions", {}).get("allow", [])
+        except (ValueError, AttributeError):
+            allow = []
+        if any("autopilot.sh" in str(r) and str(r).startswith("Bash(") for r in allow):
+            return ""
+    return f"start is refused until settings.json allows it, allow rule: {ALLOW_RULE} ; "
 
 
 def cmd_start(a):
@@ -871,10 +1192,10 @@ def cmd_start(a):
     st = load(run)
     if st.get("base"):
         say(f"started: already, {st['builders']} builders from {st['base'][:10]} on {st['target']}; next: worktrees")
-    items, err = criteria(run)
+    items, err = criteria(run, strict=True)
     if err:
         die(f"refused: {err}")
-    if st.get("tried") != crit_hash(items):
+    if st.get("tried") != crit_hash(items, gallery_items(run)):
         die("refused: run try first; every check has to run once without an error on the criteria as they are now")
     if not 1 <= a.builders <= 5:
         die(f"refused: {a.builders} builders; the count is 1 to 5")
@@ -886,7 +1207,7 @@ def cmd_start(a):
     if not target:
         die("refused: the project is on no branch (detached HEAD)")
     st.update(builders=a.builders, base=git(proj, "rev-parse", "HEAD"), target=target, started=time.time(),
-              criteria_sha=crit_hash(items), restarts=0, history=[])
+              criteria_sha=crit_hash(items, gallery_items(run)), restarts=0, history=[])
     if a.stall_min:
         st["stall_min"] = a.stall_min
     save(run, st)
@@ -929,10 +1250,14 @@ def cmd_launch(a):
     for k in numbers(st, a.which):
         if not os.path.isdir(wt(st, f"b{k}")):
             die("refused: no worktrees yet; run worktrees first")
-        if os.path.exists(jf(run, f"b{k}", st["round"], "dropped")):
-            out.append(f"b{k}: dropped for this round")
+        if out_of_round(run, k, st["round"]):
+            out.append(f"b{k}: {out_of_round(run, k, st['round'])} for this round")
             continue
         out.append(spawn(run, st, f"b{k}", a.restart))
+    if not st.get("launched"):
+        st = load(run)
+        st["launched"] = time.time()
+        save(run, st)
     say("launch: " + "; ".join(out))
 
 
@@ -993,9 +1318,7 @@ def cmd_judge(a):
         die(f"refused: not ready for the judge; next: {'; '.join(nxt)}")
     ps = passers(run, st, rnd)
     if len(ps) == 1:
-        write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, round {rnd}\n\nkept: b{ps[0]}\npassed every check: b{ps[0]}\n\n"
-              f"## Reason\n\nreason: b{ps[0]} is the only build that passed every check, so no judge compared it.\nkeep: b{ps[0]}\n")
-        write(jf(run, "j", rnd, "done"), f"b{ps[0]}")
+        keep_only(run, st, rnd, ps[0])
         say(f"judge: b{ps[0]} is the only build that passed every check; kept without a judge; next: merge")
     say("judge: " + spawn(run, st, "j", a.restart).replace("j:", f"comparing {', '.join('b%d' % k for k in ps)}:"))
 
@@ -1028,15 +1351,91 @@ def cmd_round(a):
     if "round" not in nxt:
         die(f"refused: round {rnd} is not over; next: {'; '.join(nxt)}")
     main = read(os.path.join(run, "results", f"main.r{rnd}.md")).strip()
-    for k in range(1, st["builders"] + 1):
+    n = st["builders"]
+    best, found = (0, []) if main else best_build(run, st, rnd)
+    seeded = ""
+    if best:
+        # no build passed: every builder goes on from the build that passed the most criteria, each with another
+        # of its findings first, so the next round does not repeat three times what the best one already did
+        sha = read(jf(run, f"b{best}", rnd, "done")).strip().split()[0]
+        for k in range(1, n + 1):
+            path = wt(st, f"b{k}")
+            if os.path.isdir(path):
+                git(path, "reset", "--hard", sha)
+                git(path, "clean", "-fd")
+            else:
+                git(st["project"], "branch", "-f", branch(st, k), sha)
+        st["seed"] = sha
+        seeded = f"; every branch starts at b{best}'s commit {sha[:10]} (most criteria passed)"
+    for k in range(1, n + 1):
         own = read(os.path.join(run, "checks", f"b{k}.r{rnd}.md")).strip()
-        if os.path.exists(jf(run, f"b{k}", rnd, "dropped")):
+        if out_of_round(run, k, rnd):
             own = f"Your build was dropped from round {rnd} after repeated stalls; finish and run `finish` sooner."
-        write(os.path.join(run, "findings", f"b{k}.r{rnd}.md"), "\n\n".join(x for x in (main, own) if x) + "\n")
+        if best:
+            first = (k - 1) % len(found) + 1
+            text = (f"No build passed round {rnd}. Your branch now holds build b{best}, the one that passed the most criteria "
+                    f"(`git log` shows its commits). Its findings:\n\n" + "\n".join(f"{i}. {f}" for i, f in enumerate(found, 1)) +
+                    f"\n\nBegin with finding {first}, then settle the others; the other builders begin with another one.\n\n"
+                    f"## The whole check of b{best}\n\n" + read(os.path.join(run, "checks", f"b{best}.r{rnd}.md")).strip())
+        else:
+            text = "\n\n".join(x for x in (main, own) if x)
+        write(os.path.join(run, "findings", f"b{k}.r{rnd}.md"), text + "\n")
     st.setdefault("history", []).append(round_record(run, st, rnd, "undone" if main else "none passed"))
     st["round"] = rnd + 1
     save(run, st)
-    say(f"round {rnd + 1}: every builder gets its findings from round {rnd} (findings/b<k>.r{rnd}.md); next: launch all")
+    say(f"round {rnd + 1}: every builder gets its findings from round {rnd} (findings/b<k>.r{rnd}.md){seeded}; next: launch all")
+
+
+def best_build(run, st, rnd):
+    """(k, findings) of the build with the most criteria passed in its clean checkout (a tie: the lowest number);
+    (0, []) when no build of the round was checked"""
+    items, _ = criteria(run)
+    text = {c["id"]: c for c in items}
+    best, most, res = 0, -1, []
+    for k in range(1, st["builders"] + 1):
+        if out_of_round(run, k, rnd) or not os.path.exists(jf(run, f"b{k}", rnd, "done")):
+            continue
+        try:
+            r = json.loads(read(os.path.join(run, "results", f"b{k}.r{rnd}.json"), ""))
+        except ValueError:
+            continue
+        if passed(r) > most:
+            best, most, res = k, passed(r), r
+    if not best:
+        return 0, []
+    found = [f"{r['id']} fails ({r.get('screen_error') or 'exit ' + str(r.get('exit'))}): {text.get(r['id'], {}).get('text', '')}"
+             for r in res if not r["pass"]]
+    found += checker_lines(run, best, rnd, "finding")
+    if not found:
+        said = read(os.path.join(run, "checks", f"b{best}.r{rnd}.md")).split("\n## Checker\n", 1)
+        found = [" ".join(said[-1].split()) or "the checker failed the build and gave no reason"]
+    return best, found
+
+
+def cmd_stop_others(a):
+    run = find_run(a.run)
+    st = load(run)
+    frozen(run, st)
+    rnd = st["round"]
+    ps = passers(run, st, rnd)
+    if not ps:
+        die("refused: no build has passed its commands and its checker yet")
+    if read(jf(run, "j", rnd, "done")).strip():
+        say(f"stop-others: already done, {read(jf(run, 'j', rnd, 'done')).strip()} is kept; next: merge")
+    ended = []
+    for k in range(1, st["builders"] + 1):
+        if k in ps or out_of_round(run, k, rnd):
+            continue
+        kill_job(run, f"b{k}", rnd)
+        kill_job(run, f"k{k}", rnd)
+        drop_checkout(st, f"c{k}")
+        write(jf(run, f"b{k}", rnd, "stopped"), str(time.time()))
+        ended.append(f"b{k}")
+    names = ", ".join(f"b{k}" for k in ps)
+    if len(ps) == 1:
+        keep_only(run, st, rnd, ps[0])
+        say(f"stop-others: {names} passed first; ended {', '.join(ended) or 'none'}; {names} is kept; next: merge")
+    say(f"stop-others: {names} passed; ended {', '.join(ended) or 'none'}; next: judge")
 
 
 def cmd_self_check(a):
@@ -1067,8 +1466,14 @@ def cmd_finish(a):
     if changed:
         die(f"{job}: not finished: {len(changed)} uncommitted change(s), first {clip(changed[0], 60)}; commit, then run finish again")
     sha = git(top, "rev-parse", "HEAD")
-    if sha == st["base"]:
+    if sha in (st["base"], st.get("seed")):
         die(f"{job}: not finished: this branch has no commit of yours yet")
+    what, start = " ".join((a.what or "").split()), " ".join((a.start or "").split())
+    if not what or not start:
+        die(f"{job}: not finished: add --what \"<what you built, {WHAT_WORDS} words at most>\" and --start \"<the command that starts it>\"")
+    if len(what.split()) > WHAT_WORDS:
+        die(f"{job}: not finished: --what is {len(what.split())} words; {WHAT_WORDS} at most")
+    write(jf(run, job, rnd, "what.json"), json.dumps({"what": what, "start": start}) + "\n")
     write(jf(run, job, rnd, "done"), sha)
     say(f"{job}: finished at {sha[:10]}; a fresh checker takes it from here, so end your turn")
 
@@ -1091,105 +1496,243 @@ def cmd_cleanup(a):
             if os.path.isdir(wt(st, name)):
                 drop_checkout(st, name)
                 n += name.startswith("b")
-    for name in ("main", "try"):
+    kill_job(run, "g", st["round"])
+    for name in ("main", "try", "gal"):
         drop_checkout(st, name)
     shutil.rmtree(wt_root(st), ignore_errors=True)
     st["cleaned"] = True
     save(run, st)
-    say(f"cleanup: {n} worktrees removed; branches auto/{st['run']}/b1..b{st['builders']} are kept; next: done")
+    say(f"cleanup: {n} worktrees removed; branches auto/{st['run']}/b1..b{st['builders']} are kept; next: evaluator")
+
+
+def cmd_gallery(a):
+    run = find_run(a.run)
+    st = absorb(run, load(run))
+    if not st.get("merged"):
+        die("refused: nothing is merged yet; the gallery shows the merged app")
+    if not gallery_items(run):
+        say("gallery: this run has no gallery items; the report shows its screen captures; next: report")
+    say("gallery: " + spawn(run, st, "g", a.restart).replace("g:", f"{len(gallery_items(run))} item(s) on {st['target']}:"))
+
+
+def cmd_evaluator(a):
+    run = find_run(a.run)
+    st = load(run)
+    if not st.get("reported") or not st.get("cleaned"):
+        die("refused: report and cleanup come first")
+    what = f'evaluator "auto {st["run"]}"'
+    tool = os.environ.get("AUTOPILOT_RUN_AGENT") or os.path.join(HERE, "..", "..", "run-agent", "scripts", "run-agent.sh")
+    st["evaluator"] = time.time()   # saved first: taking the pane ends this process
+    save(run, st)
+    try:
+        r = subprocess.run([tool, "--relaunch", what], cwd=st["project"], capture_output=True, text=True)
+        said, rc = (r.stdout + r.stderr).strip().splitlines(), r.returncode
+    except OSError as e:
+        said, rc = [str(e)], 1
+    if rc != 0:
+        st.pop("evaluator")
+        save(run, st)
+        die(f"evaluator: not started ({said[-1] if said else 'run-agent printed nothing'}); in the project run: claude --agent {what}")
+    say(f"evaluator: started with the prompt \"auto {st['run']}\" ({said[-1] if said else 'no line'}); next: done")
 
 
 # ------------------------------------------------------------------------------------------------ the report
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>RUN {id} - {k} of {n}</title><style>
+<title>{name} - {k} of {n}</title><style>
 html,body{{margin:0;padding:0;width:390px;height:844px;overflow:hidden;background:#fff;color:#111;
 font:18px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}}
-.bar{{background:#b00020;color:#fff;font-weight:700;font-size:19px;padding:14px 16px}}
+body{{display:flex;flex-direction:column}}
+.bar{{background:#1f3a5f;color:#fff;font-weight:700;font-size:19px;padding:14px 16px}}
 h1{{font-size:27px;line-height:1.2;margin:22px 16px 14px}}
 p{{margin:0 16px 13px;overflow-wrap:anywhere}}
 .ok h1{{color:#0a6b2b}}.bad h1{{color:#b00020}}
-</style></head><body class="{cls}"><div class="bar">RUN {id} - {k} of {n}</div><h1>{title}</h1>
+.pic{{flex:1;min-height:0;margin-top:6px;border-top:2px solid #1f3a5f;overflow:hidden}}
+.pic img{{display:block;width:100%}}
+</style></head><body class="{cls}"><div class="bar">{name} - {k} of {n}</div><h1>{title}</h1>
 {lines}
 </body></html>
 """
 
 
+def words(text):
+    return len(str(text).split())
+
+
+def pages(title, lines, limit=SCREEN_WORDS):
+    """split lines into screens of at most `limit` words, the title counted; a line too long for one screen goes on
+    at a word boundary on the next. Nothing is cut."""
+    out, cur, used = [], [], words(title) + 1
+    room = limit - used
+    for line in lines:
+        w = str(line).split()
+        while w:
+            free = limit - used
+            if len(w) <= free:
+                cur.append(" ".join(w))
+                used += len(w)
+                w = []
+            elif len(w) > room and free >= 8:   # longer than a whole screen: fill this one
+                cur.append(" ".join(w[:free]))
+                w = w[free:]
+                used = limit
+            if w:
+                out.append(cur)
+                cur, used = [], words(title) + 1
+    if cur or not out:
+        out.append(cur)
+    return [(title if i == 0 else f"{title} ({i + 1})", p) for i, p in enumerate(out)]
+
+
+def fit(title, lines, room, more):
+    """pages(), held to `room` screens: the lines that do not fit become one closing line, more(count)"""
+    got = pages(title, lines)
+    keep = len(lines)
+    while len(got) > room and keep > 0:
+        keep -= 1
+        got = pages(title, lines[:keep] + [more(len(lines) - keep)])
+    return got
+
+
+def first_sentences(text, limit):
+    """the leading whole sentences of text that fit in `limit` words; "" when the first one does not"""
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+", " ".join(str(text).split())):
+        if words(" ".join(out + [sent])) > limit:
+            break
+        out.append(sent)
+    return " ".join(out)
+
+
+def scrubber(run, st, items):
+    """a function that takes builder, checker and criterion ids and the worktree paths out of a line for the user"""
+    short = {c["id"]: " ".join(str(c.get("short") or "").split()) for c in items}
+    ids = sorted(short, key=len, reverse=True)
+
+    def scrub(text):
+        text = " ".join(str(text).split()).replace("…", "...")
+        for path in (wt_root(st), os.path.dirname(wt_root(st))):
+            text = re.sub(re.escape(path) + r"/?\S*", "the build folder", text)
+        text = re.sub(r"\S*/wt/\S*", "the build folder", text)
+        for cid in ids:
+            text = re.sub(rf"(?<![\w/.-]){re.escape(cid)}(?![\w/-])", f'"{short[cid]}"' if short[cid] else "a criterion", text)
+        text = re.sub(r"(?<![\w/.-])b([1-9])(?![\w/-])", r"build \1", text)
+        return re.sub(r"(?<![\w/.-])k([1-9])(?![\w/-])", r"checker \1", text)
+    return scrub
+
+
+def money(d):
+    return f"${d:,.2f}"
+
+
+def count(n):
+    return f"{n / 1e6:.2f} million" if n >= 1e6 else f"{int(n):,}"
+
+
+def report_gallery(run, st, items, rnd):
+    """the gallery items as records; for a run from before the gallery existed, its first 4 screen captures"""
+    try:
+        recs = json.loads(read(os.path.join(run, "gallery", "gallery.json"), ""))
+        if isinstance(recs, list) and recs:
+            return recs
+    except ValueError:
+        pass
+    if gallery_items(run):
+        return [{"title": " ".join(str(g["title"]).split()), "input": " ".join(str(g["input"]).split()), "pictures": [],
+                 "error": "the gallery was not captured"} for g in gallery_items(run)] if st.get("merged") else []
+    recs = []
+    d = os.path.join(run, "gallery")
+    for c in items:
+        pics = sorted(glob.glob(os.path.join(run, "results", f"main.r{rnd}.{c['id']}*.png")), key=natural)
+        if not c.get("screen") or not pics or len(recs) == 4:
+            continue
+        os.makedirs(d, exist_ok=True)
+        n, copies = len(recs) + 1, []
+        for i, pic in enumerate(pics, 1):
+            copies.append(os.path.join(d, f"{n}.png" if len(pics) == 1 else f"{n}-p{i}.png"))
+            shutil.copy(pic, copies[-1])
+        recs.append({"title": f"Output {n}", "input": "", "pictures": copies, "error": "", "legacy": True,
+                     "about": c.get("short") or first_sentences(c["text"], INPUT_WORDS)})
+    if recs:
+        write_gallery(run, st, [dict(r, input=r["about"] or "A screen the run captured.") for r in recs])
+    return recs
+
+
 def screens(run, st):
-    """the report as (title, lines, class) screens: a title and 4 to 7 short lines each, verdict first"""
+    """the report as (title, lines, class, picture) screens: what was built and how to start it; one per gallery
+    item; what was checked; what does not work yet; the run. SCREENS_MAX screens, SCREEN_WORDS words each."""
     items, _ = criteria(run)
     rnd = st.get("round", 1)
     target = st.get("target", "main")
     merged = st.get("merged")
     kept = st.get("kept") or read(jf(run, "j", rnd, "done")).strip()
-    main = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"main.r{rnd}.json"), "[]"))}
-    kn = kept[1:] if kept else ""
-    clean = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.r{rnd}.json"), "[]"))}
-    own = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.self.json"), "[]"))}
-    asm = [l[2:] for l in read(os.path.join(run, "ASSUMED.md")).splitlines() if l.startswith("- ")]
-    nd = [l[2:] for l in read(os.path.join(run, "NOTDONE.md")).splitlines() if l.startswith("- ")]
-    nd += [f"{c['id']} does not pass on {target}" for c in items if merged and not main.get(c["id"], {}).get("pass")]
-    mdone = read(jf(run, "m", rnd, "done")).strip()
-    if not merged:
-        latest = [json.loads(read(os.path.join(run, "results", f"b{k}.r{rnd}.json"), "[]")) for k in range(1, st["builders"] + 1)]
-        won = {r["id"] for res in latest for r in res if r.get("pass")}
-        nd += [f"{c['id']} passes in no build of round {rnd}" for c in items if c["id"] not in won]
-        nd.insert(0, clip(f"Not merged into {target}: {mdone or 'the run is not over'}", 56))
-    end = st.get("finished") or time.time()
-    took = span(end - st.get("started", end))   # wall clock, from `start` to the merge (or to now while it runs)
-    n_pass = sum(1 for c in items if main.get(c["id"], {}).get("pass"))
-    out = []
-    out.append(("MERGED" if merged else "NOT MERGED", [
-        f"Build {kept} (builder {kn} of {st['builders']}) is on {target}." if merged else f"No build is on {target} yet.",
-        f"{n_pass} of {len(items)} criteria pass on {target}.",
-        f"{st['builders']} builders, {rnd} round{'s' if rnd != 1 else ''}, {took}.",
-        f"Assumed: {len(asm)}. Not done: {len(nd)}.",
-        f"Commit {merged[:10]} on {target}." if merged else f"Round {rnd} is the latest.",
-        f"Files: plans/auto/{st['run']}/",
-    ], "ok" if merged and n_pass == len(items) and not nd else "bad"))
-    for c in items:
-        m, cl, ow = main.get(c["id"], {}), clean.get(c["id"], {}), own.get(c["id"], {})
-        word = lambda r: ("pass" if r.get("pass") else "FAIL") if r else "not run"  # noqa: E731
-        lines = [clip(c["text"], 56),
-                 clip("Check: " + c["check"], 56) if c.get("check") else clip("Screen: " + c["screen"], 56),
-                 f"On {target} after the merge: {word(m)}",
-                 f"Clean checkout of {kept or 'the build'}: {word(cl)}",
-                 f"The builder's own run: {word(ow)}",
-                 clip("Last output: " + ((m or cl).get("tail") or "none"), 56)]
-        if c.get("check") and c.get("screen"):
-            lines.append(clip("Screen: " + c["screen"], 56))
-        out.append((f"{c['id']}: {word(m) if m else word(cl)}", lines, "ok" if (m or cl).get("pass") else "bad"))
-    judge = read(os.path.join(run, "JUDGE.md"))
-    reasons = [re.sub(r"^\W*reason:\s*", "", l, flags=re.I).strip() for l in judge.splitlines() if re.match(r"(?i)^\W*reason:", l)]
-    reasons = [r for r in reasons if r]
-    hist = (st.get("history") or [{}])[-1].get("builds", {})
-    ps = [b for b, v in sorted(hist.items()) if v == "pass"]
-    outs = [f"{b} ({v})" for b, v in sorted(hist.items()) if v != "pass"]
-    why = [f"Kept: {kept or 'nothing yet'}",
-           f"Passed every check: {', '.join(ps) or 'none'}",
-           f"Out: {', '.join(outs) or 'none'}",
-           "A judge compared diffs and check output in pairs." if len(ps) > 1 else "One build passed, so no judge compared.",
-           ] + [clip(r, 56) for r in reasons[:2]] + ["Full text: JUDGE.md"]
-    out.append((f"Why {kept or 'a build'} was kept", why[:7], ""))
-    for title, rows, empty in (("Assumed", asm, ["none", "No action was refused.", "No open point was decided for you.", "File: ASSUMED.md (empty)"]),
-                               ("Not done", nd, ["none", "Every criterion passes on " + target + ".", "The merge is on " + target + ".", "Nothing waits for you."])):
-        if not rows:
-            out.append((title, empty, ""))
-            continue
-        pages = [rows[i:i + 5] for i in range(0, len(rows), 5)]
-        for i, page in enumerate(pages):
-            lines = [clip(r, 56) for r in page]
-            lines += ["What was decided without you." if title == "Assumed" else "What is left for you.",
-                      f"File: {'ASSUMED' if title == 'Assumed' else 'NOTDONE'}.md, {len(rows)} in all"]
-            while len(lines) < 4:
-                lines.append(f"Run {st['run']}")
-            out.append((title + (f" ({i + 1} of {len(pages)})" if len(pages) > 1 else ""), lines, "bad" if title == "Not done" else ""))
-    waits = len(read(os.path.join(run, "jobs", "limit.log")).splitlines())
-    hl = [clip(f"Round {h['round']}: " + ", ".join(f"{b} {v}" for b, v in sorted(h["builds"].items())) + f"; {h['merge']}", 56)
-          for h in (st.get("history") or [])[-3:]]
-    out.append(("Rounds and time", [f"Rounds: {rnd}", f"Run time: {took}",
-                                     f"Started {et(st.get('started'))}, ended {et(end)}",
-                                     f"Restarts: {st.get('restarts', 0)}. Usage-limit waits: {waits}."] + hl, ""))
-    return out
+    scrub = scrubber(run, st, items)
+    if merged:
+        kn = int(kept[1:])
+        res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"main.r{rnd}.json"), "[]"))}
+    else:   # nothing merged: the build that came closest speaks for the run
+        kn = int(kept[1:]) if kept else best_build(run, st, rnd)[0]
+        res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.r{rnd}.json"), "[]"))}
+    name = lambda c: " ".join(str(c.get("short") or c["text"]).split())  # noqa: E731
+    ok = lambda c: bool(res.get(c["id"], {}).get("pass"))  # noqa: E731
+    n_pass = sum(1 for c in items if ok(c))
+
+    # 1: what was built and how to start it
+    says = build_says(run, kn, rnd) if kn else {}
+    if merged:
+        about = read(os.path.join(run, "DIRECTIVE.md")).split("## What to build", 1)[-1]
+        about = [l for l in about.splitlines() if l.strip() and not l.startswith("#")]
+        what = says.get("what") or first_sentences(" ".join(about[:6]), 45) or "The run did not record what it built."
+        first = [scrub(what), "Start it: " + (says.get("start") or "the run did not record a start command."),
+                 f"It is on {target}. {n_pass} of {len(items)} checks pass there."]
+    else:
+        mdone = read(jf(run, "m", rnd, "done")).strip()
+        why = "the merge is waiting" if mdone.startswith("blocked") else "the merge was undone" if mdone.startswith("undone") else "no build has passed every check"
+        first = [f"Nothing is on {target} yet: {why}.", f"The closest build passes {n_pass} of {len(items)} checks."]
+    out = [("What was built", first, "ok" if merged and n_pass == len(items) else "bad", "")]
+
+    # one screen per gallery item: the input, then the top of the real output
+    gal = report_gallery(run, st, items, rnd)
+    for g in gal:
+        if g.get("legacy"):
+            lines = [scrub(g["about"])] if g.get("about") else []
+        else:
+            lines = ["Input: " + scrub(g["input"])]
+        if not g["pictures"]:
+            lines.append("No picture: " + g["error"] + ".")
+        out.append((scrub(g["title"]), lines, "", g["pictures"][0] if g["pictures"] else ""))
+
+    # what does not work yet: failed criteria, the kept build's checker findings and notes, its not-done lines
+    bad = [name(c) for c in items if not ok(c)]
+    bad += [f"{g['title']}: {g['error']}" for g in gal if not g["pictures"]]
+    if kn:
+        bad += checker_lines(run, kn, rnd, "finding") + checker_lines(run, kn, rnd, "note")
+    for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
+        m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
+        if m and m.group(1) in ("orchestrator", f"b{kn}"):
+            bad.append(m.group(2))
+    bad = [scrub(b) for b in bad] or ["Nothing known."]
+
+    # the run: cost and time, beside the baseline run's when the project has one
+    fig = figures(run, st)
+    try:
+        base = json.loads(read(os.path.join(os.path.dirname(run), "baseline.json"), "{}"))
+    except ValueError:
+        base = {}
+    was = lambda key, fmt: f" (was {fmt(base[key])})" if isinstance(base.get(key), (int, float)) else ""  # noqa: E731
+    builds = f"Builds: {fig['started']} started, {fig['stopped']} stopped, {fig['kept']} kept"
+    if all(isinstance(base.get(k), (int, float)) for k in ("started", "stopped", "kept")):
+        builds += f" (was {base['started']}, {base['stopped']}, {base['kept']})"
+    the_run = [f"Cost: {money(fig['dollars'])}{was('dollars', money)}", f"Tokens: {count(fig['tokens'])}{was('tokens', count)}",
+               f"Asking you: {span(fig['asking_s'])}{was('asking_s', span)}", f"Waiting: {span(fig['waiting_s'])}{was('waiting_s', span)}",
+               f"Working: {span(fig['working_s'])}{was('working_s', span)}", builds]
+
+    notwork = fit("Does not work yet", bad, max(1, SCREENS_MAX - 3 - len(gal)), lambda n: f"And {n} more, in the run's files.")
+    room = max(1, SCREENS_MAX - 2 - len(gal) - len(notwork))
+    checked = [f"Fail: {name(c)}" for c in items if not ok(c)] + [f"Pass: {name(c)}" for c in items if ok(c)]
+    out += [(t, l, "", "") for t, l in fit("What was checked", checked, room, lambda n: f"And {n} more pass.")]
+    out += [(t, l, "bad" if bad != ["Nothing known."] else "", "") for t, l in notwork]
+    out.append(("The run", the_run, "", ""))
+    return out, fig
 
 
 def cmd_report(a):
@@ -1198,32 +1741,41 @@ def cmd_report(a):
     tool = phone_shot()
     if not tool:
         die("report: phone-shot.sh is not installed, no screens made")
+    if st.get("merged") and not st.get("reported_at"):
+        legacy = os.path.join(run, "REPORT.md")   # a run reported before this field: its first report's time
+        st["reported_at"] = os.path.getmtime(legacy) if os.path.exists(legacy) and st.get("reported") else time.time()
     d = os.path.join(run, "report")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    scr = screens(run, st)
+    scr, fig = screens(run, st)
+    name = os.path.basename(st["project"])
     pngs, text, wrong = [], [], []
-    for i, (title, lines, cls) in enumerate(scr, 1):
+    for i, (title, lines, cls, pic) in enumerate(scr, 1):
         page = os.path.join(d, f"{i:02d}.html")
-        write(page, PAGE.format(id=html.escape(st["run"]), k=i, n=len(scr), cls=cls, title=html.escape(title),
-                                lines="\n".join(f"<p>{html.escape(l)}</p>" for l in lines)))
+        body = "\n".join(f"<p>{html.escape(l)}</p>" for l in lines)
+        if pic:
+            body += f'\n<div class="pic"><img src="../gallery/{html.escape(os.path.basename(pic))}" alt="output"></div>'
+        write(page, PAGE.format(name=html.escape(name), k=i, n=len(scr), cls=cls, title=html.escape(title), lines=body))
         base = os.path.join(d, f"{i:02d}")
         r = subprocess.run([tool, base, "html", page], capture_output=True, text=True)
         got = sorted(glob.glob(base + "*.png"))
         if r.returncode != 0 or len(got) != 1:
-            die(f"report: no picture of screen {i}: {clip((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else 'nothing printed', 160)}")
+            die(f"report: no picture of screen {i}: {' '.join((r.stdout + r.stderr).split())[-300:] or 'nothing printed'}")
         pngs.append(got[0])
         if png_size(got[0]) != "780x1688":
             wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}")
-        text.append(f"## RUN {st['run']} - {i} of {len(scr)}: {title}\n\n" + "\n".join(f"- {l}" for l in lines) + "\n")
+        links = f"![screen {i}](report/{i:02d}.png)" + (f"\n\n![output](gallery/{os.path.basename(pic)})" if pic else "")
+        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "\n".join(f"- {l}" for l in lines) + f"\n\n{links}\n")
     write(os.path.join(d, "screens.txt"), "\n".join(pngs) + "\n")
-    write(os.path.join(run, "REPORT.md"), "\n".join(text))
+    write(os.path.join(run, "REPORT.md"), f"# {name}\n\n" + "\n".join(text))
+    st["figures"] = fig
     if st.get("merged"):
         st["reported"] = True
-        save(run, st)
+    save(run, st)
     if wrong:
         die(f"report: {len(pngs)} screens, but not 780x1688: {', '.join(wrong)}")
-    say(f"report: {len(pngs)} screens of 780x1688, {scr[0][0]} first: {os.path.join(d, '01.png')} to {os.path.basename(pngs[-1])} (list in report/screens.txt); next: read each into the chat, then cleanup")
+    say(f"report: {len(pngs)} screens of 780x1688 (list in report/screens.txt), text in REPORT.md; {money(fig['dollars'])}, "
+        f"{count(fig['tokens'])} tokens; next: cleanup")
 
 
 def main():
@@ -1255,7 +1807,10 @@ def main():
     add("report", cmd_report)
     add("cleanup", cmd_cleanup)
     add("self-check", cmd_self_check)
-    add("finish", cmd_finish)
+    add("finish", cmd_finish, (["--what"], {"default": ""}), (["--start"], {"default": ""}))
+    add("stop-others", cmd_stop_others)
+    add("gallery", cmd_gallery, restart)
+    add("evaluator", cmd_evaluator)
     add("assume", cmd_assume, (["text"], {}), (["--not-done"], {"action": "store_true"}))
     j = sub.add_parser("_job")
     for n in ("rundir", "job", "round", "attempt"):
