@@ -2,7 +2,8 @@
 # Phone path of the evaluator: render one item to PNG(s) for the Read tool (no window is opened).
 #   phone-shot.sh <out-base> url  <url>                 a web page or running app
 #   phone-shot.sh <out-base> html <file.html>           an HTML file
-#   phone-shot.sh <out-base> md   <file.md>             markdown rendered to HTML (headings, lists, tables, code, emphasis)
+#   phone-shot.sh <out-base> md   <file.md>             markdown rendered to HTML (headings, lists, tables, code, emphasis,
+#                                                       pictures linked by relative path)
 #   phone-shot.sh <out-base> text <file> [A-B]          plain text / log / source with line numbers (optional line range)
 #   phone-shot.sh <out-base> tmux <session> [--no-ansi] a tmux pane you created: capture-pane -e, ANSI colours kept
 # Output: <out-base>.png (or <out-base>-pN.png parts, each at most one phone screen, 780x1688); prints "png <path> WxH" per part.
@@ -12,13 +13,13 @@
 # parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
-[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,8p "$0"; exit 2; }
+[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,9p "$0"; exit 2; }
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 mkdir -p "$(dirname "$base")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 esc() { python3 -c 'import html,sys; sys.stdout.write(html.escape(sys.stdin.read()))'; }
 wrap() {  # wrap <title> <body-html-file> -> $tmp/page.html
-  { printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>%s</title>' "$(printf %s "$1" | esc)"
+  { printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>%s</title>%s' "$(printf %s "$1" | esc)" "${basehref:-}"
     printf '<style>body{margin:12px;font:15px/1.45 system-ui,sans-serif;color:#111;background:#fff;word-wrap:break-word}pre{font:12px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:0}pre.term{background:#111;color:#ddd;padding:8px;border-radius:6px}h1,h2,h3{line-height:1.2}img{max-width:100%%}table{border-collapse:collapse}h1{font-size:22px}h2{font-size:18px}h3{font-size:16px}table{width:100%%;table-layout:auto;font-size:11px;line-height:1.3;overflow-wrap:anywhere}td,th{border:1px solid #bbb;padding:2px 4px;vertical-align:top}th{background:#eee;text-align:left}code{font:12px ui-monospace,Menlo,monospace;background:#f3f3f3;padding:0 3px}pre code{background:none;padding:0}pre.code{background:#f3f3f3;padding:6px;border-radius:4px}blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc;color:#444}</style></head><body>'
     cat "$2"; printf '</body></html>'; } > "$tmp/page.html"
 }
@@ -27,6 +28,8 @@ case "$kind" in
   html) url="file://$(readlink -f "$src")" ;;
   md)
     python3 "$here/md2html.py" "$src" > "$tmp/body.html"
+    # the page is written to a scratch folder: a picture the file links by relative path is looked up beside the file
+    basehref="$(python3 -c 'import html, os, pathlib, sys; print("<base href=\"%s/\">" % html.escape(pathlib.Path(os.path.realpath(sys.argv[1])).parent.as_uri()))' "$src")"
     wrap "$(basename "$src")" "$tmp/body.html"; url="file://$tmp/page.html" ;;
   text)
     range="${arg4:-}"

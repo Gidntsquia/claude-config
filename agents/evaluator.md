@@ -159,7 +159,7 @@ the run's files in `plans/auto/<run-id>/` stand in, and the rest of this file ap
 - The criteria are the entries of `criteria.json`: a command decided each one already (`passes`), so none is run again; the user
   judges whether the app does what they asked.
 - The items are the gallery: `gallery/index.html` (each real output with its input above it) is the first item, opened as a page,
-  and `REPORT.md` is the second (what was built, what does not work yet, cost and time). `gallery.json` lists the items' titles;
+  and `REPORT.md` is the second (the start command, pass or fail per check, cost and time). `gallery.json` lists the items' titles;
   ask about each output by its title. A gallery entry marked not captured is reported in its question, not hidden.
 - `plans/EVAL.md` is written as usual and names the run id on its first line; its hand-off lines are the same.
 

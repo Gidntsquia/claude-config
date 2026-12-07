@@ -21,7 +21,7 @@ of its subcommands prints one status line.
 3. Ask with AskUserQuestion, one to four questions a round, each with options that show what you would build or
    check. Quote the user's answers; they go into the directive word for word.
 4. Draft the success criteria. Each one has an `id` (`c1`, `c2`, ...), a `text` saying what is true when it is met,
-   a `short` (60 characters at most, plain words: the one line the user reads for it in the report), and a `check`: a shell command, run from the top of a clean checkout, that exits 0 only when it is met. A check
+   a `short` (60 characters at most, a title in plain words, not a sentence: the report prints it beside pass or fail), and a `check`: a shell command, run from the top of a clean checkout, that exits 0 only when it is met. A check
    installs what it needs, since a clean checkout has no installed packages or build output. A criterion about what a
    page or file looks like has a `screen` instead of or beside the check: `html <file>`, `md <file>`, `text <file>` or
    `url <url>` (with `serve`: the command that starts the app first); the checker reads that picture against `text`.

@@ -23,9 +23,9 @@ size() { python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print
   merged
   run ap report
   assert_success
-  assert_output --partial "5 screens of 780x1688"
+  assert_output --partial "4 screens of 780x1688"
   local f
-  for f in "$D"/report/0[1-5].png; do
+  for f in "$D"/report/0[1-4].png; do
     assert_equal "$(size "$f")" 780x1688
     test "$(wc -c < "$f")" -gt 10000
   done

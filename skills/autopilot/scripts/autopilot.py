@@ -800,7 +800,7 @@ h1{{font-size:26px;margin:20px 16px 6px}}h2{{font-size:22px;margin:34px 16px 10p
 p{{margin:0 16px 12px;overflow-wrap:anywhere}}.in{{margin:0 16px 14px;padding:12px 14px;background:#eef2f7;border-radius:10px;overflow-wrap:anywhere}}
 .lab{{font-size:14px;font-weight:700;color:#555;margin:0 16px 4px;text-transform:uppercase}}
 img{{display:block;width:100%;border-top:1px solid #ccc;border-bottom:1px solid #ccc}}.bad{{color:#b00020}}
-</style></head><body><h1>{name}</h1><p>What it makes, on {target}.</p>
+</style></head><body><h1>{name}</h1>
 {items}
 </body></html>
 """
@@ -814,11 +814,11 @@ def write_gallery(run, st, recs):
         pics = "\n".join(f'<img src="{html.escape(os.path.basename(p))}" alt="output">' for p in r["pictures"])
         if not pics:
             pics = f'<p class="bad">No picture: {html.escape(r["error"] or "nothing was captured")}</p>'
-        parts.append(f'<h2>{html.escape(r["title"])}</h2>\n<div class="lab">{"What to look for" if r.get("legacy") else "Input"}</div>\n<div class="in">{html.escape(r["input"])}</div>\n'
-                     f'<div class="lab">Output</div>\n{pics}')
+        given = "" if r.get("legacy") else f'<div class="lab">Input</div>\n<div class="in">{html.escape(r["input"])}</div>\n'
+        parts.append(f'<h2>{html.escape(r["title"])}</h2>\n{given}<div class="lab">Output</div>\n{pics}')
     write(os.path.join(d, "gallery.json"), json.dumps(recs, indent=1) + "\n")
     write(os.path.join(d, "index.html"), GALLERY_PAGE.format(name=html.escape(os.path.basename(st["project"])),
-                                                             target=html.escape(st.get("target", "main")), items="\n".join(parts)))
+                                                             items="\n".join(parts)))
 
 
 def job_gallery(run, st, rnd, log):
@@ -1604,16 +1604,6 @@ def fit(title, lines, room, more):
     return got
 
 
-def first_sentences(text, limit):
-    """the leading whole sentences of text that fit in `limit` words; "" when the first one does not"""
-    out = []
-    for sent in re.split(r"(?<=[.!?])\s+", " ".join(str(text).split())):
-        if words(" ".join(out + [sent])) > limit:
-            break
-        out.append(sent)
-    return " ".join(out)
-
-
 def scrubber(run, st, items):
     """a function that takes builder, checker and criterion ids and the worktree paths out of a line for the user"""
     short = {c["id"]: " ".join(str(c.get("short") or "").split()) for c in items}
@@ -1663,22 +1653,16 @@ def report_gallery(run, st, items, rnd):
             shutil.copy(pic, copies[-1])
         shown = os.path.splitext(str(c["screen"]).split(None, 1)[-1])[0].replace("\\", "/").split("/")[-2:]
         recs.append({"title": f"Output {n}: " + " ".join(shown).replace("-", " ").replace("_", " "), "input": "",
-                     "pictures": copies, "error": "", "legacy": True, "text": c["text"], "short": c.get("short")})
-    # a caption is the item's own sentences: those every item shares (the page layout) say nothing about it
-    sents = [re.split(r"(?<=[.!?])\s+", " ".join(str(r["text"]).split())) for r in recs]
-    common = set.intersection(*map(set, sents)) if len(recs) > 1 else set()
-    for r, ss in zip(recs, sents):
-        own = " ".join(x for x in ss if x not in common)
-        r["about"] = r.pop("short") or first_sentences(own if common else r["text"], INPUT_WORDS)
-        del r["text"]
+                     "pictures": copies, "error": "", "legacy": True})
     if recs:
-        write_gallery(run, st, [dict(r, input=r["about"] or "A screen the run captured.") for r in recs])
+        write_gallery(run, st, recs)
     return recs
 
 
 def screens(run, st):
-    """the report as (title, lines, class, picture) screens: what was built and how to start it; one per gallery
-    item; what was checked; what does not work yet; the run. SCREENS_MAX screens, SCREEN_WORDS words each."""
+    """the report as (title, lines, class, picture) screens, with no written sentence on any: the start command and
+    the count of checks; one per gallery item (its title and the real output); pass or fail per check; the run's
+    numbers. SCREENS_MAX screens, SCREEN_WORDS words each."""
     items, _ = criteria(run)
     rnd = st.get("round", 1)
     target = st.get("target", "main")
@@ -1691,45 +1675,37 @@ def screens(run, st):
     else:   # nothing merged: the build that came closest speaks for the run
         kn = int(kept[1:]) if kept else best_build(run, st, rnd)[0]
         res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.r{rnd}.json"), "[]"))}
-    name = lambda c: " ".join(str(c.get("short") or c["text"]).split())  # noqa: E731
+    # a check's name is its short title; a run from before that field has only sentences, so its checks are numbered
+    name = lambda i, c: scrub(c["short"]) if c.get("short") else f"Check {i}"  # noqa: E731
     ok = lambda c: bool(res.get(c["id"], {}).get("pass"))  # noqa: E731
     n_pass = sum(1 for c in items if ok(c))
-
-    # 1: what was built and how to start it
-    says = build_says(run, kn, rnd) if kn else {}
-    if merged:
-        about = read(os.path.join(run, "DIRECTIVE.md")).split("## What to build", 1)[-1]
-        about = [l for l in about.splitlines() if l.strip() and not l.startswith("#")]
-        what = says.get("what") or first_sentences(" ".join(about[:6]), 45) or "The run did not record what it built."
-        first = [scrub(what), "Start it: " + (says.get("start") or "the run did not record a start command."),
-                 f"It is on {target}. {n_pass} of {len(items)} checks pass there."]
-    else:
-        mdone = read(jf(run, "m", rnd, "done")).strip()
-        why = "the merge is waiting" if mdone.startswith("blocked") else "the merge was undone" if mdone.startswith("undone") else "no build has passed every check"
-        first = [f"Nothing is on {target} yet: {why}.", f"The closest build passes {n_pass} of {len(items)} checks."]
-    out = [("What was built", first, "ok" if merged and n_pass == len(items) else "bad", "")]
-
-    # one screen per gallery item: the input, then the top of the real output
     gal = report_gallery(run, st, items, rnd)
-    for g in gal:
-        if g.get("legacy"):
-            lines = [scrub(g["about"])] if g.get("about") else []
-        else:
-            lines = ["Input: " + scrub(g["input"])]
-        if not g["pictures"]:
-            lines.append("No picture: " + g["error"] + ".")
-        out.append((scrub(g["title"]), lines, "", g["pictures"][0] if g["pictures"] else ""))
 
-    # what does not work yet: failed criteria, the kept build's checker findings and notes, its not-done lines
-    bad = [name(c) for c in items if not ok(c)]
-    bad += [f"{g['title']}: {g['error']}" for g in gal if not g["pictures"]]
-    if kn:
-        bad += checker_lines(run, kn, rnd, "finding") + checker_lines(run, kn, rnd, "note")
+    # what the kept build's checker and the run left open, as a count: the lines themselves are in the run's files
+    notes = (len(checker_lines(run, kn, rnd, "finding")) + len(checker_lines(run, kn, rnd, "note"))) if kn else 0
     for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
         m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
-        if m and m.group(1) in ("orchestrator", f"b{kn}"):
-            bad.append(m.group(2))
-    bad = [scrub(b) for b in bad] or ["Nothing known."]
+        notes += bool(m and m.group(1) in ("orchestrator", f"b{kn}"))
+    no_pic = sum(1 for g in gal if not g["pictures"])
+
+    # 1: the start command and where the app stands
+    says = build_says(run, kn, rnd) if kn else {}
+    if merged:
+        first = ["Start: " + (says.get("start") or "not recorded"), f"On {target}: yes", f"Checks: {n_pass} of {len(items)} pass"]
+    else:
+        mdone = read(jf(run, "m", rnd, "done")).strip()
+        why = "merge waiting" if mdone.startswith("blocked") else "merge undone" if mdone.startswith("undone") else "no build passed"
+        first = [f"On {target}: no ({why})", f"Closest build: {n_pass} of {len(items)} checks pass"]
+    if no_pic:
+        first.append(f"Outputs without a picture: {no_pic}")
+    if notes:
+        first.append(f"Open notes: {notes}")
+    clean = merged and n_pass == len(items) and not no_pic and not notes
+    out = [("Start it", first, "ok" if clean else "bad", "")]
+
+    # one screen per gallery item: its title and the top of the real output
+    for g in gal:
+        out.append((scrub(g["title"]), [] if g["pictures"] else ["No picture"], "", g["pictures"][0] if g["pictures"] else ""))
 
     # the run: cost and time, beside the baseline run's when the project has one
     fig = figures(run, st)
@@ -1745,11 +1721,10 @@ def screens(run, st):
                f"Asking you: {span(fig['asking_s'])}{was('asking_s', span)}", f"Waiting: {span(fig['waiting_s'])}{was('waiting_s', span)}",
                f"Working: {span(fig['working_s'])}{was('working_s', span)}", builds]
 
-    notwork = fit("Does not work yet", bad, max(1, SCREENS_MAX - 3 - len(gal)), lambda n: f"And {n} more, in the run's files.")
-    room = max(1, SCREENS_MAX - 2 - len(gal) - len(notwork))
-    checked = [f"Fail: {name(c)}" for c in items if not ok(c)] + [f"Pass: {name(c)}" for c in items if ok(c)]
-    out += [(t, l, "", "") for t, l in fit("What was checked", checked, room, lambda n: f"And {n} more pass.")]
-    out += [(t, l, "bad" if bad != ["Nothing known."] else "", "") for t, l in notwork]
+    numbered = list(enumerate(items, 1))
+    checked = [f"Fail: {name(i, c)}" for i, c in numbered if not ok(c)] + [f"Pass: {name(i, c)}" for i, c in numbered if ok(c)]
+    room = max(1, SCREENS_MAX - 2 - len(gal))
+    out += [(t, l, "bad" if n_pass < len(items) else "", "") for t, l in fit("What was checked", checked, room, lambda n: f"+ {n} more pass")]
     out.append(("The run", the_run, "", ""))
     return out, fig
 
@@ -1784,7 +1759,7 @@ def cmd_report(a):
         if png_size(got[0]) != "780x1688":
             wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}")
         links = f"![screen {i}](report/{i:02d}.png)" + (f"\n\n![output](gallery/{os.path.basename(pic)})" if pic else "")
-        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "\n".join(f"- {l}" for l in lines) + f"\n\n{links}\n")
+        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "".join(f"- {l}\n" for l in lines) + ("\n" if lines else "") + f"{links}\n")
     write(os.path.join(d, "screens.txt"), "\n".join(pngs) + "\n")
     write(os.path.join(run, "REPORT.md"), f"# {name}\n\n" + "\n".join(text))
     st["figures"] = fig

@@ -13,23 +13,28 @@ teardown() { ap_teardown; }
 
 titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\n' '|'; }
 
-@test "the report is five parts in order, on phone screens of at most 60 words, with no id, command or worktree path" {
+@test "the report is four parts in order, on phone screens of at most 60 words, with no written sentence, id, command or worktree path" {
   settled
   merged
   run ap report
   assert_success
-  assert_output --partial "5 screens of 780x1688"
+  assert_output --partial "4 screens of 780x1688"
   assert_output --partial "next: cleanup"
-  assert_equal "$(grep -c . "$D/report/screens.txt")" 5
-  assert_equal "$(titles)" "What was built|The answer|What was checked|Does not work yet|The run|"
+  assert_equal "$(grep -c . "$D/report/screens.txt")" 4
+  assert_equal "$(titles)" "Start it|The answer|What was checked|The run|"
   run cat "$D/REPORT.md"
-  assert_output --partial "- A file that holds the answer, made by"
-  assert_output --partial "- Start it: cat answer.txt"
-  assert_output --partial "- It is on main. 2 of 2 checks pass there."
-  assert_output --partial "- Input: What is the answer?"
+  assert_output --partial "- Start: cat answer.txt"
+  assert_output --partial "- On main: yes"
+  assert_output --partial "- Checks: 2 of 2 pass"
+  # no written sentence: not what the build says it is, not the gallery item's input, no line ending in a full stop
+  refute_output --partial "A file that holds the answer"
+  refute_output --partial "What is the answer?"
+  refute_output --partial "Nothing known"
+  run grep -nE '^- .*[.!?]$' "$D/REPORT.md"
+  assert_failure
+  run cat "$D/REPORT.md"
   assert_output --partial "- Pass: The answer file holds 42"
   assert_output --partial "- Pass: The who file names its maker"
-  assert_output --partial "- Nothing known."
   assert_output --partial "![screen 2](report/02.png)"
   assert_output --partial "![output](gallery/1.png)"
   # R2: no builder, checker or criterion id, no check command, no worktree path, nothing cut
@@ -37,8 +42,8 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   assert_failure
   test "$(report_words "$D/REPORT.md")" -le 60
   local f
-  for f in "$D"/report/0[1-5].html; do
-    grep -q 'class="bar">proj - [1-5] of 5<' "$f" || fail "no banner in $f"
+  for f in "$D"/report/0[1-4].html; do
+    grep -q 'class="bar">proj - [1-4] of 4<' "$f" || fail "no banner in $f"
     run grep -c "text-overflow\|nowrap" "$f"
     assert_output 0
   done
@@ -101,7 +106,7 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   assert_output --partial "next: evaluator"
 }
 
-@test "a gallery item whose output cannot be captured is listed under Does not work yet" {
+@test "a gallery item whose output cannot be captured has a screen that says No picture, and the first screen counts it" {
   settled --builders 1
   python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["gallery"].append({"title": "The missing page", "input": "Show the page", "screen": "text no-such-file.txt"}); json.dump(d, open(p, "w"))' "$D/criteria.json"
   python3 -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p)); s.pop("criteria_sha"); json.dump(s, open(p, "w"))' "$D/state.json"
@@ -109,9 +114,11 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   run cat "$D/jobs/g.r1.done"
   assert_output "1 of 2 captured"
   ap report
-  assert_equal "$(titles)" "What was built|The answer|The missing page|What was checked|Does not work yet|The run|"
-  run grep -A3 ": Does not work yet" "$D/REPORT.md"
-  assert_output --partial "- The missing page: no picture of this output could be taken"
+  assert_equal "$(titles)" "Start it|The answer|The missing page|What was checked|The run|"
+  run grep -A3 ": The missing page" "$D/REPORT.md"
+  assert_output --partial "- No picture"
+  run grep -A6 ": Start it" "$D/REPORT.md"
+  assert_output --partial "- Outputs without a picture: 1"
 }
 
 @test "a failed criterion is listed by its short line, and a discarded build adds nothing to the report" {
@@ -128,20 +135,19 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   run ap report
   assert_success
   run cat "$D/REPORT.md"
-  assert_output --partial "- Nothing is on main yet: no build has passed every check."
-  assert_output --partial "- The closest build passes 1 of 2 checks."
+  assert_output --partial "- On main: no (no build passed)"
+  assert_output --partial "- Closest build: 1 of 2 checks pass"
+  assert_output --partial "- Open notes: 1"
   assert_output --partial "- Fail: The answer file holds 42"
   assert_output --partial "- Pass: The who file names its maker"
   refute_output --partial "lights off"
-  refute_output --partial "Nothing known"
-  run grep -A4 ": Does not work yet" "$D/REPORT.md"
-  assert_output --partial "- The answer file holds 42"
-  assert_output --partial "- the closest build has no night mode"
+  # the closest build's not-done line is counted, not printed
+  refute_output --partial "night mode"
   run grep -nE '\bc[12]\b|\bb[12]\b|/wt/' "$D/REPORT.md"
   assert_failure
 }
 
-@test "the kept build's checker notes are listed, and the findings on a build the checker failed are not" {
+@test "the kept build's checker notes are counted, not printed, and the findings on a build the checker failed are not counted" {
   touch "$T/ctl/k1.fail" "$T/ctl/k2.note"
   settled --builders 2
   ap worktrees
@@ -153,10 +159,10 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   merged_from_here
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- the answer was not tried on paper"
+  assert_output --partial "- Open notes: 1"
+  refute_output --partial "not tried on paper"
   refute_output --partial "edited to pass"
   refute_output --partial "written by hand"
-  refute_output --partial "Nothing known"
 }
 
 @test "the last screen shows dollars, tokens, the three times and the builds, each beside the baseline run's" {
@@ -198,7 +204,7 @@ PY
   refute_output --partial "was"
 }
 
-@test "an older run's gallery screens are titled by the captured file and leave out the sentences all items share, and a long line splits after a clause" {
+@test "an older run's gallery screens are titled by the captured file and carry none of the criterion's sentences" {
   settled --builders 1
   # two screen criteria whose texts open with the same sentence; the first is longer than a screen, with one comma
   a="$(python3 -c 'print(" ".join("first%d" % i for i in range(1, 31)))')"
@@ -223,29 +229,22 @@ PY
   ap gallery
   run ap report
   assert_success
-  run python3 - "$D/REPORT.md" <<'PY'
-import re, sys
-s = open(sys.argv[1]).read()
-for part in re.split(r"^## ", s, flags=re.M)[1:]:
-    title, body = part.split("\n", 1)
-    if ": Output " in title:
-        print("gallery:", title.split(": ", 1)[1], "|", "plain" if "A plain text page." in body else "own")
-lines = s.splitlines()
-for i, l in enumerate(lines):
-    if l.startswith("- Continued: "):
-        prev = [x for x in lines[:i] if x.startswith("- ")][-1]
-        print("split after:", prev.split()[-1], "| goes on:", l.split()[2])
-PY
-  assert_line "gallery: Output 1: answer | own"
-  assert_line "gallery: Output 2: who | own"
-  assert_line "split after: first30, | goes on: second1"
-  # an older run has no input: its caption is what to look for
+  assert_equal "$(titles)" "Start it|Output 1: answer|Output 2: who|What was checked|The run|"
+  run cat "$D/REPORT.md"
+  refute_output --partial "plain text page"
+  refute_output --partial "first1"
+  refute_output --partial "Continued"
+  assert_output --partial "- Pass: Check 1"
+  assert_output --partial "- Pass: Check 2"
+  # an older run has no input: its gallery page is the title and the output
   run cat "$D/gallery/index.html"
-  assert_output --partial '<div class="lab">What to look for</div>'
+  assert_output --partial '<h2>Output 1: answer</h2>'
+  refute_output --partial 'What to look for'
   refute_output --partial '<div class="lab">Input</div>'
+  refute_output --partial 'plain text page'
 }
 
-@test "a run from before the new fields still reports: whole criterion text, its screen captures as the gallery" {
+@test "a run from before the new fields still reports: numbered checks, its screen captures as the gallery" {
   settled --builders 1
   # the criteria as an older run wrote them: no short, no gallery, a text longer than one screen
   long="$(python3 -c 'print(" ".join("word%d" % i for i in range(1, 91)))')"
@@ -269,9 +268,10 @@ PY
   run ap report
   assert_success
   run cat "$D/REPORT.md"
-  assert_output --partial "word1 "
-  assert_output --partial "word90"
-  assert_output --partial "- Pass: who.txt names the builder"
+  refute_output --partial "word1 "
+  refute_output --partial "names the builder"
+  assert_output --partial "- Pass: Check 1"
+  assert_output --partial "- Pass: Check 2"
   assert_output --partial "![output](gallery/1.png)"
   refute_output --partial "…"
   test "$(report_words "$D/REPORT.md")" -le 60

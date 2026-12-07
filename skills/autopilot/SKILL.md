@@ -28,9 +28,9 @@ For a question about a run, run one of these from the project root and relay the
 When one build has passed while others still build, `status` says `next: stop-others` and the rest end at once. When
 no build passes, `round` starts every branch from the build with the most criteria passed. A criterion marked
 `"model": true` runs up to 3 times and passes on 2. After the merge `gallery` captures the director's 1 to 4 gallery
-items on main into `gallery/index.html`, `report` writes at most 10 phone screens about the app (what it is and how to
-start it, the gallery, what was checked, what does not work yet, and the run's dollars, tokens and times beside
-`plans/auto/baseline.json` when present), and `evaluator` hands the pane to `evaluator "auto <run-id>"`.
+items on main into `gallery/index.html`, `report` writes at most 10 phone screens about the app with no written sentence
+(the start command, each gallery item's title and output, pass or fail per check, and the run's dollars, tokens and
+times beside `plans/auto/baseline.json` when present), and `evaluator` hands the pane to `evaluator "auto <run-id>"`.
 
 Files of a run: `DIRECTIVE.md`, `criteria.json` (only `passes` changes after the start), `state.json`, `ASSUMED.md`
 (refused actions and points settled without the user), `NOTDONE.md`, `JUDGE.md`, `REPORT.md`, `gallery/`, `checks/` (each
