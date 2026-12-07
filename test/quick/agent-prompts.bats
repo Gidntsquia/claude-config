@@ -101,6 +101,9 @@ labels() {
     echo "$s"
     if [ -e "$REPO/skills/run-agent/scripts/$s" ]; then
       test -x "$REPO/skills/run-agent/scripts/$s"
+    elif [ -e "$REPO/skills/autopilot/scripts/$s" ]; then
+      # the evaluator runs the unattended run's merge; skills/ links on every system
+      test -x "$REPO/skills/autopilot/scripts/$s"
     else
       in_tools "$s"
     fi
