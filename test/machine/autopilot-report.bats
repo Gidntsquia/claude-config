@@ -198,6 +198,49 @@ PY
   refute_output --partial "was"
 }
 
+@test "an older run's gallery screens are titled by the captured file and leave out the sentences all items share, and a long line splits after a clause" {
+  settled --builders 1
+  # two screen criteria whose texts open with the same sentence; the first is longer than a screen, with one comma
+  a="$(python3 -c 'print(" ".join("first%d" % i for i in range(1, 31)))')"
+  b="$(python3 -c 'print(" ".join("second%d" % i for i in range(1, 41)))')"
+  python3 - "$D/criteria.json" "$a, $b." <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d.pop("gallery")
+for c in d["criteria"]:
+    c.pop("short")
+d["criteria"][0]["screen"] = "text answer.txt"
+d["criteria"][0]["text"] = "A plain text page. The answer is 42 " + sys.argv[2]
+d["criteria"][1]["text"] = "A plain text page. It names the builder."
+json.dump(d, open(sys.argv[1], "w"))
+PY
+  python3 -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p)); s.pop("criteria_sha"); json.dump(s, open(p, "w"))' "$D/state.json"
+  built
+  ap judge
+  until_status 'next: merge'
+  ap merge
+  until_status 'next: report'
+  ap gallery
+  run ap report
+  assert_success
+  run python3 - "$D/REPORT.md" <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+for part in re.split(r"^## ", s, flags=re.M)[1:]:
+    title, body = part.split("\n", 1)
+    if ": Output " in title:
+        print("gallery:", title.split(": ", 1)[1], "|", "plain" if "A plain text page." in body else "own")
+lines = s.splitlines()
+for i, l in enumerate(lines):
+    if l.startswith("- Continued: "):
+        prev = [x for x in lines[:i] if x.startswith("- ")][-1]
+        print("split after:", prev.split()[-1], "| goes on:", l.split()[2])
+PY
+  assert_line "gallery: Output 1: answer | own"
+  assert_line "gallery: Output 2: who | own"
+  assert_line "split after: first30, | goes on: second1"
+}
+
 @test "a run from before the new fields still reports: whole criterion text, its screen captures as the gallery" {
   settled --builders 1
   # the criteria as an older run wrote them: no short, no gallery, a text longer than one screen

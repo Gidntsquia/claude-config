@@ -1571,9 +1571,10 @@ def pages(title, lines, limit=SCREEN_WORDS):
                 cur.append(" ".join(w))
                 used += len(w)
                 w = []
-            elif len(w) > room and free >= 8:   # longer than a whole screen: fill this one
-                cur.append(" ".join(w[:free]))
-                w = w[free:]
+            elif len(w) > room and free >= 8:   # longer than a whole screen: fill this one, ending on a clause
+                cut = clause_cut(w, free - 1)
+                cur.append(" ".join(w[:cut]))
+                w = ["Continued:"] + w[cut:]
                 used = limit
             if w:
                 out.append(cur)
@@ -1581,6 +1582,16 @@ def pages(title, lines, limit=SCREEN_WORDS):
     if cur or not out:
         out.append(cur)
     return [(title if i == 0 else f"{title} ({i + 1})", p) for i, p in enumerate(out)]
+
+
+def clause_cut(w, n):
+    """how many of the words w to keep on a full screen of n free words: up to the last sentence end, else the last
+    semicolon or colon, else the last comma, in the second half of the room; else n"""
+    for marks in (".!?", ";:", ","):
+        for i in range(min(n, len(w)), max(1, n // 2) - 1, -1):
+            if w[i - 1][-1] in marks:
+                return i
+    return n
 
 
 def fit(title, lines, room, more):
@@ -1650,8 +1661,16 @@ def report_gallery(run, st, items, rnd):
         for i, pic in enumerate(pics, 1):
             copies.append(os.path.join(d, f"{n}.png" if len(pics) == 1 else f"{n}-p{i}.png"))
             shutil.copy(pic, copies[-1])
-        recs.append({"title": f"Output {n}", "input": "", "pictures": copies, "error": "", "legacy": True,
-                     "about": c.get("short") or first_sentences(c["text"], INPUT_WORDS)})
+        shown = os.path.splitext(str(c["screen"]).split(None, 1)[-1])[0].replace("\\", "/").split("/")[-2:]
+        recs.append({"title": f"Output {n}: " + " ".join(shown).replace("-", " ").replace("_", " "), "input": "",
+                     "pictures": copies, "error": "", "legacy": True, "text": c["text"], "short": c.get("short")})
+    # a caption is the item's own sentences: those every item shares (the page layout) say nothing about it
+    sents = [re.split(r"(?<=[.!?])\s+", " ".join(str(r["text"]).split())) for r in recs]
+    common = set.intersection(*map(set, sents)) if len(recs) > 1 else set()
+    for r, ss in zip(recs, sents):
+        own = " ".join(x for x in ss if x not in common)
+        r["about"] = r.pop("short") or first_sentences(own if common else r["text"], INPUT_WORDS)
+        del r["text"]
     if recs:
         write_gallery(run, st, [dict(r, input=r["about"] or "A screen the run captured.") for r in recs])
     return recs
