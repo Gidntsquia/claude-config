@@ -34,8 +34,9 @@ of its subcommands prints one status line.
    has a `title`, the `input` (the text a person gives the app, 40 words at most) and a `screen` of the output, with
    `run` (a command that makes the output from that input) and `serve` where it needs them.
 7. Ask how many builders work in parallel: `3 (Recommended)`, `1`, `2`, `5`; any number from 1 to 5 is accepted.
-8. Write `plans/auto/<run-id>/DIRECTIVE.md`: the user's words quoted first, then what to build, what is out of
-   scope, and constraints. Write `plans/auto/<run-id>/criteria.json`:
+8. Write `plans/auto/<run-id>/DIRECTIVE.md`: under `## The user's words` their words as quoted bullets, the idea
+   itself first because the report prints that bullet as `Asked:`, then what to build, what is out of scope, and
+   constraints. Write `plans/auto/<run-id>/criteria.json`:
 
    ```
    {"criteria": [{"id": "c1", "text": "...", "short": "Adds two numbers", "check": "...", "passes": false},

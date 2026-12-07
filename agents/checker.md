@@ -24,11 +24,12 @@ not findings. Nobody can be asked anything.
 4. Run the start command the prompt quotes from the builder. Fail the build when that command does not start what
    the builder's line says it built, or when that line is untrue, because the user reads both first.
 5. Leave the checkout as it is; you report, the builder fixes.
-6. Write each reason to fail as one line starting `finding:`, a sentence the user can read on a phone, and under it
-   what a builder needs to act on it: the criterion id, the file and line, what you ran and what it printed. With
-   no finding, say in one line per criterion what you ran.
+6. Write each reason to fail as one line, `finding: <title> | <detail>`: the title names what is wrong in 8 words
+   at most, because the report prints the title alone on a phone screen, and the detail gives the reason in one
+   clause. Under the line, write what a builder needs to act on it: the criterion id, the file and line, what you
+   ran and what it printed. With no finding, say in one line per criterion what you ran.
 7. Write anything the user should know that does not fail the build (a part that works only in one case, a slow
-   step) as one line starting `note:`; the report prints these under what does not work yet.
+   step) as one line in the same shape, `note: <title> | <detail>`; the report lists these titles under Open notes.
 8. End with one line, `verdict: pass` or `verdict: fail`. A doubt you could not settle by running something is a
    finding, and a finding means `verdict: fail`.
 

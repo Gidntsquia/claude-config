@@ -120,7 +120,7 @@ teardown() { ap_teardown; }
   built
   ap round
   run cat "$D/findings/b1.r1.md"
-  assert_output --partial "1. the check was edited to pass"
+  assert_output --partial "1. Check edited to pass | c1, the check was edited to pass"
   assert_output --partial "2. who.txt was written by hand"
   assert_output --partial "Begin with finding 1,"
   run grep -h "Begin with finding" "$D/findings/b2.r1.md" "$D/findings/b3.r1.md"
@@ -174,7 +174,7 @@ teardown() { ap_teardown; }
 @test "a check that asks a model passes when it fails once in three runs and fails when it fails twice" {
   ap init
   D="$P/plans/auto/$(ls plans/auto)"
-  echo x > "$D/DIRECTIVE.md"
+  echo '- "x"' > "$D/DIRECTIVE.md"
   crit() {
     cat > "$D/criteria.json" <<J
 {"criteria": [{"id": "c1", "text": "the model agrees", "short": "The model agrees", "model": true, "passes": false,
@@ -228,7 +228,7 @@ J
 @test "validate refuses a criterion without a short line of 60 characters and a run without 1 to 4 gallery items" {
   ap init
   D="$P/plans/auto/$(ls plans/auto)"
-  echo x > "$D/DIRECTIVE.md"
+  echo '- "x"' > "$D/DIRECTIVE.md"
   crit() { printf '{"criteria": [{"id": "c1", "text": "runs", %s "check": "true", "passes": false}]%s}\n' "$1" "$2" > "$D/criteria.json"; }
   item='{"title": "A lab", "input": "grade 7 lab on cells", "screen": "html out/lab.html"}'
   crit '' ", \"gallery\": [$item]"
@@ -257,10 +257,23 @@ J
   assert_output --partial "gallery: 1 item"
 }
 
+@test "validate refuses a directive that quotes none of the user's words, which the report prints as Asked" {
+  ap init
+  D="$P/plans/auto/$(ls plans/auto)"
+  echo '{"criteria": [{"id": "c1", "text": "runs", "short": "It runs", "check": "true", "passes": false}], "gallery": [{"title": "a", "input": "b", "screen": "text x"}]}' > "$D/criteria.json"
+  echo "Make it run." > "$D/DIRECTIVE.md"
+  run ap validate
+  assert_failure
+  assert_output --partial "DIRECTIVE.md quotes none of the user's words"
+  printf '## The user'"'"'s words\n\n- "Make it run"\n' > "$D/DIRECTIVE.md"
+  run ap validate
+  assert_success
+}
+
 @test "try prints the allow rule while the user's settings do not hold it, so a refused start has an answer" {
   ap init
   D="$P/plans/auto/$(ls plans/auto)"
-  echo x > "$D/DIRECTIVE.md"
+  echo '- "x"' > "$D/DIRECTIVE.md"
   echo '{"criteria": [{"id": "c1", "text": "runs", "short": "It runs", "check": "true", "passes": false}], "gallery": [{"title": "a", "input": "b", "screen": "text x"}]}' > "$D/criteria.json"
   run ap try
   assert_success
@@ -321,7 +334,7 @@ J
 @test "a criterion without a check or a screen capture is refused, and start needs a clean try" {
   ap init
   D="$P/plans/auto/$(ls plans/auto)"
-  echo x > "$D/DIRECTIVE.md"
+  echo '- "x"' > "$D/DIRECTIVE.md"
   G='"gallery": [{"title": "a", "input": "b", "screen": "text made"}]'
   echo '{"criteria": [{"id": "c1", "text": "looks good", "short": "Looks good", "passes": false}], '"$G"'}' > "$D/criteria.json"
   run ap validate

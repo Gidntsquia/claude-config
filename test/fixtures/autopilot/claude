@@ -4,9 +4,9 @@
 # that job:
 #   limit  answer as at the usage limit and exit 1      hang   print one line and never end
 #   crash  exit 3 with no result                        bad    (builder) build something that fails c1
-#   worse  (builder) build something that fails c1, c2  fail   (checker) two finding lines and verdict: fail
+#   worse  (builder) build something that fails c1, c2  fail   (checker) a titled and an untitled finding, verdict: fail
 #   noline (checker, judge) end without the closing line
-#   note   (checker) a note line and verdict: pass      notdone (builder) holds a line recorded as not done
+#   note   (checker) a titled note and verdict: pass     notdone (builder) holds a line recorded as not done
 #   bare   (builder) run finish without --what and --start
 # "$FAKE_CTL/keep" names the build the judge keeps (default b2); <job>.denials is a JSON list of refused actions.
 agent="" prompt=""
@@ -47,11 +47,11 @@ case "$agent" in
     result "built and finished" ;;
   checker)
     if once noline; then result "looked at it"
-    elif once fail; then result "finding: the check was edited to pass
+    elif once fail; then result "finding: Check edited to pass | c1, the check was edited to pass
 finding: who.txt was written by hand
 verdict: fail"
     elif once note; then result "read the diff and ran the checks again
-note: the answer was not tried on paper
+note: Paper not tried | the answer was not tried on paper
 verdict: pass"
     else result "read the diff and ran the checks again
 verdict: pass"; fi ;;

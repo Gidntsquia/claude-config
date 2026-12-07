@@ -30,6 +30,7 @@ import signal
 import struct
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.request
@@ -44,7 +45,8 @@ LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|out of (extra )
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCREEN_RE = re.compile(r"^(url|html|md|text) \S")
 ALLOW_RULE = "Bash(~/.claude/skills/autopilot/scripts/autopilot.sh:*)"
-SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREEN_WORDS, SCREENS_MAX = 60, 25, 40, 60, 10
+SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREENS_MAX, TITLE_WORDS = 60, 25, 40, 10, 8
+SCREEN_H = 844   # one phone screen, css px
 HEADLESS = ["--permission-mode", "auto", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
 
 for _s in (sys.stdout, sys.stderr):
@@ -1147,6 +1149,9 @@ def cmd_validate(a):
         die(f"criteria: invalid: {err}")
     if not read(os.path.join(run, "DIRECTIVE.md")).strip():
         die("criteria: invalid: DIRECTIVE.md is missing or empty")
+    if not idea(run):
+        die("criteria: invalid: DIRECTIVE.md quotes none of the user's words; under `## The user's words` the first bullet "
+            "is their idea in double quotes (the report prints it as Asked)")
     not_false = [c["id"] for c in items if c["passes"]]
     if not_false and not load(run).get("base"):
         die(f"criteria: invalid: passes starts false ({', '.join(not_false)})")
@@ -1539,46 +1544,61 @@ def cmd_evaluator(a):
 # ------------------------------------------------------------------------------------------------ the report
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>{name} - {k} of {n}</title><style>
-html,body{{margin:0;padding:0;width:390px;height:844px;overflow:hidden;background:#fff;color:#111;
+html,body{{margin:0;padding:0;width:390px;background:#fff;color:#111;
 font:18px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}}
-body{{display:flex;flex-direction:column}}
 .bar{{background:#1f3a5f;color:#fff;font-weight:700;font-size:19px;padding:14px 16px}}
 h1{{font-size:27px;line-height:1.2;margin:22px 16px 14px}}
 p{{margin:0 16px 13px;overflow-wrap:anywhere}}
 .ok h1{{color:#0a6b2b}}.bad h1{{color:#b00020}}
-.pic{{flex:1;min-height:0;margin-top:6px;border-top:2px solid #1f3a5f;overflow:hidden}}
+.pic{{margin-top:6px;border-top:2px solid #1f3a5f;overflow:hidden}}
 .pic img{{display:block;width:100%}}
+.pic+p{{margin-top:10px}}
 </style></head><body class="{cls}"><div class="bar">{name} - {k} of {n}</div><h1>{title}</h1>
 {lines}
 </body></html>
 """
+PIC_TOP, MORE_H = 8, 48   # css px over a screen's picture (margin and rule), and of the More line under it
 
 
-def words(text):
-    return len(str(text).split())
+# How tall PAGE draws a thing, in css px, never under what a browser gives it: the characters per row are fewer than
+# fit, so a screen filled by these numbers is at most one phone screen. cmd_report checks the picture that comes back.
+def rows(text, per):
+    return max(1, len(textwrap.wrap(str(text), per)))
 
 
-def pages(title, lines, limit=SCREEN_WORDS):
-    """split lines into screens of at most `limit` words, the title counted; a line too long for one screen goes on
-    at a word boundary on the next. Nothing is cut."""
-    out, cur, used = [], [], words(title) + 1
-    room = limit - used
+def bar_h(name):
+    return 28 + 26 * rows(f"{name} - {SCREENS_MAX} of {SCREENS_MAX}", 26)
+
+
+def title_h(title):
+    return 36 + 33 * rows(title, 18)
+
+
+def line_h(line):
+    return 13 + 25 * rows(line, 32)
+
+
+def pages(title, lines, top):
+    """split lines into screens no taller than a phone screen (`top`: the banner's height), between lines; a line
+    taller than a whole screen goes on, after a clause, on the next. Nothing is cut."""
+    room = SCREEN_H - top - title_h(title + " (9)")
+    out, cur, used = [], [], 0
     for line in lines:
-        w = str(line).split()
-        while w:
-            free = limit - used
-            if len(w) <= free:
-                cur.append(" ".join(w))
-                used += len(w)
-                w = []
-            elif len(w) > room and free >= 8:   # longer than a whole screen: fill this one, ending on a clause
-                cut = clause_cut(w, free - 1)
+        line = " ".join(str(line).split())
+        while line:
+            h = line_h(line)
+            if used + h <= room:
+                cur.append(line)
+                used += h
+                break
+            free = (room - used - 13) // 25   # rows left on this screen
+            if h > room and free >= 3:   # taller than a whole screen: fill this one, ending on a clause
+                w = line.split()
+                cut = clause_cut(w, max(1, len(" ".join(textwrap.wrap(line, 32)[:free]).split()) - 1))
                 cur.append(" ".join(w[:cut]))
-                w = ["Continued:"] + w[cut:]
-                used = limit
-            if w:
-                out.append(cur)
-                cur, used = [], words(title) + 1
+                line = " ".join(["Continued:"] + w[cut:])
+            out.append(cur)
+            cur, used = [], 0
     if cur or not out:
         out.append(cur)
     return [(title if i == 0 else f"{title} ({i + 1})", p) for i, p in enumerate(out)]
@@ -1594,14 +1614,60 @@ def clause_cut(w, n):
     return n
 
 
-def fit(title, lines, room, more):
-    """pages(), held to `room` screens: the lines that do not fit become one closing line, more(count)"""
-    got = pages(title, lines)
+def fit(title, lines, room, more, top, tail=()):
+    """pages() of lines then tail, held to `room` screens: the lines that do not fit become one line, more(count),
+    above the tail"""
+    tail = list(tail)
+    got = pages(title, lines + tail, top)
     keep = len(lines)
     while len(got) > room and keep > 0:
         keep -= 1
-        got = pages(title, lines[:keep] + [more(len(lines) - keep)])
+        got = pages(title, lines[:keep] + [more(len(lines) - keep)] + tail, top)
     return got
+
+
+def idea(run):
+    """the user's idea in their words: the first quoted text of the first bullet under DIRECTIVE.md's "The user's
+    words"; in a directive without that heading, its first quoted text"""
+    text = read(os.path.join(run, "DIRECTIVE.md"))
+    m = re.search(r"(?im)^#+\s*The user[’']s words\s*$", text)
+    if m:
+        text = re.split(r"(?m)^#+\s", text[m.end():], 1)[0]
+        b = re.search(r"(?ms)^\s*[-*]\s+(.*?)(?=^\s*[-*]\s|\Z)", text)
+        text = b.group(1) if b else text
+    q = re.search(r'["“]([^"”]+)["”]', " ".join(text.split()))
+    return q.group(1).strip() if q else ""
+
+
+def titled(line):
+    """the title a checker opened a finding or note with (`<title> | <detail>`, TITLE_WORDS words at most), or ''"""
+    head, sep, rest = str(line).partition(" | ")
+    head = " ".join(head.split())
+    return head if sep and rest.strip() and 1 <= len(head.split()) <= TITLE_WORDS else ""
+
+
+def output_fit(pics, room):
+    """(css px of the output's first picture to show, whether the output goes on below that) for a screen with
+    `room` css px left. The capture tool measured where the output may end without slicing a line or a table row
+    (<n>.cuts.json beside the picture); a capture without those numbers ends where the room does."""
+    first = pics[0]
+    try:
+        w, h = (int(x) for x in png_size(first).split("x"))
+    except ValueError:
+        return room, False
+    part = h * 390.0 / w
+    try:
+        m = json.loads(read(re.sub(r"(-p\d+)?\.png$", "", first) + ".cuts.json", "{}"))
+    except ValueError:
+        m = {}
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    m = m if isinstance(m, dict) else {}
+    total = m["height"] if num(m.get("height")) else part
+    if len(pics) == 1 and total <= room:
+        return min(part, total), False
+    avail = min(room - MORE_H, part)
+    ends = [c for c in (m.get("cuts") if isinstance(m.get("cuts"), list) else []) if num(c) and 0 < c <= avail]
+    return (max(ends) if ends else avail), True
 
 
 def scrubber(run, st, items):
@@ -1652,7 +1718,7 @@ def report_gallery(run, st, items, rnd):
             copies.append(os.path.join(d, f"{n}.png" if len(pics) == 1 else f"{n}-p{i}.png"))
             shutil.copy(pic, copies[-1])
         shown = os.path.splitext(str(c["screen"]).split(None, 1)[-1])[0].replace("\\", "/").split("/")[-2:]
-        recs.append({"title": f"Output {n}: " + " ".join(shown).replace("-", " ").replace("_", " "), "input": "",
+        recs.append({"title": f"Output {n}: " + " ".join(shown).replace("-", " ").replace("_", " "), "input": "not recorded",
                      "pictures": copies, "error": "", "legacy": True})
     if recs:
         write_gallery(run, st, recs)
@@ -1660,52 +1726,74 @@ def report_gallery(run, st, items, rnd):
 
 
 def screens(run, st):
-    """the report as (title, lines, class, picture) screens, with no written sentence on any: the start command and
-    the count of checks; one per gallery item (its title and the real output); pass or fail per check; the run's
-    numbers. SCREENS_MAX screens, SCREEN_WORDS words each."""
+    """the report as (title, lines, class, picture, css px of it shown) screens, every line `Label: value` and no
+    written sentence but the user's own idea, quoted: the app (asked, start, on main, checks); one per gallery item
+    (title, input, the real output as far as whole lines fit); fail or pass per check; the open notes by title; the
+    run's numbers. SCREENS_MAX screens, each at most one phone screen."""
     items, _ = criteria(run)
+    for c in items:   # the report names a check by its short title and has no other name for it
+        if not " ".join(str(c.get("short") or "").split()):
+            die(f"report: {c['id']} has no short in criteria.json (the title the report prints for a check, {SHORT_MAX} characters at most)")
+    asked = idea(run)
+    if not asked:
+        die("report: DIRECTIVE.md quotes none of the user's words (the first bullet under `## The user's words`, in double quotes)")
     rnd = st.get("round", 1)
     target = st.get("target", "main")
     merged = st.get("merged")
     kept = st.get("kept") or read(jf(run, "j", rnd, "done")).strip()
     scrub = scrubber(run, st, items)
+    top = bar_h(os.path.basename(st["project"]))
     if merged:
         kn = int(kept[1:])
         res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"main.r{rnd}.json"), "[]"))}
     else:   # nothing merged: the build that came closest speaks for the run
         kn = int(kept[1:]) if kept else best_build(run, st, rnd)[0]
         res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.r{rnd}.json"), "[]"))}
-    # a check's name is its short title; a run from before that field has only sentences, so its checks are numbered
-    name = lambda i, c: scrub(c["short"]) if c.get("short") else f"Check {i}"  # noqa: E731
     ok = lambda c: bool(res.get(c["id"], {}).get("pass"))  # noqa: E731
     n_pass = sum(1 for c in items if ok(c))
     gal = report_gallery(run, st, items, rnd)
-
-    # what the kept build's checker and the run left open, as a count: the lines themselves are in the run's files
-    notes = (len(checker_lines(run, kn, rnd, "finding")) + len(checker_lines(run, kn, rnd, "note"))) if kn else 0
-    for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
-        m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
-        notes += bool(m and m.group(1) in ("orchestrator", f"b{kn}"))
     no_pic = sum(1 for g in gal if not g["pictures"])
 
-    # 1: the start command and where the app stands
-    says = build_says(run, kn, rnd) if kn else {}
+    # what the kept build's checker and the run left open: the titles; a line without a title is counted
+    titles, untitled, not_done = [], 0, 0
+    for word, label in (("finding", "Finding"), ("note", "Note")):
+        for line in (checker_lines(run, kn, rnd, word) if kn else []):
+            if titled(line):
+                titles.append(f"{label}: {scrub(titled(line))}")
+            else:
+                untitled += 1
+    for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
+        m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
+        not_done += bool(m and m.group(1) in ("orchestrator", f"b{kn}"))
+    counts = ([f"Untitled notes: {untitled}"] if untitled else []) + ([f"Not-done lines: {not_done}, NOTDONE.md"] if not_done else [])
+
+    # 1: what was asked for, the start command and where the app stands
+    start = " ".join(str((build_says(run, kn, rnd) if kn else {}).get("start") or "").split())
+    first = [f'Asked: "{asked}"']
     if merged:
-        first = ["Start: " + (says.get("start") or "not recorded"), f"On {target}: yes", f"Checks: {n_pass} of {len(items)} pass"]
+        if not start:
+            die(f"report: the kept build recorded no start command ({os.path.relpath(jf(run, f'b{kn}', rnd, 'what.json'), run)}: "
+                '{"what": ..., "start": ...})')
+        first += [f"Start: {start}", f"On {target}: yes", f"Checks: {n_pass} of {len(items)} pass"]
     else:
         mdone = read(jf(run, "m", rnd, "done")).strip()
         why = "merge waiting" if mdone.startswith("blocked") else "merge undone" if mdone.startswith("undone") else "no build passed"
-        first = [f"On {target}: no ({why})", f"Closest build: {n_pass} of {len(items)} checks pass"]
+        first += ([f"Start: {start}"] if start else []) + [f"On {target}: no ({why})", f"Closest build: {n_pass} of {len(items)} checks pass"]
     if no_pic:
         first.append(f"Outputs without a picture: {no_pic}")
-    if notes:
-        first.append(f"Open notes: {notes}")
-    clean = merged and n_pass == len(items) and not no_pic and not notes
-    out = [("Start it", first, "ok" if clean else "bad", "")]
+    clean = merged and n_pass == len(items) and not no_pic and not titles and not counts
+    out = [(t, l, "ok" if clean else "bad", "", 0) for t, l in pages("The app", first, top)]
 
-    # one screen per gallery item: its title and the top of the real output
-    for g in gal:
-        out.append((scrub(g["title"]), [] if g["pictures"] else ["No picture"], "", g["pictures"][0] if g["pictures"] else ""))
+    # one screen per gallery item: its title, its input, then the real output down to the last whole line that fits
+    for n, g in enumerate(gal, 1):
+        title = scrub(g["title"])
+        lines = ["Input: " + (" ".join(str(g.get("input") or "").split()) or "not recorded")]
+        if not g["pictures"]:
+            out.append((title, lines + ["Output: no picture"], "", "", 0))
+            continue
+        room = SCREEN_H - top - title_h(title) - sum(line_h(l) for l in lines) - PIC_TOP
+        show, more = output_fit(g["pictures"], room)
+        out.append((title, lines + ([f"More: gallery item {n}"] if more else []), "", g["pictures"][0], show))
 
     # the run: cost and time, beside the baseline run's when the project has one
     fig = figures(run, st)
@@ -1721,11 +1809,16 @@ def screens(run, st):
                f"Asking you: {span(fig['asking_s'])}{was('asking_s', span)}", f"Waiting: {span(fig['waiting_s'])}{was('waiting_s', span)}",
                f"Working: {span(fig['working_s'])}{was('working_s', span)}", builds]
 
-    numbered = list(enumerate(items, 1))
-    checked = [f"Fail: {name(i, c)}" for i, c in numbered if not ok(c)] + [f"Pass: {name(i, c)}" for i, c in numbered if ok(c)]
-    room = max(1, SCREENS_MAX - 2 - len(gal))
-    out += [(t, l, "bad" if n_pass < len(items) else "", "") for t, l in fit("What was checked", checked, room, lambda n: f"+ {n} more pass")]
-    out.append(("The run", the_run, "", ""))
+    failed = [f"Fail: {scrub(c['short'])}" for c in items if not ok(c)]
+    checked = (failed or ["Fail: none"]) + [f"Pass: {scrub(c['short'])}" for c in items if ok(c)]
+    left = SCREENS_MAX - len(out) - 1   # screens for the checks and the open notes
+    checks = fit("What was checked", checked, max(1, left - 1), lambda n: f"More checks: {n}, criteria.json", top)
+    notes = fit("Open notes", titles, max(1, left - len(checks)), lambda n: f"More notes: {n}", top, counts)
+    if not titles and not counts:
+        notes = [("Open notes", ["Open notes: none"])]
+    out += [(t, l, "bad" if failed else "", "", 0) for t, l in checks]
+    out += [(t, l, "bad" if titles or counts else "", "", 0) for t, l in notes]
+    out.append(("The run", the_run, "", "", 0))
     return out, fig
 
 
@@ -1735,31 +1828,36 @@ def cmd_report(a):
     tool = phone_shot()
     if not tool:
         die("report: phone-shot.sh is not installed, no screens made")
+    scr, fig = screens(run, st)
     if st.get("merged") and not st.get("reported_at"):
         legacy = os.path.join(run, "REPORT.md")   # a run reported before this field: its first report's time
         st["reported_at"] = os.path.getmtime(legacy) if os.path.exists(legacy) and st.get("reported") else time.time()
     d = os.path.join(run, "report")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    scr, fig = screens(run, st)
     name = os.path.basename(st["project"])
     pngs, text, wrong = [], [], []
-    for i, (title, lines, cls, pic) in enumerate(scr, 1):
+    for i, (title, lines, cls, pic, show) in enumerate(scr, 1):
         page = os.path.join(d, f"{i:02d}.html")
-        body = "\n".join(f"<p>{html.escape(l)}</p>" for l in lines)
+        over = [l for l in lines if not l.startswith("More: ")] if pic else lines   # the More line stands under the output
+        body = "\n".join(f"<p>{html.escape(l)}</p>" for l in over)
         if pic:
-            body += f'\n<div class="pic"><img src="../gallery/{html.escape(os.path.basename(pic))}" alt="output"></div>'
+            body += (f'\n<div class="pic" style="height:{show:g}px"><img src="../gallery/{html.escape(os.path.basename(pic))}" alt="output"></div>'
+                     + "".join(f"\n<p>{html.escape(l)}</p>" for l in lines if l.startswith("More: ")))
         write(page, PAGE.format(name=html.escape(name), k=i, n=len(scr), cls=cls, title=html.escape(title), lines=body))
         base = os.path.join(d, f"{i:02d}")
         r = subprocess.run([tool, base, "html", page], capture_output=True, text=True)
         got = sorted(glob.glob(base + "*.png"))
-        if r.returncode != 0 or len(got) != 1:
+        if r.returncode != 0 or not got:
             die(f"report: no picture of screen {i}: {' '.join((r.stdout + r.stderr).split())[-300:] or 'nothing printed'}")
+        if os.path.exists(base + ".cuts.json"):
+            os.remove(base + ".cuts.json")
         pngs.append(got[0])
-        if png_size(got[0]) != "780x1688":
-            wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}")
-        links = f"![screen {i}](report/{i:02d}.png)" + (f"\n\n![output](gallery/{os.path.basename(pic)})" if pic else "")
-        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "".join(f"- {l}\n" for l in lines) + ("\n" if lines else "") + f"{links}\n")
+        w, _, h = png_size(got[0]).partition("x")
+        if len(got) != 1 or w != "780" or not h.isdigit() or int(h) > 2 * SCREEN_H:
+            wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}" + (f" in {len(got)} parts" if len(got) != 1 else ""))
+        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "".join(f"- {l}\n" for l in lines) + ("\n" if lines else "")
+                    + f"![screen {i}](report/{i:02d}.png)\n")
     write(os.path.join(d, "screens.txt"), "\n".join(pngs) + "\n")
     write(os.path.join(run, "REPORT.md"), f"# {name}\n\n" + "\n".join(text))
     st["figures"] = fig
@@ -1767,9 +1865,9 @@ def cmd_report(a):
         st["reported"] = True
     save(run, st)
     if wrong:
-        die(f"report: {len(pngs)} screens, but not 780x1688: {', '.join(wrong)}")
-    say(f"report: {len(pngs)} screens of 780x1688 (list in report/screens.txt), text in REPORT.md; {money(fig['dollars'])}, "
-        f"{count(fig['tokens'])} tokens; next: cleanup")
+        die(f"report: {len(pngs)} screens, but not one picture 780 px wide and at most {2 * SCREEN_H} tall: {', '.join(wrong)}")
+    say(f"report: {len(pngs)} screens, each 780 px wide and as tall as its lines (list in report/screens.txt), text in REPORT.md; "
+        f"{money(fig['dollars'])}, {count(fig['tokens'])} tokens; next: cleanup")
 
 
 def main():

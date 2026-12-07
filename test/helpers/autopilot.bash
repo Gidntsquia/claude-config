@@ -52,7 +52,7 @@ ap() {
 settled() {
   ap init >/dev/null || return 1
   D="$P/plans/auto/$(ls "$P/plans/auto")"
-  echo "Make answer.txt hold 42." > "$D/DIRECTIVE.md"
+  printf '# Directive\n\n## The user'"'"'s words\n\n- "Make answer.txt hold 42, and\n  say who made it"\n- Builders: "3"\n\n## What to build\n\nMake answer.txt hold 42.\n' > "$D/DIRECTIVE.md"
   cat > "$D/criteria.json" <<'J'
 {"criteria": [
  {"id": "c1", "text": "answer.txt holds 42", "short": "The answer file holds 42", "check": "test \"$(cat answer.txt)\" = 42 && test -e block && exit 1; test \"$(cat answer.txt)\" = 42", "passes": false},
@@ -77,16 +77,9 @@ merged() {
   ap gallery >/dev/null && until_status 'next: report'
 }
 
-# report_words: the largest number of words on one screen of REPORT.md (title and lines, picture links left out).
-report_words() {
-  python3 -c 'import re, sys
-most, n = 0, 0
-for line in open(sys.argv[1], encoding="utf-8"):
-    if line.startswith("## "):
-        most, n = max(most, n), len(re.sub(r"^## \d+ of \d+: ", "", line).split())
-    elif line.startswith("- "):
-        n += len(line[2:].split())
-print(max(most, n))' "$1"
+# label_lines <REPORT.md>: fails, printing them, when a bullet is not `Label: value`.
+label_lines() {
+  if grep -n '^- ' "$1" | grep -vE '^[0-9]+:- [A-Z][A-Za-z -]*: .+'; then return 1; fi
 }
 
 # built: worktrees made, every builder finished and checked.

@@ -26,7 +26,7 @@ checkout, and one passing build is merged. Nobody can be asked anything; the use
    installed packages out of the commit.
 6. When an action is refused or a point is open, pick the reading closest to the directive, go on, and record it with
    the prompt's `assume "<what you did and why>"` command. A part of the directive you leave unbuilt is recorded with
-   `assume "<what is missing>" --not-done`, so the user reads it in the report under what does not work yet.
+   `assume "<what is missing>" --not-done`, so the report counts it for the user under Open notes.
 7. Commit, then run the prompt's `finish --what "<what you built>" --start "<command>"`: `--what` is 25 words at
    most in the user's words, `--start` the one command that starts what you built from the top of the project.
    The user reads both first, and the checker runs the command and fails a build where either is untrue.

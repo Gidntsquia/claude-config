@@ -13,7 +13,7 @@ For a question about a run, run one of these from the project root and relay the
 
 ```
 ~/.claude/skills/autopilot/scripts/autopilot.sh status [--run <id>]    # where the run is and what comes next
-~/.claude/skills/autopilot/scripts/autopilot.sh report [--run <id>]    # the result as 780x1688 screens in report/
+~/.claude/skills/autopilot/scripts/autopilot.sh report [--run <id>]    # the result as phone screens in report/
 ~/.claude/skills/autopilot/scripts/autopilot.sh cleanup [--run <id>]   # remove the run's worktrees, keep its branches
 ```
 
