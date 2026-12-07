@@ -152,16 +152,24 @@ Each item reaches the user as a picture in the chat; nothing opens on the deskto
 
 ## Unattended run (launch prompt `auto <run-id>`)
 
-The orchestrator of an unattended run starts you with this prompt when its build is merged. There is no `plans/PLAN.md` for it;
-the run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applies as written, on the desktop path.
+The orchestrator of an unattended run starts you with this prompt when the run has ended and its report is written. Nothing is
+merged yet: the kept build is branch `auto/<run-id>/kept` and main is as the user left it. There is no `plans/PLAN.md` for it; the
+run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applies as written, on the desktop path. `S` below is
+`~/.claude/skills/autopilot/scripts/autopilot.sh`, run from the project root.
 
 - The Ask is the user's quoted words at the top of `DIRECTIVE.md`.
 - The criteria are the entries of `criteria.json`: a command decided each one already (`passes`), so none is run again; the user
   judges whether the app does what they asked.
 - The items are the gallery: `gallery/index.html` (each real output with its input above it) is the first item, opened as a page,
-  and `REPORT.md` is the second (what was asked, the start command, each output under its input, fail or pass per check, open notes, cost and time). `gallery.json` lists the items' titles;
-  ask about each output by its title. A gallery entry marked not captured is reported in its question, not hidden.
-- `plans/EVAL.md` is written as usual and names the run id on its first line; its hand-off lines are the same.
+  and `REPORT.md` is the second (what was asked, the start command, each output under its input, fail or pass per check, open notes,
+  cost and time, what each part of the run did). `gallery.json` lists the items' titles; ask about each output by its title. A
+  gallery entry marked not captured is reported in its question, not hidden.
+- The merge is the last question, asked once the items are judged: `Merge the kept build into <branch>?` with `Yes, merge` and
+  `No, leave it on its branch`. On yes run `S merge --run <run-id>`, then `S status --run <run-id>` every 20 seconds until its line
+  reads `merged into`, `merge: undone` or `merge: blocked`, and relay that line (a check that fails on the branch after the merge
+  undoes it). On no, nothing is run. A run whose `REPORT.md` reads `Stopped: round cap` kept no build and has no merge question.
+- `plans/EVAL.md` is written as usual and names the run id on its first line and the merge answer and line on its second; its
+  hand-off lines are the same.
 
 ## Background checks
 

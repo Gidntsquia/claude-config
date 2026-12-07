@@ -152,7 +152,7 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   assert_output --partial "- Stopped: round cap, phase 1"
   assert_output --partial "- On main: no (round cap)"
   assert_output --partial "- Merge: none"
-  assert_output --partial "- Phase 1: rounds 2, best b2, set aside b1: 0 of 2, round 2 from b2"
+  assert_output --partial "- Phase 1: rounds 2, best b1, set aside b2: 1 of 2, round 2 from b2"
   run ap merge
   assert_failure
   test ! -e answer.txt
