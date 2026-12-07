@@ -1965,8 +1965,9 @@ def count(n):
     return f"{n / 1e6:.2f} million" if n >= 1e6 else f"{int(n):,}"
 
 
-def report_gallery(run, st, items, rnd):
-    """the gallery items as records; for a run from before the gallery existed, its first 4 screen captures"""
+def report_gallery(run, st, items, rnd, label):
+    """the gallery items as records; for a run without gallery items, the first 4 screen captures of its checks
+    (`label` names whose: the kept build's, or main's after the merge)"""
     try:
         recs = json.loads(read(os.path.join(run, "gallery", "gallery.json"), ""))
         if isinstance(recs, list) and recs:
@@ -1979,7 +1980,7 @@ def report_gallery(run, st, items, rnd):
     recs = []
     d = os.path.join(run, "gallery")
     for c in items:
-        pics = sorted(glob.glob(os.path.join(run, "results", f"main.r{rnd}.{c['id']}*.png")), key=natural)
+        pics = sorted(glob.glob(os.path.join(run, "results", f"{label}.r{rnd}.{c['id']}*.png")), key=natural)
         if not c.get("screen") or not pics or len(recs) == 4:
             continue
         os.makedirs(d, exist_ok=True)
@@ -2072,7 +2073,7 @@ def screens(run, st, against=""):
     res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", res_file), "[]"))}
     ok = lambda c: bool(res.get(c["id"], {}).get("pass"))  # noqa: E731
     n_pass = sum(1 for c in items if ok(c))
-    gal = report_gallery(run, st, items, rnd)
+    gal = report_gallery(run, st, items, rnd, "main" if merged else f"b{kn}")
     no_pic = sum(1 for g in gal if not g["pictures"])
 
     # what is open on that build, and what its checker left with the builder's reason: the titles

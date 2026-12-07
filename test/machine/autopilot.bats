@@ -23,7 +23,7 @@ size() { python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print
   # an output of 200 numbered lines: far taller than the room under its screen's title and input
   python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["gallery"][0].update(run="seq 1 200 > long.txt", screen="text long.txt"); json.dump(d, open(p, "w"))' "$D/criteria.json"
   python3 -c 'import json, sys; p = sys.argv[1]; s = json.load(open(p)); s.pop("criteria_sha"); json.dump(s, open(p, "w"))' "$D/state.json"
-  merged
+  finished
   run ap report
   assert_success
   assert_output --partial "5 screens, each 780 px wide"

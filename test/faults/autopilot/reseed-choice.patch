@@ -1,0 +1,12 @@
+The round's best build is chosen by its checks and its number, with the open findings left out.
+--- a/skills/autopilot/scripts/autopilot.py
++++ b/skills/autopilot/scripts/autopilot.py
+@@ -1706,7 +1706,7 @@
+             r = json.loads(read(os.path.join(run, "results", f"b{k}.r{rnd}.json"), ""))
+         except ValueError:
+             continue
+-        ranked.append((-passed(r), len(open_findings(findings(run, k, rnd))), k))
++        ranked.append((-passed(r), k))
+     return min(ranked)[2] if ranked else 0
+ 
+ 

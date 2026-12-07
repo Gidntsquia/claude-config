@@ -42,10 +42,10 @@ teardown() { ap_teardown; }
   ap check all
   until_status 'next: judge'
   ap judge
-  until_status 'next: merge'
-  ap merge
+  until_status 'next: phase'
+  ap phase
   until_status 'next: gallery'
-  assert_equal "$(cat answer.txt)" 42
+  assert_equal "$(git show "auto/$(basename "$D")/kept:answer.txt")" 42
 }
 
 @test "a new orchestrator continues from the run's files and repeats no finished step" {
@@ -64,11 +64,19 @@ teardown() { ap_teardown; }
   assert_equal "$(grep -c ' builder ' "$T/ctl/calls")" 3
   assert_equal "$(grep -c ' checker ' "$T/ctl/calls")" 3
   ap judge
-  until_status 'next: merge'
+  until_status 'next: phase'
   run ap judge
   assert_output --partial "already"
-  ap merge
+  ap phase
   until_status 'next: gallery'
+  run ap phase
+  assert_output --partial "already done"
+  ap gallery
+  until_status 'next: report'
+  ap report
+  # the user's yes
+  ap merge
+  until_status 'merged into main'
   run ap merge
   assert_output --partial "already done"
   assert_equal "$(git log --oneline | grep -c 'merge b')" 1
@@ -86,8 +94,8 @@ teardown() { ap_teardown; }
   ap check all
   until_status 'next: judge'
   ap judge
-  until_status 'next: merge'
-  ap merge
+  until_status 'next: phase'
+  ap phase
   until_status 'next: gallery'
   ap gallery
   until_status 'next: report'

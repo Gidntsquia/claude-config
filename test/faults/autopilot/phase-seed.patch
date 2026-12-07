@@ -1,0 +1,11 @@
+The next phase no longer puts every builder's branch on the kept build: each goes on from its own commit.
+--- a/skills/autopilot/scripts/autopilot.py
++++ b/skills/autopilot/scripts/autopilot.py
+@@ -1682,7 +1682,6 @@
+     sha = read(jf(run, keep, rnd, "done")).strip().split()[0]
+     if p < total:
+         # the next phase: every builder is a new session on the kept build; nobody is cut and the count stays
+-        reset_branches(st, sha)
+         st["rounds"] = (st.get("rounds") or [])[:rnd] + [{"phase": p + 1, "seed": sha, "from": keep, "at": time.time(), "carried": []}]
+         st["round"] = rnd + 1
+         save(run, st)
