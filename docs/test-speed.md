@@ -249,10 +249,10 @@ Four install files moved whole (`install-stock`, `install-dirty`, `install-oswsl
 | the next item closes the previous Firefox and deletes its profile | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
 | a terminal item is shown as a page of the session's text with its colours kept | `evaluator-macos.bats` | `evaluator-macos.bats` | none |
 | term-open fails when the opened window cannot be found | `wsl-tools.bats` | `wsl-tools.bats` | none |
-| the report gives the run's real length from start to merge: minutes under an hour, hours and minutes above | `autopilot.bats` | `autopilot-report.bats` | none |
+| the last screen shows dollars, tokens, the three times and the builds, each beside the baseline run's | `autopilot.bats` | `autopilot-report.bats` | none |
 | the script has no time, round or cost cap, and every subcommand an agent file names exists | `autopilot.bats` | `autopilot-run.bats` | none |
 | at the usage limit a job waits for the reset and starts again by itself | `autopilot.bats` | `autopilot-recover.bats` | none |
-| the report is numbered 780x1688 screens, bannered, verdict first, with every part the plan names | `autopilot.bats` | `autopilot-report.bats` | none |
+| the report is five parts in order, on phone screens of at most 60 words, with no id, command or worktree path | `autopilot.bats` | `autopilot-report.bats` | none |
 | no build passes: each builder gets its findings and a second round passes | `autopilot.bats` | `autopilot-run.bats` | none |
 | a new orchestrator continues from the run's files and repeats no finished step | `autopilot.bats` | `autopilot-recover.bats` | none |
 | a killed builder is reported exited without its done marker, restarts, and the run finishes | `autopilot.bats` | `autopilot-recover.bats` | none |
@@ -260,9 +260,9 @@ Four install files moved whole (`install-stock`, `install-dirty`, `install-oswsl
 | checks that fail on main undo the merge and the run goes another round | `autopilot.bats` | `autopilot-run.bats` | none |
 | a checker's fail verdict takes a build out, and a checker with no verdict line is not a pass | `autopilot.bats` | `autopilot-run.bats` | none |
 | a builder that goes silent is reported stalled and restarts in its worktree | `autopilot.bats` | `autopilot-recover.bats` | none |
-| a run that did not merge says NOT MERGED first and lists what is not done | `autopilot.bats` | `autopilot-report.bats` | none |
+| a failed criterion is listed by its short line, and a discarded build adds nothing to the report | `autopilot.bats` | `autopilot-report.bats` | none |
 | one passing build is kept without a judge | `autopilot.bats` | `autopilot-run.bats` | none |
-| a refused action and an assumption reach ASSUMED.md and the report | `autopilot.bats` | `autopilot-report.bats` | none |
+| a refused action and an assumption reach ASSUMED.md | `autopilot.bats` | `autopilot-report.bats` | none |
 | headless sessions run in auto mode with no permission prompt, and never with bypassPermissions | `autopilot.bats` | `autopilot-run.bats` | none |
 | a criterion without a check or a screen capture is refused, and start needs a clean try | `autopilot.bats` | `autopilot-run.bats` | none |
 | three builders get a worktree and a branch each, outside the project | `autopilot.bats` | `autopilot-run.bats` | none |

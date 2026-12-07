@@ -44,6 +44,7 @@ to this repo. `test/run` checks that every path named here exists.
 - Every test starts from a throwaway home; 11 errors reached a real Mac because tests began clean and faked what failed, so lived-in homes are tested too.
 - An install never overwrites or backs up a file of the user's own; it says `kept yours`.
 - The root `CLAUDE.md` is every installed user's global file; repo-only instructions live in `.claude/CLAUDE.md`.
+- An unattended run ends with the app shown, not the process: a gallery of real outputs, a report about the app with no internal ids, and the evaluator waiting in the pane.
 - On a Mac the evaluator opens items in a separate Firefox, never moving the user's terminal or browser.
 
 ## Next
