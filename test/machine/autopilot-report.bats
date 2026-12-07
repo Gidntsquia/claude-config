@@ -11,7 +11,7 @@ load ../helpers/autopilot
 setup() { ap_setup; }
 teardown() { ap_teardown; }
 
-titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\n' '|'; }
+titles() { grep "^<!-- [0-9]* of " "$D/REPORT.md" | sed 's/^<!-- [0-9]* of [0-9]*: //' | tr '\n' '|'; }
 
 @test "the report is the app, its outputs, the checks, the open notes and the run, every line a label and a value" {
   settled
@@ -39,7 +39,14 @@ titles() { grep "^## " "$D/REPORT.md" | sed 's/^## [0-9]* of [0-9]*: //' | tr '\
   refute_output --partial "A file that holds the answer"
   refute_output --partial "not recorded"
   label_lines "$D/REPORT.md"
-  # each screen is its heading, its lines and its picture; an output is shown once, inside its screen's picture
+  # shown, the file is the screen pictures and nothing else: a screen's title and lines are in a comment over its
+  # picture, which starts a part of its own, so nothing stands above a screen's banner or is read twice
+  run python3 "$REPO/local-tools/common/md2html.py" "$D/REPORT.md"
+  assert_equal "$(grep -c . <<<"$output")" 5
+  assert_equal "$(grep -c '^<p class="pic" data-part><img alt="screen [1-5]" src="report/0[1-5].png"></p>$' <<<"$output")" 5
+  run grep -c '^#' "$D/REPORT.md"
+  assert_output 0
+  # an output is shown once, inside its screen's picture
   run cat "$D/REPORT.md"
   assert_output --partial "![screen 2](report/02.png)"
   refute_output --partial "![output]"
@@ -296,7 +303,7 @@ PY2
   # "not recorded" is the input of an output nobody wrote an input for, and stands nowhere else
   assert_equal "$(grep -c "not recorded" "$D/REPORT.md")" 2
   assert_equal "$(grep -c "^- Input: not recorded$" "$D/REPORT.md")" 2
-  test "$(grep -c '^## ' "$D/REPORT.md")" -le 10
+  test "$(grep -c '^!\[' "$D/REPORT.md")" -le 10
   run cat "$D/gallery/index.html"
   assert_output --partial '<h2>Output 1: answer</h2>'
   refute_output --partial 'plain text page'
@@ -320,7 +327,7 @@ PY2
   assert_output --partial ": What was checked (2)"
   assert_output --partial "- Pass: Check number 40 of the long list"
   refute_output --partial "…"
-  test "$(grep -c '^## ' "$D/REPORT.md")" -le 10
+  test "$(grep -c '^!\[' "$D/REPORT.md")" -le 10
   label_lines "$D/REPORT.md"
 }
 

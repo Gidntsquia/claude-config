@@ -70,15 +70,26 @@
 
   const inside = (y, blocks) => blocks.some((b) => b[0] - 4 < y && y < b[1] + 4);   // 4: a line's ink reaches past its trimmed box
   const last = (list, lo, hi) => list.reduce((best, c) => (c > lo && c <= hi && c > best ? c : best), 0);
+  // a block marked data-part starts a part of its own (a report's screen pictures: each begins at the top of a picture)
+  const marks = [...body.querySelectorAll('[data-part]')].map((el) => Math.round((el.getBoundingClientRect().top + sy) * 2) / 2)
+    .filter((y) => y > 0 && y < height).sort((a, b) => a - b);
   const parts = [];
   let y0 = 0;
-  while (height - y0 > SCREEN) {
+  for (;;) {
+    const mark = marks.find((y) => y > y0);
+    if (mark !== undefined && mark - y0 <= SCREEN) {
+      if (loose.some((b) => b[1] > y0 && b[0] < mark)) parts.push([y0, mark]);   // nothing above the mark: no empty part
+      y0 = mark;
+      continue;
+    }
+    if (height - y0 <= SCREEN) break;
     const lim = y0 + SCREEN;
     let c = lim;
     if (inside(lim, tight)) c = last(cuts, y0 + 40, lim) || (inside(lim, loose) ? last(cutsLoose, y0 + 40, lim) : lim) || lim;
     parts.push([y0, c]);
     y0 = c;
   }
-  if (!parts.length || low > y0 + 1 || !atoms.length) parts.push([y0, height]);   // a tail with nothing in it is left out
+  // a tail with nothing in it is left out; a page of marked parts ends under its last thing, not under the page's margin
+  if (!parts.length || low > y0 + 1 || !atoms.length) parts.push([y0, marks.length && low > y0 + 1 ? Math.min(height, Math.ceil(low)) : height]);
   return JSON.stringify({ height, cuts: cuts.filter((c) => c < height), parts });
 })()

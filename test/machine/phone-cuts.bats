@@ -58,6 +58,22 @@ for i in range(70):
   assert_equal "$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); print(all(b - a <= 844 for a, b in m["parts"]))' "$W/shots.cuts.json")" True
 }
 
+@test "a Markdown file's pictures under a part comment each start a part: every part is one picture, edge to edge" {
+  mkdir "$W/scr"
+  solid "$W/scr/a.png" 700; solid "$W/scr/b.png" 300; solid "$W/scr/c.png" 320; solid "$W/scr/d.png" 1600
+  for f in a b c d; do printf '<!-- part -->\n<!-- %s: Screen\n- Label: value\n-->\n![screen](scr/%s.png)\n\n' "$f" "$f"; done > "$W/screens.md"
+  run "$SHOT" "$W/screens" md "$W/screens.md"
+  assert_success
+  # two short pictures would fit one part; each still gets its own, exactly as tall and as wide as the picture
+  assert_equal "$(ls "$W"/screens-p*.png | wc -l | tr -d ' ')" 4
+  run python3 "$EDGE" "$W"/screens-p*.png
+  assert_success
+  assert_output --partial "screens-p1.png 780x700 "
+  assert_output --partial "screens-p2.png 780x300 "
+  assert_output --partial "screens-p3.png 780x320 "
+  assert_output --partial "screens-p4.png 780x1600 "
+}
+
 # bats test_tags=feature:phone-pictures
 @test "a picture taller than the box that hides its overflow adds no height: the page's picture ends under what shows" {
   [ "$(uname -s)" = Linux ] || skip "the Chromium capture is the Linux and WSL tool"

@@ -1822,6 +1822,11 @@ def screens(run, st):
     return out, fig
 
 
+def hide(text):
+    """text that cannot end the comment it is written into"""
+    return text.replace("-->", "->")
+
+
 def cmd_report(a):
     run = find_run(a.run)
     st = absorb(run, load(run))
@@ -1856,10 +1861,12 @@ def cmd_report(a):
         w, _, h = png_size(got[0]).partition("x")
         if len(got) != 1 or w != "780" or not h.isdigit() or int(h) > 2 * SCREEN_H:
             wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}" + (f" in {len(got)} parts" if len(got) != 1 else ""))
-        text.append(f"## {i} of {len(scr)}: {title}\n\n" + "".join(f"- {l}\n" for l in lines) + ("\n" if lines else "")
-                    + f"![screen {i}](report/{i:02d}.png)\n")
+        # shown, a screen is its picture alone, starting a phone part of its own; its title and lines are text in a comment
+        text.append(f"<!-- part -->\n<!-- {i} of {len(scr)}: {hide(title)}\n" + "".join(f"- {hide(l)}\n" for l in lines)
+                    + f"-->\n![screen {i}](report/{i:02d}.png)\n")
     write(os.path.join(d, "screens.txt"), "\n".join(pngs) + "\n")
-    write(os.path.join(run, "REPORT.md"), f"# {name}\n\n" + "\n".join(text))
+    write(os.path.join(run, "REPORT.md"), f"<!-- {hide(name)}: each screen is a picture; its title and lines are the comment over it -->\n\n"
+          + "\n".join(text))
     st["figures"] = fig
     if st.get("merged"):
         st["reported"] = True

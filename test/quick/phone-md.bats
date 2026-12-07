@@ -25,3 +25,18 @@ teardown() { rm -rf "$W"; }
   assert_output --partial "<base href=\"file://$(cd "$W/run" && pwd -P)/\">"
   assert_output --partial '<img alt="screen 1" src="report/01.png">'
 }
+
+# bats test_tags=feature:phone-pictures,standin:phone-bidi
+@test "a comment in a Markdown file is not shown, and a picture under a part comment is a full-width block that starts a part" {
+  printf '<!-- Run: text of each screen -->\n\n<!-- part -->\n<!-- 1 of 2: Start it\n- Start: sh go.sh\n-->\n![1 of 2: Start it](report/01.png)\n\n<!-- part -->\n![2 of 2: The run](report/02.png)\n\nA line with <!-- hidden --> words.\n' > "$W/run/REPORT.md"
+  cd "$W"
+  PATH="$W/bin:$PATH" run "$W/cap/phone-shot.sh" "$W/ph/02" md run/REPORT.md
+  assert_success
+  run cat "$W/ph/02.html"
+  refute_output --partial "Start: sh go.sh"
+  refute_output --partial "hidden"
+  refute_output --partial "&lt;!--"
+  assert_output --partial '<p class="pic" data-part><img alt="1 of 2: Start it" src="report/01.png"></p>'
+  assert_output --partial '<p class="pic" data-part><img alt="2 of 2: The run" src="report/02.png"></p>'
+  assert_output --partial "<p>A line with words.</p>"
+}

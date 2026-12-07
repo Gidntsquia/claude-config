@@ -44,7 +44,7 @@ to this repo. `test/run` checks that every path named here exists.
 - Every test starts from a throwaway home; 11 errors reached a real Mac because tests began clean and faked what failed, so lived-in homes are tested too.
 - An install never overwrites or backs up a file of the user's own; it says `kept yours`.
 - The root `CLAUDE.md` is every installed user's global file; repo-only instructions live in `.claude/CLAUDE.md`.
-- An unattended run ends with the app shown, not the process: a gallery of real outputs, a report about the app with no internal ids, every line `Label: value` (the user's quoted idea, the start command, each input above its real output, fail or pass per check, open notes by title, numbers), and the evaluator waiting in the pane. Where a picture may end without slicing a line is measured in the page by `local-tools/common/phone-cuts.js`.
+- An unattended run ends with the app shown, not the process: a gallery of real outputs, a report about the app with no internal ids, every line `Label: value` (the user's quoted idea, the start command, each input above its real output, fail or pass per check, open notes by title, numbers), and the evaluator waiting in the pane. Where a picture may end without slicing a line is measured in the page by `local-tools/common/phone-cuts.js`. `REPORT.md` shows the screen pictures only (each screen's text is a comment over its picture) and each picture starts a phone part of its own.
 - On a Mac the evaluator opens items in a separate Firefox, never moving the user's terminal or browser.
 
 ## Next

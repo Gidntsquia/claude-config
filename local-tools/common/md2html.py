@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Minimal markdown -> HTML body (stdlib only): # headings, -/*/1. lists (nested by indent), | tables |, ``` fences,
-> quotes, --- rules, paragraphs; inline **bold**, *em*, `code`, [text](url), ~~del~~. Enough for reports, notes, EVAL.md."""
+> quotes, --- rules, paragraphs; inline **bold**, *em*, `code`, [text](url), ~~del~~. Enough for reports, notes, EVAL.md.
+An HTML comment outside a code fence is not shown. A line `<!-- part -->` marks the block under it `data-part`: phone-shot
+starts a new picture there (phone-cuts.js). A paragraph that is one picture is `<p class="pic">`, as wide as the page."""
 import html, re, sys
 
 def inline(t):
@@ -20,13 +22,36 @@ def cells(line):
     if line.endswith('|'): line = line[:-1]
     return [c.strip() for c in re.split(r'(?<!\\)\|', line)]
 
+PART = '\x00part'
+
+class Blocks(list):
+    """the blocks of a page; the one added after a part mark carries data-part"""
+    part = False
+    def append(self, h):
+        if self.part: h = re.sub(r'^(<\w+[^>]*?)>', r'\1 data-part>', h, count=1); self.part = False
+        list.append(self, h)
+
+def comments(text):
+    """text without its HTML comments, a `<!-- part -->` line turned into the part mark; code fences are left alone"""
+    out = []
+    for k, seg in enumerate(re.split(r'(?m)(^```.*?^```[^\n]*$)', text, flags=re.S)):
+        if k % 2 == 0:
+            seg = re.sub(r'(?m)^[ \t]*<!--\s*part\s*-->[ \t]*$', PART, seg)
+            seg = re.sub(r'[ \t]*<!--.*?-->', '', seg, flags=re.S)
+        out.append(seg)
+    return ''.join(out)
+
 def render(lines):
-    out, i, n = [], 0, len(lines)
+    out, i, n = Blocks(), 0, len(lines)
     para = []
     def flush():
-        if para: out.append('<p>%s</p>' % inline(' '.join(para))); para.clear()
+        if para:
+            t = inline(' '.join(para)); para.clear()
+            out.append('<p%s>%s</p>' % (' class="pic"' if re.fullmatch(r'<img [^>]*>', t) else '', t))
     while i < n:
         l = lines[i]
+        if l == PART:
+            flush(); out.part = True; i += 1; continue
         if l.startswith('```'):
             flush(); j = i + 1; buf = []
             while j < n and not lines[j].startswith('```'): buf.append(lines[j]); j += 1
@@ -79,4 +104,4 @@ def render_list(lines, i):
 src = sys.argv[1] if len(sys.argv) > 1 else '/dev/stdin'
 text = open(src, encoding='utf-8', errors='replace').read()
 text = re.sub(r'^---\n.*?\n---\n', '', text, count=1, flags=re.S)  # frontmatter
-sys.stdout.write(render(text.replace('\r', '').split('\n')))
+sys.stdout.write(render(comments(text.replace('\r', '')).split('\n')))
