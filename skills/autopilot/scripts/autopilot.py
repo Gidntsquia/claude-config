@@ -814,7 +814,7 @@ def write_gallery(run, st, recs):
         pics = "\n".join(f'<img src="{html.escape(os.path.basename(p))}" alt="output">' for p in r["pictures"])
         if not pics:
             pics = f'<p class="bad">No picture: {html.escape(r["error"] or "nothing was captured")}</p>'
-        parts.append(f'<h2>{html.escape(r["title"])}</h2>\n<div class="lab">Input</div>\n<div class="in">{html.escape(r["input"])}</div>\n'
+        parts.append(f'<h2>{html.escape(r["title"])}</h2>\n<div class="lab">{"What to look for" if r.get("legacy") else "Input"}</div>\n<div class="in">{html.escape(r["input"])}</div>\n'
                      f'<div class="lab">Output</div>\n{pics}')
     write(os.path.join(d, "gallery.json"), json.dumps(recs, indent=1) + "\n")
     write(os.path.join(d, "index.html"), GALLERY_PAGE.format(name=html.escape(os.path.basename(st["project"])),

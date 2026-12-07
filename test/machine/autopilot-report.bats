@@ -239,6 +239,10 @@ PY
   assert_line "gallery: Output 1: answer | own"
   assert_line "gallery: Output 2: who | own"
   assert_line "split after: first30, | goes on: second1"
+  # an older run has no input: its caption is what to look for
+  run cat "$D/gallery/index.html"
+  assert_output --partial '<div class="lab">What to look for</div>'
+  refute_output --partial '<div class="lab">Input</div>'
 }
 
 @test "a run from before the new fields still reports: whole criterion text, its screen captures as the gallery" {
