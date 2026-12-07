@@ -13,7 +13,7 @@ to this repo. `test/run` checks that every path named here exists.
 | Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | build steps in the first, checks and golden reports in the second |
 | Skills | `skills/` | `skills/<name>/SKILL.md`, its scripts beside it |
 | Run scheduling | `skills/run-agent/`, `bin/run-agent` | `skills/run-agent/scripts/`, the MCP tools in `skills/run-agent/mcp/` |
-| Unattended workflow | `agents/director.md`, `agents/orchestrator.md`, `agents/builder.md`, `agents/checker.md`, `agents/judge.md`, `skills/autopilot/` | decisions in the agent files, every mechanical step a subcommand of `skills/autopilot/scripts/autopilot.py` that prints one line |
+| Unattended workflow | `agents/director.md`, `agents/orchestrator.md`, `agents/builder.md`, `agents/checker.md`, `agents/judge.md`, `skills/autopilot/` | decisions in the agent files, every mechanical step a subcommand of `skills/autopilot/scripts/autopilot.py` that prints one line; planted faults in `test/faults/autopilot/` |
 | Hooks | `hooks/` (the usage guard, `hooks/usage-guard/`) | `hooks/<name>/`, wired in `settings.json` |
 | Mods | `mods/defer-artifact/` | `mods/<name>/` |
 | Evaluator tools | `local-tools/common/`, `local-tools/macos/`, `local-tools/wsl/` | by the system that can run it; Mac-only helpers never in `common/` |
@@ -44,6 +44,7 @@ to this repo. `test/run` checks that every path named here exists.
 - Every test starts from a throwaway home; 11 errors reached a real Mac because tests began clean and faked what failed, so lived-in homes are tested too.
 - An install never overwrites or backs up a file of the user's own; it says `kept yours`.
 - The root `CLAUDE.md` is every installed user's global file; repo-only instructions live in `.claude/CLAUDE.md`.
+- An unattended run builds in phases: each builder session builds one phase, the checks of the phases so far and a checker on another model decide which builds are clean (no failed check, no open finding), a judge keeps one of two or more, and every builder starts the next phase or round as a new session on the kept or best build. Nothing stops a build because another finished, the caps (dollars a session, rounds a phase) are the user's, and the kept build stays on branch `auto/<run-id>/kept` until the user says yes to the evaluator.
 - An unattended run ends with the app shown, not the process: a gallery of real outputs, a report about the app with no internal ids, every line `Label: value` (the user's quoted idea, the start command, each input above its real output, fail or pass per check, open notes by title, numbers), and the evaluator waiting in the pane. Where a picture may end without slicing a line is measured in the page by `local-tools/common/phone-cuts.js`. The run's report file shows the screen pictures only (each screen's text is a comment over its picture) and each picture starts a phone part of its own.
 - On a Mac the evaluator opens items in a separate Firefox, never moving the user's terminal or browser.
 

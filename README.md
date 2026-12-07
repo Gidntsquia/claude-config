@@ -41,7 +41,7 @@ claude --agent worker             # Builds what PLAN.md specifies
 claude --agent evaluator "."      # Launches the result, asks you if it works, writes plans/EVAL.md
 claude --agent evaluator "phone"  # The same check from your phone, as pictures in the chat
 claude --agent helper             # Guides a beginner through the planner, worker and evaluator
-claude --agent director           # Unattended: asks until the criteria are checkable, then builds, checks and merges alone
+claude --agent director           # Unattended: asks until the criteria are checkable, then builds and checks alone; you approve the merge
 ```
 
 To update, tell Claude: "update my claude-config to the latest release, following https://github.com/Gidntsquia/claude-config/blob/main/UPDATING.md". The steps keep your own edits and relink everything.
@@ -54,7 +54,7 @@ To update, tell Claude: "update my claude-config to the latest release, followin
 - Every agent ends with the `/run-agent` line that starts the next one in the same tmux pane. Add a time like `in 2h` or `after window` to schedule the run.
 - With `evaluator "phone"` each item arrives as a picture in the chat, so you can check the work away from the desktop.
 - usage-guard stops a worker before it starts more than 2 headless `claude` runs at once, 3 subagents at once or 30 launches a day in a project.
-- The director starts an unattended run. It asks through menus until every success criterion is a command or a screen capture, then an orchestrator runs 3 builders in parallel git worktrees, a fresh checker tests each build from a clean checkout, a judge keeps one, and it is merged into main. When you come back the evaluator is waiting in the pane: it opens a gallery of the app's real outputs and a report of at most 10 phone screens about the app, with the run's cost and time.
+- The director starts an unattended run. It asks through menus until every success criterion is a command or a screen capture, splits the work into phases and asks for one approach per builder and two caps (dollars a session, rounds a phase). An orchestrator then runs 3 builders in parallel git worktrees, one phase at a time: a fresh checker on another model tests each build from a clean checkout, its findings go back to the builders until a build is clean, a judge keeps one, and every builder starts the next phase from it. When you come back the evaluator is waiting in the pane: it opens a gallery of the app's real outputs and a report of at most 10 phone screens about the app, with the run's cost and time, and merges the kept build into main only when you say yes.
 - The helper asks where you are in the workflow, then helps one step at a time. It answers only from the agent files, the wiki and the Claude Code docs.
 - The assistant runs your tmux sessions from one chat. It reports where each project is, starts agents in free panes and schedules runs.
 - `/restore-sessions` reopens the Claude Code sessions a restart killed, and `write-readme` writes a README like this one.
