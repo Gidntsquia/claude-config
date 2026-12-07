@@ -6,14 +6,16 @@
 #                                                       pictures linked by relative path)
 #   phone-shot.sh <out-base> text <file> [A-B]          plain text / log / source with line numbers (optional line range)
 #   phone-shot.sh <out-base> tmux <session> [--no-ansi] a tmux pane you created: capture-pane -e, ANSI colours kept
-# Output: <out-base>.png (or <out-base>-pN.png parts, each at most one phone screen, 780x1688); prints "png <path> WxH" per part.
+# Output: <out-base>.png, as tall as the content (or <out-base>-pN.png parts, each at most one phone screen, 780x1688,
+# ending between text lines, table rows and pictures); prints "png <path> WxH" per part. <out-base>.cuts.json holds the
+# page's height and the places a picture of it may end (css px, measured in the page by phone-cuts.js).
 # WSL/Linux: Playwright Chromium (390 css px, 2x) via phone-shot.mjs; if node/playwright is missing it says so and falls back to
 # headless Firefox (--screenshot, window 390x844, 1x, first screen only).
 # macOS: the installed Firefox only, headless, over WebDriver BiDi (phone-bidi.py: 390 css px, 2x, the whole page, the same
 # parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
-[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,9p "$0"; exit 2; }
+[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,11p "$0"; exit 2; }
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 mkdir -p "$(dirname "$base")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT

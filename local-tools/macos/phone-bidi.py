@@ -3,8 +3,9 @@
   phone-bidi.py <out-base> <url>
 Starts Firefox headless as its own instance on a scratch profile and a free port (no window; the user's Firefox and
 profile are not touched), drives it over WebDriver BiDi: viewport 390x844 css px, devicePixelRatio 2, the whole document.
-A page up to one phone screen (844 css px) is <out-base>.png; a taller one is cut every 844 css px into
-<out-base>-p1.png, -p2.png ...: each 780x1688, the last shorter. Prints "png <path> WxH" per part, exit 0.
+A page up to one phone screen (844 css px) is <out-base>.png, as tall as its content; a taller one is cut into
+<out-base>-p1.png, -p2.png ...: each at most 780x1688, ending between text lines, table rows and pictures (phone-cuts.js
+measures where; <out-base>.cuts.json keeps the numbers). Prints "png <path> WxH" per part, exit 0.
 Firefox missing, the port silent for 20 s, or BiDi answering with an error: prints ONE line
 "phone-shot.sh: no picture: <reason>", exit 1, and leaves no file. The Firefox it started is killed before it exits.
 PHONE_FIREFOX_APP=<Firefox.app> moves the lookup, PHONE_PORT_WAIT=<s> the 20 s, PHONE_SETTLE_MS the 500 ms after load,
@@ -100,6 +101,15 @@ def png_size(b):
     return struct.unpack('>II', b[16:24])
 
 
+def cuts_js():
+    """the measuring expression shared with phone-shot.mjs: beside this file's real place, or in common/ next to macos/"""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for p in (os.environ.get('PHONE_CUTS_JS'), os.path.join(here, 'phone-cuts.js'), os.path.join(here, '..', 'common', 'phone-cuts.js')):
+        if p and os.path.isfile(p):
+            with open(p, encoding='utf-8') as f: return f.read()
+    raise Fail('phone-cuts.js is not installed (run ./install.sh)')
+
+
 def main():
     if len(sys.argv) != 3:
         sys.stderr.write('usage: phone-bidi.py <out-base> <url>\n'); return 2
@@ -146,20 +156,19 @@ def main():
               'if (document.documentElement.clientWidth < %d) { var s = document.createElement("style"); '
               's.textContent = "html{scrollbar-width:none!important}"; document.documentElement.appendChild(s); } 0' % W)
         time.sleep(settle)
-        r = b.cmd('script.evaluate', target={'context': ctx}, awaitPromise=False,
-                  expression='Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0, 1)')
-        if r.get('type') == 'exception' or 'value' not in (r.get('result') or {}): raise Fail('BiDi script.evaluate: the page gave no height')
-        height = int(r['result']['value'])
-        if height <= SCREEN:   # short content: no blank tail (scrollHeight is never under the viewport's; the boxes are)
-            r = b.cmd('script.evaluate', target={'context': ctx}, awaitPromise=False,
-                      expression='Math.ceil(Math.max(document.documentElement.getBoundingClientRect().bottom, document.body ? document.body.getBoundingClientRect().bottom : 0, 1))')
-            try: height = min(SCREEN, int(r['result']['value']))
-            except (KeyError, TypeError, ValueError): pass
-            vh = max(120, height)
+        # what the page holds: its height, where a picture may end without slicing a line, and the parts (phone-cuts.js)
+        r = b.cmd('script.evaluate', target={'context': ctx}, awaitPromise=False, expression=cuts_js())
+        try:
+            m = json.loads(r['result']['value'])
+            height, parts = m['height'], [(float(y), float(end)) for y, end in m['parts']]
+        except (KeyError, TypeError, ValueError):
+            raise Fail('BiDi script.evaluate: the page gave no height')
+        if len(parts) == 1 and height <= SCREEN:   # short content: no blank tail
+            vh = max(120, int(height))
             b.cmd('browsingContext.setViewport', context=ctx, viewport={'width': W, 'height': vh}, devicePixelRatio=SCALE)
             boxes = [('%s.png' % base, 0, vh)]
         else:
-            boxes = [('%s-p%d.png' % (base, i + 1), y, min(SCREEN, height - y)) for i, y in enumerate(range(0, height, SCREEN))]
+            boxes = [('%s-p%d.png' % (base, i + 1), y, end - y) for i, (y, end) in enumerate(parts)]
         for out, y, h in boxes:   # one screen per capture: no picture is ever taller than 1688 px, however long the page
             r = b.cmd('browsingContext.captureScreenshot', context=ctx, origin='document',
                       clip={'type': 'box', 'x': 0, 'y': y, 'width': W, 'height': h})
@@ -169,6 +178,9 @@ def main():
             tmp = '%s.tmp-%d' % (out, os.getpid()); tmps.append(tmp)
             with open(tmp, 'wb') as f: f.write(data)
             outs.append((tmp, out, pw, ph))
+        tmp = '%s.cuts.json.tmp-%d' % (base, os.getpid()); tmps.append(tmp)
+        with open(tmp, 'w', encoding='utf-8') as f: f.write(json.dumps(m) + '\n')
+        os.replace(tmp, base + '.cuts.json')
         for tmp, out, pw, ph in outs: os.replace(tmp, out)
         for tmp, out, pw, ph in outs: print('png %s %dx%d' % (out, pw, ph))
         return 0

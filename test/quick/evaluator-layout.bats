@@ -20,7 +20,7 @@ code_lines() {
 # bats test_tags=feature:evaluator-tools
 @test "the shared evaluator tools are in local-tools/common, the Mac-only page makers in local-tools/macos" {
   for f in common/evshow.sh common/evshow_watch.py common/evshow_noflash.py common/evsession.sh common/file-page.sh \
-      common/md2html.py common/phone-shot.sh common/phone-shot.mjs macos/phone-bidi.py macos/termpage.py; do
+      common/md2html.py common/phone-shot.sh common/phone-shot.mjs common/phone-cuts.js macos/phone-bidi.py macos/termpage.py; do
     echo "case: $f"
     assert_file_exist "$LT/$f"
   done

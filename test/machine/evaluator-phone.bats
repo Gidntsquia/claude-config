@@ -91,7 +91,7 @@ png $PH/01-three-p3.png 780x1224"
   seq 1 400 > "$PH/long.txt"
   three_screens
   local c name want
-  for c in "03-md|03-md.png 780x|md|$PH/doc.md" "04-text|04-text-p1.png 780x1688|text|$PH/long.txt" \
+  for c in "03-md|03-md.png 780x|md|$PH/doc.md" "04-text|04-text-p1.png 780x16|text|$PH/long.txt" \
       "05-range|05-range.png 780x|text|$PH/long.txt|10-12" "07-url|07-url-p3.png 780x1224|url|file://$PH/three.html"; do
     local IFS='|'; set -- $c; unset IFS
     name="$1"; want="$2"; shift 2
