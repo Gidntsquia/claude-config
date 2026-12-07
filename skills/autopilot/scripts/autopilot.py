@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
 """autopilot.py: the steps of an unattended run, one subcommand each, one status line each (see autopilot.sh).
 
-A run lives in <project>/plans/auto/<run-id>/: DIRECTIVE.md, criteria.json, state.json, ASSUMED.md, NOTDONE.md,
-JUDGE.md, jobs/ (pid, done and wait files), logs/, results/ (check output), checks/ (checker findings), findings/
-(what each builder gets in the next round), judge/, gallery/ (the app's real outputs on the merged branch), report/. Worktrees are outside the project, under
+A run lives in <project>/plans/auto/<run-id>/: DIRECTIVE.md (with a `## Phase <n>` section per phase), criteria.json
+(a `phase` on every criterion), state.json, approaches/b<k>.md (builder k's approach line), protected/ (check files
+copied over a build before its checks), ASSUMED.md, NOTDONE.md, JUDGE.md, jobs/ (pid, done and wait files), logs/,
+results/ (check output), checks/ (what each checker said), findings/ (b<k>.r<n>.json: the findings on a build, and
+b<k>.r<n>.md: what builder k gets in the next round), checker-tests/p<phase>/ (tests the checkers wrote), judge/,
+gallery/ (the app's real outputs on the kept build), report/. Worktrees are outside the project, under
 $AUTOPILOT_HOME/wt/<project>-<run-id>/ (default ~/.claude/autopilot), so criteria and checks are never inside one.
+
+A run goes phase by phase. In a round every builder builds the phase in a new session; when all have finished or
+dropped out, each build's checks (phases 1 to p) run in a clean checkout, a checker reviews each build that passes
+them, and a build is clean when it has no open finding. No clean build: the next round starts every builder on the
+round's best build with its findings. A clean build: it is kept (a judge picks among two or more) and the next phase
+starts every builder on it. After the last phase the kept build is branch auto/<run-id>/kept; `merge` runs only after
+the report, on the user's yes.
 
 Jobs (b<k> a builder, k<k> the checker of builder k, j the judge, m the merge, g the gallery) run detached in their own process
 group and are known by their files, so an orchestrator that died loses nothing: `status` reads the files again.
-There is no time, round or cost limit on a run. A single check command is stopped after AUTOPILOT_CHECK_TIMEOUT
-seconds (default 1800) and counts as failed, so one hung command cannot hold a run for ever.
+Caps: every headless session gets `--max-budget-usd` (start --session-usd, default 6) and a phase has at most
+start --rounds rounds (default 3); at that cap the run ends capped, unmerged. A single check command is stopped after
+AUTOPILOT_CHECK_TIMEOUT seconds (default 1800) and counts as failed, so one hung command cannot hold a run for ever.
 
 Env: AUTOPILOT_HOME, AUTOPILOT_CLAUDE (the claude binary; tests use a stand-in), AUTOPILOT_CLAUDE_FLAGS (extra
 claude flags), AUTOPILOT_STALL_MIN (15), AUTOPILOT_POLL (5 s), AUTOPILOT_PHONE_SHOT, AUTOPILOT_RESET_IN (tests:
@@ -46,6 +57,8 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCREEN_RE = re.compile(r"^(url|html|md|text) \S")
 ALLOW_RULE = "Bash(~/.claude/skills/autopilot/scripts/autopilot.sh:*)"
 SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREENS_MAX, TITLE_WORDS = 60, 25, 40, 10, 8
+SESSION_USD, ROUNDS_CAP = 6.0, 3   # the default caps: dollars a headless session, rounds a phase
+PARTS = ("phase seed", "findings send-back", "checker tests", "reseed", "judge", "merge wait", "caps")
 SCREEN_H = 844   # one phone screen, css px
 HEADLESS = ["--permission-mode", "auto", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
 
@@ -198,11 +211,17 @@ def criteria(run, strict=False):
             return None, f"{cid}: passes is true or false"
         if "model" in c and not isinstance(c["model"], bool):
             return None, f"{cid}: model is true or false"
+        if "phase" in c and (not isinstance(c["phase"], int) or isinstance(c["phase"], bool) or c["phase"] < 1):
+            return None, f"{cid}: phase is a whole number from 1"
+        if strict and "phase" not in c:
+            return None, f"{cid} has no phase (the number of the phase that builds it)"
         short = " ".join(str(c.get("short") or "").split())
         if strict and not short:
             return None, f"{cid} has no short (what the report prints for it, {SHORT_MAX} characters at most)"
         if len(short) > SHORT_MAX:
             return None, f"{cid}: short is {len(short)} characters; {SHORT_MAX} at most"
+    if sorted({phase_no(c) for c in items}) != list(range(1, n_phases(items) + 1)):
+        return None, f"the phases are numbered 1 to {n_phases(items)} with no gap"
     gal = data.get("gallery") if isinstance(data, dict) else None
     if strict and not gal:
         return None, "criteria.json has no gallery (1 to 4 items: title, input, screen)"
@@ -220,6 +239,51 @@ def criteria(run, strict=False):
             if not SCREEN_RE.match(str(g.get("screen") or "").strip()):
                 return None, f"gallery item {i}: screen is '<url|html|md|text> <source>' of the output"
     return items, ""
+
+
+def phase_no(c):
+    p = c.get("phase")
+    return p if isinstance(p, int) and not isinstance(p, bool) and p >= 1 else 1
+
+
+def n_phases(items):
+    return max(phase_no(c) for c in items)
+
+
+def upto(items, p):
+    """the criteria of phases 1 to p"""
+    return [c for c in items if phase_no(c) <= p]
+
+
+def directive_parts(run):
+    """(the directive above its first `## Phase <n>` heading, {n: that phase's section})"""
+    text = read(os.path.join(run, "DIRECTIVE.md"))
+    heads = list(re.finditer(r"(?m)^##\s+Phase\s+(\d+)\b.*$", text))
+    secs = {}
+    for i, h in enumerate(heads):
+        secs[int(h.group(1))] = text[h.start(): heads[i + 1].start() if i + 1 < len(heads) else len(text)].strip()
+    return (text[:heads[0].start()] if heads else text).strip(), secs
+
+
+def round_rec(st, rnd):
+    """what state.json holds on round rnd (rounds are numbered through the whole run): its phase, the commit every
+    branch started at, the build that commit came from, the findings carried into it"""
+    rs = st.get("rounds") or []
+    return rs[rnd - 1] if 0 < rnd <= len(rs) else {"phase": 1, "seed": st.get("base", ""), "from": "", "carried": []}
+
+
+def phase_of(st, rnd):
+    return int(round_rec(st, rnd).get("phase") or 1)
+
+
+def phase_round(st, rnd):
+    """the number of round rnd inside its phase"""
+    return sum(1 for r in (st.get("rounds") or [])[:rnd] if r.get("phase") == phase_of(st, rnd)) or 1
+
+
+def caps(st):
+    c = st.get("caps") or {}
+    return float(c.get("session") or SESSION_USD), int(c.get("rounds") or ROUNDS_CAP)
 
 
 def gallery_items(run):
@@ -241,6 +305,8 @@ def crit_hash(items, gallery=None):
             d["short"] = str(c["short"])
         if c.get("model"):
             d["model"] = "true"
+        if "phase" in c:
+            d["phase"] = str(c["phase"])
         core.append(d)
     if gallery:
         core = {"criteria": core, "gallery": [{k: str(g.get(k) or "") for k in ("title", "input", "screen", "run", "serve")} for g in gallery]}
@@ -390,6 +456,54 @@ def run_checks(run, items, cwd, label):
         r["output"] = outfile if check else ""
         results.append(r)
     write(os.path.join(out_dir, f"{label}.json"), json.dumps(results, indent=1) + "\n")
+    return results
+
+
+def copy_protected(run, cwd):
+    """copy <run>/protected/ (check files the director wrote) over cwd; the number of files copied"""
+    src = os.path.join(run, "protected")
+    n = sum(len(files) for _, _, files in os.walk(src))
+    if n:
+        shutil.copytree(src, cwd, dirs_exist_ok=True)
+    return n
+
+
+def behaviour(path):
+    """what a checker's test file says it tests: its first comment line, else its file name in words"""
+    for line in read(path).splitlines()[:5]:
+        if line.startswith("# ") and line[2:].strip():
+            return " ".join(line[2:].split())
+    return " ".join(re.split(r"[-_]+", os.path.splitext(os.path.basename(path))[0]))
+
+
+def checker_tests(run, before):
+    """[(name, path)] of the tests the checkers wrote (checker-tests/p<phase>/*.sh) before the time `before`"""
+    root = os.path.join(run, "checker-tests")
+    out = []
+    for path in sorted(glob.glob(os.path.join(root, "p*", "*.sh")), key=natural):
+        try:
+            if os.path.getmtime(path) < before:
+                out.append((os.path.relpath(path, root), path))
+        except OSError:
+            pass
+    return out
+
+
+def run_tests(run, tests, cwd, label):
+    """run each checker test with bash from the top of cwd; results go to results/<label>.tests.json"""
+    if not tests:
+        return []
+    out_dir, root = os.path.join(run, "results"), os.path.join(run, "checker-tests")
+    os.makedirs(out_dir, exist_ok=True)
+    env = dict(os.environ, AUTOPILOT_RUN_DIR=run)
+    results = []
+    for i, (name, path) in enumerate(tests, 1):
+        outfile = os.path.join(out_dir, f"{label}.t{i}.txt")
+        code, err = run_command(f"bash {shlex.quote(path)}", cwd, env, outfile)
+        lines = [l for l in read(outfile).splitlines() if l.strip()]
+        results.append({"test": name, "behaviour": behaviour(path), "pass": code == 0, "exit": code,
+                        "tail": (err or (clip(lines[-1], 160) if lines else "")).replace(path, "the test").replace(root, "")})
+    write(os.path.join(out_dir, f"{label}.tests.json"), json.dumps(results, indent=1) + "\n")
     return results
 
 
@@ -584,7 +698,8 @@ def last_result(log, start):
 
 
 def run_claude(run, st, job, rnd, agent, prompt, cwd, log):
-    """one headless claude; at the usage limit wait for the reset and start it again. Returns the result text."""
+    """one headless claude, under the session's cost cap; at the usage limit wait for the reset and start it again.
+    Returns (the result text, the result event); (None, {}) when claude did not start."""
     limit_file = os.path.join(run, "jobs", "limit")
     again = False
     while True:
@@ -597,9 +712,12 @@ def run_claude(run, st, job, rnd, agent, prompt, cwd, log):
             os.remove(jf(run, job, rnd, "wait"))
         text = prompt + ("\n\nYou were stopped at the usage limit and started again: read `git status` and "
                          "`git log` first, then go on." if again else "")
-        cmd = [os.environ.get("AUTOPILOT_CLAUDE") or "claude", "-p", text, "--agent", agent, *HEADLESS,
-               *shlex.split(os.environ.get("AUTOPILOT_CLAUDE_FLAGS", ""))]
-        env = dict(os.environ, AUTOPILOT_RUN_DIR=run, AUTOPILOT_JOB=job, AUTOPILOT_ROUND=str(rnd), AUTOPILOT_SH=SH)
+        extra = shlex.split(os.environ.get("AUTOPILOT_CLAUDE_FLAGS", ""))
+        cap = [] if "--max-budget-usd" in extra else ["--max-budget-usd", f"{caps(st)[0]:g}"]
+        cmd = [os.environ.get("AUTOPILOT_CLAUDE") or "claude", "-p", text, "--agent", agent, *HEADLESS, *cap, *extra]
+        write(jf(run, job, rnd, "cap"), cmd[cmd.index("--max-budget-usd") + 1] if "--max-budget-usd" in cmd else "")
+        env = dict(os.environ, AUTOPILOT_RUN_DIR=run, AUTOPILOT_JOB=job, AUTOPILOT_ROUND=str(rnd), AUTOPILOT_SH=SH,
+                   AUTOPILOT_PHASE=str(phase_of(st, rnd)))
         start = os.path.getsize(log)
         note(f"{job}: claude --agent {agent} starts in {cwd}")
         try:
@@ -607,7 +725,7 @@ def run_claude(run, st, job, rnd, agent, prompt, cwd, log):
                 rc = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=env).returncode
         except OSError as e:
             note(f"{job}: claude did not start: {e}")
-            return None
+            return None, {}
         result, other = last_result(log, start)
         for d in result.get("permission_denials") or []:
             what = d.get("tool_input", {})
@@ -622,7 +740,11 @@ def run_claude(run, st, job, rnd, agent, prompt, cwd, log):
             again = True
             continue
         note(f"{job}: claude ended with exit {rc}")
-        return said
+        return said, result
+
+
+def at_cost_cap(result):
+    return "budget" in str(result.get("subtype") or "")
 
 
 def crit_list(items, sh):
@@ -640,65 +762,137 @@ def crit_list(items, sh):
 
 def job_builder(run, st, items, k, rnd, attempt, log):
     q = shlex.quote(SH)
-    prompt = (f"Run {st['run']}, builder b{k} of {st['builders']}, round {rnd}. This folder is your worktree, on branch "
-              f"{branch(st, k)}, started from {st['base'][:10]}.\n\n## Directive\n\n{read(os.path.join(run, 'DIRECTIVE.md')).strip()}\n\n"
-              f"## Criteria\n\nEach is decided by its check, run from the top of this folder in a clean checkout.\n\n{crit_list(items, q)}\n\n"
+    p, total = phase_of(st, rnd), n_phases(items)
+    rec = round_rec(st, rnd)
+    head, secs = directive_parts(run)
+    start = f"build {rec['from']}'s commit" if rec.get("from") else "commit"
+    prompt = (f"Run {st['run']}, builder b{k} of {st['builders']}, phase {p} of {total}, round {phase_round(st, rnd)}. This folder is "
+              f"your worktree, on branch {branch(st, k)}, started from {start} {str(rec.get('seed') or st['base'])[:10]}.\n\n"
+              f"## Directive\n\n{head}\n\n{secs.get(p) or f'## Phase {p}'}\n\n"
+              f"## Your approach\n\n{read(os.path.join(run, 'approaches', f'b{k}.md')).strip() or 'none given'}\n\n"
+              f"## Criteria of phases 1 to {p}\n\nEach is decided by its check, run from the top of this folder in a clean checkout.\n\n"
+              f"{crit_list(upto(items, p), q)}\n\n"
               f"## Commands\n\n- `{q} self-check` runs every check here and prints which fail.\n"
               f"- `{q} finish --what \"<what you built, {WHAT_WORDS} words at most>\" --start \"<the command that starts it>\"` "
               f"records your committed work as done; run it last. The user reads both first, and the checker fails a build where either is untrue.\n"
               f"- `{q} assume \"<text>\"` records a refused action or a point you settled yourself; add `--not-done` for a part of the directive you left unbuilt.\n")
-    found = read(os.path.join(run, "findings", f"b{k}.r{rnd - 1}.md")).strip()
+    found = read(os.path.join(run, "findings", f"b{k}.r{rnd - 1}.md")).strip() if phase_round(st, rnd) > 1 else ""
     if found:
-        prompt += f"\n## Findings from round {rnd - 1}\n\n{found[:12000]}\n"
+        prompt += f"\n## Findings from round {phase_round(st, rnd) - 1}\n\n{found[:12000]}\n"
     if attempt > 1:
         prompt += "\nYou were started again after a stall or a crash: read `git status` and `git log` first, then go on.\n"
-    run_claude(run, st, f"b{k}", rnd, "builder", prompt, wt(st, f"b{k}"), log)
+    _, result = run_claude(run, st, f"b{k}", rnd, "builder", prompt, wt(st, f"b{k}"), log)
+    if at_cost_cap(result) and not os.path.exists(jf(run, f"b{k}", rnd, "done")):
+        note(f"b{k}: the session ended at its cost cap of ${caps(st)[0]:g} before finish; out of this round")
+        write(jf(run, f"b{k}", rnd, "dropped"), "cost cap")
+
+
+def finding_of(line, kind):
+    """a checker's line as a finding: its title (`<title> | <detail>`; without one, its first words) and the detail"""
+    line = " ".join(str(line).split())
+    title = titled(line)
+    if title:
+        return {"title": title, "detail": line.partition(" | ")[2].strip(), "kind": kind}
+    return {"title": " ".join(line.split()[:TITLE_WORDS]), "detail": line, "kind": kind, "untitled": True}
+
+
+def same(a, b):
+    norm = lambda t: re.sub(r"[^a-z0-9]+", " ", str(t).lower()).strip()  # noqa: E731
+    return norm(a) == norm(b)
+
+
+def findings(run, k, rnd):
+    """the findings on build k of round rnd: {"carried": [... with state open, fixed or left], "new": [...]}"""
+    try:
+        f = json.loads(read(os.path.join(run, "findings", f"b{k}.r{rnd}.json"), ""))
+    except ValueError:
+        f = {}
+    return {"carried": list(f.get("carried") or []), "new": list(f.get("new") or [])} if isinstance(f, dict) else {"carried": [], "new": []}
+
+
+def open_findings(f):
+    return [x for x in f["carried"] if x.get("state") == "open"] + f["new"]
 
 
 def job_checker(run, st, items, k, rnd, log):
     sha = read(jf(run, f"b{k}", rnd, "done")).strip().split()[0]
+    rec = round_rec(st, rnd)
+    p = phase_of(st, rnd)
+    items = upto(items, p)
     with Beat(log):
         co = checkout(st, f"c{k}", sha)
-        note(f"k{k}: checks of b{k} at {sha[:10]} in a clean checkout {co}")
+        n = copy_protected(run, co)
+        note(f"k{k}: checks of b{k} at {sha[:10]} in a clean checkout {co}" + (f", {n} protected file{'s' if n != 1 else ''} copied over it" if n else ""))
         results = run_checks(run, items, co, f"b{k}.r{rnd}")
+        tests = run_tests(run, checker_tests(run, float(rec.get("at") or 0)), co, f"b{k}.r{rnd}")
     summary = results_md(items, results)
-    head = f"# Check of b{k}, round {rnd}, commit {sha[:10]}\n\n## Commands, run in a clean checkout\n\n{summary}\n"
+    head = f"# Check of b{k}, phase {p}, round {phase_round(st, rnd)}, commit {sha[:10]}\n\n## Commands, run in a clean checkout\n\n{summary}\n"
+    carried = [dict(c, state="open", reason="") for c in rec.get("carried") or []]
+    new = []
+    for t in tests:   # a test a checker wrote that fails here is a finding, named by the behaviour it tests
+        hit = [c for c in carried if c.get("kind") == "test" and same(c["title"], t["behaviour"])]
+        if hit:
+            hit[0]["state"] = "open" if not t["pass"] else "fixed"
+        elif not t["pass"]:
+            new.append({"title": t["behaviour"], "kind": "test",
+                        "detail": f"a test the checker wrote for this behaviour fails here (exit {t['exit']}): {t['tail'] or 'no output'}"})
+    if tests:
+        bad = [t["behaviour"] for t in tests if not t["pass"]]
+        head += f"\n## The checkers' tests\n\n{len(tests) - len(bad)} of {len(tests)} pass" + "".join(f"\n- FAIL: {b}" for b in bad) + "\n"
     out = os.path.join(run, "checks", f"b{k}.r{rnd}.md")
+    said = ""
     if passed(results) < len(results):
         # a failed command decides it; the checker session is kept for builds whose commands all pass
         write(out, head + f"\nverdict: fail ({failing(results)})\n")
         verdict = "fail"
     else:
         what = build_says(run, k, rnd)
-        prompt = (f"Run {st['run']}: check build b{k}, round {rnd}. This folder is a clean checkout of its commit {sha[:10]}; "
-                  f"the builder started from {st['base'][:10]} (`git diff {st['base'][:10]} HEAD` is its whole change).\n\n"
-                  f"## Directive\n\n{read(os.path.join(run, 'DIRECTIVE.md')).strip()}\n\n## Criteria and what their commands gave here\n\n"
+        back = "".join(f"carried: {c['title']} | {c['detail']}\n" for c in carried if c.get("kind") != "test")
+        prompt = (f"Run {st['run']}: check build b{k}, phase {p} of {st.get('phases') or p}, round {phase_round(st, rnd)}. This folder is a clean "
+                  f"checkout of its commit {sha[:10]}; the run started from {st['base'][:10]} (`git diff {st['base'][:10]} HEAD` is the whole "
+                  f"change) and this round from {str(rec.get('seed') or st['base'])[:10]}.\n\n"
+                  f"## Directive\n\n{read(os.path.join(run, 'DIRECTIVE.md')).strip()}\n\n## Criteria of phases 1 to {p} and what their commands gave here\n\n"
                   f"{summary}\n\n## What the builder says it built\n\n- What: {what.get('what') or 'not given'}\n"
-                  f"- Start command: `{what.get('start') or 'not given'}`\n\nRun the start command here; fail the build when it does not "
-                  f"start what the first line describes, or when that line is untrue.\n\n"
-                  f"Write each reason to fail as one line `finding: <one sentence the user can read>`, and each thing the user should "
-                  f"know that does not fail the build as `note: <one sentence>`. End with one line: `verdict: pass` or `verdict: fail`.\n")
-        said = run_claude(run, st, f"k{k}", rnd, "checker", prompt, co, log)
+                  f"- Start command: `{what.get('start') or 'not given'}`\n\n"
+                  f"## Your tests\n\nWrite them to {os.path.join(run, 'checker-tests', f'p{p}')}/ (this phase is p{p}).\n")
+        if back:
+            prompt += (f"\n## Findings sent back to the builder\n\n{back}\n## The build's ANSWERS.md\n\n"
+                       f"{read(os.path.join(co, 'ANSWERS.md')).strip()[:6000] or 'none'}\n")
+        said, result = run_claude(run, st, f"k{k}", rnd, "checker", prompt, co, log)
         m = re.findall(r"(?mi)^\W*verdict:\s*(pass|fail)\b", said or "")
+        if not m and at_cost_cap(result):
+            m, said = ["fail"], (said or "") + f"\nfinding: Checker stopped at the cost cap | the checker's session ended at ${caps(st)[0]:g} before a verdict\nverdict: fail"
         if not m:
             note(f"k{k}: the checker gave no verdict line")
             drop_checkout(st, f"c{k}")
             return
         verdict = m[-1].lower()
         write(out, head + f"\n## Checker\n\n{said.strip()}\n")
+        for word in ("finding", "note"):
+            new += [finding_of(l, word) for l in checker_lines(run, k, rnd, word)]
+        for word in ("fixed", "left", "open"):   # the checker's word on each finding that went back
+            for line in checker_lines(run, k, rnd, word):
+                title, _, reason = line.partition(" | ")
+                for c in carried:
+                    if c.get("kind") != "test" and same(c["title"], title) and (word != "left" or reason.strip()):
+                        c["state"], c["reason"] = word, " ".join(reason.split())
+        if verdict == "fail" and not new and not [c for c in carried if c["state"] == "open"]:
+            reason = " ".join((said or "").split()) or "the checker failed the build and gave no reason"
+            new.append(finding_of(reason, "finding"))
     drop_checkout(st, f"c{k}")
-    write(jf(run, f"k{k}", rnd, "done"), verdict)
+    f = {"carried": carried, "new": new}
+    write(os.path.join(run, "findings", f"b{k}.r{rnd}.json"), json.dumps(f, indent=1) + "\n")
+    n_open = len(open_findings(f))
+    write(jf(run, f"k{k}", rnd, "done"), "fail" if verdict == "fail" else f"open {n_open}" if n_open else "pass")
 
 
 def out_of_round(run, k, rnd):
-    """"dropped" (after stalls), "stopped" (another build passed first) or "" for a build still in the round"""
-    for word in ("dropped", "stopped"):
-        if os.path.exists(jf(run, f"b{k}", rnd, word)):
-            return word
-    return ""
+    """"dropped" (after stalls, or a session that ended at its cost cap) or "" for a build still in the round"""
+    return "dropped" if os.path.exists(jf(run, f"b{k}", rnd, "dropped")) else ""
 
 
-def passers(run, st, rnd):
+def clean_builds(run, st, rnd):
+    """the builds of the round that passed every check and their checker and have no open finding"""
     return [k for k in range(1, st["builders"] + 1)
             if not out_of_round(run, k, rnd) and read(jf(run, f"k{k}", rnd, "done")).strip() == "pass"]
 
@@ -713,7 +907,7 @@ def build_says(run, k, rnd):
 
 
 def checker_lines(run, k, rnd, word):
-    """the checker's `finding:` or `note:` lines on build k, without the label"""
+    """the checker's lines on build k that start with `<word>:` (finding, note, fixed, left, open), without the label"""
     text = read(os.path.join(run, "checks", f"b{k}.r{rnd}.md")).split("\n## Checker\n", 1)
     out = []
     for line in (text[1] if len(text) == 2 else "").splitlines():
@@ -724,42 +918,44 @@ def checker_lines(run, k, rnd, word):
 
 
 def keep_only(run, st, rnd, k):
-    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, round {rnd}\n\nkept: b{k}\npassed every check: b{k}\n\n"
-          f"## Reason\n\nreason: b{k} is the only build that passed every check, so no judge compared it.\nkeep: b{k}\n")
+    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, phase {phase_of(st, rnd)}\n\nkept: b{k}\nclean builds: b{k}\n\n"
+          f"## Reason\n\nreason: b{k} is the only clean build of the round, so no judge compared it.\nkeep: b{k}\n")
     write(jf(run, "j", rnd, "done"), f"b{k}")
 
 
 def job_judge(run, st, items, rnd, log):
-    ps = passers(run, st, rnd)
+    ps = clean_builds(run, st, rnd)
+    p = phase_of(st, rnd)
     d = os.path.join(run, "judge", f"r{rnd}")
     os.makedirs(d, exist_ok=True)
     shutil.copy(os.path.join(run, "DIRECTIVE.md"), os.path.join(d, "DIRECTIVE.md"))
-    write(os.path.join(d, "criteria.md"), crit_list(items, SH) + "\n")
+    write(os.path.join(d, "criteria.md"), crit_list(upto(items, p), SH) + "\n")
     for k in ps:
         sha = read(jf(run, f"b{k}", rnd, "done")).strip().split()[0]
         write(os.path.join(d, f"b{k}.diff"), git(st["project"], "diff", st["base"], sha) + "\n")
         write(os.path.join(d, f"b{k}.stat"), git(st["project"], "diff", "--stat", st["base"], sha) + "\n")
         shutil.copy(os.path.join(run, "checks", f"b{k}.r{rnd}.md"), os.path.join(d, f"b{k}.checks.md"))
+        write(os.path.join(d, f"b{k}.approach.md"), read(os.path.join(run, "approaches", f"b{k}.md")).strip() + "\n")
     names = ", ".join(f"b{k}" for k in ps)
-    prompt = (f"Run {st['run']}, round {rnd}: {len(ps)} builds passed every check: {names}. This folder holds DIRECTIVE.md, "
-              f"criteria.md and, per build, b<k>.diff (its whole change), b<k>.stat and b<k>.checks.md (check output and the "
-              f"checker's findings). Compare them in pairs and keep one. End with `reason:` lines and a last line `keep: b<k>`.\n")
-    said = run_claude(run, st, "j", rnd, "judge", prompt, d, log)
+    prompt = (f"Run {st['run']}, phase {p} of {st.get('phases') or p}: {len(ps)} builds are clean (every check of phases 1 to {p} passes "
+              f"and no finding is open): {names}. This folder holds DIRECTIVE.md, criteria.md and, per build, b<k>.diff (its whole "
+              f"change), b<k>.stat, b<k>.checks.md (check output and what the checker said) and b<k>.approach.md. The build you keep "
+              f"is the one every builder starts the next phase from.\n")
+    said, _ = run_claude(run, st, "j", rnd, "judge", prompt, d, log)
     m = re.findall(r"(?mi)^\W*keep:\s*b(\d+)\b", said or "")
     if not m or int(m[-1]) not in ps:
-        note("j: the judge named no build that passed")
+        note("j: the judge named no build that is clean")
         return
     keep = int(m[-1])
-    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, round {rnd}\n\nkept: b{keep}\npassed every check: {names}\n\n"
+    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, phase {p}\n\nkept: b{keep}\nclean builds: {names}\n\n"
           f"## The judge's comparison\n\n{said.strip()}\n")
     write(jf(run, "j", rnd, "done"), f"b{keep}")
 
 
 def job_merge(run, st, items, rnd, log):
+    """the user's yes: merge the kept build into the target branch, run every check there, undo the merge when one fails"""
     proj, target = st["project"], st["target"]
-    keep = read(jf(run, "j", rnd, "done")).strip()
-    k = int(keep[1:])
-    sha = read(jf(run, f"b{k}", rnd, "done")).strip().split()[0]
+    keep, sha = st["kept"], st["kept_sha"]
     done = jf(run, "m", rnd, "done")
     cur = git(proj, "branch", "--show-current")
     if cur != target:
@@ -768,16 +964,17 @@ def job_merge(run, st, items, rnd, log):
     if changed:
         return write(done, f"blocked {target} has {len(changed)} uncommitted change(s): {clip(changed[0], 60)}")
     before = git(proj, "rev-parse", "HEAD")
-    r = subprocess.run(["git", "merge", "--no-ff", "-m", f"autopilot {st['run']}: merge {keep} (round {rnd})", sha],
+    r = subprocess.run(["git", "merge", "--no-ff", "-m", f"autopilot {st['run']}: merge {keep} (the kept build)", sha],
                        cwd=proj, capture_output=True, text=True)
     if r.returncode != 0:
         git(proj, "merge", "--abort", check=False)
-        write(os.path.join(run, "results", f"main.r{rnd}.md"), f"`git merge` of {keep} into {target} at {before[:10]} stopped:\n\n```\n{(r.stdout + r.stderr).strip()}\n```\n\nRun `git merge {target}` in your worktree and settle the conflicts.\n")
+        write(os.path.join(run, "results", f"main.r{rnd}.md"), f"`git merge` of {keep} into {target} at {before[:10]} stopped:\n\n```\n{(r.stdout + r.stderr).strip()}\n```\n")
         return write(done, f"undone the merge of {keep} into {target} had conflicts")
     after = git(proj, "rev-parse", "HEAD")
     note(f"m: merged {keep} into {target} at {after[:10]}; checks on {target}")
     with Beat(log):
         co = checkout(st, "main", after)
+        copy_protected(run, co)
         results = run_checks(run, items, co, f"main.r{rnd}")
         drop_checkout(st, "main")
     if passed(results) == len(results):
@@ -787,7 +984,7 @@ def job_merge(run, st, items, rnd, log):
         undone = f"the merge was undone ({target} is back at {before[:10]})"
     else:
         undone = f"{target} moved after the merge, so the merge commit {after[:10]} is still there"
-    write(os.path.join(run, "results", f"main.r{rnd}.md"), f"After the merge of {keep} into {target} these checks failed on {target}; {undone}.\n\n{results_md(items, results)}\n\nIf {target} has commits your branch lacks, run `git merge {target}` in your worktree first.\n")
+    write(os.path.join(run, "results", f"main.r{rnd}.md"), f"After the merge of {keep} into {target} these checks failed on {target}; {undone}.\n\n{results_md(items, results)}\n")
     write(done, f"undone {failing(results)} failed on {target} after the merge of {keep}")
 
 
@@ -824,7 +1021,7 @@ def write_gallery(run, st, recs):
 
 
 def job_gallery(run, st, rnd, log):
-    """capture each gallery item on the merged commit: its `run` command (if any), then a picture of its `screen`"""
+    """capture each gallery item on the kept build: its `run` command (if any), then a picture of its `screen`"""
     d = os.path.join(run, "gallery")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
@@ -832,7 +1029,7 @@ def job_gallery(run, st, rnd, log):
     env = dict(os.environ, AUTOPILOT_RUN_DIR=run)
     recs = []
     with Beat(log):
-        co = checkout(st, "gal", st["merged"])
+        co = checkout(st, "gal", st["kept_sha"])
         for i, g in enumerate(gallery_items(run), 1):
             screen, serve, cmd = (str(g.get(k) or "").strip() for k in ("screen", "serve", "run"))
             rec = {"title": " ".join(str(g["title"]).split()), "input": " ".join(str(g["input"]).split()), "pictures": [], "error": ""}
@@ -866,7 +1063,7 @@ def job_gallery(run, st, rnd, log):
 def log_cost(path):
     """what one job log says the session cost: its `result` lines (one per start; a job stopped at the usage limit
     has several), or, for a session killed before its result, the usage of each message once"""
-    out = {"size": os.path.getsize(path), "dollars": 0.0, "seconds": 0.0, "turns": 0, "tokens": 0, "model": ""}
+    out = {"size": os.path.getsize(path), "dollars": 0.0, "seconds": 0.0, "turns": 0, "tokens": 0, "model": "", "results": 0}
     msgs, results = {}, 0
     tok = lambda u: sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))  # noqa: E731
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -894,6 +1091,7 @@ def log_cost(path):
                     out["model"] = sorted(ev["modelUsage"])[0]
     if not results:
         out["tokens"] = sum(msgs.values())
+    out["results"] = results
     out["dollars"], out["seconds"] = round(out["dollars"], 4), round(out["seconds"], 1)
     return out
 
@@ -904,11 +1102,11 @@ def ledger(run, st):
     jobs, changed = st.setdefault("jobs", {}), False
     for path in glob.glob(os.path.join(run, "logs", "*.log")):
         m = re.match(r"(.+)\.r(\d+)\.a\d+\.log$", os.path.basename(path))
-        if not m or m.group(1) in ("m", "g"):
+        if not m:
             continue
         name = os.path.basename(path)[:-4]
         try:
-            if jobs.get(name, {}).get("size") == os.path.getsize(path):
+            if jobs.get(name, {}).get("size") == os.path.getsize(path) and "results" in jobs[name]:
                 continue
             if job_state(run, st, m.group(1), int(m.group(2)))[0] in ("running", "waiting"):
                 continue
@@ -950,9 +1148,37 @@ def interactive_tokens(st, t0, t1):
     return sum(seen.values())
 
 
+def all_costs(run, st):
+    """what every file in logs/ cost, by log name: the ledger's entry when the log has not changed, else read now"""
+    known, out = st.get("jobs") or {}, {}
+    for path in glob.glob(os.path.join(run, "logs", "*.log")):
+        name = os.path.basename(path)[:-4]
+        try:
+            j = known.get(name) or {}
+            out[name] = j if j.get("size") == os.path.getsize(path) and "results" in j else log_cost(path)
+        except OSError:
+            continue
+    return out
+
+
+def dollars_of(jobs):
+    """the dollars of every session: a session with a result line cost what the line says; one that ended without
+    (killed, or crashed) is priced from its tokens at the dollars a token of the run's sessions on the same model
+    (of all its sessions when none ran on that model)"""
+    jobs = list(jobs)
+    priced = [j for j in jobs if j.get("results") and j.get("tokens")]
+
+    def rate(model):
+        same_model = [j for j in priced if j.get("model") == model] or priced
+        tokens = sum(j["tokens"] for j in same_model)
+        return sum(j["dollars"] for j in same_model) / tokens if tokens else 0.0
+    return sum(j["dollars"] if j.get("results") else j.get("tokens", 0) * rate(j.get("model")) for j in jobs)
+
+
 def figures(run, st):
-    """the run's cost and time: dollars and tokens, asking (created to start), waiting (start to the first launch,
-    plus waits for the usage reset), working (first launch to merge, less those waits), builds started/stopped/kept"""
+    """the run's cost and time: dollars and tokens of every file in logs/, asking (created to start), waiting (start
+    to the first launch, plus waits for the usage reset), working (first launch to the kept build, less those
+    waits), the whole run, builder sessions started. The run a report compares with goes through this same code."""
     now = st.get("reported_at") or time.time()
     created = st.get("created") or st.get("started") or now
     started = st.get("started") or now
@@ -968,13 +1194,13 @@ def figures(run, st):
             until_seen.add(w[4])
             waits += max(0.0, float(w[4]) - float(w[2]))
     waits = min(waits, max(0.0, finished - launched))
-    jobs = (st.get("jobs") or {}).values()
-    return {"run": st["run"], "dollars": round(sum(j["dollars"] for j in jobs), 2),
+    jobs = all_costs(run, st).values()
+    return {"run": st.get("run", ""), "dollars": round(dollars_of(jobs), 2),
             "tokens": sum(j["tokens"] for j in jobs) + interactive_tokens(st, created, now),
             "asking_s": int(max(0, started - created)), "waiting_s": int(max(0, launched - started) + waits),
             "working_s": int(max(0, finished - launched - waits)), "wall_s": int(max(0, finished - created)),
             "started": len(glob.glob(os.path.join(run, "jobs", "b*.r*.pid"))),
-            "stopped": len(glob.glob(os.path.join(run, "jobs", "b*.r*.stopped"))), "kept": 1 if st.get("merged") else 0}
+            "kept": 1 if st.get("kept_sha") or st.get("merged") else 0}
 
 
 def cmd_job(a):
@@ -1007,29 +1233,21 @@ def absorb(run, st):
     done = read(jf(run, "m", rnd, "done")).strip()
     if done.startswith("ok ") and not st.get("merged"):
         st["merged"], st["before_merge"] = done.split()[1], done.split()[2]
-        st["kept"] = read(jf(run, "j", rnd, "done")).strip()
-        st["finished"] = os.path.getmtime(jf(run, "m", rnd, "done"))
-        st.setdefault("history", []).append(round_record(run, st, rnd, "merged"))
-        items, _ = criteria(run)
-        main = {r["id"]: r["pass"] for r in json.loads(read(os.path.join(run, "results", f"main.r{rnd}.json"), "[]"))}
-        raw = json.loads(read(os.path.join(run, "criteria.json")))
-        for c in (raw["criteria"] if isinstance(raw, dict) else raw):
-            c["passes"] = bool(main.get(c["id"]))
-        write(os.path.join(run, "criteria.json"), json.dumps(raw, indent=1) + "\n")
+        st["merged_at"] = os.path.getmtime(jf(run, "m", rnd, "done"))
+        mark_passes(run, os.path.join(run, "results", f"main.r{rnd}.json"))
         save(run, st)
     if ledger(run, st):
         save(run, st)
     return st
 
 
-def round_record(run, st, rnd, merge):
-    rec = {"round": rnd, "builds": {}, "kept": read(jf(run, "j", rnd, "done")).strip(), "merge": merge}
-    for k in range(1, st["builders"] + 1):
-        if out_of_round(run, k, rnd):
-            rec["builds"][f"b{k}"] = out_of_round(run, k, rnd)
-        else:
-            rec["builds"][f"b{k}"] = read(jf(run, f"k{k}", rnd, "done")).strip() or "unfinished"
-    return rec
+def mark_passes(run, results_file):
+    """write into criteria.json which criteria pass, from one results file"""
+    got = {r["id"]: r["pass"] for r in json.loads(read(results_file, "[]"))}
+    raw = json.loads(read(os.path.join(run, "criteria.json")))
+    for c in (raw["criteria"] if isinstance(raw, dict) else raw):
+        c["passes"] = bool(got.get(c["id"]))
+    write(os.path.join(run, "criteria.json"), json.dumps(raw, indent=1) + "\n")
 
 
 def survey(run, st):
@@ -1037,10 +1255,17 @@ def survey(run, st):
     rnd, n = st["round"], st["builders"]
     if not st.get("base"):
         return ["not started"], ["start"]
-    if st.get("merged"):
-        parts = [f"{st.get('kept')} merged into {st['target']} at {st['merged'][:10]}"]
+    if st.get("kept_sha") or st.get("capped"):
+        if st.get("capped"):
+            parts = [f"capped: round cap, phase {st['capped']}", "nothing is merged"]
+        elif st.get("merged"):
+            parts = [f"{st['kept']} merged into {st['target']} at {st['merged'][:10]}"]
+        else:
+            ms, md = job_state(run, st, "m", rnd)
+            parts = [f"{st['kept']} kept as branch {kept_branch(st)} at {st['kept_sha'][:10]}",
+                     "merge: " + ("waiting for the yes" if ms == "idle" else md if ms == "done" else ms + (f" ({md})" if md else ""))]
         gs, gd = job_state(run, st, "g", rnd)
-        if gallery_items(run) and gs != "done" and not st.get("reported"):
+        if st.get("kept_sha") and gallery_items(run) and gs != "done" and not st.get("reported"):
             parts.append(f"gallery: {gs}" + (f" ({gd})" if gd else ""))
             return parts, ["gallery" if gs == "idle" else "gallery --restart" if gs in ("exited", "stalled") else "wait"]
         if not st.get("reported"):
@@ -1050,7 +1275,7 @@ def survey(run, st):
         return parts, ["done" if st.get("evaluator") else "evaluator"]
     if not all(os.path.isdir(wt(st, f"b{k}")) for k in range(1, n + 1)):
         return ["no worktrees yet"], ["worktrees"]
-    builds, checks, nxt, settled = [], [], [], True
+    builds, nxt, built, done = [], [], [], True
     for k in range(1, n + 1):
         if out_of_round(run, k, rnd):
             builds.append(f"b{k} {out_of_round(run, k, rnd)}")
@@ -1061,24 +1286,24 @@ def survey(run, st):
             nxt.append(f"launch {k}")
         elif s in ("exited", "stalled"):
             nxt.append(f"launch {k} --restart")
-        if s != "done":
-            settled = False
-            continue
-        ks, kd = job_state(run, st, f"k{k}", rnd)
-        checks.append(f"b{k} {kd if ks == 'done' else ks + (' (' + kd + ')' if ks != 'idle' and kd else '')}")
-        if ks == "idle":
-            nxt.append(f"check {k}")
-        elif ks in ("exited", "stalled"):
-            nxt.append(f"check {k} --restart")
-        if ks != "done":
-            settled = False
+        if s == "done":
+            built.append(k)
+        else:
+            done = False
+    checks, settled = [], done
+    if done:   # the checks start when every builder of the round has finished or dropped out: nobody is cut short
+        for k in built:
+            ks, kd = job_state(run, st, f"k{k}", rnd)
+            checks.append(f"b{k} {kd if ks == 'done' else ks + (' (' + kd + ')' if ks != 'idle' and kd else '')}")
+            if ks == "idle":
+                nxt.append(f"check {k}")
+            elif ks in ("exited", "stalled"):
+                nxt.append(f"check {k} --restart")
+            if ks != "done":
+                settled = False
     parts = [", ".join(builds), "checks: " + (", ".join(checks) or "none yet")]
-    if not settled and passers(run, st, rnd):
-        # one build passed its commands and its checker: the others are not waited for
-        return parts, ["stop-others"]
     if settled:
-        ps = passers(run, st, rnd)
-        if not ps:
+        if not clean_builds(run, st, rnd):
             nxt.append("round")
         else:
             keep = read(jf(run, "j", rnd, "done")).strip()
@@ -1087,24 +1312,17 @@ def survey(run, st):
                 parts.append(f"judge: {js}" + (f" ({jd})" if jd else ""))
                 nxt.append("judge" if js == "idle" else "judge --restart" if js in ("exited", "stalled") else "wait")
             else:
-                ms, md = job_state(run, st, "m", rnd)
                 parts.append(f"kept: {keep}")
-                parts.append(f"merge: {md if ms == 'done' else ms + (' (' + md + ')' if md else '')}")
-                if ms == "idle":
-                    nxt.append("merge")
-                elif ms in ("exited", "stalled"):
-                    nxt.append("merge --restart")
-                elif ms == "done" and md.startswith("undone"):
-                    nxt.append("round")
-                elif ms == "done" and md.startswith("blocked"):
-                    nxt.append("blocked")
-                else:
-                    nxt.append("wait")
+                nxt.append("phase")
     if not nxt:
         nxt = ["wait"]
     if "wait" in nxt and len(nxt) > 1:
         nxt.remove("wait")
     return parts, nxt
+
+
+def kept_branch(st):
+    return f"auto/{st['run']}/kept"
 
 
 def status_line(run, st):
@@ -1113,7 +1331,9 @@ def status_line(run, st):
     limit = float(read(os.path.join(run, "jobs", "limit"), "0").strip() or 0)
     if limit > time.time():
         parts.append(f"usage limit until {et(limit)}")
-    return f"run {st['run']} round {st.get('round', 1)} | " + " | ".join(parts) + " | next: " + "; ".join(nxt), (parts, nxt)
+    rnd = st.get("round", 1)
+    head = f"run {st['run']} phase {phase_of(st, rnd)} of {st.get('phases') or 1} round {phase_round(st, rnd)}"
+    return head + " | " + " | ".join(parts) + " | next: " + "; ".join(nxt), (parts, nxt)
 
 
 def assumed(run, who, text, not_done=False):
@@ -1135,11 +1355,31 @@ def cmd_init(a):
     changed = dirty(proj)
     if changed:
         die(f"refused: the tree has {len(changed)} uncommitted change(s), first {clip(changed[0], 60)}; commit or stash them, then start again")
+    src, raw = "", None
+    if a.from_run:   # the directive, criteria and gallery items of an earlier run; this run is compared with it
+        src = os.path.abspath(a.from_run)
+        old, err = criteria(src)
+        if err or not read(os.path.join(src, "DIRECTIVE.md")).strip():
+            die(f"refused: {src} is not a run folder with a directive and criteria ({err or 'DIRECTIVE.md is missing or empty'})")
+        raw = json.loads(read(os.path.join(src, "criteria.json")))
+        for c in (raw["criteria"] if isinstance(raw, dict) else raw):
+            c["passes"] = False
     rid = time.strftime("%m%d") + "-" + os.urandom(2).hex()
     run = os.path.join(proj, "plans", "auto", rid)
     os.makedirs(run)
-    save(run, {"run": rid, "project": proj, "created": time.time(), "round": 1, "builders": 3})
-    say(f"run {rid}: created {run}; write DIRECTIVE.md and criteria.json there, then validate")
+    st = {"run": rid, "project": proj, "created": time.time(), "round": 1, "builders": 3}
+    if not src:
+        save(run, st)
+        say(f"run {rid}: created {run}; write DIRECTIVE.md and criteria.json there, then validate")
+    shutil.copy(os.path.join(src, "DIRECTIVE.md"), os.path.join(run, "DIRECTIVE.md"))
+    write(os.path.join(run, "criteria.json"), json.dumps(raw, indent=1) + "\n")
+    if os.path.isdir(os.path.join(src, "protected")):
+        shutil.copytree(os.path.join(src, "protected"), os.path.join(run, "protected"))
+    st["against"] = src
+    save(run, st)
+    g = len(gallery_items(run))
+    say(f"run {rid}: created {run} from {src}: its directive, {len(old)} criteria and {g} gallery item{'s' if g != 1 else ''}; "
+        f"give every criterion a phase and the directive a section per phase, then validate")
 
 
 def cmd_validate(a):
@@ -1155,7 +1395,13 @@ def cmd_validate(a):
     not_false = [c["id"] for c in items if c["passes"]]
     if not_false and not load(run).get("base"):
         die(f"criteria: invalid: passes starts false ({', '.join(not_false)})")
-    say(f"criteria: {len(items)} ok, each with a short line and a check or a screen capture; gallery: {len(gallery_items(run))} item(s); next: try")
+    secs = directive_parts(run)[1]
+    missing = [p for p in range(1, n_phases(items) + 1) if p not in secs]
+    if missing:
+        die(f"criteria: invalid: DIRECTIVE.md has no `## Phase {missing[0]}` section (one per phase: what that phase builds)")
+    n = n_phases(items)
+    say(f"criteria: {len(items)} ok in {n} phase{'s' if n != 1 else ''}, each with a short line and a check or a screen capture; "
+        f"gallery: {len(gallery_items(run))} item(s); next: try")
 
 
 def cmd_try(a):
@@ -1204,6 +1450,11 @@ def cmd_start(a):
         die("refused: run try first; every check has to run once without an error on the criteria as they are now")
     if not 1 <= a.builders <= 5:
         die(f"refused: {a.builders} builders; the count is 1 to 5")
+    if a.session_usd <= 0 or a.rounds < 1:
+        die("refused: the caps are a dollar amount over 0 a session and 1 or more rounds a phase")
+    for k in range(1, a.builders + 1):
+        if not read(os.path.join(run, "approaches", f"b{k}.md")).strip():
+            die(f"refused: approaches/b{k}.md is missing or empty; every builder has one approach line there")
     proj = st["project"]
     changed = dirty(proj)
     if changed:
@@ -1211,12 +1462,17 @@ def cmd_start(a):
     target = git(proj, "branch", "--show-current")
     if not target:
         die("refused: the project is on no branch (detached HEAD)")
-    st.update(builders=a.builders, base=git(proj, "rev-parse", "HEAD"), target=target, started=time.time(),
-              criteria_sha=crit_hash(items, gallery_items(run)), restarts=0, history=[])
+    base, n = git(proj, "rev-parse", "HEAD"), n_phases(items)
+    st.update(builders=a.builders, base=base, target=target, started=time.time(), phases=n, round=1,
+              caps={"session": float(a.session_usd), "rounds": int(a.rounds)},
+              rounds=[{"phase": 1, "seed": base, "from": "", "at": time.time(), "carried": []}],
+              criteria_sha=crit_hash(items, gallery_items(run)), restarts=0)
     if a.stall_min:
         st["stall_min"] = a.stall_min
     save(run, st)
-    say(f"started: run {st['run']}, {a.builders} builder{'s' if a.builders != 1 else ''} from {st['base'][:10]} on {target}; next: hand over to the orchestrator")
+    say(f"started: run {st['run']}, {a.builders} builder{'s' if a.builders != 1 else ''} from {st['base'][:10]} on {target}, "
+        f"{n} phase{'s' if n != 1 else ''}, caps ${a.session_usd:g} a session and {a.rounds} round{'s' if a.rounds != 1 else ''} a phase; "
+        f"next: hand over to the orchestrator")
 
 
 def cmd_worktrees(a):
@@ -1313,18 +1569,18 @@ def cmd_wait(a):
 def cmd_judge(a):
     run = find_run(a.run)
     st = load(run)
-    items = frozen(run, st)
+    frozen(run, st)
     rnd = st["round"]
     _, nxt = survey(run, st)
     keep = read(jf(run, "j", rnd, "done")).strip()
     if keep:
-        say(f"judge: already kept {keep}; reason in JUDGE.md; next: merge")
+        say(f"judge: already kept {keep}; reason in JUDGE.md; next: phase")
     if not any(x.startswith("judge") for x in nxt) and job_state(run, st, "j", rnd)[0] == "idle":
         die(f"refused: not ready for the judge; next: {'; '.join(nxt)}")
-    ps = passers(run, st, rnd)
+    ps = clean_builds(run, st, rnd)
     if len(ps) == 1:
         keep_only(run, st, rnd, ps[0])
-        say(f"judge: b{ps[0]} is the only build that passed every check; kept without a judge; next: merge")
+        say(f"judge: b{ps[0]} is the only clean build of the round; kept without a judge; next: phase")
     say("judge: " + spawn(run, st, "j", a.restart).replace("j:", f"comparing {', '.join('b%d' % k for k in ps)}:"))
 
 
@@ -1334,69 +1590,115 @@ def cmd_merge(a):
     frozen(run, st)
     rnd = st["round"]
     if st.get("merged"):
-        say(f"merge: already done, {st['kept']} is on {st['target']} at {st['merged'][:10]}; next: report")
-    keep = read(jf(run, "j", rnd, "done")).strip()
-    if not keep:
-        die("refused: no build is kept yet; run judge first")
+        say(f"merge: already done, {st['kept']} is on {st['target']} at {st['merged'][:10]}")
+    if not st.get("kept_sha"):
+        die("refused: no build is kept; " + (f"the run stopped at the round cap in phase {st['capped']}" if st.get("capped") else "the run is not over"))
+    if not st.get("reported"):
+        die("refused: the merge waits for the user's yes, which the evaluator asks for after the report; next: " + "; ".join(survey(run, st)[1]))
     done = read(jf(run, "m", rnd, "done")).strip()
-    if done.startswith("blocked") and a.restart:
+    if done and a.restart:   # blocked or undone: the user asked again
         os.remove(jf(run, "m", rnd, "done"))
         os.remove(jf(run, "m", rnd, "pid"))
     elif done:
-        say(f"merge: {done}")
-    say("merge: " + spawn(run, st, "m", a.restart and not done).replace("m:", f"{keep} into {st['target']}, then the checks on {st['target']}:"))
+        say(f"merge: {done}; add --restart to try it again")
+    say("merge: " + spawn(run, st, "m", a.restart and not done).replace("m:", f"{st['kept']} into {st['target']}, then the checks on {st['target']}:"))
+
+
+def reset_branches(st, sha):
+    """put every builder's branch and worktree on one commit"""
+    for k in range(1, st["builders"] + 1):
+        path = wt(st, f"b{k}")
+        if os.path.isdir(path):
+            git(path, "reset", "--hard", sha)
+            git(path, "clean", "-fd")
+        else:
+            git(st["project"], "branch", "-f", branch(st, k), sha)
 
 
 def cmd_round(a):
     run = find_run(a.run)
     st = load(run)
-    frozen(run, st)
+    items = frozen(run, st)
     rnd = st["round"]
+    p, pr = phase_of(st, rnd), phase_round(st, rnd)
     _, nxt = survey(run, st)
     if "round" not in nxt:
-        die(f"refused: round {rnd} is not over; next: {'; '.join(nxt)}")
-    main = read(os.path.join(run, "results", f"main.r{rnd}.md")).strip()
+        die(f"refused: round {pr} of phase {p} is not over or has a clean build; next: {'; '.join(nxt)}")
+    if pr >= caps(st)[1]:
+        st["capped"], st["finished"] = p, time.time()
+        save(run, st)
+        say(f"round: capped, phase {p} had {pr} round{'s' if pr != 1 else ''} (the cap) and no clean build; the run ends, nothing is merged; next: report")
     n = st["builders"]
-    best, found = (0, []) if main else best_build(run, st, rnd)
-    seeded = ""
+    best = best_build(run, st, rnd)
+    rec = round_rec(st, rnd)
+    sha, found, carried, aside, why = rec.get("seed") or st["base"], [], [], [], ""
     if best:
-        # no build passed: every builder goes on from the build that passed the most criteria, each with another
+        # no clean build: every builder goes on, in a new session, from the round's best build, each with another
         # of its findings first, so the next round does not repeat three times what the best one already did
         sha = read(jf(run, f"b{best}", rnd, "done")).strip().split()[0]
+        res = json.loads(read(os.path.join(run, "results", f"b{best}.r{rnd}.json"), "[]"))
+        text = {c["id"]: c for c in items}
+        found = [f"{r['id']} fails | {r.get('screen_error') or 'exit ' + str(r.get('exit'))}: {text.get(r['id'], {}).get('text', '')}"
+                 for r in res if not r["pass"]]
+        carried = [{"title": f["title"], "detail": f.get("detail", ""), "kind": f.get("kind", "finding")}
+                   for f in open_findings(findings(run, best, rnd))]
+        found += [f"{f['title']} | {f['detail']}" for f in carried]
         for k in range(1, n + 1):
-            path = wt(st, f"b{k}")
-            if os.path.isdir(path):
-                git(path, "reset", "--hard", sha)
-                git(path, "clean", "-fd")
-            else:
-                git(st["project"], "branch", "-f", branch(st, k), sha)
-        st["seed"] = sha
-        seeded = f"; every branch starts at b{best}'s commit {sha[:10]} (most criteria passed)"
+            if k != best:
+                aside += [f"- b{k}: {f['title']}" for f in open_findings(findings(run, k, rnd))]
+        why = f"; every branch starts at b{best}'s commit {sha[:10]} (most checks passed, then fewest open findings, then the lowest number)"
+    reset_branches(st, sha)
     for k in range(1, n + 1):
-        own = read(os.path.join(run, "checks", f"b{k}.r{rnd}.md")).strip()
-        if out_of_round(run, k, rnd):
-            own = f"Your build was dropped from round {rnd} after repeated stalls; finish and run `finish` sooner."
-        if best:
-            first = (k - 1) % len(found) + 1
-            text = (f"No build passed round {rnd}. Your branch now holds build b{best}, the one that passed the most criteria "
-                    f"(`git log` shows its commits). Its findings:\n\n" + "\n".join(f"{i}. {f}" for i, f in enumerate(found, 1)) +
-                    f"\n\nBegin with finding {first}, then settle the others; the other builders begin with another one.\n\n"
-                    f"## The whole check of b{best}\n\n" + read(os.path.join(run, "checks", f"b{best}.r{rnd}.md")).strip())
+        if not best:
+            text = f"No build of round {pr} was finished and checked. Your branch is where the round started."
         else:
-            text = "\n\n".join(x for x in (main, own) if x)
+            first = (k - 1) % len(found) + 1 if found else 0
+            text = (f"No build of round {pr} was clean. Your branch now holds build b{best}, the round's best (`git log` shows its "
+                    f"commits). What is open on it:\n\n" + "\n".join(f"{i}. {f}" for i, f in enumerate(found, 1)) +
+                    (f"\n\nBegin with number {first}, then settle the others; the other builders begin with another one." if first else "") +
+                    ("\n\n## Open on the builds set aside (do not bring these in)\n\n" + "\n".join(aside) if aside else "") +
+                    f"\n\n## The check commands on b{best}\n\n" +
+                    read(os.path.join(run, "checks", f"b{best}.r{rnd}.md")).split("\n## Checker\n")[0].split("\n## The checkers' tests\n")[0].strip())
+        if out_of_round(run, k, rnd):
+            text = f"Your own build was dropped from round {pr} (stalls, or the session's cost cap); finish and run `finish` sooner.\n\n" + text
         write(os.path.join(run, "findings", f"b{k}.r{rnd}.md"), text + "\n")
-    st.setdefault("history", []).append(round_record(run, st, rnd, "undone" if main else "none passed"))
+    st["rounds"] = (st.get("rounds") or [])[:rnd] + [{"phase": p, "seed": sha, "from": f"b{best}" if best else "", "at": time.time(), "carried": carried}]
     st["round"] = rnd + 1
     save(run, st)
-    say(f"round {rnd + 1}: every builder gets its findings from round {rnd} (findings/b<k>.r{rnd}.md){seeded}; next: launch all")
+    say(f"round {pr + 1} of phase {p}: every builder is a new session with the findings of round {pr} (findings/b<k>.r{rnd}.md){why}; next: launch all")
+
+
+def cmd_phase(a):
+    run = find_run(a.run)
+    st = load(run)
+    frozen(run, st)
+    rnd = st["round"]
+    p, total = phase_of(st, rnd), st.get("phases") or 1
+    if st.get("kept_sha"):
+        say(f"phase: already done, {st['kept']} is kept as branch {kept_branch(st)}; next: {'; '.join(survey(run, st)[1])}")
+    keep = read(jf(run, "j", rnd, "done")).strip()
+    if not keep or st.get("capped"):
+        die(f"refused: phase {p} has no kept build yet; next: {'; '.join(survey(run, st)[1])}")
+    sha = read(jf(run, keep, rnd, "done")).strip().split()[0]
+    if p < total:
+        # the next phase: every builder is a new session on the kept build; nobody is cut and the count stays
+        reset_branches(st, sha)
+        st["rounds"] = (st.get("rounds") or [])[:rnd] + [{"phase": p + 1, "seed": sha, "from": keep, "at": time.time(), "carried": []}]
+        st["round"] = rnd + 1
+        save(run, st)
+        say(f"phase {p + 1} of {total}: every branch starts at {keep}'s commit {sha[:10]}, the build kept in phase {p}, each builder a new session; next: launch all")
+    git(st["project"], "branch", "-f", kept_branch(st), sha)
+    st.update(kept=keep, kept_sha=sha, finished=time.time())
+    mark_passes(run, os.path.join(run, "results", f"{keep}.r{rnd}.json"))
+    save(run, st)
+    say(f"phase {p} of {total} was the last: {keep} is kept as branch {kept_branch(st)} at {sha[:10]}; nothing is merged; "
+        f"next: {'gallery' if gallery_items(run) else 'report'}")
 
 
 def best_build(run, st, rnd):
-    """(k, findings) of the build with the most criteria passed in its clean checkout (a tie: the lowest number);
-    (0, []) when no build of the round was checked"""
-    items, _ = criteria(run)
-    text = {c["id"]: c for c in items}
-    best, most, res = 0, -1, []
+    """the round's best build: the most checks passed in its clean checkout, then the fewest open findings, then the
+    lowest number; 0 when no build of the round was checked"""
+    ranked = []
     for k in range(1, st["builders"] + 1):
         if out_of_round(run, k, rnd) or not os.path.exists(jf(run, f"b{k}", rnd, "done")):
             continue
@@ -1404,43 +1706,8 @@ def best_build(run, st, rnd):
             r = json.loads(read(os.path.join(run, "results", f"b{k}.r{rnd}.json"), ""))
         except ValueError:
             continue
-        if passed(r) > most:
-            best, most, res = k, passed(r), r
-    if not best:
-        return 0, []
-    found = [f"{r['id']} fails ({r.get('screen_error') or 'exit ' + str(r.get('exit'))}): {text.get(r['id'], {}).get('text', '')}"
-             for r in res if not r["pass"]]
-    found += checker_lines(run, best, rnd, "finding")
-    if not found:
-        said = read(os.path.join(run, "checks", f"b{best}.r{rnd}.md")).split("\n## Checker\n", 1)
-        found = [" ".join(said[-1].split()) or "the checker failed the build and gave no reason"]
-    return best, found
-
-
-def cmd_stop_others(a):
-    run = find_run(a.run)
-    st = load(run)
-    frozen(run, st)
-    rnd = st["round"]
-    ps = passers(run, st, rnd)
-    if not ps:
-        die("refused: no build has passed its commands and its checker yet")
-    if read(jf(run, "j", rnd, "done")).strip():
-        say(f"stop-others: already done, {read(jf(run, 'j', rnd, 'done')).strip()} is kept; next: merge")
-    ended = []
-    for k in range(1, st["builders"] + 1):
-        if k in ps or out_of_round(run, k, rnd):
-            continue
-        kill_job(run, f"b{k}", rnd)
-        kill_job(run, f"k{k}", rnd)
-        drop_checkout(st, f"c{k}")
-        write(jf(run, f"b{k}", rnd, "stopped"), str(time.time()))
-        ended.append(f"b{k}")
-    names = ", ".join(f"b{k}" for k in ps)
-    if len(ps) == 1:
-        keep_only(run, st, rnd, ps[0])
-        say(f"stop-others: {names} passed first; ended {', '.join(ended) or 'none'}; {names} is kept; next: merge")
-    say(f"stop-others: {names} passed; ended {', '.join(ended) or 'none'}; next: judge")
+        ranked.append((-passed(r), len(open_findings(findings(run, k, rnd))), k))
+    return min(ranked)[2] if ranked else 0
 
 
 def cmd_self_check(a):
@@ -1450,7 +1717,9 @@ def cmd_self_check(a):
     top = git(os.getcwd(), "rev-parse", "--show-toplevel")
     if os.path.realpath(top) == os.path.realpath(st["project"]):
         die("refused: self-check runs inside a builder's worktree, not in the project")
-    results = run_checks(run, frozen(run, st), top, f"{job}.self")
+    rnd = int(os.environ.get("AUTOPILOT_ROUND") or st["round"])
+    copy_protected(run, top)
+    results = run_checks(run, upto(frozen(run, st), phase_of(st, rnd)), top, f"{job}.self")
     if passed(results) == len(results):
         say(f"self-check {job}: {len(results)} of {len(results)} pass; commit, then run finish")
     die(f"self-check {job}: {passed(results)} of {len(results)} pass; failing: {failing(results)}; output in {os.path.join(run, 'results')}/{job}.self.<id>.txt")
@@ -1471,7 +1740,7 @@ def cmd_finish(a):
     if changed:
         die(f"{job}: not finished: {len(changed)} uncommitted change(s), first {clip(changed[0], 60)}; commit, then run finish again")
     sha = git(top, "rev-parse", "HEAD")
-    if sha in (st["base"], st.get("seed")):
+    if sha in (st["base"], round_rec(st, rnd).get("seed")):
         die(f"{job}: not finished: this branch has no commit of yours yet")
     what, start = " ".join((a.what or "").split()), " ".join((a.start or "").split())
     if not what or not start:
@@ -1507,17 +1776,18 @@ def cmd_cleanup(a):
     shutil.rmtree(wt_root(st), ignore_errors=True)
     st["cleaned"] = True
     save(run, st)
-    say(f"cleanup: {n} worktrees removed; branches auto/{st['run']}/b1..b{st['builders']} are kept; next: evaluator")
+    say(f"cleanup: {n} worktrees removed; branches auto/{st['run']}/b1..b{st['builders']} are kept" +
+        (f", and {kept_branch(st)}" if st.get("kept_sha") else "") + "; next: evaluator")
 
 
 def cmd_gallery(a):
     run = find_run(a.run)
     st = absorb(run, load(run))
-    if not st.get("merged"):
-        die("refused: nothing is merged yet; the gallery shows the merged app")
+    if not st.get("kept_sha"):
+        die("refused: no build is kept yet; the gallery shows the kept build")
     if not gallery_items(run):
         say("gallery: this run has no gallery items; the report shows its screen captures; next: report")
-    say("gallery: " + spawn(run, st, "g", a.restart).replace("g:", f"{len(gallery_items(run))} item(s) on {st['target']}:"))
+    say("gallery: " + spawn(run, st, "g", a.restart).replace("g:", f"{len(gallery_items(run))} item(s) on the kept build {st['kept']}:"))
 
 
 def cmd_evaluator(a):
@@ -1632,7 +1902,7 @@ def idea(run):
     text = read(os.path.join(run, "DIRECTIVE.md"))
     m = re.search(r"(?im)^#+\s*The user[’']s words\s*$", text)
     if m:
-        text = re.split(r"(?m)^#+\s", text[m.end():], 1)[0]
+        text = re.split(r"(?m)^#+\s", text[m.end():], maxsplit=1)[0]
         b = re.search(r"(?ms)^\s*[-*]\s+(.*?)(?=^\s*[-*]\s|\Z)", text)
         text = b.group(1) if b else text
     q = re.search(r'["“]([^"”]+)["”]', " ".join(text.split()))
@@ -1640,7 +1910,7 @@ def idea(run):
 
 
 def titled(line):
-    """the title a checker opened a finding or note with (`<title> | <detail>`, TITLE_WORDS words at most), or ''"""
+    """the title a checker's line opens with (the words before ` | `, TITLE_WORDS at most), or ''"""
     head, sep, rest = str(line).partition(" | ")
     head = " ".join(head.split())
     return head if sep and rest.strip() and 1 <= len(head.split()) <= TITLE_WORDS else ""
@@ -1705,7 +1975,7 @@ def report_gallery(run, st, items, rnd):
         pass
     if gallery_items(run):
         return [{"title": " ".join(str(g["title"]).split()), "input": " ".join(str(g["input"]).split()), "pictures": [],
-                 "error": "the gallery was not captured"} for g in gallery_items(run)] if st.get("merged") else []
+                 "error": "the gallery was not captured"} for g in gallery_items(run)] if st.get("kept_sha") else []
     recs = []
     d = os.path.join(run, "gallery")
     for c in items:
@@ -1725,11 +1995,65 @@ def report_gallery(run, st, items, rnd):
     return recs
 
 
-def screens(run, st):
+def lead_of(run, st, g):
+    """the build that speaks for round g: the kept one, else the round's best (0: none was checked)"""
+    keep = read(jf(run, "j", g, "done")).strip()
+    return int(keep[1:]) if keep else best_build(run, st, g)
+
+
+def run_lines(run, st):
+    """the run screen's lines on what each part of the system did: one per phase, the findings, the judge, the merge,
+    the cap that stopped it, and the parts this run did not exercise"""
+    rs = st.get("rounds") or []
+    out, found, fixed, left = [], 0, 0, 0
+    for p in sorted({int(r.get("phase") or 1) for r in rs}):
+        idx = [g for g, r in enumerate(rs, 1) if int(r.get("phase") or 1) == p]
+        best, aside = lead_of(run, st, idx[-1]), []
+        for k in range(1, st["builders"] + 1):
+            if k == best:
+                continue
+            try:
+                r = json.loads(read(os.path.join(run, "results", f"b{k}.r{idx[-1]}.json"), ""))
+                aside.append(f"b{k}: {passed(r)} of {len(r)}")
+            except ValueError:
+                aside.append(f"b{k}: {out_of_round(run, k, idx[-1]) or 'not checked'}")
+        seeds = [f"round {i} from {rs[g - 1]['from']}" for i, g in enumerate(idx, 1) if i > 1 and rs[g - 1].get("from")]
+        out.append(f"Phase {p}: rounds {len(idx)}, best {'b%d' % best if best else 'none'}, set aside {', '.join(aside) or 'none'}"
+                   + "".join(f", {x}" for x in seeds))
+    for g in range(1, len(rs) + 1):   # along the builds each round went on from
+        k = lead_of(run, st, g)
+        f = findings(run, k, g) if k else {"carried": [], "new": []}
+        found += len(f["new"])
+        fixed += sum(1 for c in f["carried"] if c.get("state") == "fixed")
+        left += sum(1 for c in f["carried"] if c.get("state") == "left")
+    judged = len(glob.glob(os.path.join(run, "jobs", "j.r*.pid")))
+    out.append(f"Findings: found {found}, fixed {fixed}, left {left}, open {max(0, found - fixed - left)}")
+    out.append(f"Judge: {judged} run{'s' if judged != 1 else ''}")
+    mdone = read(jf(run, "m", st.get("round", 1), "done")).strip()
+    if st.get("merged"):
+        out.append(f"Merge: done, {st.get('target', 'main')} at {st['merged'][:10]}")
+    elif st.get("kept_sha"):
+        out.append("Merge: undone, a check failed after it" if mdone.startswith("undone") else "Merge: waiting for your yes")
+    else:
+        out.append("Merge: none")
+    if st.get("capped"):
+        out.append(f"Stopped: round cap, phase {st['capped']}")
+    fired = {"phase seed": any(int(r.get("phase") or 1) > 1 for r in rs),
+             "findings send-back": any(r.get("carried") for r in rs),
+             "checker tests": bool(glob.glob(os.path.join(run, "results", "b*.r*.tests.json"))),
+             "reseed": any(r.get("from") and int(r.get("phase") or 1) == int(rs[g - 1].get("phase") or 1) for g, r in enumerate(rs[1:], 1)),
+             "judge": judged > 0,
+             "merge wait": bool(st.get("kept_sha")) and (not st.get("merged") or bool(st.get("waited"))),
+             "caps": any(read(f).strip() for f in glob.glob(os.path.join(run, "jobs", "*.cap"))) or bool(st.get("capped"))}
+    out.append("Not exercised: " + (", ".join(x for x in PARTS if not fired[x]) or "none"))
+    return out
+
+
+def screens(run, st, against=""):
     """the report as (title, lines, class, picture, css px of it shown) screens, every line `Label: value` and no
     written sentence but the user's own idea, quoted: the app (asked, start, on main, checks); one per gallery item
     (title, input, the real output as far as whole lines fit); fail or pass per check; the open notes by title; the
-    run's numbers. SCREENS_MAX screens, each at most one phone screen."""
+    run's numbers and what each part of the system did. SCREENS_MAX screens, each at most one phone screen."""
     items, _ = criteria(run)
     for c in items:   # the report names a check by its short title and has no other name for it
         if not " ".join(str(c.get("short") or "").split()):
@@ -1739,29 +2063,27 @@ def screens(run, st):
         die("report: DIRECTIVE.md quotes none of the user's words (the first bullet under `## The user's words`, in double quotes)")
     rnd = st.get("round", 1)
     target = st.get("target", "main")
-    merged = st.get("merged")
+    merged, has_kept = st.get("merged"), bool(st.get("kept_sha") or st.get("merged"))
     kept = st.get("kept") or read(jf(run, "j", rnd, "done")).strip()
     scrub = scrubber(run, st, items)
     top = bar_h(os.path.basename(st["project"]))
-    if merged:
-        kn = int(kept[1:])
-        res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"main.r{rnd}.json"), "[]"))}
-    else:   # nothing merged: the build that came closest speaks for the run
-        kn = int(kept[1:]) if kept else best_build(run, st, rnd)[0]
-        res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", f"b{kn}.r{rnd}.json"), "[]"))}
+    kn = int(kept[1:]) if kept else best_build(run, st, rnd)   # nothing kept: the build that came closest speaks for the run
+    res_file = f"main.r{rnd}.json" if merged else f"b{kn}.r{rnd}.json"
+    res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", res_file), "[]"))}
     ok = lambda c: bool(res.get(c["id"], {}).get("pass"))  # noqa: E731
     n_pass = sum(1 for c in items if ok(c))
     gal = report_gallery(run, st, items, rnd)
     no_pic = sum(1 for g in gal if not g["pictures"])
 
-    # what the kept build's checker and the run left open: the titles; a line without a title is counted
-    titles, untitled, not_done = [], 0, 0
-    for word, label in (("finding", "Finding"), ("note", "Note")):
-        for line in (checker_lines(run, kn, rnd, word) if kn else []):
-            if titled(line):
-                titles.append(f"{label}: {scrub(titled(line))}")
-            else:
-                untitled += 1
+    # what is open on that build, and what its checker left with the builder's reason: the titles
+    titles, lefts, untitled, not_done = [], [], 0, 0
+    f = findings(run, kn, rnd) if kn else {"carried": [], "new": []}
+    for x in open_findings(f):
+        if x.get("untitled"):
+            untitled += 1
+        else:
+            titles.append(f"{'Note' if x.get('kind') == 'note' else 'Finding'}: {scrub(x['title'])}")
+    lefts = [f"Left: {scrub(c['title'])}" for c in f["carried"] if c.get("state") == "left"]
     for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
         m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
         not_done += bool(m and m.group(1) in ("orchestrator", f"b{kn}"))
@@ -1770,18 +2092,19 @@ def screens(run, st):
     # 1: what was asked for, the start command and where the app stands
     start = " ".join(str((build_says(run, kn, rnd) if kn else {}).get("start") or "").split())
     first = [f'Asked: "{asked}"']
-    if merged:
+    if has_kept:
         if not start:
             die(f"report: the kept build recorded no start command ({os.path.relpath(jf(run, f'b{kn}', rnd, 'what.json'), run)}: "
                 '{"what": ..., "start": ...})')
-        first += [f"Start: {start}", f"On {target}: yes", f"Checks: {n_pass} of {len(items)} pass"]
-    else:
         mdone = read(jf(run, "m", rnd, "done")).strip()
-        why = "merge waiting" if mdone.startswith("blocked") else "merge undone" if mdone.startswith("undone") else "no build passed"
+        on = "yes" if merged else "no (merge undone)" if mdone.startswith("undone") else "no (waiting for your yes)"
+        first += [f"Start: {start}", f"On {target}: {on}", f"Checks: {n_pass} of {len(items)} pass"]
+    else:
+        why = "round cap" if st.get("capped") else "no build passed"
         first += ([f"Start: {start}"] if start else []) + [f"On {target}: no ({why})", f"Closest build: {n_pass} of {len(items)} checks pass"]
     if no_pic:
         first.append(f"Outputs without a picture: {no_pic}")
-    clean = merged and n_pass == len(items) and not no_pic and not titles and not counts
+    clean = has_kept and n_pass == len(items) and not no_pic and not titles and not counts
     out = [(t, l, "ok" if clean else "bad", "", 0) for t, l in pages("The app", first, top)]
 
     # one screen per gallery item: its title, its input, then the real output down to the last whole line that fits
@@ -1795,30 +2118,36 @@ def screens(run, st):
         show, more = output_fit(g["pictures"], room)
         out.append((title, lines + ([f"More: gallery item {n}"] if more else []), "", g["pictures"][0], show))
 
-    # the run: cost and time, beside the baseline run's when the project has one
+    # the run: cost and time beside the run it is compared with (that run's folder goes through the same figures();
+    # without one, the project's baseline.json), then what each part of the system did
     fig = figures(run, st)
-    try:
-        base = json.loads(read(os.path.join(os.path.dirname(run), "baseline.json"), "{}"))
-    except ValueError:
-        base = {}
+    base = {}
+    if against and os.path.isfile(os.path.join(against, "state.json")):
+        base = figures(against, load(against))
+    else:
+        try:
+            base = json.loads(read(os.path.join(os.path.dirname(run), "baseline.json"), "{}"))
+        except ValueError:
+            base = {}
     was = lambda key, fmt: f" (was {fmt(base[key])})" if isinstance(base.get(key), (int, float)) else ""  # noqa: E731
-    builds = f"Builds: {fig['started']} started, {fig['stopped']} stopped, {fig['kept']} kept"
-    if all(isinstance(base.get(k), (int, float)) for k in ("started", "stopped", "kept")):
-        builds += f" (was {base['started']}, {base['stopped']}, {base['kept']})"
     the_run = [f"Cost: {money(fig['dollars'])}{was('dollars', money)}", f"Tokens: {count(fig['tokens'])}{was('tokens', count)}",
                f"Asking you: {span(fig['asking_s'])}{was('asking_s', span)}", f"Waiting: {span(fig['waiting_s'])}{was('waiting_s', span)}",
-               f"Working: {span(fig['working_s'])}{was('working_s', span)}", builds]
+               f"Working: {span(fig['working_s'])}{was('working_s', span)}", f"Whole run: {span(fig['wall_s'])}{was('wall_s', span)}",
+               f"Builds: {fig['started']} started, {fig['kept']} kept"]
+    the_run += run_lines(run, st) if st.get("rounds") else []
+    the_run.append("Left out: dollars of the director, orchestrator and evaluator sessions and of the live checks' model calls")
+    last = pages("The run", the_run, top)
 
     failed = [f"Fail: {scrub(c['short'])}" for c in items if not ok(c)]
     checked = (failed or ["Fail: none"]) + [f"Pass: {scrub(c['short'])}" for c in items if ok(c)]
-    left = SCREENS_MAX - len(out) - 1   # screens for the checks and the open notes
+    left = SCREENS_MAX - len(out) - len(last)   # screens for the checks and the open notes
     checks = fit("What was checked", checked, max(1, left - 1), lambda n: f"More checks: {n}, criteria.json", top)
-    notes = fit("Open notes", titles, max(1, left - len(checks)), lambda n: f"More notes: {n}", top, counts)
-    if not titles and not counts:
+    notes = fit("Open notes", titles + lefts, max(1, left - len(checks)), lambda n: f"More notes: {n}", top, counts)
+    if not titles and not lefts and not counts:
         notes = [("Open notes", ["Open notes: none"])]
     out += [(t, l, "bad" if failed else "", "", 0) for t, l in checks]
     out += [(t, l, "bad" if titles or counts else "", "", 0) for t, l in notes]
-    out.append(("The run", the_run, "", "", 0))
+    out += [(t, l, "", "", 0) for t, l in last]
     return out, fig
 
 
@@ -1833,8 +2162,13 @@ def cmd_report(a):
     tool = phone_shot()
     if not tool:
         die("report: phone-shot.sh is not installed, no screens made")
-    scr, fig = screens(run, st)
-    if st.get("merged") and not st.get("reported_at"):
+    if a.against:
+        if not os.path.isfile(os.path.join(a.against, "state.json")):
+            die(f"report: {a.against} is not a run folder (no state.json)")
+        st["against"] = os.path.abspath(a.against)
+    scr, fig = screens(run, st, st.get("against") or "")
+    over = st.get("kept_sha") or st.get("capped") or st.get("merged")
+    if over and not st.get("reported_at"):
         legacy = os.path.join(run, "REPORT.md")   # a run reported before this field: its first report's time
         st["reported_at"] = os.path.getmtime(legacy) if os.path.exists(legacy) and st.get("reported") else time.time()
     d = os.path.join(run, "report")
@@ -1868,8 +2202,10 @@ def cmd_report(a):
     write(os.path.join(run, "REPORT.md"), f"<!-- {hide(name)}: each screen is a picture; its title and lines are the comment over it -->\n\n"
           + "\n".join(text))
     st["figures"] = fig
-    if st.get("merged"):
+    if over:
         st["reported"] = True
+        if not st.get("merged") and st.get("kept_sha"):
+            st["waited"] = True   # the report went out with the merge still waiting for the user's yes
     save(run, st)
     if wrong:
         die(f"report: {len(pngs)} screens, but not one picture 780 px wide and at most {2 * SCREEN_H} tall: {', '.join(wrong)}")
@@ -1890,10 +2226,11 @@ def main():
         return p
     restart = (["--restart"], {"action": "store_true"})
     which = (["which"], {})
-    add("init", cmd_init)
+    add("init", cmd_init, (["--from"], {"dest": "from_run", "default": ""}))
     add("validate", cmd_validate)
     add("try", cmd_try)
-    add("start", cmd_start, (["--builders"], {"type": int, "default": 3}), (["--stall-min"], {"type": float, "default": 0}))
+    add("start", cmd_start, (["--builders"], {"type": int, "default": 3}), (["--stall-min"], {"type": float, "default": 0}),
+        (["--session-usd"], {"type": float, "default": SESSION_USD}), (["--rounds"], {"type": int, "default": ROUNDS_CAP}))
     add("worktrees", cmd_worktrees)
     add("launch", cmd_launch, which, restart)
     add("check", cmd_check, which, restart)
@@ -1903,11 +2240,11 @@ def main():
     add("judge", cmd_judge, restart)
     add("merge", cmd_merge, restart)
     add("round", cmd_round)
-    add("report", cmd_report)
+    add("phase", cmd_phase)
+    add("report", cmd_report, (["--against"], {"default": ""}))
     add("cleanup", cmd_cleanup)
     add("self-check", cmd_self_check)
     add("finish", cmd_finish, (["--what"], {"default": ""}), (["--start"], {"default": ""}))
-    add("stop-others", cmd_stop_others)
     add("gallery", cmd_gallery, restart)
     add("evaluator", cmd_evaluator)
     add("assume", cmd_assume, (["text"], {}), (["--not-done"], {"action": "store_true"}))
@@ -1915,6 +2252,8 @@ def main():
     for n in ("rundir", "job", "round", "attempt"):
         j.add_argument(n)
     j.set_defaults(fn=cmd_job)
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-") and sys.argv[1] not in sub.choices:
+        die(f"unknown subcommand: {sys.argv[1]}")
     a = ap.parse_args()
     if not a.cmd:
         say(read(SH).split("\n", 1)[1].split("\nhere=")[0].replace("\n", " "), 2)

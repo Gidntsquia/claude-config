@@ -8,7 +8,11 @@
 #   noline (checker, judge) end without the closing line
 #   note   (checker) a titled note and verdict: pass     notdone (builder) holds a line recorded as not done
 #   bare   (builder) run finish without --what and --start
-# "$FAKE_CTL/keep" names the build the judge keeps (default b2); <job>.denials is a JSON list of refused actions.
+#   budget end at the session's cost cap, exit 1         answer (builder) answer every finding in ANSWERS.md
+#   left, open (checker) mark every finding sent back `left:` or `open:` (default `fixed:`)
+#   test   (checker) write a test into checker-tests/p<phase>/ (the file's text when it has any)
+# A builder whose prompt says "phase 1 of 2" writes answer.txt only. "$FAKE_CTL/keep" names the build the judge keeps
+# (default b2); <job>.denials is a JSON list of refused actions.
 agent="" prompt=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -23,37 +27,58 @@ printf '%s\n' "$prompt" > "$ctl/prompt.$job"
 once() { [ -e "$ctl/$job.$1" ] && rm -f "$ctl/$job.$1"; }
 result() {
   python3 -c 'import json, sys
-print(json.dumps({"type": "result", "is_error": sys.argv[2] == "1", "result": sys.argv[1], "permission_denials": json.loads(sys.argv[3]),
+print(json.dumps({"type": "result", "subtype": sys.argv[4], "is_error": sys.argv[2] == "1", "result": sys.argv[1], "permission_denials": json.loads(sys.argv[3]),
                   "total_cost_usd": 0.25, "duration_ms": 1500, "num_turns": 3,
                   "usage": {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30, "output_tokens": 40}}))' \
-    "$1" "${2:-0}" "$(cat "$ctl/$job.denials" 2>/dev/null || echo '[]')"
+    "$1" "${2:-0}" "$(cat "$ctl/$job.denials" 2>/dev/null || echo '[]')" "${3:-success}"
 }
 echo '{"type":"system","subtype":"init","model":"claude-test-1"}'
 if once limit; then result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1; fi
 if once hang; then exec tail -f /dev/null; fi
 if once crash; then exit 3; fi
+if once budget; then result "" 1 error_max_budget_usd; exit 1; fi
 case "$agent" in
   builder)
-    if once worse; then echo wrong > answer.txt; echo nobody > who.txt
+    first=0
+    case "$prompt" in *"phase 1 of 2"*) first=1 ;; esac
+    if once worse; then echo wrong > answer.txt; [ "$first" = 1 ] || echo nobody > who.txt
     else
       if once bad; then echo wrong > answer.txt; else echo 42 > answer.txt; fi
-      echo "built by $job" > who.txt
+      [ "$first" = 1 ] || echo "built by $job" > who.txt
     fi
-    git add answer.txt who.txt && git commit -qm "$job: the answer"
+    echo "$job round $AUTOPILOT_ROUND" >> rounds.txt
+    if once answer; then
+      printf '%s\n' "$prompt" | sed -n 's/^[0-9][0-9]*\. \(.*\) | .*/answer: \1 | out of scope for this app/p' > ANSWERS.md
+    fi
+    git add -A . && git commit -qm "$job: the answer"
     if [ -e "$ctl/$job.notdone" ]; then "$AUTOPILOT_SH" assume "$(cat "$ctl/$job.notdone")" --not-done; fi
     "$AUTOPILOT_SH" self-check
     if once bare; then "$AUTOPILOT_SH" finish; fi
     "$AUTOPILOT_SH" finish --what "A file that holds the answer, made by $job" --start "cat answer.txt"
     result "built and finished" ;;
   checker)
+    word=fixed tail=""
+    if once left; then word=left tail=" | the builder's reason holds"; fi
+    if once open; then word=open; fi
+    marks="$(printf '%s\n' "$prompt" | sed -n "s/^carried: \(.*\) | .*/$word: \1$tail/p")"
+    if [ -e "$ctl/$job.test" ]; then
+      d="$AUTOPILOT_RUN_DIR/checker-tests/p${AUTOPILOT_PHASE:-1}"
+      mkdir -p "$d"
+      if [ -s "$ctl/$job.test" ]; then cp "$ctl/$job.test" "$d/$job-extra.sh"
+      else printf '# The answer file is not empty\ntest -s answer.txt\n' > "$d/$job-answer.sh"; fi
+      rm -f "$ctl/$job.test"
+    fi
     if once noline; then result "looked at it"
     elif once fail; then result "finding: Check edited to pass | c1, the check was edited to pass
 finding: who.txt was written by hand
+$marks
 verdict: fail"
     elif once note; then result "read the diff and ran the checks again
 note: Paper not tried | the answer was not tried on paper
+$marks
 verdict: pass"
     else result "read the diff and ran the checks again
+$marks
 verdict: pass"; fi ;;
   judge)
     if once noline; then result "they are all fine"
