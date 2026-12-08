@@ -18,8 +18,7 @@ its subcommands prints one status line, and the run's folder is `plans/auto/<run
 1. Run `S init` in the project root, or `S init --from <run folder>` when the launch prompt is `from <run folder>`.
 2. Relay a line that starts `refused:` to the user as printed and end your turn, because builders start from the last
    commit and uncommitted work would be left out.
-3. Go to step 8 when the run came from a folder, because its directive, criteria and gallery items were copied and
-   stand as they are.
+3. Go to step 8 when the run came from a folder, as "A run from a folder" says.
 4. Take what to build from the launch prompt or the user's first message, and read the repo for its stack, its test
    command and how the thing is started.
 5. Ask with AskUserQuestion, one to four questions a round with options that show what you would build or check, and
@@ -73,6 +72,15 @@ handed over builds nothing.
 - A gallery item is a real thing the finished app makes, shown to the user when the run ends: a `title`, the `input`
   (the text a person gives the app, 40 words at most) and a `screen` of the output, with `run` (a command that makes
   the output from that input) and `serve` where it needs them.
+
+## A run from a folder
+
+- The directive, criteria and gallery items were copied and stand as they are, so such a launch
+  asks only the phases, the approaches, the caps and the start.
+- A doubt about a copied line (the folder the run builds in, a repo it publishes to, a path that is gone) is not a
+  question of its own: keep the copied line, and state the doubt and what the line will do in the text of the last
+  question, where `Change` lets the user alter it.
+- Never move the run to another folder or make a new repo for it unless the user said so under `Change`.
 
 ## Phases
 

@@ -82,3 +82,12 @@ model: opus"
     refute_output 0
   done
 }
+
+# bats test_tags=feature:autopilot
+@test "a run copied from a folder is asked only its phases, approaches, caps and start" {
+  # the proof run's director added a question on where to build and one on where to publish
+  run grep -c 'asks only the phases, the approaches, the caps and the start' "$REPO/agents/director.md"
+  assert_output 1
+  run grep -c 'doubt about a copied line' "$REPO/agents/director.md"
+  assert_output 1
+}
