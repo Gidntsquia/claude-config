@@ -162,12 +162,13 @@ run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applie
   judges whether the app does what they asked.
 - The items are the gallery: `gallery/index.html` (each real output with its input above it) is the first item, opened as a page,
   and `REPORT.md` is the second (what was asked, the start command, each output under its input, fail or pass per check, open notes,
-  cost and time, what each part of the run did). `gallery.json` lists the items' titles; ask about each output by its title. A
+  cost and time, what each part of the run did; every screen opens with `Answer:` and one screen per phase is "Directions tried"). `gallery.json` lists the items' titles; ask about each output by its title. A
   gallery entry marked not captured is reported in its question, not hidden.
 - The merge is the last question, asked once the items are judged: `Merge the kept build into <branch>?` with `Yes, merge` and
   `No, leave it on its branch`. On yes run `S merge --run <run-id>`, then `S status --run <run-id>` every 20 seconds until its line
   reads `merged into`, `merge: undone` or `merge: blocked`, and relay that line (a check that fails on the branch after the merge
-  undoes it). On no, nothing is run. A run whose `REPORT.md` reads `Stopped: round cap` kept no build and has no merge question.
+  undoes it). On no, nothing is run. A run whose `REPORT.md` says it "kept no version" (stopped at its round limit, or at its directions) has no
+  merge question.
 - `plans/EVAL.md` is written as usual and names the run id on its first line and the merge answer and line on its second; its
   hand-off lines are the same.
 
@@ -192,6 +193,10 @@ run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applie
   "overall", "both". A question that cannot be answered from the one window on screen is wrong.
 - The Ask is asked inside one item, the one whose window shows the result most directly, about that one spot, in plain words ("Does
   this do what you wanted: <the Ask>?"), never across items or about something closed; with no single place to look, build one.
+- Every criterion question opens with one plain sentence saying what you ran and what it showed, then the question ("I ran the
+  report on a two-phase run and it shows 7 screens. Does the third screen list each builder's direction?"). That sentence follows
+  `docs/report-style.md`: a full sentence, a plain name for every thing, no requirement number or id. It counts toward the 25 words
+  only when the question still fits; the sentence stays and background goes first.
 - Every AskUserQuestion label, question and description starts with a capital letter. Standard answers are exactly
   `Works`, `Doesn't work`, `Not what I meant`, plus free text; EVAL.md quotes the user's words as typed.
 
@@ -222,6 +227,7 @@ investigating, options or notes for the planner.
 
 ```
 # Eval — <YYYY-MM-DD> — <spec title>
+**Answer:** one sentence in plain words: what works and what does not.
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
 
@@ -229,8 +235,9 @@ phone path            (this line only on the phone path)
 Up to five lines, most important first: what is wrong and how to see it. Not how to fix it.
 
 ## Criteria
-- [x] or [ ] each criterion — PASS/FAIL/BLOCKED — one line of evidence: what you saw,
-      "user: <their words>", or for BLOCKED the command that would decide it.
+- [x] or [ ] each criterion — PASS/FAIL/BLOCKED — what was checked, in plain words, before any requirement number
+      (a number goes last, in brackets); then one line of evidence: what you saw, "user: <their words>", or for
+      BLOCKED the command that would decide it.
 
 ## Amended
 One line per amendment added to PLAN.md this round. Omit if none.
@@ -239,4 +246,5 @@ One line per amendment added to PLAN.md this round. Omit if none.
 Anything the user told you during the eval, verbatim.
 ```
 
-Under 40 lines. Move an old EVAL.md to `plans/archive/` before overwriting.
+The headings and the `Verdict:` line stay as above (other agents read them); the Answer sentence follows
+`docs/report-style.md`. Under 40 lines. Move an old EVAL.md to `plans/archive/` before overwriting.
