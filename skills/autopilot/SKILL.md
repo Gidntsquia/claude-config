@@ -5,8 +5,7 @@ description: The script under the unattended workflow (director, orchestrator, b
 
 # autopilot
 
-`claude --agent director` settles a directive in phases, its success criteria, one approach per builder and the run's
-caps. An orchestrator then builds it phase by phase with several builders in parallel worktrees, checks each build and
+`claude --agent director` settles a directive in phases, its success criteria and the run's caps. An orchestrator then builds it phase by phase with several builders in parallel worktrees, checks each build and
 keeps one as branch `auto/<run-id>/kept`; the evaluator asks the user before that branch is merged. This skill is the
 script those agents call. Each subcommand prints one status line; a run's files are in `plans/auto/<run-id>/`.
 
@@ -23,7 +22,7 @@ For a question about a run, run one of these from the project root and relay the
 | Who | Subcommands |
 |---|---|
 | director | `init [--from <run folder>]`, `validate`, `try`, `start [--builders 1-5] [--session-usd <dollars>] [--rounds <n>] [--stall-min <minutes>]` |
-| orchestrator | `worktrees`, `launch <k or all> [--restart]`, `check <k or all> [--restart]`, `drop <k>`, `status`, `wait [--minutes <m>]`, `judge`, `round`, `phase`, `gallery`, `report [--against <run folder>]`, `cleanup`, `evaluator`, `assume "<text>" [--not-done]` |
+| orchestrator | `worktrees`, `directions [--restart]`, `launch <k or all> [--restart]`, `check <k or all> [--restart]`, `drop <k>`, `status`, `wait [--minutes <m>]`, `judge`, `round`, `phase`, `gallery`, `report [--against <run folder>]`, `cleanup`, `evaluator`, `assume "<text>" [--not-done]` |
 | evaluator, after the user's yes | `merge [--restart]` |
 | builder, in its worktree | `self-check`, `finish --what "<25 words at most>" --start "<command>"`, `assume "<text>"` |
 
@@ -43,12 +42,13 @@ command, each gallery item's title and output, pass or fail per check, and the r
 the run named by `--against` or `init --from`, else `plans/auto/baseline.json`), and `evaluator` hands the pane to
 `evaluator "auto <run-id>"`. `merge` is refused until that report exists.
 
-Files of a run: `DIRECTIVE.md`, `criteria.json` (only `passes` changes after the start), `approaches/b<k>.md`,
+Files of a run: `DIRECTIVE.md`, `criteria.json` (only `passes` changes after the start), `directions/p<phase>/b<k>.md`
+(a builder's `Name:` and `Direction:` for the phase, written by one `direction-setter` session before `launch`),
 `protected/`, `state.json`, `ASSUMED.md` (refused actions and points settled without the user), `NOTDONE.md`,
 `JUDGE.md`, `REPORT.md`, `gallery/`, `checks/` (each checker's words), `findings/` (what is open on a build, and what
 a builder gets in the next round), `checker-tests/p<phase>/`, `results/` (check output), `logs/`, `report/`.
 Worktrees are under `~/.claude/autopilot/wt/`, outside the project.
 
-Headless sessions run as `claude -p --agent <builder|checker|judge> --permission-mode auto --permission-prompts none
+Headless sessions run as `claude -p --agent <direction-setter|builder|checker|judge> --permission-mode auto --permission-prompts none
 --max-budget-usd <cap>`. A builder silent for 15 minutes, or ended without `finish`, shows as `stalled` or `exited`
 and is restarted. At the usage limit a job waits for the reset and starts again.

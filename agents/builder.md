@@ -9,15 +9,16 @@ color: green
 ---
 
 You build the phase the prompt names, in the folder you start in: a git worktree on a branch of your own. Other
-builders are building the same phase in theirs, each by its own approach. When all are done, a fresh checker runs
-the criteria's checks on your commit in a clean checkout, and the best build is where every builder starts the next
-phase, in a new session. Nobody can be asked anything; the user is away.
+builders are building the same phase in theirs, each by a direction written for it at the start of the phase. When
+all are done, a fresh checker runs the criteria's checks on your commit in a clean checkout, and the best build is
+where every builder starts the next phase, in a new session. Nobody can be asked anything; the user is away.
 
-1. Read the prompt's directive, phase section, approach and criteria, then the project's `AGENTS.md` and `CLAUDE.md`
+1. Read the prompt's directive, phase section, direction and criteria, then the project's `AGENTS.md` and `CLAUDE.md`
    if it has them.
 2. Read `git log` when the prompt says your branch started from another build's commit, because that code is now
    yours to go on from.
-3. Build this phase by your approach, so that it works as a user would use it and the earlier phases still do.
+3. Build this phase by the direction under "Your direction", which after a restart is the one the version you go
+   on from was built by, so that it works as a user would use it and the earlier phases still do.
 4. Settle every numbered finding the prompt lists, beginning with the number it names for you, as "Findings" says.
 5. Run the prompt's `self-check` command, which runs every check here and names the ones that fail with the file
    holding their output, and fix and run it again until all pass.

@@ -2,7 +2,7 @@
 """autopilot.py: the steps of an unattended run, one subcommand each, one status line each (see autopilot.sh).
 
 A run lives in <project>/plans/auto/<run-id>/: DIRECTIVE.md (with a `## Phase <n>` section per phase), criteria.json
-(a `phase` on every criterion), state.json, approaches/b<k>.md (builder k's approach line), protected/ (check files
+(a `phase` on every criterion), state.json, directions/p<phase>/b<k>.md (builder k's Name: and Direction: for a phase), protected/ (check files
 copied over a build before its checks), ASSUMED.md, NOTDONE.md, JUDGE.md, jobs/ (pid, done and wait files), logs/,
 results/ (check output), checks/ (what each checker said), findings/ (b<k>.r<n>.json: the findings on a build, and
 b<k>.r<n>.md: what builder k gets in the next round), checker-tests/p<phase>/ (tests the checkers wrote), judge/,
@@ -56,9 +56,9 @@ LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|out of (extra )
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCREEN_RE = re.compile(r"^(url|html|md|text) \S")
 ALLOW_RULE = "Bash(~/.claude/skills/autopilot/scripts/autopilot.sh:*)"
-SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREENS_MAX, TITLE_WORDS = 60, 25, 40, 10, 8
+SHORT_MAX, WHAT_WORDS, INPUT_WORDS, SCREENS_MAX, TITLE_WORDS, DIRECTION_WORDS = 60, 25, 40, 16, 8, 150
 SESSION_USD, ROUNDS_CAP = 6.0, 3   # the default caps: dollars a headless session, rounds a phase
-PARTS = ("phase seed", "findings send-back", "checker tests", "reseed", "judge", "merge wait", "caps")
+PARTS = ("directions", "phase seed", "findings send-back", "checker tests", "reseed", "judge", "merge wait", "caps")
 SCREEN_H = 844   # one phone screen, css px
 HEADLESS = ["--permission-mode", "auto", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
 
@@ -279,6 +279,54 @@ def phase_of(st, rnd):
 def phase_round(st, rnd):
     """the number of round rnd inside its phase"""
     return sum(1 for r in (st.get("rounds") or [])[:rnd] if r.get("phase") == phase_of(st, rnd)) or 1
+
+
+def direction(run, p, k):
+    """builder k's direction for phase p, from directions/p<p>/b<k>.md: {"name", "direction", "text"} (the text is
+    the two opening lines and at most DIRECTION_WORDS words after them); {} when the file is missing or does not open
+    with a `Name:` and a `Direction:` line"""
+    lines = read(os.path.join(run, "directions", f"p{p}", f"b{k}.md")).strip().splitlines()
+    m1 = re.match(r"Name:\s*(\S.*)$", lines[0]) if lines else None
+    m2 = re.match(r"Direction:\s*(\S.*)$", lines[1]) if len(lines) > 1 else None
+    if not m1 or not m2:
+        return {}
+    name, way = " ".join(m1.group(1).split()), " ".join(m2.group(1).split())
+    rest = "\n".join(lines[2:]).strip()
+    if len(rest.split()) > DIRECTION_WORDS:
+        rest = " ".join(rest.split()[:DIRECTION_WORDS])
+    return {"name": name, "direction": way, "text": f"Name: {name}\nDirection: {way}" + (f"\n\n{rest}" if rest else "")}
+
+
+def directions_wrong(run, p, n):
+    """'' when each of the n builders has a direction file for phase p and no two `Name:` or `Direction:` lines are
+    equal; else what is wrong, in words the direction session can act on"""
+    got = {k: direction(run, p, k) for k in range(1, n + 1)}
+    for k in got:
+        if not got[k]:
+            return f"directions/p{p}/b{k}.md is missing, or its first two lines are not `Name: ...` and `Direction: ...`"
+    for field in ("name", "direction"):
+        for i in got:
+            for j in got:
+                if i < j and same(got[i][field], got[j][field]):
+                    return f"b{i}.md and b{j}.md have the same `{field.capitalize()}:` line ({clip(got[i][field], 80)}); every builder needs its own"
+    return ""
+
+
+def origin(st, k, rnd):
+    """the builder whose direction build k of round rnd follows: its own in a phase's first round; after a restart
+    inside the phase every build goes on from one version, so it follows the direction that version was built by"""
+    while phase_round(st, rnd) > 1 and round_rec(st, rnd).get("from"):
+        k, rnd = int(round_rec(st, rnd)["from"][1:]), rnd - 1
+    return k
+
+
+def stopped_phase(run, st):
+    """the phase in which the run stopped because the direction session twice wrote directions that were not
+    different (0: it did not)"""
+    if st.get("stopped"):
+        return int(st["stopped"])
+    rnd = st.get("round", 1)
+    return phase_of(st, rnd) if os.path.exists(jf(run, "d", rnd, "failed")) else 0
 
 
 def caps(st):
@@ -766,10 +814,18 @@ def job_builder(run, st, items, k, rnd, attempt, log):
     rec = round_rec(st, rnd)
     head, secs = directive_parts(run)
     start = f"build {rec['from']}'s commit" if rec.get("from") else "commit"
+    if st.get("directions"):
+        lead = ""
+        if phase_round(st, rnd) > 1 and rec.get("from"):
+            lead = (f"This round goes on from {rec['from']}'s build, so every builder now follows the direction that build "
+                    f"was made by, and settles what is open on it:\n\n")
+        way = f"## Your direction\n\n{lead}{direction(run, p, origin(st, k, rnd)).get('text') or 'none given'}"
+    else:   # a run started before directions: the one approach line its director wrote for this builder
+        way = f"## Your approach\n\n{read(os.path.join(run, 'approaches', f'b{k}.md')).strip() or 'none given'}"
     prompt = (f"Run {st['run']}, builder b{k} of {st['builders']}, phase {p} of {total}, round {phase_round(st, rnd)}. This folder is "
               f"your worktree, on branch {branch(st, k)}, started from {start} {str(rec.get('seed') or st['base'])[:10]}.\n\n"
               f"## Directive\n\n{head}\n\n{secs.get(p) or f'## Phase {p}'}\n\n"
-              f"## Your approach\n\n{read(os.path.join(run, 'approaches', f'b{k}.md')).strip() or 'none given'}\n\n"
+              f"{way}\n\n"
               f"## Criteria of phases 1 to {p}\n\nEach is decided by its check, run from the top of this folder in a clean checkout.\n\n"
               f"{crit_list(upto(items, p), q)}\n\n"
               f"## Commands\n\n- `{q} self-check` runs every check here and prints which fail.\n"
@@ -785,6 +841,41 @@ def job_builder(run, st, items, k, rnd, attempt, log):
     if at_cost_cap(result) and not os.path.exists(jf(run, f"b{k}", rnd, "done")):
         note(f"b{k}: the session ended at its cost cap of ${caps(st)[0]:g} before finish; out of this round")
         write(jf(run, f"b{k}", rnd, "dropped"), "cost cap")
+
+
+def job_directions(run, st, items, rnd, log):
+    """one session writes a direction per builder for the phase that starts; equal directions start it once more,
+    and a second set that is not different stops the run"""
+    p, n = phase_of(st, rnd), st["builders"]
+    rec = round_rec(st, rnd)
+    seed = str(rec.get("seed") or st["base"])
+    head, secs = directive_parts(run)
+    d = os.path.join(run, "directions", f"p{p}")
+    os.makedirs(d, exist_ok=True)
+    with Beat(log):
+        co = checkout(st, "dir", seed)
+    held = f"the version kept in phase {p - 1}" if p > 1 else "the commit the run started from"
+    prompt = (f"Run {st['run']}, phase {p} of {st.get('phases') or p}: write one direction for each of the {n} builder{'s' if n != 1 else ''} "
+              f"(b1 to b{n}) of this phase, as {d}/b<k>.md. This folder is a clean checkout of {held}, {seed[:10]}.\n\n"
+              f"## Directive\n\n{head}\n\n{secs.get(p) or f'## Phase {p}'}\n\n"
+              f"## Criteria of phase {p}\n\n{crit_list([c for c in items if phase_no(c) == p], SH)}\n")
+    wrong = ""
+    for attempt in (1, 2):
+        if wrong:
+            note(f"d: the directions were not accepted ({wrong}); the session starts once more")
+        said, result = run_claude(run, st, "d", rnd, "direction-setter",
+                                  prompt + (f"\n## Your first directions were not accepted\n\n{wrong}. Write every file again.\n" if wrong else ""),
+                                  co, log)
+        if not result:   # claude did not start, or was killed before its result: the job reads as exited and is restarted
+            break
+        wrong = directions_wrong(run, p, n)
+        if not wrong:
+            write(jf(run, "d", rnd, "done"), f"{n} directions")
+            break
+    else:
+        note(f"d: the directions were not accepted a second time ({wrong}); the run stops")
+        write(jf(run, "d", rnd, "failed"), wrong)
+    drop_checkout(st, "dir")
 
 
 def finding_of(line, kind):
@@ -918,8 +1009,10 @@ def checker_lines(run, k, rnd, word):
 
 
 def keep_only(run, st, rnd, k):
-    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, phase {phase_of(st, rnd)}\n\nkept: b{k}\nclean builds: b{k}\n\n"
-          f"## Reason\n\nreason: b{k} is the only clean build of the round, so no judge compared it.\nkeep: b{k}\n")
+    text = (f"# Judge, run {st['run']}, phase {phase_of(st, rnd)}\n\nkept: b{k}\nclean builds: b{k}\n\n"
+            f"## Reason\n\nreason: b{k} is the only clean build of the round, so no judge compared it.\nkeep: b{k}\n")
+    write(os.path.join(run, "JUDGE.md"), text)
+    write(os.path.join(run, "judge", f"r{rnd}", "JUDGE.md"), text)   # JUDGE.md is the last phase's; the report reads each phase's
     write(jf(run, "j", rnd, "done"), f"b{k}")
 
 
@@ -935,11 +1028,15 @@ def job_judge(run, st, items, rnd, log):
         write(os.path.join(d, f"b{k}.diff"), git(st["project"], "diff", st["base"], sha) + "\n")
         write(os.path.join(d, f"b{k}.stat"), git(st["project"], "diff", "--stat", st["base"], sha) + "\n")
         shutil.copy(os.path.join(run, "checks", f"b{k}.r{rnd}.md"), os.path.join(d, f"b{k}.checks.md"))
-        write(os.path.join(d, f"b{k}.approach.md"), read(os.path.join(run, "approaches", f"b{k}.md")).strip() + "\n")
+        if st.get("directions"):
+            write(os.path.join(d, f"b{k}.direction.md"), (direction(run, p, origin(st, k, rnd)).get("text") or "none given") + "\n")
+        else:
+            write(os.path.join(d, f"b{k}.approach.md"), read(os.path.join(run, "approaches", f"b{k}.md")).strip() + "\n")
     names = ", ".join(f"b{k}" for k in ps)
     prompt = (f"Run {st['run']}, phase {p} of {st.get('phases') or p}: {len(ps)} builds are clean (every check of phases 1 to {p} passes "
               f"and no finding is open): {names}. This folder holds DIRECTIVE.md, criteria.md and, per build, b<k>.diff (its whole "
-              f"change), b<k>.stat, b<k>.checks.md (check output and what the checker said) and b<k>.approach.md. The build you keep "
+              f"change), b<k>.stat, b<k>.checks.md (check output and what the checker said) and "
+              f"{'b<k>.direction.md (the direction it was built by)' if st.get('directions') else 'b<k>.approach.md'}. The build you keep "
               f"is the one every builder starts the next phase from.\n")
     said, _ = run_claude(run, st, "j", rnd, "judge", prompt, d, log)
     m = re.findall(r"(?mi)^\W*keep:\s*b(\d+)\b", said or "")
@@ -947,8 +1044,10 @@ def job_judge(run, st, items, rnd, log):
         note("j: the judge named no build that is clean")
         return
     keep = int(m[-1])
-    write(os.path.join(run, "JUDGE.md"), f"# Judge, run {st['run']}, phase {p}\n\nkept: b{keep}\nclean builds: {names}\n\n"
-          f"## The judge's comparison\n\n{said.strip()}\n")
+    text = (f"# Judge, run {st['run']}, phase {p}\n\nkept: b{keep}\nclean builds: {names}\n\n"
+            f"## The judge's comparison\n\n{said.strip()}\n")
+    write(os.path.join(run, "JUDGE.md"), text)
+    write(os.path.join(d, "JUDGE.md"), text)
     write(jf(run, "j", rnd, "done"), f"b{keep}")
 
 
@@ -1216,6 +1315,8 @@ def cmd_job(a):
             job_merge(run, st, items, rnd, log)
         elif job == "g":
             job_gallery(run, st, rnd, log)
+        elif job == "d":
+            job_directions(run, st, items, rnd, log)
         elif job[0] == "b":
             job_builder(run, st, items, int(job[1:]), rnd, attempt, log)
         else:
@@ -1236,6 +1337,10 @@ def absorb(run, st):
         st["merged_at"] = os.path.getmtime(jf(run, "m", rnd, "done"))
         mark_passes(run, os.path.join(run, "results", f"main.r{rnd}.json"))
         save(run, st)
+    failed = jf(run, "d", rnd, "failed")
+    if os.path.exists(failed) and not st.get("stopped"):
+        st["stopped"], st["finished"] = phase_of(st, rnd), os.path.getmtime(failed)
+        save(run, st)
     if ledger(run, st):
         save(run, st)
     return st
@@ -1255,8 +1360,10 @@ def survey(run, st):
     rnd, n = st["round"], st["builders"]
     if not st.get("base"):
         return ["not started"], ["start"]
-    if st.get("kept_sha") or st.get("capped"):
-        if st.get("capped"):
+    if st.get("kept_sha") or st.get("capped") or stopped_phase(run, st):
+        if stopped_phase(run, st):
+            parts = [f"stopped: directions, phase {stopped_phase(run, st)}", "nothing is merged"]
+        elif st.get("capped"):
             parts = [f"capped: round cap, phase {st['capped']}", "nothing is merged"]
         elif st.get("merged"):
             parts = [f"{st['kept']} merged into {st['target']} at {st['merged'][:10]}"]
@@ -1275,6 +1382,10 @@ def survey(run, st):
         return parts, ["done" if st.get("evaluator") else "evaluator"]
     if not all(os.path.isdir(wt(st, f"b{k}")) for k in range(1, n + 1)):
         return ["no worktrees yet"], ["worktrees"]
+    if directions_due(run, st):   # a phase starts with one session that writes every builder its own direction
+        ds, dd = job_state(run, st, "d", rnd)
+        return ([f"directions: {'none yet' if ds == 'idle' else ds}" + (f" ({dd})" if dd else "")],
+                ["directions" if ds == "idle" else "directions --restart" if ds in ("exited", "stalled") else "wait"])
     builds, nxt, built, done = [], [], [], True
     for k in range(1, n + 1):
         if out_of_round(run, k, rnd):
@@ -1319,6 +1430,12 @@ def survey(run, st):
     if "wait" in nxt and len(nxt) > 1:
         nxt.remove("wait")
     return parts, nxt
+
+
+def directions_due(run, st):
+    """True in a phase's first round until its directions are written (never in a run started with approaches)"""
+    rnd = st.get("round", 1)
+    return bool(st.get("directions")) and phase_round(st, rnd) == 1 and not os.path.exists(jf(run, "d", rnd, "done"))
 
 
 def kept_branch(st):
@@ -1452,9 +1569,6 @@ def cmd_start(a):
         die(f"refused: {a.builders} builders; the count is 1 to 5")
     if a.session_usd <= 0 or a.rounds < 1:
         die("refused: the caps are a dollar amount over 0 a session and 1 or more rounds a phase")
-    for k in range(1, a.builders + 1):
-        if not read(os.path.join(run, "approaches", f"b{k}.md")).strip():
-            die(f"refused: approaches/b{k}.md is missing or empty; every builder has one approach line there")
     proj = st["project"]
     changed = dirty(proj)
     if changed:
@@ -1466,7 +1580,7 @@ def cmd_start(a):
     st.update(builders=a.builders, base=base, target=target, started=time.time(), phases=n, round=1,
               caps={"session": float(a.session_usd), "rounds": int(a.rounds)},
               rounds=[{"phase": 1, "seed": base, "from": "", "at": time.time(), "carried": []}],
-              criteria_sha=crit_hash(items, gallery_items(run)), restarts=0)
+              criteria_sha=crit_hash(items, gallery_items(run)), restarts=0, directions=True)
     if a.stall_min:
         st["stall_min"] = a.stall_min
     save(run, st)
@@ -1492,7 +1606,7 @@ def cmd_worktrees(a):
         else:
             git(st["project"], "worktree", "add", "-b", branch(st, k), path, st["base"])
         made += 1
-    say(f"worktrees: {st['builders']} under {wt_root(st)} ({made} made now), branches auto/{st['run']}/b1..b{st['builders']}; next: launch all")
+    say(f"worktrees: {st['builders']} under {wt_root(st)} ({made} made now), branches auto/{st['run']}/b1..b{st['builders']}; next: {'directions' if directions_due(run, st) else 'launch all'}")
 
 
 def numbers(st, which):
@@ -1507,6 +1621,10 @@ def cmd_launch(a):
     run = find_run(a.run)
     st = load(run)
     frozen(run, st)
+    if stopped_phase(run, st):
+        die(f"refused: the run stopped in phase {stopped_phase(run, st)} (directions); next: {'; '.join(survey(run, st)[1])}")
+    if directions_due(run, st):
+        die(f"refused: the builders of phase {phase_of(st, st['round'])} have no directions yet; next: {'; '.join(survey(run, st)[1])}")
     out = []
     for k in numbers(st, a.which):
         if not os.path.isdir(wt(st, f"b{k}")):
@@ -1520,6 +1638,24 @@ def cmd_launch(a):
         st["launched"] = time.time()
         save(run, st)
     say("launch: " + "; ".join(out))
+
+
+def cmd_directions(a):
+    run = find_run(a.run)
+    st = absorb(run, load(run))
+    frozen(run, st)
+    if not st.get("base"):
+        die("refused: the run is not started")
+    rnd = st["round"]
+    p, n = phase_of(st, rnd), st["builders"]
+    if stopped_phase(run, st):
+        die(f"refused: the run stopped in phase {stopped_phase(run, st)}: the directions were twice not different; next: {'; '.join(survey(run, st)[1])}")
+    if not directions_due(run, st):
+        why = ("this run was started with approaches" if not st.get("directions") else
+               f"phase {p} has its directions (directions/p{p}/)" if phase_round(st, rnd) == 1 else
+               f"directions are written at the start of a phase, and phase {p} is in round {phase_round(st, rnd)}")
+        say(f"directions: nothing to write, {why}; next: {'; '.join(survey(run, st)[1])}")
+    say("directions: " + spawn(run, st, "d", a.restart).replace("d:", f"one session writes a direction for each of the {n} builder{'s' if n != 1 else ''} of phase {p}:"))
 
 
 def cmd_check(a):
@@ -1589,6 +1725,8 @@ def cmd_merge(a):
     st = absorb(run, load(run))
     frozen(run, st)
     rnd = st["round"]
+    if st.get("stopped"):
+        die(f"refused: no build is kept; the run stopped in phase {st['stopped']} because the directions were twice not different")
     if st.get("merged"):
         say(f"merge: already done, {st['kept']} is on {st['target']} at {st['merged'][:10]}")
     if not st.get("kept_sha"):
@@ -1686,7 +1824,7 @@ def cmd_phase(a):
         st["rounds"] = (st.get("rounds") or [])[:rnd] + [{"phase": p + 1, "seed": sha, "from": keep, "at": time.time(), "carried": []}]
         st["round"] = rnd + 1
         save(run, st)
-        say(f"phase {p + 1} of {total}: every branch starts at {keep}'s commit {sha[:10]}, the build kept in phase {p}, each builder a new session; next: launch all")
+        say(f"phase {p + 1} of {total}: every branch starts at {keep}'s commit {sha[:10]}, the build kept in phase {p}, each builder a new session; next: {'directions' if st.get('directions') else 'launch all'}")
     git(st["project"], "branch", "-f", kept_branch(st), sha)
     st.update(kept=keep, kept_sha=sha, finished=time.time())
     mark_passes(run, os.path.join(run, "results", f"{keep}.r{rnd}.json"))
@@ -1748,6 +1886,9 @@ def cmd_finish(a):
     if len(what.split()) > WHAT_WORDS:
         die(f"{job}: not finished: --what is {len(what.split())} words; {WHAT_WORDS} at most")
     write(jf(run, job, rnd, "what.json"), json.dumps({"what": what, "start": start}) + "\n")
+    # the files this build changed since the round's start: the report says which only one builder's version had
+    write(os.path.join(run, "results", f"{job}.r{rnd}.files.txt"),
+          git(top, "diff", "--name-only", str(round_rec(st, rnd).get("seed") or st["base"]), sha, check=False) + "\n")
     write(jf(run, job, rnd, "done"), sha)
     say(f"{job}: finished at {sha[:10]}; a fresh checker takes it from here, so end your turn")
 
@@ -1770,8 +1911,9 @@ def cmd_cleanup(a):
             if os.path.isdir(wt(st, name)):
                 drop_checkout(st, name)
                 n += name.startswith("b")
-    kill_job(run, "g", st["round"])
-    for name in ("main", "try", "gal"):
+    for job in ("g", "d"):
+        kill_job(run, job, st["round"])
+    for name in ("main", "try", "gal", "dir"):
         drop_checkout(st, name)
     shutil.rmtree(wt_root(st), ignore_errors=True)
     st["cleaned"] = True
@@ -1819,6 +1961,7 @@ font:18px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}}
 .bar{{background:#1f3a5f;color:#fff;font-weight:700;font-size:19px;padding:14px 16px}}
 h1{{font-size:27px;line-height:1.2;margin:22px 16px 14px}}
 p{{margin:0 16px 13px;overflow-wrap:anywhere}}
+p.ans b{{color:#1f3a5f}}
 .ok h1{{color:#0a6b2b}}.bad h1{{color:#b00020}}
 .pic{{margin-top:6px;border-top:2px solid #1f3a5f;overflow:hidden}}
 .pic img{{display:block;width:100%}}
@@ -1827,7 +1970,7 @@ p{{margin:0 16px 13px;overflow-wrap:anywhere}}
 {lines}
 </body></html>
 """
-PIC_TOP, MORE_H = 8, 48   # css px over a screen's picture (margin and rule), and of the More line under it
+PIC_TOP, MORE_H = 8, 98   # css px over a screen's picture (margin and rule), and of the sentence under it
 
 
 # How tall PAGE draws a thing, in css px, never under what a browser gives it: the characters per row are fewer than
@@ -1940,20 +2083,68 @@ def output_fit(pics, room):
     return (max(ends) if ends else avail), True
 
 
-def scrubber(run, st, items):
-    """a function that takes builder, checker and criterion ids and the worktree paths out of a line for the user"""
+ORDINALS = ("first", "second", "third", "fourth", "fifth")
+
+
+def cap(text):
+    return text[:1].upper() + text[1:]
+
+
+def sentence(text):
+    """text as one line that ends like a sentence"""
+    text = " ".join(str(text).split())
+    return text if text[-1:] in ".!?" else text + "."
+
+
+def plural(n, one, many=""):
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def listing(words):
+    words = list(words)
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def phase_rounds(st, p):
+    """the rounds of phase p, as round numbers"""
+    return [g for g, r in enumerate(st.get("rounds") or [], 1) if int(r.get("phase") or 1) == p]
+
+
+def namer(run, st):
+    """name(p, k): what the report calls builder k of phase p, "the <Name> builder" after its direction's `Name:`
+    line; "the first builder" in a run without directions, or in a phase whose names are not all different"""
+    names = {}
+
+    def name(p, k):
+        if p not in names:
+            got = [direction(run, p, j).get("name", "") for j in range(1, st["builders"] + 1)]
+            plain = all(got) and len({g.lower() for g in got}) == len(got) and not any(re.search(r"\b[bkc][0-9]+\b", g) for g in got)
+            names[p] = got if plain else []
+        if names[p] and 1 <= k <= len(names[p]):
+            return f"the {names[p][k - 1]} builder"
+        return f"the {ORDINALS[k - 1] if 1 <= k <= len(ORDINALS) else 'number %d' % k} builder"
+    return name
+
+
+def scrubber(run, st, items, name=None):
+    """a function that takes builder, checker and criterion ids and the worktree paths out of a line for the user:
+    a criterion id becomes its short title, a builder id the builder's name in phase p (the last phase when none is
+    given), and anything else shaped like an id is spelled out"""
     short = {c["id"]: " ".join(str(c.get("short") or "").split()) for c in items}
     ids = sorted(short, key=len, reverse=True)
+    name = name or namer(run, st)
+    last = phase_of(st, st.get("round", 1)) if st.get("rounds") else 1
 
-    def scrub(text):
+    def scrub(text, p=0):
         text = " ".join(str(text).split()).replace("…", "...")
         for path in (wt_root(st), os.path.dirname(wt_root(st))):
             text = re.sub(re.escape(path) + r"/?\S*", "the build folder", text)
         text = re.sub(r"\S*/wt/\S*", "the build folder", text)
         for cid in ids:
             text = re.sub(rf"(?<![\w/.-]){re.escape(cid)}(?![\w/-])", f'"{short[cid]}"' if short[cid] else "a criterion", text)
-        text = re.sub(r"(?<![\w/.-])b([1-9])(?![\w/-])", r"build \1", text)
-        return re.sub(r"(?<![\w/.-])k([1-9])(?![\w/-])", r"checker \1", text)
+        text = re.sub(r"(?<![\w/.-])b([1-9])(?![\w/-])", lambda m: f"{name(p or last, int(m.group(1)))}'s version", text)
+        text = re.sub(r"(?<![\w/.-])k([1-9])(?![\w/-])", lambda m: f"{name(p or last, int(m.group(1)))}'s checker", text)
+        return re.sub(r"\b([bkc])([0-9]+)\b", lambda m: {"b": "builder ", "k": "checker ", "c": "check "}[m.group(1)] + m.group(2), text)
     return scrub
 
 
@@ -2002,25 +2193,28 @@ def lead_of(run, st, g):
     return int(keep[1:]) if keep else best_build(run, st, g)
 
 
-def run_lines(run, st):
-    """the run screen's lines on what each part of the system did: one per phase, the findings, the judge, the merge,
-    the cap that stopped it, and the parts this run did not exercise"""
+def run_lines(run, st, name):
+    """the run screen's sentences on what each part of the system did: the phases, the findings, the judge, the
+    merge, and the parts this run did not exercise"""
     rs = st.get("rounds") or []
     out, found, fixed, left = [], 0, 0, 0
     for p in sorted({int(r.get("phase") or 1) for r in rs}):
-        idx = [g for g, r in enumerate(rs, 1) if int(r.get("phase") or 1) == p]
+        idx = phase_rounds(st, p)
         best, aside = lead_of(run, st, idx[-1]), []
         for k in range(1, st["builders"] + 1):
             if k == best:
                 continue
             try:
                 r = json.loads(read(os.path.join(run, "results", f"b{k}.r{idx[-1]}.json"), ""))
-                aside.append(f"b{k}: {passed(r)} of {len(r)}")
+                aside.append(f"{name(p, k)}'s ({passed(r)} of {len(r)} checks)")
             except ValueError:
-                aside.append(f"b{k}: {out_of_round(run, k, idx[-1]) or 'not checked'}")
-        seeds = [f"round {i} from {rs[g - 1]['from']}" for i, g in enumerate(idx, 1) if i > 1 and rs[g - 1].get("from")]
-        out.append(f"Phase {p}: rounds {len(idx)}, best {'b%d' % best if best else 'none'}, set aside {', '.join(aside) or 'none'}"
-                   + "".join(f", {x}" for x in seeds))
+                aside.append(f"{name(p, k)}'s ({out_of_round(run, k, idx[-1]) or 'not checked'})")
+        out.append(f"Phase {p} took {plural(len(idx), 'round')}"
+                   + (f", and {name(p, best)}'s version came out best." if best else ", and no version was checked."))
+        if aside:
+            out.append(f"In phase {p} the other versions were set aside: {listing(aside)}.")
+        out += [f"Round {i} of phase {p} went on from {name(p, int(rs[g - 1]['from'][1:]))}'s version."
+                for i, g in enumerate(idx, 1) if i > 1 and rs[g - 1].get("from")]
     for g in range(1, len(rs) + 1):   # along the builds each round went on from
         k = lead_of(run, st, g)
         f = findings(run, k, g) if k else {"carried": [], "new": []}
@@ -2028,33 +2222,112 @@ def run_lines(run, st):
         fixed += sum(1 for c in f["carried"] if c.get("state") == "fixed")
         left += sum(1 for c in f["carried"] if c.get("state") == "left")
     judged = len(glob.glob(os.path.join(run, "jobs", "j.r*.pid")))
-    out.append(f"Findings: found {found}, fixed {fixed}, left {left}, open {max(0, found - fixed - left)}")
-    out.append(f"Judge: {judged} run{'s' if judged != 1 else ''}")
+    still = max(0, found - fixed - left)
+    out.append(f"The checkers found {plural(found, 'problem')}: {fixed} fixed, {left} left with the builder's reason, {still} still open.")
+    out.append(f"The judge compared versions {plural(judged, 'time')}." if judged else "No judge ran, because no round had two versions to compare.")
     mdone = read(jf(run, "m", st.get("round", 1), "done")).strip()
+    target = st.get("target", "main")
     if st.get("merged"):
-        out.append(f"Merge: done, {st.get('target', 'main')} at {st['merged'][:10]}")
+        out.append(f"The kept version is merged, and {target} is at {st['merged'][:10]}.")
     elif st.get("kept_sha"):
-        out.append("Merge: undone, a check failed after it" if mdone.startswith("undone") else "Merge: waiting for your yes")
+        out.append("The merge was undone because a check failed after it." if mdone.startswith("undone") else "The merge waits for your yes.")
     else:
-        out.append("Merge: none")
-    if st.get("capped"):
-        out.append(f"Stopped: round cap, phase {st['capped']}")
-    fired = {"phase seed": any(int(r.get("phase") or 1) > 1 for r in rs),
+        out.append("Nothing was merged.")
+    fired = {"directions": bool(glob.glob(os.path.join(run, "jobs", "d.r*.pid"))),
+             "phase seed": any(int(r.get("phase") or 1) > 1 for r in rs),
              "findings send-back": any(r.get("carried") for r in rs),
              "checker tests": bool(glob.glob(os.path.join(run, "results", "b*.r*.tests.json"))),
              "reseed": any(r.get("from") and int(r.get("phase") or 1) == int(rs[g - 1].get("phase") or 1) for g, r in enumerate(rs[1:], 1)),
              "judge": judged > 0,
              "merge wait": bool(st.get("kept_sha")) and (not st.get("merged") or bool(st.get("waited"))),
              "caps": any(read(f).strip() for f in glob.glob(os.path.join(run, "jobs", "*.cap"))) or bool(st.get("capped"))}
-    out.append("Not exercised: " + (", ".join(x for x in PARTS if not fired[x]) or "none"))
+    idle = [x for x in PARTS if not fired[x]]
+    out.append(f"This run did not exercise these parts of the system: {', '.join(idle)}." if idle else "This run exercised every part of the system.")
     return out
 
 
+def built_files(run, st, k, rnd):
+    """the files build k of round rnd changed since the round's start (recorded by `finish`; else asked of git)"""
+    path = os.path.join(run, "results", f"b{k}.r{rnd}.files.txt")
+    if os.path.exists(path):
+        return [l for l in read(path).splitlines() if l.strip()]
+    done = read(jf(run, f"b{k}", rnd, "done")).split()
+    seed = str(round_rec(st, rnd).get("seed") or st.get("base") or "")
+    return [l for l in git(st["project"], "diff", "--name-only", seed, done[0], check=False).splitlines() if l.strip()] if done and seed else []
+
+
+def judge_reason(run, st, p, rnd):
+    """(whether a judge compared, the judge's reason lines as one text) for the version kept in round rnd of phase p"""
+    text = read(os.path.join(run, "judge", f"r{rnd}", "JUDGE.md"))
+    if not text and phase_of(st, st.get("round", 1)) == p:   # a run from before each phase's copy was kept
+        text = read(os.path.join(run, "JUDGE.md"))
+    reasons = [" ".join(r.split()) for r in re.findall(r"(?m)^reason:\s*(\S.*)$", text)]
+    return "## The judge's comparison" in text, " ".join(sentence(r) for r in reasons)
+
+
+def direction_screen(run, st, p, name, scrub):
+    """one phase's "Directions tried": (the Answer, the sentences, the sources). Each builder's direction, the
+    version kept with the judge's reason in its words, and per builder what only it had: the problems only its
+    checker raised and the files only its first-round version changed."""
+    idx = phase_rounds(st, p)
+    first, last, n = idx[0], idx[-1], st["builders"]
+    keep = read(jf(run, "j", last, "done")).strip()
+    src = [f"directions/p{p}/b1.md to b{n}.md"]
+    if keep:
+        answer = f"{cap(name(p, int(keep[1:])))}'s version was kept in phase {p}."
+    elif stopped_phase(run, st) == p:
+        answer = f"No version was kept in phase {p}, because the directions written for its builders were twice not different."
+    elif st.get("capped") == p:
+        answer = f"No version was kept in phase {p}, because the run stopped at its round limit."
+    else:
+        answer = f"No version is kept in phase {p} yet."
+    lines = []
+    for k in range(1, n + 1):
+        d = direction(run, p, k)
+        lines.append(f"{cap(name(p, k))} had this direction: {sentence(scrub(d['direction'], p))}" if d else f"{cap(name(p, k))} had no direction.")
+    if keep:
+        compared, why = judge_reason(run, st, p, last)
+        src.append(f"judge/r{last}/JUDGE.md")
+        if len(idx) > 1:
+            lines.append(f"The version was kept in round {len(idx)} of the phase.")
+        if compared and why:
+            lines.append(f'The judge kept {name(p, int(keep[1:]))}\'s version and said: "{scrub(why, p)}"')
+        elif compared:
+            lines.append(f"The judge kept {name(p, int(keep[1:]))}'s version and wrote no reason.")
+        else:
+            lines.append("It was the only version with no failed check and no open problem, so no judge compared it.")
+    raised = {k: [x for x in findings(run, k, first)["new"]] for k in range(1, n + 1)}
+    files = {k: built_files(run, st, k, first) for k in range(1, n + 1)}
+    src += [f"findings/b<k>.r{first}.json", f"results/b<k>.r{first}.files.txt"]
+    for k in range(1, n + 1):
+        others = [x.get("title") or "" for j in raised if j != k for x in raised[j] if not x.get("untitled")]
+        own = [x["title"] for x in raised[k] if not x.get("untitled") and not any(same(x["title"], o) for o in others)]
+        blank = sum(1 for x in raised[k] if x.get("untitled"))
+        only = [f for f in files[k] if not any(f in files[j] for j in files if j != k)]
+        if own or blank:
+            what = [f'"{scrub(t, p)}"' for t in own] + ([plural(blank, "problem") + " without a title"] if blank else [])
+            lines.append(f"Only {name(p, k)}'s checker raised {listing(what)}.")
+        if only:
+            shown = [scrub(f, p) for f in only[:4]] + ([f"{len(only) - 4} more"] if len(only) > 4 else [])
+            lines.append(f"Only {name(p, k)}'s first version changed {listing(shown)}.")
+        if not own and not blank and not only:
+            lines.append(f"{cap(name(p, k))}'s version had nothing only it had.")
+    src.append("names: " + ", ".join(f"{name(p, k)} is b{k}" for k in range(1, n + 1)))
+    return answer, lines, src
+
+
+def ans_h(answer):
+    """css px of a screen's Answer line (bold label, so fewer characters a row than a plain line)"""
+    return 13 + 25 * rows("Answer: " + answer, 29)
+
+
 def screens(run, st, against=""):
-    """the report as (title, lines, class, picture, css px of it shown) screens, every line `Label: value` and no
-    written sentence but the user's own idea, quoted: the app (asked, start, on main, checks); one per gallery item
-    (title, input, the real output as far as whole lines fit); fail or pass per check; the open notes by title; the
-    run's numbers and what each part of the system did. SCREENS_MAX screens, each at most one phone screen."""
+    """the report as screens, each a dict: title, answer (the one sentence a screen opens with, made from the run's
+    data), lines (full sentences), after (sentences under the picture), cls, pic, show (css px of the picture) and
+    src (the files behind it and the builders' ids, for the comment under the screen's text; no id is shown). The
+    screens: the app; one per gallery item (the real output as far as whole lines fit); "Directions tried" per
+    phase; the checks by their short titles; the open notes by title; the run's numbers and what each part of the
+    system did. SCREENS_MAX screens, each at most one phone screen."""
     items, _ = criteria(run)
     for c in items:   # the report names a check by its short title and has no other name for it
         if not " ".join(str(c.get("short") or "").split()):
@@ -2063,11 +2336,14 @@ def screens(run, st, against=""):
     if not asked:
         die("report: DIRECTIVE.md quotes none of the user's words (the first bullet under `## The user's words`, in double quotes)")
     rnd = st.get("round", 1)
+    rs = st.get("rounds") or []
     target = st.get("target", "main")
     merged, has_kept = st.get("merged"), bool(st.get("kept_sha") or st.get("merged"))
     kept = st.get("kept") or read(jf(run, "j", rnd, "done")).strip()
-    scrub = scrubber(run, st, items)
+    name = namer(run, st)
+    scrub = scrubber(run, st, items, name)
     top = bar_h(os.path.basename(st["project"]))
+    last_p = phase_of(st, rnd) if rs else 1
     kn = int(kept[1:]) if kept else best_build(run, st, rnd)   # nothing kept: the build that came closest speaks for the run
     res_file = f"main.r{rnd}.json" if merged else f"b{kn}.r{rnd}.json"
     res = {r["id"]: r for r in json.loads(read(os.path.join(run, "results", res_file), "[]"))}
@@ -2075,6 +2351,16 @@ def screens(run, st, against=""):
     n_pass = sum(1 for c in items if ok(c))
     gal = report_gallery(run, st, items, rnd, "main" if merged else f"b{kn}")
     no_pic = sum(1 for g in gal if not g["pictures"])
+    stopped, capped = stopped_phase(run, st), st.get("capped")
+    which = "kept version" if has_kept else "version that came closest"
+    names = ("names: " + ", ".join(f"{name(last_p, k)} is b{k}" for k in range(1, st.get("builders", 0) + 1))) if rs else ""
+    out = []
+
+    def add(title, answer, lines, cls="", src=(), tail=(), room=0, more=None):
+        """the lines as screens of one title, each opening with the same Answer"""
+        t = top + ans_h(answer)
+        got = fit(title, list(lines), room, more, t, tail) if room else pages(title, list(lines) + list(tail), t)
+        return [{"title": tt, "answer": answer, "lines": ll, "after": [], "cls": cls, "pic": "", "show": 0, "src": list(src)} for tt, ll in got]
 
     # what is open on that build, and what its checker left with the builder's reason: the titles
     titles, lefts, untitled, not_done = [], [], 0, 0
@@ -2083,41 +2369,69 @@ def screens(run, st, against=""):
         if x.get("untitled"):
             untitled += 1
         else:
-            titles.append(f"{'Note' if x.get('kind') == 'note' else 'Finding'}: {scrub(x['title'])}")
-    lefts = [f"Left: {scrub(c['title'])}" for c in f["carried"] if c.get("state") == "left"]
+            titles.append(f'"{scrub(x["title"])}" is an open {"note" if x.get("kind") == "note" else "finding"} of the checker.')
+    lefts = [f'The builder left "{scrub(c["title"])}" as it is and gave its reason.' for c in f["carried"] if c.get("state") == "left"]
     for line in read(os.path.join(run, "NOTDONE.md")).splitlines():
         m = re.match(r"- \[[^\]]*\] (\S+): (.*)$", line)
         not_done += bool(m and m.group(1) in ("orchestrator", f"b{kn}"))
-    counts = ([f"Untitled notes: {untitled}"] if untitled else []) + ([f"Not-done lines: {not_done}, NOTDONE.md"] if not_done else [])
+    counts = ([f"Without a title: {plural(untitled, 'open problem')}."] if untitled else []) \
+        + ([f"NOTDONE.md has {plural(not_done, 'line')} on what was not done."] if not_done else [])
+    n_open = len(titles) + untitled
 
     # 1: what was asked for, the start command and where the app stands
     start = " ".join(str((build_says(run, kn, rnd) if kn else {}).get("start") or "").split())
-    first = [f'Asked: "{asked}"']
+    first = [f'You asked for this: "{asked}".']
+    checks_say = f"all {len(items)} checks pass" if n_pass == len(items) else f"{n_pass} of {len(items)} checks pass"
     if has_kept:
         if not start:
             die(f"report: the kept build recorded no start command ({os.path.relpath(jf(run, f'b{kn}', rnd, 'what.json'), run)}: "
                 '{"what": ..., "start": ...})')
         mdone = read(jf(run, "m", rnd, "done")).strip()
-        on = "yes" if merged else "no (merge undone)" if mdone.startswith("undone") else "no (waiting for your yes)"
-        first += [f"Start: {start}", f"On {target}: {on}", f"Checks: {n_pass} of {len(items)} pass"]
+        if merged:
+            answer = f"The app is built and on {target}, and {checks_say}."
+        elif mdone.startswith("undone"):
+            answer = f"The app is built but not on {target}: the merge was undone because a check failed after it."
+        else:
+            answer = f"The app is built and waits for your yes to go on {target}; {checks_say}."
+        first += [f'The command that starts it is "{start}".']
     else:
-        why = "round cap" if st.get("capped") else "no build passed"
-        first += ([f"Start: {start}"] if start else []) + [f"On {target}: no ({why})", f"Closest build: {n_pass} of {len(items)} checks pass"]
+        if stopped:
+            answer = f"No version was kept: the run stopped in phase {stopped} because its builders' directions were twice not different."
+        elif capped:
+            answer = f"No version was kept: the run stopped at its round limit in phase {capped}."
+        else:
+            answer = f"No version passed every check with nothing open, so nothing is on {target}."
+        first += ([f'The command that starts the version that came closest is "{start}".'] if start else [])
+        if kn:
+            first.append(f"On the version that came closest, {checks_say}.")
     if no_pic:
-        first.append(f"Outputs without a picture: {no_pic}")
+        first.append(f"No picture could be taken of {plural(no_pic, 'output')}.")
     clean = has_kept and n_pass == len(items) and not no_pic and not titles and not counts
-    out = [(t, l, "ok" if clean else "bad", "", 0) for t, l in pages("The app", first, top)]
+    out += add("The app", answer, first, "ok" if clean else "bad", ["DIRECTIVE.md", f"results/{res_file}", "state.json"])
 
-    # one screen per gallery item: its title, its input, then the real output down to the last whole line that fits
+    # one screen per gallery item: its title, the sentence naming its input, then the real output down to the last
+    # whole line that fits
     for n, g in enumerate(gal, 1):
         title = scrub(g["title"])
-        lines = ["Input: " + (" ".join(str(g.get("input") or "").split()) or "not recorded")]
+        given = " ".join(str(g.get("input") or "").split())
+        quoted = f'Given "{given}", ' if given and given != "not recorded" else ""
+        scr = {"title": title, "lines": [], "after": [], "cls": "", "pic": "", "show": 0, "src": [f"gallery item {n}, gallery/index.html"]}
         if not g["pictures"]:
-            out.append((title, lines + ["Output: no picture"], "", "", 0))
+            scr["answer"] = f"{quoted}the app's output could not be captured." if quoted else "The app's output could not be captured, and no input was recorded for it."
+            out.append(scr)
             continue
-        room = SCREEN_H - top - title_h(title) - sum(line_h(l) for l in lines) - PIC_TOP
+        scr["answer"] = f"{quoted}the app produced this." if quoted else "The app produced this; no input was recorded for it."
+        room = SCREEN_H - top - title_h(title) - ans_h(scr["answer"]) - PIC_TOP
         show, more = output_fit(g["pictures"], room)
-        out.append((title, lines + ([f"More: gallery item {n}"] if more else []), "", g["pictures"][0], show))
+        scr.update(pic=g["pictures"][0], show=show, after=[f"The output goes on below this screen; gallery item {n} has all of it."] if more else [])
+        out.append(scr)
+
+    # the directions each phase tried, for a run whose builders had them
+    if st.get("directions") and rs:
+        phases = sorted({int(r.get("phase") or 1) for r in rs})
+        for p in phases:
+            answer, lines, src = direction_screen(run, st, p, name, scrub)
+            out += add("Directions tried" + (f", phase {p}" if len(phases) > 1 or (st.get("phases") or 1) > 1 else ""), answer, lines, "", src)
 
     # the run: cost and time beside the run it is compared with (that run's folder goes through the same figures();
     # without one, the project's baseline.json), then what each part of the system did
@@ -2130,26 +2444,48 @@ def screens(run, st, against=""):
             base = json.loads(read(os.path.join(os.path.dirname(run), "baseline.json"), "{}"))
         except ValueError:
             base = {}
-    was = lambda key, fmt: f" (was {fmt(base[key])})" if isinstance(base.get(key), (int, float)) else ""  # noqa: E731
-    the_run = [f"Cost: {money(fig['dollars'])}{was('dollars', money)}", f"Tokens: {count(fig['tokens'])}{was('tokens', count)}",
-               f"Asking you: {span(fig['asking_s'])}{was('asking_s', span)}", f"Waiting: {span(fig['waiting_s'])}{was('waiting_s', span)}",
-               f"Working: {span(fig['working_s'])}{was('working_s', span)}", f"Whole run: {span(fig['wall_s'])}{was('wall_s', span)}",
-               f"Builds: {fig['started']} started, {fig['kept']} kept"]
-    the_run += run_lines(run, st) if st.get("rounds") else []
-    the_run.append("Left out: dollars of the director, orchestrator and evaluator sessions and of the live checks' model calls")
-    last = pages("The run", the_run, top)
+    was = lambda key, fmt: f" (the earlier run: {fmt(base[key])})" if isinstance(base.get(key), (int, float)) else ""  # noqa: E731
+    n_ph = len({int(r.get("phase") or 1) for r in rs})
+    if stopped:
+        answer = f"The run stopped in phase {stopped} because the directions written for its builders were twice not different, and it kept no version."
+    elif capped:
+        answer = f"The run stopped at its round limit in phase {capped} and kept no version."
+    else:
+        answer = f"The run took {span(fig['wall_s'])} and cost {money(fig['dollars'])} over {plural(n_ph, 'phase')} and {plural(len(rs), 'round')}."
+    # the Answer holds the cost and the whole time; they stand again below only beside an earlier run's
+    said = not stopped and not capped
+    the_run = ([f"It cost {money(fig['dollars'])}{was('dollars', money)}."] if was("dollars", money) or not said else []) \
+        + [f"It used {count(fig['tokens'])} tokens{was('tokens', count)}.",
+           f"Asking you took {span(fig['asking_s'])}{was('asking_s', span)}.",
+           f"Waiting for the first builder took {span(fig['waiting_s'])}{was('waiting_s', span)}.",
+           f"The work took {span(fig['working_s'])}{was('working_s', span)}."] \
+        + ([f"The whole run took {span(fig['wall_s'])}{was('wall_s', span)}."] if was("wall_s", span) or not said else [])
+    if st.get("created") and st.get("finished"):
+        the_run.append(f"It began at {et(st['created'])} and ended at {et(st['finished'])}.")
+    the_run.append(f"The run started {plural(fig['started'], 'builder session')} and kept {plural(fig['kept'], 'version')}.")
+    the_run += run_lines(run, st, name) if rs else []
+    the_run.append("The cost leaves out the director, orchestrator and evaluator sessions and the live checks' model calls.")
+    last = add("The run", answer, the_run, "", ["logs/", "state.json"] + ([names] if names else []))
 
-    failed = [f"Fail: {scrub(c['short'])}" for c in items if not ok(c)]
-    checked = (failed or ["Fail: none"]) + [f"Pass: {scrub(c['short'])}" for c in items if ok(c)]
+    bad = [c for c in items if not ok(c)]
+    if not kn:   # no version was checked: there is no check to list
+        answer = "No check ran, because no version was built and checked."
+    elif bad:
+        shorts = [scrub(c["short"]) for c in bad]
+        answer = f"{len(bad)} of {len(items)} checks failed: {', '.join(shorts[:3])}" + (f" and {len(bad) - 3} more." if len(bad) > 3 else ".")
+    else:
+        answer = f"All {len(items)} checks passed."
+    checked = [] if not kn else [f'"{scrub(c["short"])}" failed.' for c in bad] + [f'"{scrub(c["short"])}" passed.' for c in items if ok(c)]
     left = SCREENS_MAX - len(out) - len(last)   # screens for the checks and the open notes
-    checks = fit("What was checked", checked, max(1, left - 1), lambda n: f"More checks: {n}, criteria.json", top)
-    notes = fit("Open notes", titles + lefts, max(1, left - len(checks)), lambda n: f"More notes: {n}", top, counts)
-    if not titles and not lefts and not counts:
-        notes = [("Open notes", ["Open notes: none"])]
-    out += [(t, l, "bad" if failed else "", "", 0) for t, l in checks]
-    out += [(t, l, "bad" if titles or counts else "", "", 0) for t, l in notes]
-    out += [(t, l, "", "", 0) for t, l in last]
-    return out, fig
+    checks = add("What was checked", answer, checked, "bad" if bad else "", [f"results/{res_file}", "criteria.json"],
+                 room=max(1, left - 1), more=lambda n: f"The other {plural(n, 'check is', 'checks are')} in criteria.json.")
+    if n_open:
+        answer = f"{plural(n_open, 'problem is', 'problems are')} still open on the {which}."
+    else:
+        answer = "No problems are open."
+    notes = add("Open notes", answer, titles + lefts, "bad" if titles or counts else "", [f"findings/b{kn}.r{rnd}.json", "NOTDONE.md"] + ([names] if names else []),
+                tail=counts, room=max(1, left - len(checks)), more=lambda n: f"The findings file has {n} more.")
+    return out + checks + notes + last, fig
 
 
 def hide(text):
@@ -2168,7 +2504,7 @@ def cmd_report(a):
             die(f"report: {a.against} is not a run folder (no state.json)")
         st["against"] = os.path.abspath(a.against)
     scr, fig = screens(run, st, st.get("against") or "")
-    over = st.get("kept_sha") or st.get("capped") or st.get("merged")
+    over = st.get("kept_sha") or st.get("capped") or st.get("merged") or st.get("stopped")
     if over and not st.get("reported_at"):
         legacy = os.path.join(run, "REPORT.md")   # a run reported before this field: its first report's time
         st["reported_at"] = os.path.getmtime(legacy) if os.path.exists(legacy) and st.get("reported") else time.time()
@@ -2177,14 +2513,14 @@ def cmd_report(a):
     os.makedirs(d)
     name = os.path.basename(st["project"])
     pngs, text, wrong = [], [], []
-    for i, (title, lines, cls, pic, show) in enumerate(scr, 1):
+    for i, sc in enumerate(scr, 1):
+        title, lines, pic, show = sc["title"], sc["lines"], sc["pic"], sc["show"]
         page = os.path.join(d, f"{i:02d}.html")
-        over = [l for l in lines if not l.startswith("More: ")] if pic else lines   # the More line stands under the output
-        body = "\n".join(f"<p>{html.escape(l)}</p>" for l in over)
-        if pic:
-            body += (f'\n<div class="pic" style="height:{show:g}px"><img src="../gallery/{html.escape(os.path.basename(pic))}" alt="output"></div>'
-                     + "".join(f"\n<p>{html.escape(l)}</p>" for l in lines if l.startswith("More: ")))
-        write(page, PAGE.format(name=html.escape(name), k=i, n=len(scr), cls=cls, title=html.escape(title), lines=body))
+        body = f'<p class="ans"><b>Answer:</b> {html.escape(sc["answer"])}</p>' + "".join(f"\n<p>{html.escape(l)}</p>" for l in lines)
+        if pic:   # the sentence saying the output goes on stands under the output
+            body += f'\n<div class="pic" style="height:{show:g}px"><img src="../gallery/{html.escape(os.path.basename(pic))}" alt="output"></div>'
+        body += "".join(f"\n<p>{html.escape(l)}</p>" for l in sc["after"])
+        write(page, PAGE.format(name=html.escape(name), k=i, n=len(scr), cls=sc["cls"], title=html.escape(title), lines=body))
         base = os.path.join(d, f"{i:02d}")
         r = subprocess.run([tool, base, "html", page], capture_output=True, text=True)
         got = sorted(glob.glob(base + "*.png"))
@@ -2196,11 +2532,14 @@ def cmd_report(a):
         w, _, h = png_size(got[0]).partition("x")
         if len(got) != 1 or w != "780" or not h.isdigit() or int(h) > 2 * SCREEN_H:
             wrong.append(f"{os.path.basename(got[0])} {png_size(got[0])}" + (f" in {len(got)} parts" if len(got) != 1 else ""))
-        # shown, a screen is its picture alone, starting a phone part of its own; its title and lines are text in a comment
-        text.append(f"<!-- part -->\n<!-- {i} of {len(scr)}: {hide(title)}\n" + "".join(f"- {hide(l)}\n" for l in lines)
-                    + f"-->\n![screen {i}](report/{i:02d}.png)\n")
+        # shown, a screen is its picture alone, starting a phone part of its own; its title, Answer and sentences are
+        # text in a comment, and the files behind them and the builders' ids in a second comment
+        text.append(f"<!-- part -->\n<!-- {i} of {len(scr)}: {hide(title)}\n**Answer:** {hide(sc['answer'])}\n"
+                    + "".join(f"- {hide(l)}\n" for l in lines + sc["after"])
+                    + f"-->\n<!-- src: {hide('; '.join(sc['src']))} -->\n![screen {i}](report/{i:02d}.png)\n")
     write(os.path.join(d, "screens.txt"), "\n".join(pngs) + "\n")
-    write(os.path.join(run, "REPORT.md"), f"<!-- {hide(name)}: each screen is a picture; its title and lines are the comment over it -->\n\n"
+    write(os.path.join(run, "REPORT.md"), f"<!-- {hide(name)}: each screen is a picture; its title, Answer and sentences are the comment over it, "
+          f"then a comment with the files behind it and the builders' ids (docs/report-style.md) -->\n\n"
           + "\n".join(text))
     st["figures"] = fig
     if over:
@@ -2234,6 +2573,7 @@ def main():
         (["--session-usd"], {"type": float, "default": SESSION_USD}), (["--rounds"], {"type": int, "default": ROUNDS_CAP}))
     add("worktrees", cmd_worktrees)
     add("launch", cmd_launch, which, restart)
+    add("directions", cmd_directions, restart)
     add("check", cmd_check, which, restart)
     add("drop", cmd_drop, which)
     add("status", cmd_status)

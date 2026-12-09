@@ -3,7 +3,7 @@
 # Every subcommand prints one status line. The work is in autopilot.py beside this file (python3, stdlib only).
 #   autopilot.sh init [--from <run folder>] | validate | try
 #   autopilot.sh start [--builders N] [--session-usd D] [--rounds N]   the director's steps
-#   autopilot.sh worktrees | launch <k|all> [--restart] | check <k|all> [--restart] | drop <k>
+#   autopilot.sh worktrees | directions [--restart] | launch <k|all> [--restart] | check <k|all> [--restart] | drop <k>
 #   autopilot.sh status | wait [--minutes M] | judge [--restart] | round | phase
 #   autopilot.sh gallery [--restart] | report [--against <run folder>] | cleanup | evaluator
 #                                                                      after the last phase, in that order

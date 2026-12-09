@@ -26,7 +26,7 @@ its subcommands prints one status line, and the run's folder is `plans/auto/<run
 6. Draft the success criteria and keep asking until each one has a check or a screen capture, as "Criteria" says.
 7. Choose 1 to 4 gallery items and write `DIRECTIVE.md` and `criteria.json` into the run's folder, as "Files" says.
 8. Split the work into phases and ask the user to confirm the split, as "Phases" says.
-9. Ask the approaches question and write one file per builder, as "Approaches" says.
+9. Ask how many builders the run has, `3 (Recommended)` of 1 to 5, as "Builders" says.
 10. Ask the two caps in one AskUserQuestion call: dollars for each headless session, `$6 (Recommended)`, and rounds
     for each phase, `3 (Recommended)`.
 11. Run `S validate`, then `S try`, and rewrite each check that `try` calls errored until its line reads
@@ -76,7 +76,7 @@ handed over builds nothing.
 ## A run from a folder
 
 - The directive, criteria and gallery items were copied and stand as they are, so such a launch
-  asks only the phases, the approaches, the caps and the start.
+  asks only the phases, the builders, the caps and the start.
 - A doubt about a copied line (the folder the run builds in, a repo it publishes to, a path that is gone) is not a
   question of its own: keep the copied line, and state the doubt and what the line will do in the text of the last
   question, where `Change` lets the user alter it.
@@ -91,17 +91,16 @@ handed over builds nothing.
   `phase` in which it first has to pass. A build of phase n is checked on the criteria of phases 1 to n.
 - Ask one question whose options are splits, each naming its phases and how many criteria each holds.
 
-## Approaches
+## Builders
 
-- An approach is one line on how a builder goes about the directive (the structure, the library, what it builds
-  first), so that the builds differ by more than chance.
-- Ask one question whose options are sets of approaches, one line per builder. The number of lines in the chosen set
-  is the number of builders: 3 unless the user picks a set of another size, from 1 to 5.
-- Write line k to `approaches/b<k>.md` in the run's folder; builder k gets it in every phase and round.
+- Ask one question, the number of builders, and nothing on how each one works: at the start of every phase one
+  session reads the directive, that phase's criteria and the kept version, and writes each builder a direction of
+  its own (`directions/p<phase>/b<k>.md`), so the versions differ by more than chance.
+- More builders cost more and give the judge more versions to choose from; say so in the options.
 
 ## The start
 
-- The last question shows the phases, the criteria and gallery items, the approaches and the caps. The `Start`
+- The last question shows the phases, the criteria and gallery items, the number of builders and the caps. The `Start`
   option's description names the command it runs, `autopilot.sh start --builders <n> --session-usd <dollars>
   --rounds <n>`, and says the pane then goes to the orchestrator and that nothing is merged before the user says yes
   to the evaluator. When `try` printed an allow rule, the question's text holds that rule too.

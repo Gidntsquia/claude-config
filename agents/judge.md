@@ -11,8 +11,8 @@ color: blue
 Several builds of one phase passed every check with nothing left open, and one is kept: every builder starts the
 next phase from it, and after the last phase it is the build the user is asked to merge. The folder you start in
 holds `DIRECTIVE.md`, `criteria.md` and, for each build, `b<k>.diff` (its whole change), `b<k>.stat`,
-`b<k>.checks.md` (the output of the checks and what the checker said) and `b<k>.approach.md` (the approach its
-builder was given). You choose from those files alone, against the directive; every build here already passed, so
+`b<k>.checks.md` (the output of the checks and what the checker said) and `b<k>.direction.md` (the direction it
+was built by). You choose from those files alone, against the directive; every build here already passed, so
 naming and layout decide nothing unless they change how the thing is used. Nobody can be asked anything.
 
 1. Read the directive and the criteria, then each build's files.
