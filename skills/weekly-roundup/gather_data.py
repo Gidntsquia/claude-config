@@ -29,10 +29,12 @@ import argparse
 import difflib
 import getpass
 import json
+import os
 import re
 import socket
 import subprocess
 import sys
+import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -152,6 +154,13 @@ def family_for(model: str) -> str:
 
 # Repos that lived elsewhere in earlier weeks: project name -> old paths (relative to
 # --files-dir) whose Claude project dirs also count toward it.
+# Temp folders made by test runners (mkdtemp under $TMPDIR). An absolute path in MOVED_FROM is
+# used as is; a relative one is under --files-dir.
+TMP_DIR = os.path.realpath(tempfile.gettempdir())
+# Claude Code session scratchpads: <realpath /tmp>/claude-<uid>/<project slug>-<session>/scratchpad.
+# Sessions started inside one count for the project whose slug it carries (see scratch_slug).
+SCRATCH_ROOT = Path(os.path.realpath("/tmp")) / f"claude-{os.getuid()}" if hasattr(os, "getuid") else None
+
 MOVED_FROM = {
     "token-experiment": ["ai-sandbox/token-experiment"],
     "deadlock-optimal-build-finder": ["deadlock-build-optimizer"],
@@ -163,6 +172,14 @@ MOVED_FROM = {
     "evaluator-building": ["replay/deadlock-r14-replay", "replay/worker-building-evalreplay"],
     # Planning folders for a claude-config change (plans only; the code lands in claude-config).
     "claude-config": ["config-updater"],
+    # token-user's unattended review pipeline: digest.py, study.py and groups.py run each step
+    # in a mkdtemp folder (digest-*, grade-*, kinds-*).
+    "token-user": [f"{TMP_DIR}/digest", f"{TMP_DIR}/grade", f"{TMP_DIR}/kinds"],
+    # grad-student-chatbot's test runners (tests/tools/run_*.sh) make ra-* temp folders.
+    "grad-student-chatbot": [f"{TMP_DIR}/ra-phase2", f"{TMP_DIR}/ra-baseline", f"{TMP_DIR}/ra-conversation",
+                             f"{TMP_DIR}/ra-scratch", f"{TMP_DIR}/ra-loadtest"],
+    # The auto-apply app Claude Duet wrote (its own repo in the sandbox), tried before the AIHawk fork.
+    "ai-hawk-test": ["ai-sandbox/claude-duet-test"],
 }
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
@@ -325,9 +342,10 @@ def scan_project_dir(dir_path: Path, window_start: datetime, window_end: datetim
                 text = _prompt_text(msg)
                 if text and not text.startswith("<"):
                     sess["prompt"] = " ".join(text.split())[:200]
-            if not usage:
-                continue
             model = msg.get("model", "unknown")
+            # "<synthetic>" is Claude Code's own placeholder message (errors, interrupts): no tokens.
+            if not usage or model == "<synthetic>":
+                continue
             effort = rec.get("effort") or ""
             msg_id = msg.get("id") or rec.get("uuid")
             out_t = usage.get("output_tokens", 0)
@@ -392,6 +410,8 @@ def collect(args, device, person):
         remote = normalize_remote(git(repo, "remote", "get-url", "origin")) if is_git else ""
 
         expected_slugs = [slug_for(repo)] + [slug_for(files_dir / old) for old in MOVED_FROM.get(repo.name, [])]
+        if SCRATCH_ROOT is not None:
+            expected_slugs += [slug_for(SCRATCH_ROOT / e) for e in expected_slugs if not e.startswith(slug_for(SCRATCH_ROOT))]
         sessions = {}
         for d in claude_projects.iterdir():
             if (d.is_dir() and any(d.name == e or d.name.startswith(e + "-") for e in expected_slugs)
