@@ -227,7 +227,6 @@ investigating, options or notes for the planner.
 
 ```
 # Eval — <YYYY-MM-DD> — <spec title>
-**Answer:** one sentence in plain words: what works and what does not.
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
 
@@ -246,5 +245,4 @@ One line per amendment added to PLAN.md this round. Omit if none.
 Anything the user told you during the eval, verbatim.
 ```
 
-The headings and the `Verdict:` line stay as above (other agents read them); the Answer sentence follows
-`docs/report-style.md`. Under 40 lines. Move an old EVAL.md to `plans/archive/` before overwriting.
+The headings and the `Verdict:` line stay as above (other agents read them). Under 40 lines. Move an old EVAL.md to `plans/archive/` before overwriting.

@@ -117,18 +117,19 @@ $REPO/agents/judge.md:0"
 }
 
 # bats test_tags=feature:autopilot
-@test "the evaluator opens each question and EVAL.md with a plain sentence, and keeps the lines other agents read" {
+@test "the evaluator opens each question with a plain sentence, and EVAL.md keeps its title and Verdict lines with no Answer line" {
   local e="$REPO/agents/evaluator.md"
   run grep -c 'Every criterion question opens with one plain sentence saying what you ran and what it showed, then the question' "$e"
   assert_output 1
-  # the format block: the Answer sentence under the title, above the Verdict line, which is unchanged
-  run grep -A2 '^# Eval — <YYYY-MM-DD> — <spec title>$' "$e"
-  assert_equal "$(sed -n 2p <<<"$output")" '**Answer:** one sentence in plain words: what works and what does not.'
-  assert_equal "$(sed -n 3p <<<"$output")" 'Verdict: ship | rerun worker | replan'
+  # the format block: the Verdict line right under the title; the user did not ask for an Answer line in EVAL.md
+  run grep -A1 '^# Eval — <YYYY-MM-DD> — <spec title>$' "$e"
+  assert_equal "$(sed -n 2p <<<"$output")" 'Verdict: ship | rerun worker | replan'
+  run grep -c 'Answer:\*\*\|Answer sentence' "$e"
+  assert_output 0
   run grep -c 'what was checked, in plain words, before any requirement number' "$e"
   assert_output 1
   for h in '## Fix next' '## Criteria' '## Amended' '## User said'; do
     grep -qx "$h" "$e" || fail "the EVAL.md format lost its heading $h"
   done
-  test "$(grep -c 'docs/report-style.md' "$e")" -ge 2
+  test "$(grep -c 'docs/report-style.md' "$e")" -ge 1
 }
