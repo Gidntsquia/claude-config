@@ -37,6 +37,22 @@ them and which id each builder's name stands for.
 A run that stopped at its round limit says so in place of the cost: "The run stopped at its round limit in phase 2
 and kept no version."
 
+## What EVAL.md prints
+
+`plans/EVAL.md` is text that other agents read, written as screens (`agents/evaluator.md`, EVAL.md format): the
+`Verdict:` line stays under the title, each heading starts a screen that opens with its Answer, a criterion keeps its
+`[x]` or `[ ]`, and requirement numbers and evidence sit in comments. `md2screens.py --check` refuses a screen without
+its Answer, a line that is no sentence and an id outside a comment. On the phone path `phone-shot.sh <out> screens
+plans/EVAL.md` draws one picture per screen in this report's look, with a tick or a cross before each criterion.
+
+| Screen | Its Answer |
+|---|---|
+| the spec's title | "The work goes back to the worker, because 2 of 9 criteria failed." |
+| Fix next | "Two things must be fixed first, and the first is that the note list forgets the last note." |
+| Criteria | "7 of 9 criteria pass; the note list and the test run fail." |
+| Amended | "One amendment was added to the plan." |
+| User said | "You said three things during the eval." |
+
 ## The example
 
 Screen 8 of report A, as approved:

@@ -41,12 +41,14 @@ change to the repo state (if the user asks for one, record it as an amendment or
    non-zero: follow the failed-open rule in Opening, then `evshow.sh arm next <current window id> "<fresh title>"` and ask. After the LAST
    item's answer: `evshow.sh end`, then `evshow.sh history` and `evshow.sh noflash`: EVAL.md quotes, for EVERY item, its `hidden:`
    line, its `shown:` line, its `elapsed N s (answer -> shown)` line and its `question emitted ... (shown -> question N s)` line
-   verbatim, next to its criterion, and the `no-flash: ...` line once, as printed, on the line after the verdict.
+   verbatim, in the comment after its criterion, and the `no-flash: ...` line once, as printed, on the line after the verdict.
 7. Conflicts round, only if needed and the only follow-up round: for each finished check whose result contradicts the user's answer
    on the same criterion, ask one question, with the evidence opened first per Opening; never re-ask anything settled.
-8. Write `plans/EVAL.md` (always: if the user cancels, stops or the session is compacted, write it with every answer so far in their
-   words and the unjudged (user) criteria under "Fix next" as not yet judged, then stop) and tell the user in one line: ship, rerun
-   worker (any failed criterion) or replan, ending with the lines the `mcp__run-agent__next` tool (agent `worker`, prompt `.`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "."`) or the `mcp__run-agent__next` tool (agent `planner`, prompt `Replan based on plans/EVAL.md`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next planner "Replan based on
+8. Write `plans/EVAL.md` as screens (EVAL.md format; always: if the user cancels, stops or the session is compacted, write it with
+   every answer so far in their words and the unjudged (user) criteria under "Fix next" as not yet judged, then stop) and check it:
+   `python3 ~/.claude/local-tools/md2screens.py --check plans/EVAL.md` (on the phone path its picture checks it the same way)
+   prints `screens: <n>, ...` or `not screens: <why>`, which names the screen and line to fix; fix it and check again. On the phone
+   path show its screens (Phone path). Then tell the user in one line: ship, rerun worker (any failed criterion) or replan, ending with the lines the `mcp__run-agent__next` tool (agent `worker`, prompt `.`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "."`) or the `mcp__run-agent__next` tool (agent `planner`, prompt `Replan based on plans/EVAL.md`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next planner "Replan based on
    plans/EVAL.md"`) returns, as returned (a sentence saying what to run and when, the `/run-agent` line, a labelled `claude --agent` line). `evshow.sh end` if not yet run; close anything else you launched.
 
 ## Opening
@@ -148,7 +150,13 @@ Each item reaches the user as a picture in the chat; nothing opens on the deskto
   in the message), and your NEXT message is its AskUserQuestion (drafted in step 3), nothing between. It names the PNG file (e.g.
   "In 02-note.png, ..."); same options (`Works`, `Doesn't work`, `Not what I meant`), ≤25 words, one spot, the Ask in one item.
 - EVAL.md: "phone path" on the line after the verdict; per criterion quote the PNG path and pixel size from the helper's `png` line
-  (e.g. `plans/phone/01-page-a.png 780x1688`) instead of the `elapsed` / `shown -> question` lines; `plans/phone/` stays.
+  (e.g. `plans/phone/01-page-a.png 780x1688`) in the comment after it, instead of the `elapsed` / `shown -> question` lines;
+  `plans/phone/` stays.
+- Once EVAL.md is written, its screens reach the user as pictures:
+  `~/.claude/local-tools/phone-shot.sh plans/phone/<NN>-eval screens plans/EVAL.md` (NN = the number after the last item's) gives
+  one picture per screen, each with its banner, title and Answer. Your next message holds one Read call per part, in order, and
+  nothing else; these pictures get no question. `not screens: <why>`: fix that line of EVAL.md and run it again. No picture after
+  the retry above: send the user its error line.
 
 ## Unattended run (launch prompt `auto <run-id>`)
 
@@ -169,8 +177,8 @@ run's files in `plans/auto/<run-id>/` stand in, and the rest of this file applie
   reads `merged into`, `merge: undone` or `merge: blocked`, and relay that line (a check that fails on the branch after the merge
   undoes it). On no, nothing is run. A run whose `REPORT.md` says it "kept no version" (stopped at its round limit, or at its directions) has no
   merge question.
-- `plans/EVAL.md` is written as usual and names the run id on its first line and the merge answer and line on its second; its
-  hand-off lines are the same.
+- `plans/EVAL.md` is written as usual and names the run id in its title and the merge answer and line on the line after the
+  `Verdict:` line; its hand-off lines are the same.
 
 ## Background checks
 
@@ -225,24 +233,41 @@ investigating, options or notes for the planner.
 
 ## EVAL.md format
 
+EVAL.md is written as screens, like an unattended run's report (`docs/report-style.md`): each heading starts a screen, the
+screen's first line is `**Answer:**` and one plain sentence (its result, so a reader who stops there has it), and every line
+under it is a full sentence with plain names. It speaks to the user as "you". Requirement numbers, ids, file paths, picture
+sizes and helper lines go in an HTML comment after the line they back; no screen shows them.
+
 ```
 # Eval — <YYYY-MM-DD> — <spec title>
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
 
+**Answer:** <the verdict in plain words and why: "The work goes back to the worker, because 2 of 9 criteria failed.">
+
 ## Fix next
-Up to five lines, most important first: what is wrong and how to see it. Not how to fix it.
+**Answer:** <how many things must be fixed first, the first one in plain words; or "Nothing needs fixing.">
+
+1. <What is wrong and how to see it, as a sentence; not how to fix it.> Up to five, most important first.
 
 ## Criteria
-- [x] or [ ] each criterion — PASS/FAIL/BLOCKED — what was checked, in plain words, before any requirement number
-      (a number goes last, in brackets); then one line of evidence: what you saw, "user: <their words>", or for
-      BLOCKED the command that would decide it.
+**Answer:** <how many criteria pass, and the failed ones by plain name>.
+
+- [x] or [ ] <What was checked and what it showed, as a sentence; for a (user) criterion what was shown and what the user
+  said, quoted.> <!-- PASS/FAIL/BLOCKED <requirement number>; the evidence: picture path and size, the helper's lines, or for
+  BLOCKED the command that would decide it -->
 
 ## Amended
-One line per amendment added to PLAN.md this round. Omit if none.
+**Answer:** <how many amendments were added to PLAN.md this round>.
+
+- <One sentence per amendment.>
 
 ## User said
-Anything the user told you during the eval, verbatim.
+**Answer:** <how many things the user said during the eval>.
+
+- <About what>, you said "<their words, verbatim>".
 ```
 
-The headings and the `Verdict:` line stay as above (other agents read them). Under 40 lines. Move an old EVAL.md to `plans/archive/` before overwriting.
+The headings, the `Verdict:` line under the title and the `[x]` / `[ ]` marks stay as above (other agents read them); leave out
+`## Amended` when nothing was amended. Write each screen once: the check splits one too tall for a phone into "<title> (2)"
+under the same Answer. Under 60 lines. Move an old EVAL.md to `plans/archive/` before overwriting.
