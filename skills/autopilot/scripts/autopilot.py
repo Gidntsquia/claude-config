@@ -2290,6 +2290,72 @@ def built_files(run, st, k, rnd):
     return [l for l in git(st["project"], "diff", "--name-only", seed, done[0], check=False).splitlines() if l.strip()] if done and seed else []
 
 
+CODE_EXT = set("py js mjs cjs ts tsx jsx sh bash rb go rs java kt c h cc cpp hpp cs php pl lua swift html htm css scss vue svelte sql".split())
+
+
+def compiled(path):
+    """a file a run of the code writes by itself (bytecode, a cache), left out of what a version is said to have"""
+    return "__pycache__/" in path or path.endswith((".pyc", ".pyo", ".class", ".o"))
+
+
+def code_lines(run, st, k, rnd, files):
+    """[(path, lines)] of build k's code files among files, read at the build's commit in round rnd"""
+    done = read(jf(run, f"b{k}", rnd, "done")).split()
+    out = []
+    for f in files:
+        if f.rsplit(".", 1)[-1].lower() not in CODE_EXT or "." not in os.path.basename(f) or not done:
+            continue
+        text = git(st["project"], "show", f"{done[0]}:{f}", check=False)
+        if text:
+            out.append((f, len(text.splitlines())))
+    return out
+
+
+def by_folder(files):
+    """files with three or more in one folder shown as that folder and its count, in first-seen order"""
+    count = {}
+    for f in files:
+        d = os.path.dirname(f)
+        count[d] = count.get(d, 0) + 1
+    out, seen = [], set()
+    for f in files:
+        d = os.path.dirname(f)
+        if d and count[d] >= 3:
+            if d not in seen:
+                seen.add(d)
+                out.append(f"{d}/ ({count[d]} files)")
+        else:
+            out.append(f)
+    return out
+
+
+def code_shape(name, p, k, code):
+    """the sentence that tells build k apart by its count of code files or of lines when no file and no finding is
+    only its own; "" when its counts are matched by another build's"""
+    files = {j: len(c) for j, c in code.items()}
+    lines = {j: sum(n for _, n in c) for j, c in code.items()}
+    def alone(d, pick):
+        return d[k] == pick(d.values()) and list(d.values()).count(d[k]) == 1
+    others = [f"{name(p, j)}'s{' had' if i == 0 else ''} {plural(files[j], 'code file')} with {plural(lines[j], 'line')}"
+              for i, j in enumerate(j for j in code if j != k)]
+    rest = f"; {listing(others)}" if others else ""
+    who = f"Only {name(p, k)}'s first version"
+    if alone(files, min) and files[k] == 1:
+        path, n = code[k][0]
+        return f"{who} kept all its code in one file, {path} with {plural(n, 'line')}{rest}."
+    if alone(files, min) and files[k] == 0:
+        return f"{who} changed no code file{rest}."
+    if alone(files, min):
+        return f"{who} had as few as {plural(files[k], 'code file')}, with {plural(lines[k], 'line')}{rest}."
+    if alone(files, max):
+        return f"{who} had as many as {plural(files[k], 'code file')}, with {plural(lines[k], 'line')}{rest}."
+    if alone(lines, min):
+        return f"{who} had as few as {plural(lines[k], 'line')} of code{rest}."
+    if alone(lines, max):
+        return f"{who} had as many as {plural(lines[k], 'line')} of code{rest}."
+    return ""
+
+
 def judge_reason(run, st, p, rnd):
     """(whether a judge compared, the judge's reason lines as one text) for the version kept in round rnd of phase p"""
     text = read(os.path.join(run, "judge", f"r{rnd}", "JUDGE.md"))
@@ -2331,7 +2397,8 @@ def direction_screen(run, st, p, name, scrub):
         else:
             lines.append("It was the only version with no failed check and no open problem, so no judge compared it.")
     raised = {k: [x for x in findings(run, k, first)["new"]] for k in range(1, n + 1)}
-    files = {k: built_files(run, st, k, first) for k in range(1, n + 1)}
+    files = {k: [f for f in built_files(run, st, k, first) if not compiled(f)] for k in range(1, n + 1)}
+    code = {k: code_lines(run, st, k, first, files[k]) for k in range(1, n + 1)}
     src += [f"findings/b<k>.r{first}.json", f"results/b<k>.r{first}.files.txt"]
     for k in range(1, n + 1):
         others = [x.get("title") or "" for j in raised if j != k for x in raised[j] if not x.get("untitled")]
@@ -2342,9 +2409,13 @@ def direction_screen(run, st, p, name, scrub):
             what = [f'"{scrub(t, p)}"' for t in own] + ([plural(blank, "problem") + " without a title"] if blank else [])
             lines.append(f"Only {name(p, k)}'s checker raised {listing(what)}.")
         if only:
-            shown = [scrub(f, p) for f in only[:4]] + ([f"{len(only) - 4} more"] if len(only) > 4 else [])
+            grouped = by_folder(only)
+            shown = [scrub(f, p) for f in grouped[:4]] + ([f"{len(grouped) - 4} more"] if len(grouped) > 4 else [])
             lines.append(f"Only {name(p, k)}'s first version changed {listing(shown)}.")
-        if not own and not blank and not only:
+        shape = "" if own or blank or only else code_shape(name, p, k, code)
+        if shape:
+            lines.append(scrub(shape, p))
+        elif not own and not blank and not only:
             lines.append(f"{cap(name(p, k))}'s version had nothing only it had.")
     src.append("names: " + ", ".join(f"{name(p, k)} is b{k}" for k in range(1, n + 1)))
     return answer, lines, src

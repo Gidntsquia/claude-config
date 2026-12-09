@@ -253,6 +253,22 @@ titles() { grep "^<!-- [0-9]* of " "$D/REPORT.md" | sed 's/^<!-- [0-9]* of [0-9]
   refute_output --partial "written by hand"
 }
 
+@test "a version that changed no file of its own is told apart by its code files and lines, and compiled files are not listed" {
+  echo 'seq 12 > tool.py' > "$T/ctl/b1.files"
+  echo 'seq 5 > tool.py; mkdir -p core; seq 3 > core/__init__.py; seq 20 > core/count.py' > "$T/ctl/b2.files"
+  echo 'seq 8 > tool.py; mkdir -p tests/notes tests/__pycache__; for n in a b c; do echo note > tests/notes/$n.md; done; seq 30 > tests/test_tool.py; echo x > tests/__pycache__/test_tool.pyc' > "$T/ctl/b3.files"
+  settled
+  built
+  ap report
+  run cat "$D/REPORT.md"
+  assert_output --partial "- Only the Plain builder's first version kept all its code in one file, tool.py with 12 lines; the Tabled builder's had 3 code files with 28 lines and the Tested builder's 2 code files with 38 lines."
+  assert_output --partial "- Only the Tabled builder's first version changed core/__init__.py and core/count.py."
+  assert_output --partial "- Only the Tested builder's first version changed tests/notes/ (3 files) and tests/test_tool.py."
+  refute_output --partial "pycache"
+  refute_output --partial "nothing only it had"
+  plain_report "$D/REPORT.md"
+}
+
 @test "the last screen shows dollars, tokens, the times and the builds, beside the project's baseline.json when no run is named" {
   settled
   # the project's interactive sessions: one message counted once though it is logged twice, one from before the run
