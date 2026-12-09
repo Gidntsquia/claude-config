@@ -20,7 +20,7 @@ update-by-claude | Claude Code updates an install by following UPDATING.md | UPD
 statusline | status line output | statusline.sh
 agent-prompts | agent definitions name tools, options and agents that exist | agents/
 terminal-setup | iTerm2 and tmux terminal setup | bin/tmux-quad iterm2/ wsl/
-phone-pictures | phone-sized screenshots for the evaluator | local-tools/common/phone-shot.sh local-tools/macos/phone-bidi.py
+phone-pictures | phone-sized screenshots for the evaluator | local-tools/common/phone-shot.sh local-tools/common/md2screens.py local-tools/common/md2html.py local-tools/macos/phone-bidi.py
 wsl-tools | WSL window and terminal tools | local-tools/wsl/ wsl/
 helper | helper agent and its wiki MCP server | helper-mcp/ agents/helper.md
 assistant | assistant agent, its MCP server and guard hook | assistant/
