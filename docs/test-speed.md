@@ -463,5 +463,5 @@ Rule R4: among tests that fail for exactly the same non-empty set of planted fau
 
 - `hooks/usage-guard/test.sh` fails 4 of its cases between 11:40 PM and midnight ET: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only.
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
-- `bin/release/faults --release` catches 72 of 78 on Linux: the other six (`phone-pictures` three, `terminal-setup/iterm-old-default-lost`, `usage-api` two) are caught only by tests that skip off macOS. `caught 78 of 78` is a Mac result.
+- On Linux `bin/release/faults --release` prints `mac-only <feature>/<fault>` for a fault caught only by tests that skip off macOS and leaves it out of `caught <n> of <m>`: `phone-pictures` two (`range-line-numbers-restart`, `terminal-colours-lost`), `terminal-setup/iterm-old-default-lost` and `usage-api` two. A Mac run catches them. `phone-pictures/short-page-blank-tail` was a third until 2026-12-09; it is now planted in `phone-cuts.js` and caught on Linux too.
 - The run limit is wall-clock seconds: a machine busier than the loaded runs below can push a change run over 10 s; the fix is to wait, not to raise the limit.
