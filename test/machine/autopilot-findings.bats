@@ -46,7 +46,7 @@ print(" ".join("%s=%s" % (x["title"], x.get("state", "new")) for x in f["carried
   until_status 'next: report'
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- The checkers found 1 problem: 1 fixed, 0 left with the builder's reason, 0 still open."
+  assert_output --partial "- On the versions kept, the checkers found 1 problem: 1 fixed, 0 left with the builder's reason, 0 still open."
   assert_output --partial "- Phase 1 took 2 rounds, and the Tabled builder's version came out best."
   assert_output --partial "- In phase 1 the other versions were set aside: the Plain builder's (2 of 2 checks)."
   assert_output --partial "- Round 2 of phase 1 went on from the Plain builder's version."
@@ -77,7 +77,7 @@ print(" ".join("%s=%s" % (x["title"], x.get("state", "new")) for x in f["carried
   until_status 'next: report'
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- The checkers found 1 problem: 0 fixed, 1 left with the builder's reason, 0 still open."
+  assert_output --partial "- On the versions kept, the checkers found 1 problem: 0 fixed, 1 left with the builder's reason, 0 still open."
   assert_output --partial '- The builder left "Paper not tried" as it is and gave its reason.'
   assert_output --partial "**Answer:** No problems are open."
   refute_output --partial "builder's reason holds"

@@ -2260,7 +2260,7 @@ def run_lines(run, st, name):
         left += sum(1 for c in f["carried"] if c.get("state") == "left")
     judged = len(glob.glob(os.path.join(run, "jobs", "j.r*.pid")))
     still = max(0, found - fixed - left)
-    out.append(f"The checkers found {plural(found, 'problem')}: {fixed} fixed, {left} left with the builder's reason, {still} still open.")
+    out.append(f"On the versions kept, the checkers found {plural(found, 'problem')}: {fixed} fixed, {left} left with the builder's reason, {still} still open.")
     out.append(f"The judge compared versions {plural(judged, 'time')}." if judged else "No judge ran, because no round had two versions to compare.")
     mdone = read(jf(run, "m", st.get("round", 1), "done")).strip()
     target = st.get("target", "main")

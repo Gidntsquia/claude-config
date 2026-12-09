@@ -433,7 +433,7 @@ PY
   run cat "$D/REPORT.md"
   assert_output --partial "- Phase 1 took 1 round, and the Plain builder's version came out best."
   refute_output --partial "set aside"
-  assert_output --partial "- The checkers found 0 problems: 0 fixed, 0 left with the builder's reason, 0 still open."
+  assert_output --partial "- On the versions kept, the checkers found 0 problems: 0 fixed, 0 left with the builder's reason, 0 still open."
   assert_output --partial "- No judge ran, because no round had two versions to compare."
   assert_output --partial "- The merge waits for your yes."
   # one builder, one phase, one clean round: only the directions, the merge wait and the cost cap were exercised
