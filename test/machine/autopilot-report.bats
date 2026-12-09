@@ -254,15 +254,21 @@ titles() { grep "^<!-- [0-9]* of " "$D/REPORT.md" | sed 's/^<!-- [0-9]* of [0-9]
 }
 
 @test "a version that changed no file of its own is told apart by its code files and lines, and compiled files are not listed" {
+  echo 'b1 is the shortest. b2 keeps the rules in one place' > "$T/ctl/j.reason"
   echo 'seq 12 > tool.py' > "$T/ctl/b1.files"
-  echo 'seq 5 > tool.py; mkdir -p core; seq 3 > core/__init__.py; seq 20 > core/count.py' > "$T/ctl/b2.files"
+  echo 'seq 5 > tool.py; mkdir -p core; seq 3 > core/__init__.py; seq 20 > core/count.py; : > core/empty.py' > "$T/ctl/b2.files"
   echo 'seq 8 > tool.py; mkdir -p tests/notes tests/__pycache__; for n in a b c; do echo note > tests/notes/$n.md; done; seq 30 > tests/test_tool.py; echo x > tests/__pycache__/test_tool.pyc' > "$T/ctl/b3.files"
   settled
   built
+  ap judge
+  until_status 'next: phase'
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- Only the Plain builder's first version kept all its code in one file, tool.py with 12 lines; the Tabled builder's had 3 code files with 28 lines and the Tested builder's 2 code files with 38 lines."
-  assert_output --partial "- Only the Tabled builder's first version changed core/__init__.py and core/count.py."
+  # an id the judge wrote at the start of a sentence becomes a name that starts with a capital
+  assert_output --partial "said: \"The Plain builder's version is the shortest. The Tabled builder's version keeps the rules in one place.\""
+  # an empty code file counts, with 0 lines
+  assert_output --partial "- Only the Plain builder's first version kept all its code in one file, tool.py with 12 lines; the Tabled builder's had 4 code files with 28 lines and the Tested builder's 2 code files with 38 lines."
+  assert_output --partial "- Only the Tabled builder's first version changed core/ (3 files)."
   assert_output --partial "- Only the Tested builder's first version changed tests/notes/ (3 files) and tests/test_tool.py."
   refute_output --partial "pycache"
   refute_output --partial "nothing only it had"

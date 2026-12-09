@@ -2176,8 +2176,11 @@ def scrubber(run, st, items, name=None):
         text = re.sub(r"\S*/wt/\S*", "the build folder", text)
         for cid in ids:
             text = re.sub(rf"(?<![\w/.-]){re.escape(cid)}(?![\w/-])", f'"{short[cid]}"' if short[cid] else "a criterion", text)
-        text = re.sub(r"(?<![\w/.-])b([1-9])(?![\w/-])", lambda m: f"{name(p or last, int(m.group(1)))}'s version", text)
-        text = re.sub(r"(?<![\w/.-])k([1-9])(?![\w/-])", lambda m: f"{name(p or last, int(m.group(1)))}'s checker", text)
+        def who(m, what):   # a name that opens a sentence starts with a capital
+            said = f"{name(p or last, int(m.group(1)))}'s {what}"
+            return cap(said) if re.search(r'(^|[.!?]["\']?\s)$', m.string[:m.start()]) else said
+        text = re.sub(r"(?<![\w/.-])b([1-9])(?![\w/-])", lambda m: who(m, "version"), text)
+        text = re.sub(r"(?<![\w/.-])k([1-9])(?![\w/-])", lambda m: who(m, "checker"), text)
         return re.sub(r"\b([bkc])([0-9]+)\b", lambda m: {"b": "builder ", "k": "checker ", "c": "check "}[m.group(1)] + m.group(2), text)
     return scrub
 
@@ -2301,13 +2304,13 @@ def compiled(path):
 def code_lines(run, st, k, rnd, files):
     """[(path, lines)] of build k's code files among files, read at the build's commit in round rnd"""
     done = read(jf(run, f"b{k}", rnd, "done")).split()
+    if not done:
+        return []
+    held = set(git(st["project"], "ls-tree", "-r", "--name-only", done[0], check=False).splitlines())
     out = []
     for f in files:
-        if f.rsplit(".", 1)[-1].lower() not in CODE_EXT or "." not in os.path.basename(f) or not done:
-            continue
-        text = git(st["project"], "show", f"{done[0]}:{f}", check=False)
-        if text:
-            out.append((f, len(text.splitlines())))
+        if f in held and "." in os.path.basename(f) and f.rsplit(".", 1)[-1].lower() in CODE_EXT:
+            out.append((f, len(git(st["project"], "show", f"{done[0]}:{f}", check=False).splitlines())))
     return out
 
 

@@ -14,6 +14,7 @@
 #   equal  (direction-setter) write the same direction for every builder, at every start while the file is there
 #   equal1 (direction-setter) the same, at one start only
 #   nameonly, nameonly1 (direction-setter) directions that differ only in their names, at every start / at one start
+#   reason (judge) the file's text is the reason, at every start
 #   files  (builder) run the file's text with sh in the build's folder before its commit, at every start
 # A direction-setter writes directions/p<phase>/b<k>.md for the builders its prompt counts. A builder whose prompt
 # says "phase 1 of 2" writes answer.txt only. "$FAKE_CTL/keep" names the build the judge keeps
@@ -117,6 +118,6 @@ verdict: pass"; fi ;;
   judge)
     if once noline; then result "they are all fine"
     else result "b1 vs b2: b2, the smaller change
-reason: the smallest change that passes every check
+reason: $(cat "$ctl/j.reason" 2>/dev/null || echo the smallest change that passes every check)
 keep: $(cat "$ctl/keep" 2>/dev/null || echo b2)"; fi ;;
 esac
