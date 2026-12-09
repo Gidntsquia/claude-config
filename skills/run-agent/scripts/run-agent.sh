@@ -42,7 +42,7 @@ USAGE='usage: run-agent.sh <agent> [prompt] [--cwd|-C <dir>] [--target split|win
   --relaunch '\''<raw>'\''     the /run-agent skill: answers jobs/cancel/dry/errors itself, runs every run not marked `confirm`, and
                          hands every confirmation to a haiku session (launch.py)
   --cli <words...>       bin/run-agent: the same, confirming with read -p (or a tmux popup)
-  --next <agent> [prompt] print an agent'\''s closing next step: a sentence, the /run-agent line, a labelled claude line
+  --next <agent> [prompt] print an agent'\''s closing next step in two lines: a sentence, then the /run-agent line
   --dry-run ...          print the command, directory and run time; run and schedule nothing
   --handoff ...          usage-limit handoff in one call: schedule after the window (--need-tmux path), append a
                          "## Stopped at usage limit — <time> ET" section (stdin text, Uncommitted, Relaunch) to
@@ -63,8 +63,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v tmux >/dev/null 2>&1 || export PATH="${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin"
 # A worker's subagents are capped whatever the worker asks for (usage-guard R15, hooks/usage-guard/README.md): Sonnet,
 # three at a time, no subagents of subagents. Forced on every worker this script starts (now, scheduled, handed off),
-# for that claude process only; the shell left in the pane afterwards does not keep them. The same list is in runner.sh
-# and launch.py (the printed "Without run-agent:" line).
+# for that claude process only; the shell left in the pane afterwards does not keep them. The same list is in runner.sh.
 # CLAUDE_CODE_SUBAGENT_MODEL_FORCE is left out on purpose: under it a model set on the Agent call is ignored, and the
 # guard hook sets one on every worker subagent call (sonnet; opus for report-writer).
 WORKER_ENV="CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1"
@@ -74,6 +73,10 @@ STATE="${RUN_AGENT_HOME:-$HOME/.claude/run-agent}"
 
 # rp <path>: the path with links resolved, whether or not it exists (GNU `realpath -m`; BSD realpath on macOS has no -m)
 rp() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+# trust_dir <dir>: before every start, mark <dir> (its git root inside a repo) trusted in ~/.claude.json, so the new
+# session never waits at the trust dialog (trust.py; `trust not saved: <folder>` on stderr when it cannot, and the
+# start goes on). Called in open_target and before the respawn below; runner.sh and launch.py call trust.py too.
+trust_dir() { python3 "$HERE/trust.py" "$1" >&2 || true; }
 # Test mode (RUN_AGENT_TEST=1, exported by test.sh). tm_guard <subcommand> <socket>: a tmux command that changes
 # panes runs only on the test's own servers (socket named run-agent-test-*, or under $RUN_AGENT_TEST_DIR); on any
 # other socket, the default server included, it is not run: one line on stderr, exit 2. Without the flag: no-op.
@@ -156,6 +159,7 @@ open_target() {
   shift 4
   local TM=(tmux) sock="${RA_SOCKET:-}"; [ -n "$sock" ] && TM=(tmux -S "$sock")
   [ -n "$sock" ] || sock="${TMUX:-}"; sock="${sock%%,*}"
+  trust_dir "$d"
   case "$tgt" in
     into:*)
       pane="${tgt#into:}"
@@ -353,7 +357,7 @@ if [ -z "$prompt" ]; then
 fi
 
 # --handoff: schedule (same path as --at 0 --window --need-tmux, in a child so a failure there cannot stop the
-# note and commit), append the handoff section to plans/WORKER_NOTES.md, commit, print the three lines.
+# note and commit), append the handoff section to plans/WORKER_NOTES.md, commit, print the Note: / Commit: / Relaunch: lines.
 if [ "$handoff" = 1 ]; then
   HINT="; run /run-agent worker after window to schedule it by hand"
   args=("$agent"); [ -n "$prompt" ] && args+=("$prompt"); [ -n "$dir" ] && args+=(--cwd "$dir")
@@ -497,6 +501,7 @@ if [ -n "$target" ]; then
   echo "opened $where ($new): $shown"
   exit 0
 fi
+trust_dir "${dir:-$PWD}"
 tm_guard respawn-pane "${TMUX%%,*}"
 echo "running: $shown"
 # Only this pane is touched. The wrapper runs claude with its arguments passed verbatim (no shell

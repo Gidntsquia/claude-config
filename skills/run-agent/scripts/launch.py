@@ -28,10 +28,9 @@
                                     ~/b`): one new tmux window holding only their panes, tiled (four = 2x2); the
                                     calling pane is left alone. --here: this pane (the confirm, alone in the window
                                     it opened) becomes the first run. relaunch/cli confirm a group once.
-  launch.py next <agent> [prompt]   the closing next step an agent ends with: a sentence saying what the command does
-                                    and when to run it, the `/run-agent <agent> ["prompt"] <model> <effort>` line,
-                                    then a labelled line with the plain `claude --agent ...` form; model/effort read
-                                    from this session's claude process (flags, then --name).
+  launch.py next <agent> [prompt]   the closing next step an agent ends with, two lines: a sentence saying what the
+                                    command does and when to run it, then the `/run-agent <agent> ["prompt"]` line
+                                    (no model or effort; a `"` in the prompt is printed as `'` so the line parses).
 """
 import json
 import os
@@ -60,12 +59,16 @@ def tmux_guard(sub):
         return
     print(f"test mode: refusing tmux {sub} on {sock or 'default server'}", file=sys.stderr)
     sys.exit(2)
+
+
+def trust(folder):
+    """mark <folder> trusted in ~/.claude.json before a session starts there (trust.py; on failure it says
+    `trust not saved: <folder>` on stderr and the start goes on). The --open window path does this in run-agent.sh."""
+    subprocess.run([sys.executable, os.path.join(HERE, "trust.py"), folder], stdout=sys.stderr)
+
+
 S_HOME = os.path.expanduser("~/.claude/skills/run-agent/scripts/run-agent.sh")
 NEXT_PROMPT = {"worker": ".", "evaluator": ".", "helper": "."}
-
-
-WORKER_ENV = ("CLAUDE_CODE_SUBAGENT_MODEL=sonnet "
-              "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1")
 
 
 def s_path():
@@ -599,6 +602,7 @@ def relaunch(raw):
                                capture_output=True, text=True).stdout.strip() or new
         print(f"opened new window {where} ({new}): confirm there to start {d['command']}")
         return 0
+    trust(cwd)
     tmux_guard("respawn-pane")
     print(f"this pane now asks to confirm: {d['command'] if d else raw}")
     sys.stdout.flush()
@@ -730,15 +734,13 @@ def next_line(args):
     argv = claude_argv()
     caller = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--agent"), "")
     words = ["/run-agent", agent]
-    plain = ["claude", "--agent", agent]
     if prompt:
-        words.append('"%s"' % prompt); plain.append('"%s"' % prompt)
+        # a `"` inside would end the quoted prompt early and the rest would parse as dirs and times (12-09: a
+        # prompt quoting section names crashed parse.py, so the planner never started)
+        words.append('"%s"' % prompt.replace('"', "'"))
     # no model/effort for any agent: each starts on its own default, never the calling session's
     print(next_sentence(agent, prompt, caller))
     print(" ".join(words))
-    if agent == "worker":  # usage-guard R15: the caps run-agent.sh forces (WORKER_ENV there), kept when it is bypassed
-        plain = WORKER_ENV.split() + plain
-    print("Without run-agent: " + " ".join(plain))
     return 0
 
 

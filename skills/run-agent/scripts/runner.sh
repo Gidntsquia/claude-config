@@ -124,6 +124,9 @@ RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${@:8}"; echo $? > "$4"; exec "$2"' run-ag
     log "$outcome${where:+ $where}" "$due"; return 0
   }
 
+  # every start below runs in $cwd: mark it trusted first, so claude never waits at the trust dialog (trust.py,
+  # with the HOME the job recorded, whose ~/.claude.json claude reads)
+  [ -n "$cwd" ] && { HOME="${env_home:-$HOME}" python3 "$HERE/trust.py" "$cwd" || true; }
   if [ -n "$pane" ] && "${TM[@]}" display -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then
     if [ -n "$target" ] && [ "$from_agent" != 1 ]; then
       # split/window: a brand-new window after the recorded pane's window; the recorded pane is left alone.

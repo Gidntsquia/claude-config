@@ -42,14 +42,20 @@ that pane is gone at fire time the run waits (`jobs.log`: `waiting: no pane`) un
 call on that tmux server opens it in a new window.
 
 (Also: `S --parse '<raw>'` prints the parse as JSON; `S --handoff <agent> ["prompt"] [-- flags]` is the worker's
-usage-limit handoff; `S --next <agent> ["prompt"]` prints an agent's closing next step (short sentence, `/run-agent` line, `Without run-agent: claude …` line; no model/effort for any agent); `bin/run-agent` is
-the same skill as a shell command.)
+usage-limit handoff; `S --next <agent> ["prompt"]` prints an agent's closing next step in two lines (short sentence,
+then the `/run-agent` line; no model/effort for any agent); `bin/run-agent` is the same skill as a shell command.)
+
+Before every start (now, scheduled, a new window, the confirm session) run-agent marks the start folder trusted in
+`~/.claude.json` (`hasTrustDialogAccepted` on its git root, or the folder outside a repo; `scripts/trust.py`), so the
+new session never waits at the "Quick safety check" trust dialog. When it cannot (no file, invalid JSON, the key gone
+after two writes) it prints `trust not saved: <folder>` on stderr and starts anyway.
 
 MCP tools (server `run-agent`, `mcp/server.py`, registered for every session with `claude mcp add --transport stdio
 --scope user run-agent -- ~/.claude/skills/run-agent/mcp/server.py`): an agent calls these instead of typing the Bash
 form, because the allow rule `mcp__run-agent__*` settles the call before the auto-mode classifier reads it.
-`mcp__run-agent__next` (agent, prompt, run) = `S --next`, and with `run: true` starts that agent in the calling pane
-2 s later; `mcp__run-agent__schedule` (agent, prompt, dir, model, effort, at, dry) = a typed `/run-agent` line;
-`mcp__run-agent__handoff` (prompt, done, in_progress, next, model, effort) = `S --handoff`; `mcp__run-agent__jobs`
-= `S --jobs`; `mcp__run-agent__cancel` (id) = `S --cancel`. Each acts on the calling session's own tmux pane. The Bash
+`mcp__run-agent__run` (agent, prompt, dir, model, effort, at, dry) without `at` = `S <agent> "<prompt>"`: starts
+the agent now in the calling pane and returns the `running: …` line (outside tmux `not started: not in tmux`); with
+`at` = a typed `/run-agent` line, which schedules it; `mcp__run-agent__next` (agent, prompt) = `S --next`, printing
+only; `mcp__run-agent__handoff` (prompt, done, in_progress, next, model, effort) = `S --handoff`;
+`mcp__run-agent__jobs` = `S --jobs`; `mcp__run-agent__cancel` (id) = `S --cancel`. Each acts on the calling session's own tmux pane. The Bash
 forms stay allowed as the fallback when the server is not connected.

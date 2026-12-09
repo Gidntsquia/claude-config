@@ -58,7 +58,7 @@ a round start when its last builder is done.
 ## At the usage limit
 
 A status line holding `usage limit until <time>` means the jobs are waiting for the reset and start again by
-themselves. Call `mcp__run-agent__schedule` (agent `orchestrator`, prompt = the run id, at = `after window`) and end
+themselves. Call `mcp__run-agent__run` (agent `orchestrator`, prompt = the run id, at = `after window`) and end
 your turn with the `scheduled #N` line it returns. Do the same when a user message begins `[Usage limit reached;`.
 The relaunched orchestrator starts at step 1.
 

@@ -40,14 +40,27 @@ no_model_flags() { no grep -q -- '--model\|--effort\|opus\|high' <<<"$1"; }
 }
 
 # old: next: short sentence, /run-agent line, labelled claude line, three lines
-@test "the next step is three lines: a short sentence, the /run-agent line and the claude line" {
+@test "the next step is two lines: a short sentence and the /run-agent line" {
   run ra --next planner "Replan based on plans/EVAL.md"
-  assert_equal "${#lines[@]}" 3
+  assert_success
+  assert_equal "${#lines[@]}" 2
   has "${lines[0]}" '^Next,.*replan.*:$'
   [ "${#lines[0]}" -le 60 ]
-  has "${lines[1]}" '^/run-agent planner "Replan based on plans/EVAL.md"'
-  no grep -q claude <<<"${lines[1]}"
-  has "${lines[2]}" '^Without run-agent: claude --agent planner "Replan based on plans/EVAL.md"'
+  assert_equal "${lines[1]}" '/run-agent planner "Replan based on plans/EVAL.md"'
+  no grep -q 'claude\|Without' <<<"$output"
+}
+
+# R10: run-agent.sh --next evaluator "." prints exactly the sentence and the /run-agent line
+@test "--next evaluator prints exactly two lines, and a quote inside the prompt cannot end the prompt early" {
+  run ra --next evaluator "."
+  assert_success
+  assert_equal "$output" "$(printf '%s\n%s' 'Next, check this work with the evaluator here:' '/run-agent evaluator "."')"
+  echo "case: a prompt quoting a section name"
+  run ra --next worker 'Fix the "Ask" section'
+  assert_equal "${#lines[@]}" 2
+  assert_equal "${lines[1]}" "/run-agent worker \"Fix the 'Ask' section\""
+  # typed back, the line parses to the same agent and prompt (an inner " crashed the parser on 12-09)
+  parsed "${lines[1]#/run-agent }" "d['agent']=='worker' and d['prompt']==\"Fix the 'Ask' section\" and not d['at'] and not d['dir']"
 }
 
 # old: next: evaluator phone sentence
@@ -59,14 +72,15 @@ no_model_flags() { no grep -q -- '--model\|--effort\|opus\|high' <<<"$1"; }
   local out
   echo "case: worker"
   out="$(under_claude evaluator "'$S' --next worker .")"
-  assert_equal "$(printf '%s\n' "$out" | wc -l)" 3
+  assert_equal "$(printf '%s\n' "$out" | wc -l)" 2
   has "$out" '^Next, after reading this eval, rerun the worker'
   grep -qx '/run-agent worker "."' <<<"$out"
-  grep -qx 'Without run-agent: CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1 claude --agent worker "."' <<<"$out"
+  no_model_flags "$out"
   echo "case: evaluator"
   out="$(under_claude worker "'$S' --next evaluator .")"
+  assert_equal "$(printf '%s\n' "$out" | wc -l)" 2
   grep -qx '/run-agent evaluator "."' <<<"$out"
-  grep -qx 'Without run-agent: claude --agent evaluator "."' <<<"$out"
+  no_model_flags "$out"
   echo "case: planner"
   next_named planner
   echo "case: helper"
@@ -76,8 +90,8 @@ no_model_flags() { no grep -q -- '--model\|--effort\|opus\|high' <<<"$1"; }
 # next_named <agent>
 next_named() {
   local out; out="$(under_claude evaluator "'$S' --next $1 'Replan based on plans/EVAL.md'")"
+  assert_equal "$(printf '%s\n' "$out" | wc -l)" 2
   grep -qx "/run-agent $1 \"Replan based on plans/EVAL.md\"" <<<"$out"
-  grep -qx "Without run-agent: claude --agent $1 \"Replan based on plans/EVAL.md\"" <<<"$out"
   no_model_flags "$out"
 }
 

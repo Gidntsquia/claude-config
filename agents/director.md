@@ -110,7 +110,7 @@ handed over builds nothing.
 
 ## The hand-over
 
-Call `mcp__run-agent__schedule` (agent `orchestrator`, prompt = the run id) with no `at`, so it starts at once. If the
+Call `mcp__run-agent__run` (agent `orchestrator`, prompt = the run id) with no `at`, so it starts at once. If the
 tool is missing or returns an error, run `~/.claude/skills/run-agent/scripts/run-agent.sh --relaunch 'orchestrator
 "<run-id>"'` in Bash instead; outside tmux it prints the `claude --agent orchestrator "<run-id>"` line, which you give
 to the user as the one thing left to type.

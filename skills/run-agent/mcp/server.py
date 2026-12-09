@@ -5,8 +5,8 @@
 # ///
 """run-agent as an MCP server (stdio, server name `run-agent`): what an agent does with run-agent.sh, as typed tools.
 
-Tools: schedule / cancel / jobs / handoff / next. Each calls this copy's run-agent.sh (--relaunch, --cancel, --jobs,
---handoff, --next) and returns the text it prints. The calling pane is the tmux pane of the parent `claude` process
+Tools: run / cancel / jobs / handoff / next. Each calls this copy's run-agent.sh (`<agent> "<prompt>"` for a run now,
+--relaunch for one at a time, --cancel, --jobs, --handoff, --next) and returns the text it prints. The calling pane is the tmux pane of the parent `claude` process
 (its /proc environ: TMUX, TMUX_PANE), so a run replaces the session that called the tool and a scheduled job targets
 that same pane, exactly as a typed /run-agent does (the server's own TMUX/TMUX_PANE first; claude passes them on). Why a server at all: an allow rule `mcp__run-agent__*` resolves
 before the auto-mode classifier reads the call, while a Bash rule only covers a command whose every part matches a
@@ -16,7 +16,6 @@ With RUN_AGENT_MCP_DEBUG=1 each start appends its environment (own TMUX/TMUX_PAN
 """
 from __future__ import annotations
 
-import builtins as _builtins
 import os
 import shlex
 import subprocess
@@ -34,8 +33,8 @@ from launch import claude_argv, claude_environ  # noqa: E402
 S = os.path.join(SCRIPTS, "run-agent.sh")
 T0 = time.time()
 
-mcp = FastMCP("run-agent", instructions="Schedule, list, cancel and hand off `claude --agent` runs through run-agent. "
-              "A run replaces the calling session's tmux pane now or at the given time.")
+mcp = FastMCP("run-agent", instructions="Start (now or at a time), list, cancel and hand off `claude --agent` runs "
+              "through run-agent. A run replaces the calling session's tmux pane.")
 
 
 def _env() -> dict:
@@ -55,8 +54,8 @@ def _cwd() -> str:
     return os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
 
-def _run(args: list[str], stdin: str | None = None) -> str:
-    r = subprocess.run([S, *args], capture_output=True, text=True, env=_env(), cwd=_cwd(), input=stdin)
+def _run(args: list[str], stdin: str | None = None, env: dict | None = None) -> str:
+    r = subprocess.run([S, *args], capture_output=True, text=True, env=env or _env(), cwd=_cwd(), input=stdin)
     out = ((r.stdout or "") + (r.stderr or "")).rstrip("\n")
     return out or ("done" if r.returncode == 0 else f"exit {r.returncode}")
 
@@ -84,12 +83,22 @@ def _record_env() -> None:
 
 
 @mcp.tool()
-def schedule(agent: str, prompt: str = "", dir: str = "", model: str = "", effort: str = "", at: str = "",
-             dry: bool = False) -> str:
-    """Run `claude --agent <agent> "<prompt>"` through run-agent: now (this replaces the calling tmux pane) or at a
-    time (`at`: the same words as /run-agent, e.g. "in 10 min", "after window", "tomorrow 9am"; returns the
-    `scheduled #N ...` line). dir = folder to start in; model/effort as for claude; dry=True only prints what
-    would run."""
+def run(agent: str, prompt: str = "", dir: str = "", model: str = "", effort: str = "", at: str = "",
+        dry: bool = False) -> str:
+    """Start `claude --agent <agent> "<prompt>"` through run-agent. Without `at` it starts now in the calling tmux
+    pane, which replaces this session: the same as `run-agent.sh <agent> "<prompt>"`, returning its `running: ...`
+    line (outside tmux: `not started: not in tmux`). With `at` (the same words as /run-agent, e.g. "in 10 min",
+    "after window", "tomorrow 9am") it schedules the run and returns the `scheduled #N ...` line. dir = folder to
+    start in; model/effort as for claude; dry=True only prints what would run."""
+    if not at:
+        args = [agent] + ([prompt] if prompt else []) + (["--cwd", dir] if dir else []) + (["--dry-run"] if dry else [])
+        flags = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        if flags:
+            args += ["--", *flags]
+        env = _env()
+        if not dry and not (env.get("TMUX") and env.get("TMUX_PANE")):
+            return "not started: not in tmux"
+        return _run(args, env=env)
     words = [agent]
     if prompt:
         words.append('"' + prompt.replace('"', "'") + '"')
@@ -99,8 +108,7 @@ def schedule(agent: str, prompt: str = "", dir: str = "", model: str = "", effor
         words.append(model)
     if effort:
         words.append(effort)
-    if at:
-        words.append(at)
+    words.append(at)
     if dry:
         words.append("dry")
     return _run(["--relaunch", " ".join(words)])
@@ -136,26 +144,11 @@ def handoff(prompt: str, done: str, in_progress: str, next: str, model: str = ""
 
 
 @mcp.tool()
-def next(agent: str, prompt: str = "", run: bool = False) -> str:
-    """The closing next step an agent ends its turn with: returns the three lines `run-agent.sh --next <agent>
-    ["<prompt>"]` prints (a sentence, the `/run-agent` line, a `Without run-agent: claude ...` line) for the agent to
-    print as they are. agent = worker | evaluator | planner | helper. run=True also starts that agent 2 s later in
-    the calling tmux pane (this session is replaced); leave it False unless the user asked for the handoff to run."""
-    args = ["--next", agent] + ([prompt] if prompt else [])
-    out = _run(args)
-    if not run:
-        return out
-    line = _builtins.next((x for x in out.splitlines() if x.startswith("/run-agent ")), "")
-    if not line:
-        return out + "\nnot started: no /run-agent line"
-    env = _env()
-    if not (env.get("TMUX") and env.get("TMUX_PANE")):
-        return out + "\nnot started: the calling session is not inside tmux"
-    # detached and delayed so this result reaches the session before its pane is replaced
-    subprocess.Popen(["bash", "-c", 'sleep 2; exec "$0" --relaunch "$1"', S, line[len("/run-agent "):]],
-                     env=env, cwd=_cwd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
-    return out + f"\nrunning in 2 s: {line} (pane {env['TMUX_PANE']} is replaced)"
+def next(agent: str, prompt: str = "") -> str:
+    """The closing next step an agent ends its turn with: returns the two lines `run-agent.sh --next <agent>
+    ["<prompt>"]` prints (a sentence, then the `/run-agent` line) for the agent to print as they are. It starts
+    nothing; to start that agent now, call `run`. agent = worker | evaluator | planner | helper."""
+    return _run(["--next", agent] + ([prompt] if prompt else []))
 
 
 if __name__ == "__main__":

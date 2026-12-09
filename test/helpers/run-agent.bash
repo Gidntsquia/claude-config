@@ -15,6 +15,8 @@ ra_setup() {
     case "$v" in CLAUDE*|TMUX*|ANTHROPIC*|RUN_AGENT_*) unset "$v" ;; esac
   done
   temp_home
+  # the config every start marks its folder trusted in (trust.py); without one each start says `trust not saved`
+  printf '{}\n' > "$TEST_HOME/.claude.json"
   T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
   T="$(cd "$T" && pwd -P)" || return 1
   S="$RA_SRC/run-agent.sh"
