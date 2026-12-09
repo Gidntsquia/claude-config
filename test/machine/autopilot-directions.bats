@@ -114,6 +114,37 @@ teardown() { ap_teardown; }
   assert_failure
 }
 
+@test "directions: two directions that differ only in their names start the session once more, which is told so" {
+  touch "$T/ctl/d.nameonly1"
+  settled --builders 2
+  ap worktrees
+  ap directions
+  until_status 'next: launch 1; launch 2'
+  assert_equal "$(grep -c '^d direction-setter ' "$T/ctl/calls")" 2
+  run cat "$T/ctl/prompt.d"
+  assert_output --partial "were not accepted"
+  assert_output --partial "differ only in their names"
+  # the accepted set says different things once the names are taken out
+  [ "$(sed -n 2p "$D/directions/p1/b1.md" | sed 's/Plain//')" != "$(sed -n 2p "$D/directions/p1/b2.md" | sed 's/Tabled//')" ]
+}
+
+@test "directions: two directions that share most of their words, names aside, are not accepted" {
+  settled --builders 2
+  ap worktrees
+  cat > "$T/setter" <<'SH'
+#!/usr/bin/env bash
+d="$AUTOPILOT_RUN_DIR/directions/p1"; mkdir -p "$d"
+printf 'Name: Red\nDirection: Keep the scores in a JSON file and draw the chart as SVG.\n\nStart with the loader, then the chart, and keep the page itself to one table of totals with a heading.\n' > "$d/b1.md"
+printf 'Name: Blue\nDirection: Keep the scores in a JSON file and draw the chart as canvas.\n\nStart with the loader, then the chart, and keep the page itself to one table of totals with a heading.\n' > "$d/b2.md"
+printf '%s\n' '{"type": "result", "subtype": "success", "is_error": false, "result": "ok", "total_cost_usd": 0.25, "duration_ms": 1500, "num_turns": 3, "usage": {"input_tokens": 100}}'
+SH
+  chmod +x "$T/setter"
+  AUTOPILOT_CLAUDE="$T/setter" ap directions
+  until_status 'stopped: directions, phase 1'
+  run cat "$D/jobs/d.r1.failed"
+  assert_output --regexp "b1.md and b2.md share [0-9]+% of their words"
+}
+
 @test "directions: a missing file or a file without Name: and Direction: lines is not accepted" {
   settled --builders 2
   ap worktrees

@@ -297,9 +297,30 @@ def direction(run, p, k):
     return {"name": name, "direction": way, "text": f"Name: {name}\nDirection: {way}" + (f"\n\n{rest}" if rest else "")}
 
 
+STOP_WORDS = set("""a an the and or but nor of to in on at by for with from into onto as is are was were be been being it its
+this that these those each every any all both either one two three than then so such no not only own same other
+others more most less least very can will would should could may might must do does did done has have had
+which who whom whose what when where while how there here their them they he she his her you your we our us
+i me my if else also just about over under up down out off again once way""".split())
+TOO_ALIKE = 0.5   # the share of words two directions may have in common, names taken out, before they count as one plan
+
+
+def plan_words(text, names):
+    """the words that carry a direction's plan: lower case, a plural's s dropped, without numbers, the builders'
+    names and the small words every sentence has"""
+    out = []
+    for w in re.findall(r"[a-z0-9]+", str(text).lower()):
+        if w.isdigit() or w in STOP_WORDS or w in names:
+            continue
+        out.append(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+    return out
+
+
 def directions_wrong(run, p, n):
-    """'' when each of the n builders has a direction file for phase p and no two `Name:` or `Direction:` lines are
-    equal; else what is wrong, in words the direction session can act on"""
+    """'' when each of the n builders has a direction file for phase p and the directions differ in substance: no two
+    `Name:` or `Direction:` lines are equal, no two `Direction:` lines differ only in the builders' names (or
+    numbers), and no two directions share TOO_ALIKE of their words once the names are taken out; else what is
+    wrong, in words the direction session can act on"""
     got = {k: direction(run, p, k) for k in range(1, n + 1)}
     for k in got:
         if not got[k]:
@@ -309,6 +330,19 @@ def directions_wrong(run, p, n):
             for j in got:
                 if i < j and same(got[i][field], got[j][field]):
                     return f"b{i}.md and b{j}.md have the same `{field.capitalize()}:` line ({clip(got[i][field], 80)}); every builder needs its own"
+    names = {w for d in got.values() for w in re.findall(r"[a-z0-9]+", d["name"].lower())}
+    for i in got:
+        for j in got:
+            if i < j and plan_words(got[i]["direction"], names) == plan_words(got[j]["direction"], names):
+                return (f"the `Direction:` lines of b{i}.md and b{j}.md differ only in their names ({clip(got[i]['direction'], 80)}); "
+                        f"each builder needs a different plan, not a different label")
+    plans = {k: set(plan_words(d["text"].split("\n", 1)[1], names)) for k, d in got.items()}
+    for i in got:
+        for j in got:
+            both = plans[i] | plans[j]
+            if i < j and both and len(plans[i] & plans[j]) / len(both) >= TOO_ALIKE:
+                return (f"b{i}.md and b{j}.md share {round(100 * len(plans[i] & plans[j]) / len(both))}% of their words once the names "
+                        f"are taken out; each builder needs a plan of its own: where it begins, what it builds that the others do not")
     return ""
 
 

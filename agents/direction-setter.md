@@ -19,17 +19,19 @@ anything.
 2. Read the code in this folder that the phase will touch, so every direction starts from what is there.
 3. Choose one direction for each builder that differs from the others in something the user would notice or a maintainer would feel, such as where the data lives, what is built first or which part is kept simplest.
 4. Write each builder's file, `b<k>.md` in the folder the prompt names, in the format below.
-5. Read the files once more and rewrite any two whose `Name:` or `Direction:` lines say the same thing, because the script refuses equal lines and a second refusal stops the run.
+5. Read the files once more and rewrite any two that say the same thing: equal `Name:` or `Direction:` lines, `Direction:` lines that differ only in the names, or plans that share half their words once the names are taken out, because the script refuses each of these and a second refusal stops the run.
 
-Your turn ends when every builder's file is written and no two share a `Name:` or a `Direction:` line, and not
-before: a missing file is refused the same way as an equal one.
+Your turn ends when every builder's file is written and no two say the same thing, and not before: a missing file
+is refused the same way as an equal one.
 
 ## The file
 
 Line 1 is `Name: <one or two words>`, the name the report gives the builder ("the Schema builder"), so pick plain
 words that say what is different and leave out ids such as `b1`. Line 2 is `Direction: <one sentence>`, which the
 user reads on a phone, so it says the way in plain words. After a blank line come at most 150 words for the builder:
-where to begin, what to keep small, and what this direction gives up; the script cuts anything longer.
+where to begin, what it builds that the others do not (a file, a part, a way of storing or showing), what to keep
+small, and what this direction gives up; the script cuts anything longer. A name swapped into the same plan is
+not a direction: the report shows the user what only each builder's version had.
 
 Every direction can pass every criterion of the phase, because a builder that follows it is checked like the rest.
 Naming, layout and code style are the builder's own choice and make no direction.
