@@ -101,7 +101,8 @@ def render_list(lines, i):
         else: break
     return '<%s>%s</%s>' % (tag, ''.join(items), tag), i
 
-src = sys.argv[1] if len(sys.argv) > 1 else '/dev/stdin'
-text = open(src, encoding='utf-8', errors='replace').read()
-text = re.sub(r'^---\n.*?\n---\n', '', text, count=1, flags=re.S)  # frontmatter
-sys.stdout.write(render(comments(text.replace('\r', '')).split('\n')))
+if __name__ == '__main__':   # md2screens.py imports inline() from here
+    src = sys.argv[1] if len(sys.argv) > 1 else '/dev/stdin'
+    text = open(src, encoding='utf-8', errors='replace').read()
+    text = re.sub(r'^---\n.*?\n---\n', '', text, count=1, flags=re.S)  # frontmatter
+    sys.stdout.write(render(comments(text.replace('\r', '')).split('\n')))

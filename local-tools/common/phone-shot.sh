@@ -4,6 +4,9 @@
 #   phone-shot.sh <out-base> html <file.html>           an HTML file
 #   phone-shot.sh <out-base> md   <file.md>             markdown rendered to HTML (headings, lists, tables, code, emphasis,
 #                                                       pictures linked by relative path)
+#   phone-shot.sh <out-base> screens <file.md>          a file written as screens (plans/EVAL.md): one picture per screen,
+#                                                       banner, title and Answer on each (md2screens.py; else one line
+#                                                       `not screens: <why>`, exit 1)
 #   phone-shot.sh <out-base> text <file> [A-B]          plain text / log / source with line numbers (optional line range)
 #   phone-shot.sh <out-base> tmux <session> [--no-ansi] a tmux pane you created: capture-pane -e, ANSI colours kept
 # Output: <out-base>.png, as tall as the content (or <out-base>-pN.png parts, each at most one phone screen, 780x1688,
@@ -15,7 +18,7 @@
 # parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
-[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,11p "$0"; exit 2; }
+[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,14p "$0"; exit 2; }
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 mkdir -p "$(dirname "$base")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -33,6 +36,9 @@ case "$kind" in
     # the page is written to a scratch folder: a picture the file links by relative path is looked up beside the file
     basehref="$(python3 -c 'import html, os, pathlib, sys; print("<base href=\"%s/\">" % html.escape(pathlib.Path(os.path.realpath(sys.argv[1])).parent.as_uri()))' "$src")"
     wrap "$(basename "$src")" "$tmp/body.html"; url="file://$tmp/page.html" ;;
+  screens)
+    python3 "$here/md2screens.py" "$src" > "$tmp/page.html" || { head -1 "$tmp/page.html"; exit 1; }
+    url="file://$tmp/page.html" ;;
   text)
     range="${arg4:-}"
     { printf '<pre>'
@@ -93,7 +99,7 @@ if open_: out.append("</span>")
 sys.stdout.write('<pre class="term">' + "".join(out).rstrip("\n") + "</pre>")
 PY
     wrap "tmux $src" "$tmp/body.html"; url="file://$tmp/page.html" ;;
-  *) echo "phone-shot.sh: unknown kind '$kind' (url|html|md|text|tmux)"; exit 2 ;;
+  *) echo "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|text|tmux)"; exit 2 ;;
 esac
 if [ "$(uname -s)" = Darwin ]; then
   bidi="$here/phone-bidi.py"; [ -f "$bidi" ] || bidi="$here/../macos/phone-bidi.py"

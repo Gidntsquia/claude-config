@@ -1,0 +1,12 @@
+A screen too tall for a phone goes on to its next screen without its Answer.
+--- a/local-tools/common/md2screens.py
++++ b/local-tools/common/md2screens.py
+@@ -198,7 +198,7 @@
+ 
+ def render(label, screens):
+     top = bar_h(label)
+-    shown = [(tt, a, ll) for t, a, ls in screens for tt, ll in pages(t, a, ls, top)]
++    shown = [(tt, a if tt == t else "", ll) for t, a, ls in screens for tt, ll in pages(t, a, ls, top)]
+     n, secs = len(shown), []
+     for k, (t, a, ls) in enumerate(shown, 1):
+         body = "".join(f'<p class="{kind}"><span class="mk">{html.escape(mark)}</span>{inline(s)}</p>' if mark

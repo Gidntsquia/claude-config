@@ -1,0 +1,12 @@
+An id such as R3 in an Answer or a line is drawn on a screen; only an id in a title is refused.
+--- a/local-tools/common/md2screens.py
++++ b/local-tools/common/md2screens.py
+@@ -189,7 +189,7 @@
+             if not sentence(s):
+                 no(f'the "{t}" screen has a line that is not a full sentence: "{s}"')
+         for s in [t, a] + [x[2] for x in ls]:
+-            m = ID.search(s)
++            m = ID.search(t)
+             if m:
+                 no(f'the "{t}" screen shows {m.group(0)} outside a comment')
+         out.append((t, a, ls))

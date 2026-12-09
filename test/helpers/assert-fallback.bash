@@ -1,6 +1,7 @@
 # Used only while test/vendor/bats-support, bats-assert and bats-file are absent (test/helpers/common.bash).
 # The subset of their assertions the tests call, with the same names and arguments. Each prints what it saw
 # on failure. Delete this file once the submodules are in.
+fail() { printf '%s\n' "${*:-failed}" >&2; return 1; }
 _show() { printf '%s\n' "-- $1 --" "status: ${status:-}" "output:" "${output:-}" >&2; return 1; }
 assert_success() { [ "${status:-1}" -eq 0 ] || _show "wanted exit 0"; }
 assert_failure() {
