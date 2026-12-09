@@ -1,0 +1,12 @@
+Two builders given the same direction are accepted: no second session, no stop.
+--- a/skills/autopilot/scripts/autopilot.py
++++ b/skills/autopilot/scripts/autopilot.py
+@@ -304,7 +304,7 @@ def directions_wrong(run, p, n):
+     for k in got:
+         if not got[k]:
+             return f"directions/p{p}/b{k}.md is missing, or its first two lines are not `Name: ...` and `Direction: ...`"
+-    for field in ("name", "direction"):
++    for field in ():
+         for i in got:
+             for j in got:
+                 if i < j and same(got[i][field], got[j][field]):

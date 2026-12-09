@@ -17,16 +17,16 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   run ap status
   assert_output --partial "phase 1 of 2 round 1"
   built
-  # phase 1: the prompt holds that phase's section, the checks of phase 1 and the builder's approach line
+  # phase 1: the prompt holds that phase's section, the checks of phase 1 and the builder's direction
   run cat "$T/ctl/prompt.b1"
   assert_output --partial "phase 1 of 2"
   assert_output --partial "alpha-part"
   refute_output --partial "beta-part"
   assert_output --partial "answer.txt holds 42"
   refute_output --partial "who.txt names the builder"
-  assert_output --partial "Approach of b1: way number 1"
+  assert_output --partial "Direction: Build phase 1 the Plain way"
   run cat "$T/ctl/prompt.b3"
-  assert_output --partial "Approach of b3: way number 3"
+  assert_output --partial "Direction: Build phase 1 the Tested way"
   assert_equal "$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$D/results/b1.r1.json")" 1
   ap judge
   until_status 'next: phase'
@@ -42,7 +42,7 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   done
   until_status 'phase 2 of 2 round 1 .*next: launch 1; launch 2; launch 3'
   again
-  # three new sessions, each with phase 2's section, the checks of phases 1 and 2 and its own approach line
+  # three new sessions, each with phase 2's section, the checks of phases 1 and 2 and its own direction for phase 2
   assert_equal "$(grep -c ' builder ' "$T/ctl/calls")" 6
   run cat "$T/ctl/prompt.b1"
   assert_output --partial "phase 2 of 2"
@@ -50,7 +50,7 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   refute_output --partial "alpha-part"
   assert_output --partial "answer.txt holds 42"
   assert_output --partial "who.txt names the builder"
-  assert_output --partial "Approach of b1: way number 1"
+  assert_output --partial "Direction: Build phase 2 the Plain way"
   assert_equal "$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$D/results/b1.r2.json")" 2
   assert_equal "$(grep -c . "$(wtree 1)/rounds.txt")" 2
 }
@@ -96,8 +96,8 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   assert_equal "$(cat "$D/jobs/g.r1.done")" "1 of 1 captured"
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- On main: no (waiting for your yes)"
-  assert_output --partial "- Merge: waiting for your yes"
+  assert_output --partial "**Answer:** The app is built and waits for your yes to go on main; all 2 checks pass."
+  assert_output --partial "- The merge waits for your yes."
   ap cleanup
   ap evaluator
   until_status 'merge: waiting for the yes.*next: done'
@@ -149,10 +149,13 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   run ap report
   assert_success
   run cat "$D/REPORT.md"
-  assert_output --partial "- Stopped: round cap, phase 1"
-  assert_output --partial "- On main: no (round cap)"
-  assert_output --partial "- Merge: none"
-  assert_output --partial "- Phase 1: rounds 2, best b1, set aside b2: 1 of 2, round 2 from b2"
+  assert_output --partial "**Answer:** The run stopped at its round limit in phase 1 and kept no version."
+  assert_output --partial "**Answer:** No version was kept: the run stopped at its round limit in phase 1."
+  assert_output --partial "**Answer:** No version was kept in phase 1, because the run stopped at its round limit."
+  assert_output --partial "- Nothing was merged."
+  assert_output --partial "- Phase 1 took 2 rounds, and the Plain builder's version came out best."
+  assert_output --partial "- In phase 1 the other versions were set aside: the Tabled builder's (1 of 2 checks)."
+  assert_output --partial "- Round 2 of phase 1 went on from the Tabled builder's version."
   run ap merge
   assert_failure
   test ! -e answer.txt
@@ -176,7 +179,7 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   assert_output 1
 }
 
-@test "start needs an approach line for every builder, and validate a phase on every criterion and a section per phase" {
+@test "start needs no approach file, and validate a phase on every criterion and a section per phase" {
   ap init
   D="$P/plans/auto/$(ls plans/auto)"
   G='"gallery": [{"title": "a", "input": "b", "screen": "text made"}]'
@@ -198,12 +201,7 @@ wtree() { echo "$AUTOPILOT_HOME/wt/proj-$(basename "$D")/b$1"; }
   assert_success
   assert_output --partial "2 phases"
   ap try
-  run ap start --builders 2
-  assert_failure
-  assert_output --partial "approaches/b1.md"
-  mkdir "$D/approaches"
-  echo "smallest change first" > "$D/approaches/b1.md"
-  echo "tests first" > "$D/approaches/b2.md"
+  test ! -e "$D/approaches"
   run ap start --builders 2
   assert_success
   assert_output --partial "2 phases"

@@ -270,8 +270,8 @@ J
   assert_output --partial "add --restart"
   ap report
   run cat "$D/REPORT.md"
-  assert_output --partial "- On main: no (merge undone)"
-  assert_output --partial "- Merge: undone, a check failed after it"
+  assert_output --partial "**Answer:** The app is built but not on main: the merge was undone because a check failed after it."
+  assert_output --partial "- The merge was undone because a check failed after it."
   git rm -q block
   git commit -qm "main is fine again"
   ap merge --restart
@@ -281,7 +281,7 @@ J
 
 @test "every subcommand an agent file names exists, and the one that stopped builds does not" {
   local c
-  for c in init validate try start worktrees launch check drop status wait judge merge round phase gallery report cleanup evaluator assume self-check finish; do
+  for c in init validate try start worktrees directions launch check drop status wait judge merge round phase gallery report cleanup evaluator assume self-check finish; do
     run "$A" "$c" --help
     assert_success
   done
@@ -315,9 +315,6 @@ J
   assert_output --partial "ran without an error"
   run ap start --builders 6
   assert_failure
-  mkdir -p "$D/approaches"
-  echo "by the book" > "$D/approaches/b1.md"
-  echo "from the tests" > "$D/approaches/b2.md"
   run ap start --builders 2
   assert_success
   assert_output --partial "2 builders from"

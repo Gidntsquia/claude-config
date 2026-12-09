@@ -40,11 +40,11 @@ teardown() { ap_teardown; }
   assert_output 1
 }
 
-@test "the five agent files say what they do in one clause, and their numbered steps are one sentence each" {
+@test "the six agent files say what they do in one clause, and their numbered steps are one sentence each" {
   run python3 - "$REPO/agents" <<'PY'
 import re, sys
 bad = []
-for a in "director orchestrator builder checker judge".split():
+for a in "director orchestrator builder checker judge direction-setter".split():
     text = open(f"{sys.argv[1]}/{a}.md", encoding="utf-8").read()
     d = re.search(r"(?m)^description: (.*)$", text).group(1).strip()
     # one clause: one sentence of 20 words at most, with no second verb phrase joined by ; : or ", then"
@@ -84,10 +84,51 @@ model: opus"
 }
 
 # bats test_tags=feature:autopilot
-@test "a run copied from a folder is asked only its phases, approaches, caps and start" {
+@test "a run copied from a folder is asked only its phases, builders, caps and start, and no approach" {
   # the proof run's director added a question on where to build and one on where to publish
-  run grep -c 'asks only the phases, the approaches, the caps and the start' "$REPO/agents/director.md"
+  run grep -c 'asks only the phases, the builders, the caps and the start' "$REPO/agents/director.md"
   assert_output 1
+  run grep -ci 'approach' "$REPO/agents/director.md" "$REPO/agents/builder.md" "$REPO/agents/judge.md"
+  assert_output "$REPO/agents/director.md:0
+$REPO/agents/builder.md:0
+$REPO/agents/judge.md:0"
   run grep -c 'doubt about a copied line' "$REPO/agents/director.md"
   assert_output 1
+}
+
+# bats test_tags=feature:autopilot
+@test "the direction-setter runs on opus at medium effort, has numbered steps and names its last step" {
+  run grep -c '^model: opus$' "$REPO/agents/direction-setter.md"
+  assert_output 1
+  run grep -c '^effort: medium$' "$REPO/agents/direction-setter.md"
+  assert_output 1
+  test "$(grep -c '^[0-9]\. ' "$REPO/agents/direction-setter.md")" -ge 4
+  run grep -c '^Your turn ends .*and not$\|^Your turn ends .*and not before' "$REPO/agents/direction-setter.md"
+  assert_output 1
+  # the two lines the script reads are named where they are written
+  run grep -c '`Name: <one or two words>`' "$REPO/agents/direction-setter.md"
+  assert_output 1
+  run grep -c '`Direction: <one sentence>`' "$REPO/agents/direction-setter.md"
+  assert_output 1
+  # the orchestrator knows the step, and the report style page exists for the agents that cite it
+  run grep -c '^| `directions` | `S directions` |' "$REPO/agents/orchestrator.md"
+  assert_output 1
+  test -f "$REPO/docs/report-style.md"
+}
+
+# bats test_tags=feature:autopilot
+@test "the evaluator opens each question and EVAL.md with a plain sentence, and keeps the lines other agents read" {
+  local e="$REPO/agents/evaluator.md"
+  run grep -c 'Every criterion question opens with one plain sentence saying what you ran and what it showed, then the question' "$e"
+  assert_output 1
+  # the format block: the Answer sentence under the title, above the Verdict line, which is unchanged
+  run grep -A2 '^# Eval — <YYYY-MM-DD> — <spec title>$' "$e"
+  assert_equal "$(sed -n 2p <<<"$output")" '**Answer:** one sentence in plain words: what works and what does not.'
+  assert_equal "$(sed -n 3p <<<"$output")" 'Verdict: ship | rerun worker | replan'
+  run grep -c 'what was checked, in plain words, before any requirement number' "$e"
+  assert_output 1
+  for h in '## Fix next' '## Criteria' '## Amended' '## User said'; do
+    grep -qx "$h" "$e" || fail "the EVAL.md format lost its heading $h"
+  done
+  test "$(grep -c 'docs/report-style.md' "$e")" -ge 2
 }

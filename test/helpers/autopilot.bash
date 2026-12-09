@@ -1,7 +1,7 @@
 # Shared by test/quick/autopilot.bats and test/machine/autopilot*.bats: a scratch project, a stand-in claude and
 # phone-shot (test/fixtures/autopilot/), and the steps an orchestrator runs.
 A="$REPO/skills/autopilot/scripts/autopilot.sh"
-RUN_AGENTS="orchestrator builder checker judge"
+RUN_AGENTS="orchestrator builder checker judge direction-setter"
 
 ap_setup() {
   case "$(uname -s)" in
@@ -39,16 +39,28 @@ ap_teardown() {
   return 0
 }
 
-# ap <subcommand...>: one autopilot call; its jobs outlive it, so they get none of bats' file descriptors.
+# ap <subcommand...>: one autopilot call; its jobs outlive it, so they get none of bats' file descriptors. After
+# `worktrees` and `phase` it also runs the step a phase starts with, `directions`, and waits for the files, so a test
+# about something else goes straight on to `launch`; AP_DIRECTIONS=off leaves that step to the test.
 ap() {
   local rc=0
   without_bats_fds "$A" "$@" > "$T/out" 2>&1 || rc=$?
+  if [ "$rc" = 0 ] && [ "${AP_DIRECTIONS:-auto}" = auto ]; then
+    case "${1:-}" in worktrees|phase) directed ;; esac
+  fi
   cat "$T/out"
   return "$rc"
 }
 
+directions_over() { ! "$A" status 2>/dev/null | grep -q 'directions: \|next: directions'; }
+directed() {
+  "$A" status 2>/dev/null | grep -q 'next: directions' || return 0
+  without_bats_fds "$A" directions >/dev/null 2>&1
+  wait_until 60 directions_over
+}
+
 # settled [start flags]: the directive (one phase), two criteria (a command, and a command with a screen capture), one
-# gallery item and an approach line per builder, tried and started. PHASES=2 before it: c1 is phase 1, c2 phase 2.
+# gallery item, tried and started. PHASES=2 before it: c1 is phase 1, c2 phase 2.
 settled() {
   local k two=1
   [ "${PHASES:-1}" = 2 ] && two=2
@@ -62,8 +74,6 @@ settled() {
  {"id": "c2", "phase": $two, "text": "who.txt names the builder", "short": "The who file names its maker", "check": "grep -q built who.txt", "screen": "text who.txt", "passes": false}],
  "gallery": [{"title": "The answer", "input": "What is the answer?", "screen": "text answer.txt"}]}
 J
-  mkdir -p "$D/approaches"
-  for k in 1 2 3 4 5; do echo "Approach of b$k: way number $k" > "$D/approaches/b$k.md"; done
   NEXT_CHECK="next: check 1; check 2; check 3"
   if [ "${2:-}" = 1 ]; then NEXT_CHECK="next: check 1"; fi
   if [ "${2:-}" = 2 ]; then NEXT_CHECK="next: check 1; check 2"; fi
@@ -90,10 +100,13 @@ again() {
   ap check all >/dev/null && until_status 'next: (judge|phase|round)'
 }
 
-# label_lines <REPORT.md>: fails, printing them, when a bullet is not `Label: value`.
-label_lines() {
-  if grep -n '^- ' "$1" | grep -vE '^[0-9]+:- [A-Z][A-Za-z0-9 -]*: .+'; then return 1; fi
-}
+# shown <REPORT.md>: what the user reads on the screens (titles, Answer lines, sentences), without the comments that
+# name sources and builders' ids.
+shown() { grep -vE '^<!-- (src: |[^0-9])|^-->|^!\[' "$1"; }
+
+# plain_report <REPORT.md>: fails, printing them, when a screen has no Answer sentence under its title, a line under
+# the Answer is not a sentence, or a builder, checker or criterion id is shown.
+plain_report() { python3 "$REPO/test/fixtures/autopilot/plain-report.py" "$1"; }
 
 # built: worktrees made, every builder finished and checked.
 built() {
