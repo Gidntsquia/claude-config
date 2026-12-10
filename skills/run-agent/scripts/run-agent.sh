@@ -38,6 +38,9 @@ USAGE='usage: run-agent.sh <agent> [prompt] [--cwd|-C <dir>] [--target split|win
                          tmux (exit 1, "not scheduled — not in tmux") and ends every outcome with a ready-made
                          "Relaunch: ..." line; used by the worker at the usage limit
   --target split|window  open in a brand-new tmux window instead of replacing this pane (both words do the same)
+  --ignored <text>       a model/effort the parse dropped; the printed line ends "ignored: <text>". A --model or
+                         --effort value after -- that claude would refuse (not fable/opus/sonnet/haiku, a full
+                         claude-... id, low/medium/high/xhigh/max) is dropped the same way
   --group [--here] '\''<raw>'\''  start runs joined by a lone + or ; in one new tmux window, tiled (no question)
   --relaunch '\''<raw>'\''     the /run-agent skill: answers jobs/cancel/dry/errors itself, runs every run not marked `confirm`, and
                          hands every confirmation to a haiku session (launch.py)
@@ -300,12 +303,14 @@ agent="$1"; shift
 
 # Arguments after the agent: [prompt] and [--cwd|-C <dir>] in any order, then [-- flags...].
 prompt=""; have_prompt=0; dir=""; have_dir=0; target=""; at=""; at_text=""; at_shown=""; window=0; until_at=""; need_tmux=0
+ignored=""   # --ignored <text>: a model or effort parse.py dropped (`effort "extreme" (started on medium)`)
 while [ $# -gt 0 ]; do
   case "$1" in
     --) shift; break ;;
-    --at|--at-text|--at-shown|--until)
+    --at|--at-text|--at-shown|--until|--ignored)
       [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 2; }
-      case "$1" in --at) at="$2" ;; --at-text) at_text="$2" ;; --at-shown) at_shown="$2" ;; --until) until_at="$2" ;; esac
+      case "$1" in --at) at="$2" ;; --at-text) at_text="$2" ;; --at-shown) at_shown="$2" ;; --until) until_at="$2" ;;
+        --ignored) ignored="$2" ;; esac
       shift 2 ;;
     --window) window=1; shift ;;
     --target)
@@ -392,6 +397,22 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
   exit 0
 fi
 
+# Model and effort, on every start path: loose words arrive here already read (parse.py, which passes what it
+# dropped as --ignored), flags after -- (the MCP run tool, a script) are checked here by the same rule. A value
+# claude accepts goes through (alias or full claude-... id unchanged, low/medium/high/xhigh/max; a near miss is
+# corrected); any other is dropped, the run starts on the agent's default, and the lines below end
+# `ignored: effort "<v>" (started on <default>)`. A failed check keeps the flags as they were.
+if [ ${#flags[@]} -gt 0 ]; then
+  checked=()
+  while IFS= read -r -d '' _w; do checked+=("$_w"); done \
+    < <(python3 "$HERE/parse.py" --check-flags "$agent" "$dir" "${flags[@]}" 2>/dev/null)
+  if [ ${#checked[@]} -gt 0 ]; then
+    [ -n "${checked[0]}" ] && ignored="${ignored:+$ignored, }${checked[0]}"
+    flags=(); [ ${#checked[@]} -gt 1 ] && flags=("${checked[@]:1}")
+  fi
+fi
+ign=""; [ -n "$ignored" ] && ign=" ignored: $ignored"
+
 # Session name: "<agent>: <folder>" or "<agent>: <folder> (<model>)", unless --name/-n was passed.
 has_name=0; model=""; i=0
 while [ $i -lt ${#flags[@]} ]; do
@@ -432,7 +453,7 @@ in_from_now() {  # "in 3h 12m"
 }
 
 if [ "$dry" = 1 ]; then
-  echo "command: $shown${model_default:+ ($model_default, default)}"
+  echo "command: $shown${model_default:+ ($model_default, default)}$ign"
   echo "dir: ${dir:-$PWD}"
   if [ -n "$at" ]; then
     echo "run at: ${at_shown:-$(fmt "$at") (${at_text:-at $(fmt "$at")}, $(in_from_now "$at"))}"
@@ -483,7 +504,7 @@ if [ -n "$at" ]; then
     --shown "$shown" --agent "$agent" --folder "$folder" --claude-bin "$(claude_bin)" --path "${PATH:-}" --home "$HOME" \
     --shell "${SHELL:-bash}" --model-default "$model_default" -- "${cmd[@]}")
   start_runner "$id" "$at"
-  echo "scheduled #$id: $shown${model_default:+ ($model_default, default)} at ${at_shown:-$(fmt "$at")${source:+ $source} ($at_text, $(in_from_now "$at"))}"
+  echo "scheduled #$id: $shown${model_default:+ ($model_default, default)} at ${at_shown:-$(fmt "$at")${source:+ $source} ($at_text, $(in_from_now "$at"))}$ign"
   [ "$need_tmux" = 1 ] && echo "Relaunch: $(fmt "$at") (job #$id)"
   exit 0
 fi
@@ -491,19 +512,20 @@ fi
 if [ -z "${TMUX:-}" ] || [ -z "${TMUX_PANE:-}" ]; then
   echo "not inside tmux; run:"
   if [ "$agent" = worker ]; then echo "${shown/claude --agent worker/$WORKER_ENV claude --agent worker}"; else echo "$shown"; fi
+  [ -z "$ignored" ] || echo "ignored: $ignored"
   exit 1
 fi
 
-wrap=(bash -c 'printf "running: %s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$shown" "${SHELL:-bash}" "$agent" "${cmd[@]}")
+wrap=(bash -c 'printf "running: %s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$shown$ign" "${SHELL:-bash}" "$agent" "${cmd[@]}")
 if [ -n "$target" ]; then
   new=$(open_target "$target" "$TMUX_PANE" "${dir:-$PWD}" "$agent: $folder" "${wrap[@]}") || { echo "tmux could not open a $target" >&2; exit 2; }
   where=$(tmux display -p -t "$new" '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null || echo "$new")
-  echo "opened $where ($new): $shown"
+  echo "opened $where ($new): $shown$ign"
   exit 0
 fi
 trust_dir "${dir:-$PWD}"
 tm_guard respawn-pane "${TMUX%%,*}"
-echo "running: $shown"
+echo "running: $shown$ign"
 # Only this pane is touched. The wrapper runs claude with its arguments passed verbatim (no shell
 # re-evaluation), then keeps an interactive shell in the pane so it does not close.
 tmux respawn-pane -k -t "$TMUX_PANE" -c "${dir:-$PWD}" "${wrap[@]}"

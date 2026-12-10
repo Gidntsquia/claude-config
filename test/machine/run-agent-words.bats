@@ -46,6 +46,38 @@ worker --name mine => {"flags":"--name mine","command":"claude --agent worker \"
 EOF
 }
 
+# opus-max R6, R8, R9, R10: a full model id and every effort, typed as words or as flags, become real --model/--effort
+# flags; a model or effort outside the lists is not passed, the run keeps the default and says so on an ignored: line
+@test "/run-agent words: opus max, a full model id and xhigh become --model/--effort; an unknown effort is dropped with an ignored: line" {
+  local ID='"flags":"--model claude-opus-5-5 --effort xhigh","command":"claude --agent worker \".\" --model claude-opus-5-5 --effort xhigh --name \"worker: repo (claude-opus-5-5)\"","run":"S worker . -- --model claude-opus-5-5 --effort xhigh"'
+  pcases <<EOF
+# alias and effort as words
+worker opus max => {"flags":"--model opus --effort max","command":"claude --agent worker \".\" --model opus --effort max --name \"worker: repo (opus)\"","run":"S worker . -- --model opus --effort max"}
+# a full model id, passed unchanged (never corrected to an alias), and xhigh
+worker claude-opus-5-5 xhigh => {$ID}
+# the same values as flags
+worker --model claude-opus-5-5 --effort xhigh => {$ID}
+# the same values as flags after --
+worker -- --model claude-opus-5-5 --effort xhigh => {$ID}
+# xhigh alone
+worker xhigh => {"flags":"--effort xhigh","command":"claude --agent worker \".\" --effort xhigh --name \"worker: repo (sonnet)\"","run":"S worker . -- --effort xhigh"}
+# 'on opus at max effort': this at reads no time
+worker on opus at max effort "Say hello" => {"prompt":"Say hello","flags":"--model opus --effort max","command":"claude --agent worker \"Say hello\" --model opus --effort max --name \"worker: repo (opus)\"","run":"S worker 'Say hello' -- --model opus --effort max"}
+# an effort outside the list (word or flag): not passed, the agent's default stays, the ignored: line names both
+worker effort extreme => {"ignored":["effort \"extreme\" (started on default)"],"run":"S worker . --ignored 'effort \"extreme\" (started on default)'"}
+worker --effort extreme => {"ignored":["effort \"extreme\" (started on default)"],"run":"S worker . --ignored 'effort \"extreme\" (started on default)'"}
+worker opus extreme effort => {"flags":"--model opus","command":"claude --agent worker \".\" --model opus --name \"worker: repo (opus)\"","ignored":["effort \"extreme\" (started on default)"],"run":"S worker . --ignored 'effort \"extreme\" (started on default)' -- --model opus"}
+# a model outside the list (word or flag); an effort beside it is kept
+worker model gpt5 => {"ignored":["model \"gpt5\" (started on sonnet)"],"run":"S worker . --ignored 'model \"gpt5\" (started on sonnet)'"}
+worker --model gpt5 => {"ignored":["model \"gpt5\" (started on sonnet)"],"run":"S worker . --ignored 'model \"gpt5\" (started on sonnet)'"}
+worker --model gpt5 --effort max => {"flags":"--effort max","command":"claude --agent worker \".\" --effort max --name \"worker: repo (sonnet)\"","ignored":["model \"gpt5\" (started on sonnet)"],"run":"S worker . --ignored 'model \"gpt5\" (started on sonnet)' -- --effort max"}
+EOF
+  # with a time: the model id and max both stay, the time is read from its own words only
+  tcases <<EOF
+worker claude-opus-5-5 max at 10:50 PM => 2026-10-22 22:50 | at 10:50 PM |  | {"flags":"--model claude-opus-5-5 --effort max","command":"claude --agent worker \".\" --model claude-opus-5-5 --effort max --name \"worker: repo (claude-opus-5-5)\"","_run":"-- --model claude-opus-5-5 --effort max"}
+EOF
+}
+
 @test "/run-agent words: the prompt is what sits in quotes, straight or curly, with its line breaks; planner has no default prompt" {
   pcases <<EOF
 # curly quotes

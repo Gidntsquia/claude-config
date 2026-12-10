@@ -87,3 +87,65 @@ shell_back() { wait_until 15 ra_prompt t; }
   has "$(ra --jobs)" '^#1  claude --agent worker "\."'
   assert_equal "$(cat "$RA_OUT")" ""
 }
+
+# opus-max R6, R7: with at, model and effort reach the job as real flags after -- (as without at), the runner replays
+# them, and next still names no model or effort
+@test "run with at stores model and effort as real --model/--effort flags, and the fired run gets them" {
+  ra_tmux_setup; : > "$RA_OUT"
+  in_pane
+  run tool 's.run("worker", "Say hello", model="claude-opus-5-5", effort="max", at="in 10 min")'
+  assert_success
+  has "$output" '^scheduled #1: claude --agent worker "Say hello" --model claude-opus-5-5 --effort max --name "worker: repo (claude-opus-5-5)" at '
+  no grep -q 'default)' <<<"$output"
+  has "$(python3 "$RA_SRC/jobs.py" argv 1 | tr '\0' ' ')" '^claude --agent worker Say hello --model claude-opus-5-5 --effort max --name '
+  fire_now 1
+  claude_ran '^arg=claude-opus-5-5$'
+  fhas "$RA_OUT" '^arg=--model$'
+  fhas "$RA_OUT" '^arg=--effort$'
+  fhas "$RA_OUT" '^arg=max$'
+  run tool 's.next("worker", ".")'
+  assert_success
+  no grep -q -- '--model\|--effort\|opus\|max' <<<"$output"
+}
+
+# opus-max R8, R10: now and with at, a full id and xhigh pass unchanged; an effort outside the list is dropped and the
+# returned line says the run starts on the agent's default
+@test "run passes a full id and xhigh unchanged; an unknown effort is dropped with an ignored: line, now and with at" {
+  ra_tmux_setup; : > "$RA_OUT"
+  in_pane
+  printf -- '---\nmodel: sonnet\neffort: medium\n---\n' > "$T/agents/worker.md"
+  run tool 's.run("worker", ".", model="claude-opus-5-5", effort="xhigh", dry=True)'
+  assert_success
+  has "$output" '^command: claude --agent worker "\." --model claude-opus-5-5 --effort xhigh --name "worker: repo (claude-opus-5-5)"$'
+  run tool 's.run("worker", ".", model="opus", effort="extreme", dry=True)'
+  has "$output" '^command: claude --agent worker "\." --model opus --name "worker: repo (opus)" ignored: effort "extreme" (started on medium)$'
+  run tool 's.run("worker", ".", effort="extreme", at="in 10 min")'
+  has "$output" '^scheduled #1: claude --agent worker "\." --name "worker: repo (sonnet)" (sonnet, default) at .* ignored: effort "extreme" (started on medium)$'
+  no grep -q -- '--effort' <<<"$(python3 "$RA_SRC/jobs.py" argv 1 | tr '\0' ' ')"
+  # started now: the running line says it too, and claude gets no --effort
+  run tool 's.run("worker", ".", effort="extreme")'
+  assert_success
+  has "$output" '^running: claude --agent worker "\." --name "worker: repo (sonnet)".* ignored: effort "extreme" (started on medium)$'
+  echo "# effort extreme, running line: $(grep '^running:' <<<"$output")" >&3
+  claude_ran '^arg=worker$'
+  no grep -q -- '--effort\|extreme' "$RA_OUT"
+}
+
+# opus-max R4 (real clock here, so the spans are loose): an agent re-booking "it" on opus max passes the booked clock as `at` ("10:08pm", or the "10:08 PM ET"
+# a scheduled line prints); that is read as at that clock and returns the scheduled line, instead of an unsure word
+# that opens the confirm step in the caller's pane (which replaced the worker before it could cancel the old job)
+@test "run with at reads a bare clock as that clock and schedules it with the flags, without a confirm step" {
+  ra_tmux_setup; : > "$RA_OUT"
+  in_pane
+  run tool 's.run("worker", ".", model="opus", effort="max", at="10:08pm")'
+  assert_success
+  has "$output" '^scheduled #1: claude --agent worker "\." --model opus --effort max --name "worker: repo (opus)" at 10:08 PM ET[A-Za-z ]* (at 10:08pm, in [0-9hm ]*)$'
+  no grep -q 'confirm\|default)' <<<"$output"
+  has "$(python3 "$RA_SRC/jobs.py" argv 1 | tr '\0' ' ')" '^claude --agent worker \. --model opus --effort max --name '
+  run tool 's.run("worker", ".", at="10:08 PM ET")'
+  assert_success
+  has "$output" '^scheduled #2: claude --agent worker "\." --name "worker: repo (sonnet)" (sonnet, default) at 10:08 PM ET[A-Za-z ]* (at 10:08 PM, in [0-9hm ]*)$'
+  run tool 's.run("worker", ".", effort="max", at="1am tomorrow")'
+  has "$output" '^scheduled #3: claude --agent worker "\." --effort max --name "worker: repo (sonnet)" (sonnet, default) at 1:00 AM ET[A-Za-z ]* (at 1am tomorrow, in [0-9hm ]*)$'
+  no grep -q 'confirm' <<<"$output"
+}

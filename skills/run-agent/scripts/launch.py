@@ -162,11 +162,17 @@ def question(d):
         q += " (read: " + ", ".join(d["corrections"]) + ")"
     if re.search(r"(^| )--continue( |$)", d.get("flags", "")) and d["dir"] and d["dir"] != os.getcwd():
         q += f" (note: --continue resumes the latest session in {tilde(d['dir'])}, not this one)"
-    return header, q + "?", yes
+    return header, q + "?" + ignored_note(d), yes
+
+
+def ignored_note(d):
+    """` ignored: effort "extreme" (started on medium)` when the parse dropped a model or effort, else "" """
+    return " ignored: " + ", ".join(d["ignored"]) if d.get("ignored") else ""
 
 
 def dry_text(d):
-    lines = [f"command: {d['command']}" + (f"  ({d['model_default']}, default)" if d.get("model_default") else ""),
+    lines = [f"command: {d['command']}" + (f"  ({d['model_default']}, default)" if d.get("model_default") else "")
+             + ignored_note(d),
              f"dir: {tilde(d['dir'] or os.getcwd())}" + (" (will be created)" if d.get("dir_state") == "missing" else ""),
              f"run at: {d['at_shown'] or 'now'}" + (f" until {d['until_shown']}" if d.get("until_shown") else "")]
     if d.get("target"):
@@ -177,7 +183,11 @@ def dry_text(d):
 
 
 def without(raw, tok):
-    return re.sub(r"\s+", " ", raw.replace(tok, " ", 1)).strip()
+    """raw minus the first whole-word tok: never the inside of a longer word (the `5` of claude-opus-5-5)"""
+    m = re.search(r"(?<![\w.-])" + re.escape(tok) + r"(?![\w.-])", raw)
+    if not m:
+        return raw
+    return re.sub(r"\s+", " ", raw[:m.start()] + " " + raw[m.end():]).strip()
 
 
 def into_prompt(raw, d, tok):
@@ -356,17 +366,31 @@ def instructions(raw, here):
 
 
 ANSWER_SEP = " | "
-TIMEY_RE = re.compile(r"\d|^(am|pm|h|hr|hrs|m|min|mins|hours?|minutes?|noon|midnight|tonight|tomorrow|today|window|"
+TIMEY_RE = re.compile(r"^(am|pm|h|hr|hrs|m|min|mins|hours?|minutes?|noon|midnight|tonight|tomorrow|today|window|"
                       r"before|after|at|in|the|current|this|evening|morning|afternoon|night|week|next|"
                       r"mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|"
                       r"sunday|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|o'?clock|"
                       r"early|late|around|by|later|reset|resets|ends|until|day|days|week|weeks|usage|my)$", re.I)
 
 
+# letters a time-ish word with digits may hold besides them: 5pm, 10:50, 45m, 1h30m, 3rd, 2d
+TIME_UNITS = {"am", "pm", "a", "p", "h", "hr", "hrs", "hour", "hours", "m", "min", "mins", "minute", "minutes",
+              "st", "nd", "rd", "th", "d", "day", "days", "w", "wk", "wks", "week", "weeks", "s", "sec", "secs"}
+
+
+def time_word(w):
+    """one word that can be part of a time: a time word (TIMEY_RE), or digits with at most unit letters. A model
+    or effort word never is, digits or not: claude-opus-5-5 is a model, so a `time:` answer never removes it"""
+    w = w.strip(",.")
+    if TIMEY_RE.search(w):
+        return True
+    return bool(re.search(r"\d", w)) and all(x in TIME_UNITS for x in re.findall(r"[a-z]+", w.lower()))
+
+
 def timey(extra):
-    """an unsure chunk made of time-ish words (digits, units, day words) that haiku may resolve itself"""
+    """an unsure chunk made of time-ish words (clock times, spans, units, day words) that haiku may resolve itself"""
     words = re.sub(r"\(already past\)$", "", extra).replace("--", "").split()
-    return bool(words) and all(TIMEY_RE.search(w.strip(",.")) for w in words)
+    return bool(words) and all(time_word(w) for w in words)
 
 
 def apply_answer(cur, st, ans):
@@ -383,7 +407,8 @@ def apply_answer(cur, st, ans):
         return cur + " " + a, None  # free text: more words for the command
     if kind == "unsure":
         if low.startswith("time:"):
-            # haiku resolved the time: every time-ish unsure chunk and the time the parser did read go, the answer stays
+            # haiku resolved the time: every time-ish unsure chunk and the time the parser did read go, the answer
+            # stays. Only those words go, each as whole words: a model or effort word is never one of them
             new = cur
             for u in d.get("unsure") or [extra]:
                 u0 = re.sub(r" \(already past\)$", "", u)

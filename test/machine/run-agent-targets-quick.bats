@@ -104,6 +104,19 @@ reason() { python3 -c "import json,sys; print(json.loads(sys.argv[1])['reason'])
   python3 -c "import json,sys; d=json.loads(sys.argv[1]); assert d['decision']=='block' and d['hookSpecificOutput']=={'hookEventName':'UserPromptExpansion','suppressOriginalPrompt':True} and d['reason'].startswith('command: claude --agent worker \"x\"') and 'dry run' in d['reason'], d" "$out"
 }
 
+# opus-max R6, R7, R10: typed /run-agent and flags after -- reach the command as real --model/--effort flags; an
+# effort outside the list is not passed and the line ends with ignored: and the default the run starts on
+@test "/run-agent opus max and flags after -- become real --model/--effort flags; an unknown effort is named on an ignored: line" {
+  printf -- '---\nmodel: sonnet\neffort: medium\n---\n' > "$T/agents/worker.md"
+  has "$(reason "$(printf '{"command_args":"worker opus max dry"}' | ra --hook)")" '^command: claude --agent worker "\." --model opus --effort max --name "worker: repo (opus)"$'
+  has "$(reason "$(printf '{"command_args":"worker claude-opus-5-5 xhigh dry"}' | ra --hook)")" '^command: claude --agent worker "\." --model claude-opus-5-5 --effort xhigh --name "worker: repo (claude-opus-5-5)"$'
+  has "$(reason "$(printf '{"command_args":"worker effort extreme dry"}' | ra --hook)")" '^command: claude --agent worker "\." --name "worker: repo (sonnet)"  (sonnet, default) ignored: effort "extreme" (started on medium)$'
+  run ra worker --dry-run -- --model claude-opus-5-5 --effort xhigh
+  has "$output" '^command: claude --agent worker "\." --model claude-opus-5-5 --effort xhigh --name "worker: repo (claude-opus-5-5)"$'
+  run ra worker --dry-run -- --model claude-opus-5-5 --effort extreme
+  has "$output" '^command: claude --agent worker "\." --model claude-opus-5-5 --name "worker: repo (claude-opus-5-5)" ignored: effort "extreme" (started on medium)$'
+}
+
 # old: hook: jobs
 @test "/run-agent jobs answers with the job list" {
   assert_equal "$(reason "$(printf '{"command_args":"jobs"}' | ra --hook)")" "no scheduled runs"

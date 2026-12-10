@@ -17,6 +17,7 @@ With RUN_AGENT_MCP_DEBUG=1 each start appends its environment (own TMUX/TMUX_PAN
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -31,6 +32,8 @@ import jobs as jobs_mod  # noqa: E402  (the job store: RUN_AGENT_HOME or ~/.clau
 from launch import claude_argv, claude_environ  # noqa: E402
 
 S = os.path.join(SCRIPTS, "run-agent.sh")
+# a bare clock in `at`: 10:08pm, 22:08, 9 am, "10:08 PM ET" (the form scheduled lines print), "1am tomorrow"
+BARE_CLOCK_RE = re.compile(r"^\d{1,2}(:\d{2})?\s*([ap]\.?m\.?)?(\s+et)?(\s+tomorrow)?$", re.I)
 T0 = time.time()
 
 mcp = FastMCP("run-agent", instructions="Start (now or at a time), list, cancel and hand off `claude --agent` runs "
@@ -82,17 +85,31 @@ def _record_env() -> None:
                 f"since_claude_start_ms={_since_claude_start_ms()}\n")
 
 
+def _when(at: str) -> str:
+    """the `at` value as /run-agent time words. /run-agent reads a clock only after `at` (a bare "10:08pm" is an
+    unsure word, which opens the confirm step in the caller's pane), so a bare clock gets that `at`; the ET the
+    scheduled lines print is dropped (every run-agent clock is ET). Anything else passes unchanged."""
+    w = at.strip()
+    if BARE_CLOCK_RE.match(w):
+        return "at " + re.sub(r"\s+et\b", "", w, flags=re.I)
+    return w
+
+
 @mcp.tool()
 def run(agent: str, prompt: str = "", dir: str = "", model: str = "", effort: str = "", at: str = "",
         dry: bool = False) -> str:
     """Start `claude --agent <agent> "<prompt>"` through run-agent. Without `at` it starts now in the calling tmux
     pane, which replaces this session: the same as `run-agent.sh <agent> "<prompt>"`, returning its `running: ...`
     line (outside tmux: `not started: not in tmux`). With `at` (the same words as /run-agent, e.g. "in 10 min",
-    "after window", "tomorrow 9am") it schedules the run and returns the `scheduled #N ...` line. dir = folder to
-    start in; model/effort as for claude; dry=True only prints what would run."""
+    "after window", "tomorrow 9am"; a bare clock such as "10:08pm" or "10:08 PM ET" is read as at that clock) it
+    schedules the run and returns the `scheduled #N ...` line. dir = folder to start in; dry=True only prints what
+    would run. model = fable | opus | sonnet | haiku or a full id such as claude-opus-5-5 (passed unchanged);
+    effort = low | medium | high | xhigh | max. Both reach claude as real --model/--effort flags, now and with `at`
+    (the job stores them). Any other value is dropped: the run starts on the agent's default and the returned line
+    ends `ignored: effort "<v>" (started on <default>)`."""
+    flags = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
     if not at:
         args = [agent] + ([prompt] if prompt else []) + (["--cwd", dir] if dir else []) + (["--dry-run"] if dry else [])
-        flags = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         if flags:
             args += ["--", *flags]
         env = _env()
@@ -104,14 +121,11 @@ def run(agent: str, prompt: str = "", dir: str = "", model: str = "", effort: st
         words.append('"' + prompt.replace('"', "'") + '"')
     if dir:
         words += ["in", dir]
-    if model:
-        words.append(model)
-    if effort:
-        words.append(effort)
-    words.append(at)
+    words.append(_when(at))
     if dry:
         words.append("dry")
-    return _run(["--relaunch", " ".join(words)])
+    # the time is loose words (parsed once); model and effort stay real flags after `--`, as without `at`
+    return _run(["--relaunch", " ".join(words)] + (["--", *flags] if flags else []))
 
 
 @mcp.tool()

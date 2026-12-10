@@ -29,6 +29,10 @@ SCRIPT = os.path.join(HERE, "run-agent.sh")
 
 MODELS = ["fable", "opus", "sonnet", "haiku"]
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+# a full model id (claude-opus-5-5, claude-sonnet-4-5-20250929): passed to --model unchanged, never corrected to an
+# alias, never an agent, a time word or an unsure word. MODELS, EFFORTS and this are every value a run passes; any
+# other model or effort is dropped and named on an `ignored:` line (the run starts on the agent's default).
+MODEL_ID_RE = re.compile(r"^claude-[a-z0-9.-]+$")
 TIME_WORDS = ["window", "at", "in", "after", "until", "next", "reset", "resets", "when", "the", "ends", "before", "now",
               "tomorrow", "tonight", "today", "evening", "current", "usage", "this", "day", "days", "week", "weeks"]
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -369,6 +373,7 @@ class Parse:
         self.until_text = ""
         self.corrections = []
         self.unsure = []
+        self.ignored = []  # (kind, value): a model or effort claude would refuse, dropped from the run
         self.now = now_ts()
         self.known = set(agents) | set(MODELS) | set(EFFORTS) | set(TIME_WORDS) | set(KEYWORDS)
 
@@ -403,12 +408,44 @@ class Parse:
             self.flags.append(value)
 
     def set_model(self, tok, typed=None):
+        """--model <alias or full id>; a value that is neither, even after the nearest-word correction, is not
+        passed: it goes to self.ignored, and the run starts on the agent's default model"""
+        if MODEL_ID_RE.match(tok.lower()):
+            self.set_flag("--model", tok.lower()); return
         w, _ = self.correct(tok, MODELS)
-        self.set_flag("--model", w or tok)
+        if w:
+            self.set_flag("--model", w)
+        else:
+            self.ignored.append(("model", tok))
 
     def set_effort(self, tok):
         w, _ = self.correct(tok, EFFORTS)
-        self.set_flag("--effort", w or tok)
+        if w:
+            self.set_flag("--effort", w)
+        else:
+            self.ignored.append(("effort", tok))
+
+    def known_as(self, tok):
+        """the known word tok is or is a near miss of, with no correction noted; None when it is none"""
+        saved = list(self.corrections)
+        w = self.correct(tok)[0]
+        self.corrections = saved
+        return w
+
+    def value_word(self, tok):
+        """tok names a model or an effort: an alias, a full id, an effort, or a near miss of one"""
+        low = tok.lower()
+        return bool(MODEL_ID_RE.match(low)) or self.known_as(low) in MODELS + EFFORTS
+
+    def value_slot(self, tok):
+        """after `model` / `effort`: tok is read as the value (passed, or ignored when claude would refuse it)
+        unless it is another kind of word: a time word, a keyword, an agent, a flag, a path, a clock or a span"""
+        low = tok.lower()
+        if self.value_word(low):
+            return True
+        if low.startswith("-") or "/" in low or low.startswith("~") or CLOCK_RE.match(low) or DELAY_RE.match(low):
+            return False
+        return self.known_as(low) is None
 
     # ---- time
     def parse_clock(self, toks, i, day=None, pm_hint=False):
@@ -558,6 +595,8 @@ class Parse:
             # ---- flags
             if w.startswith("-"):
                 f = lw
+                if f == "--":  # `<words> -- --model opus --effort max` (the MCP run tool with a time): flags follow
+                    i += 1; continue
                 if f == "--agent" and nxt:
                     self.agent = self.correct(nxt, set(self.agents))[0] or nxt; i += 2; continue
                 if f == "--confirm":
@@ -609,6 +648,14 @@ class Parse:
                 else:
                     self.set_flag(f, nxt); i += 2
                 continue
+            # ---- a full model id (claude-opus-5-5): the model, as typed; its digits never make it a time word
+            if MODEL_ID_RE.match(lw) and lw not in self.agents:
+                self.set_model(w); i += 1; continue
+            # ---- "<value> effort": the word before `effort` is the effort, passed or (refused by claude) ignored
+            if nl is not None and self.agent and lw not in self.known and not re.search(r"\d", w) \
+                    and "/" not in w and not w.startswith("~") and self.known_as(lw) is None \
+                    and self.correct(nxt, ["effort"])[0] == "effort":
+                self.set_effort(w); i += 2; continue
             # ---- launch target: split / pane / window / tab (and "new ...") -> a new tmux window; the value kept is
             # "split" for split/pane words, "window" otherwise (both open a new window).
             # A bare "window" is the target; the usage window needs "after/next/when/the window".
@@ -649,18 +696,21 @@ class Parse:
                     pending_dir = True; i += 1; continue
                 self.unsure.append(w); i += 1; continue
             if cw in ("using", "with", "on") and nl is not None:
+                if MODEL_ID_RE.match(nl):
+                    self.set_model(nxt); i += 2; continue
                 mw, _ = self.correct(nxt, MODELS)
                 if mw:
                     self.set_model(mw); i += 2; continue
                 self.unsure.append(w); i += 1; continue
             if cw == "model":
-                if nl is not None:
+                if nl is not None and self.value_slot(nl):
                     self.set_model(nxt); i += 2
                 else:
                     self.unsure.append(w); i += 1
                 continue
             if cw == "effort":
-                if nl is not None and (self.correct(nxt, EFFORTS)[0]):
+                if nl is not None and self.value_slot(nl) and not MODEL_ID_RE.match(nl) \
+                        and self.known_as(nl) not in MODELS:
                     self.set_effort(nxt); i += 2
                 else:
                     self.unsure.append(w); i += 1
@@ -757,6 +807,8 @@ class Parse:
                 n = self.take_time(words, quoted, i + 1, "at", bare=True)
                 if n:
                     return 1 + n
+                if len(seq) > 1 and not quoted[i + 1] and self.value_word(seq[1]):
+                    return 1  # "on opus at max effort": `at` is a filler word, the model or effort after it stays
                 if len(seq) > 1 and not quoted[i + 1]:
                     self.unsure.append(" ".join(words[i:i + 2])); return 2
                 self.unsure.append("at"); return 1
@@ -922,9 +974,9 @@ def shell(args):
     return " ".join(shlex.quote(a) for a in args)
 
 
-def default_model(agent, d=""):
-    """the model a `claude --agent <agent>` run gets with no --model: the agent file's frontmatter `model:`,
-    else settings.json "model", else sonnet (same rule as run-agent.sh default_model)"""
+def agent_setting(agent, d, key, setting, fallback):
+    """the agent file's frontmatter `<key>:` (first agent file found: ./.claude/agents, <d>/.claude/agents,
+    ~/.claude/agents), else settings.json "<setting>", else the fallback"""
     home = os.path.expanduser("~")
     dirs = [os.path.join(os.getcwd(), ".claude", "agents")] + ([os.path.join(d, ".claude", "agents")] if d else []) + \
         [os.path.join(home, ".claude", "agents")]
@@ -940,18 +992,66 @@ def default_model(agent, d=""):
             for ln in lines[1:]:
                 if ln.strip() == "---":
                     break
-                if ln.startswith("model:"):
-                    m = ln[6:].strip().strip("'\"")
+                if ln.startswith(key + ":"):
+                    m = ln[len(key) + 1:].strip().strip("'\"")
                     if m:
                         return m
     try:
         with open(os.path.join(home, ".claude", "settings.json"), encoding="utf-8") as fh:
-            m = json.load(fh).get("model", "")
+            m = json.load(fh).get(setting, "")
             if m:
                 return m
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         pass
-    return "sonnet"
+    return fallback
+
+
+def default_model(agent, d=""):
+    """the model a `claude --agent <agent>` run gets with no --model: the agent file's frontmatter `model:`,
+    else settings.json "model", else sonnet (same rule as run-agent.sh default_model)"""
+    return agent_setting(agent, d, "model", "model", "sonnet")
+
+
+def default_effort(agent, d=""):
+    """the effort a run gets with no --effort: the agent file's frontmatter `effort:`, else settings.json
+    "effortLevel", else `default` (claude's own)"""
+    return agent_setting(agent, d, "effort", "effortLevel", "default")
+
+
+def ignored_items(pairs, agent, d=""):
+    """[(kind, value)] -> ['effort "extreme" (started on medium)', ...]: what an `ignored:` line names"""
+    out = []
+    for kind, v in pairs:
+        dflt = default_model(agent, d) if kind == "model" else default_effort(agent, d)
+        out.append(f'{kind} "{v}" (started on {dflt})')
+    return out
+
+
+def check_flags(argv):
+    """`parse.py --check-flags <agent> <dir> [claude flags...]` (run-agent.sh, on every start): each --model / -m /
+    --effort value (also the --x=v form) is kept when claude accepts it (an alias or full id, an effort; a near miss
+    is corrected) and dropped otherwise. Prints NUL-terminated items: the ignored text (`effort "extreme" (started on
+    medium)`, comma-joined; empty when nothing was dropped), then the flags to pass."""
+    agent, d, flags = (argv + ["", ""])[0], (argv + ["", ""])[1], argv[2:]
+    p = Parse("", [])
+    out, i = [], 0
+    while i < len(flags):
+        f = flags[i]
+        name, val, step = None, None, 1
+        m = re.match(r"^(--model|-m|--effort)=(.*)$", f)
+        if m:
+            name, val = m.group(1), m.group(2)
+        elif f in ("--model", "-m", "--effort") and i + 1 < len(flags):
+            name, val, step = f, flags[i + 1], 2
+        if name is None:
+            out.append(f); i += 1; continue
+        before = len(p.flags)
+        (p.set_effort if name == "--effort" else p.set_model)(val)
+        if len(p.flags) > before:
+            out += [name, p.flags[-1]]
+        i += step
+    note = ", ".join(ignored_items(p.ignored, agent, d))
+    sys.stdout.write("\0".join([note] + out) + "\0")
 
 
 def main():
@@ -970,6 +1070,8 @@ def main():
         print(f"{d.strftime('%I').lstrip('0')}:{d.strftime('%M:%S %p')} ET"); return
     if argv and argv[0] == "--fmt":
         print(fmt_et(float(argv[1]))); return
+    if argv and argv[0] == "--check-flags":
+        check_flags(argv[1:]); return
     raw = " ".join(argv)
     agents = list_agents()
     p = Parse(raw, agents)
@@ -1040,6 +1142,9 @@ def main():
         if f in ("--model", "-m") and k + 1 < len(flags):
             model = flags[k + 1]
     out["model_default"] = "" if model or not p.agent else default_model(p.agent, out["dir"])
+    ignored = ignored_items(p.ignored, p.agent, out["dir"]) if p.agent else []
+    if ignored:  # present only when a value was dropped, so the parse of every older string is unchanged
+        out["ignored"] = ignored
     if not has_name and p.agent:
         name = f"{p.agent}: {folder} ({model or out['model_default']})"
         flags += ["--name", name]
@@ -1069,6 +1174,8 @@ def main():
         run += ["--target", p.target]
     if p.target_ignored:
         out["target_ignored"] = 1
+    if ignored:
+        run += ["--ignored", ", ".join(ignored)]
     if p.flags:
         run.append("--")
         run += p.flags

@@ -42,6 +42,47 @@ never() { no grep -qi -- "$1" <<<"$output"; }
   has "$output" '^scheduled #[0-9]*: .* at 3:00 PM ET (in 45h, in 45h 0m)$'
 }
 
+# opus-max R3, R9: the request an agent logged (a3affbde) replayed: the full model id and max survive the time:
+# answer, which takes only the time words, and the job stores both as real flags
+@test "a full model id and max survive a time: answer and are scheduled as --model/--effort" {
+  local id
+  step "worker \".\" in $T/sibling claude-opus-5-5 max at 10:50 PM | time: at 10:50 PM"
+  has "$output" "^scheduled #[0-9]*: cd '$T/sibling' \&\& claude --agent worker \".\" --model claude-opus-5-5 --effort max --name \"worker: sibling (claude-opus-5-5)\" at 10:50 PM ET (at 10:50 PM, in 4h 50m)\$"
+  never '(sonnet, default)'
+  id="$(sed -n 's/^scheduled #\([0-9]*\):.*/\1/p' <<<"$output")"
+  has "$(python3 "$RA_SRC/jobs.py" argv "$id" | tr '\0' ' ')" '^claude --agent worker \. --model claude-opus-5-5 --effort max --name '
+  step 'worker claude-opus-5-5 max the day after tomorrow 3pm | time: in 45h'
+  has "$output" '^scheduled #[0-9]*: claude --agent worker "." --model claude-opus-5-5 --effort max --name "worker: repo (claude-opus-5-5)" at 3:00 PM ET (in 45h, in 45h 0m)$'
+}
+
+# opus-max R9: a word goes with a time: answer only when the time parser reads it as part of the time; a model word
+# with digits never does, and an unknown word with digits is asked about
+@test "a time: answer removes only the time words: never a model id, never an unknown word with digits" {
+  step 'worker claude-opus-5-5 max confirm the day after tomorrow 3pm'
+  has "$output" "^Resolve the time words \`the day after\` (and the parser's own reading \`tomorrow 3pm\`, which your answer replaces) in: worker claude-opus-5-5 max confirm the day after tomorrow 3pm yourself"
+  step 'worker claude-opus-5-5 max confirm the day after tomorrow 3pm | time: in 45h'
+  asks 'Schedule?'
+  says 'Schedule: claude --agent worker "." --model claude-opus-5-5 --effort max --name "worker: repo (claude-opus-5-5)" at 3:00 PM ET (in 45h, in 45h 0m)'
+  says "--step 'worker claude-opus-5-5 max confirm in 45h | '"
+  step 'worker v2 the day after tomorrow 3pm | time: in 45h'
+  asks 'Unsure'
+  says 'I could not place `v2` in: worker v2 in 45h.'
+}
+
+# opus-max R10: an effort outside the list is not passed; the confirm question and the run line end with ignored:
+@test "an unknown effort starts on the agent's default and the confirm and run lines end with an ignored: line" {
+  printf -- '---\nmodel: sonnet\neffort: medium\n---\n' > "$T/agents/worker.md"
+  step 'worker effort extreme confirm'
+  asks 'Run?'
+  says 'Replace this session with: claude --agent worker "." --name "worker: repo (sonnet)"'
+  has "$output" '? ignored: effort "extreme" (started on medium)$'
+  never '\-\-effort'
+  echo "# effort extreme, confirm line: $(grep 'ignored:' <<<"$output" | head -1)" >&3
+  step 'worker effort extreme in 10m'
+  has "$output" '^scheduled #[0-9]*: claude --agent worker "." --name "worker: repo (sonnet)" (sonnet, default) at 6:10 PM ET (in 10m, in 10m) ignored: effort "extreme" (started on medium)$'
+  echo "# effort extreme, scheduled line: $(grep '^scheduled #' <<<"$output")" >&3
+}
+
 @test "an answer that settles the open question leads to the confirm question" {
   echo "case: worker zzqx confirm | Drop it"
   step 'worker zzqx confirm | Drop it'
