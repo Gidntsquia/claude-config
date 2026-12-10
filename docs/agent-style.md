@@ -61,3 +61,6 @@ Rules for writing agent definitions (the files in `agents/`, and any agent, skil
 19. **Review standing "delegate" lines.** A line in an agent file that invites subagents is kept only where the work splits into independent parts, because each one is paid for.
     > "In an agentic coding product whose prompts invite delegation, it delegated readily."
     https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2
+20. **Only write what the model can't know.** A sentence stays when the model could not know it or read it in the repo, because each paragraph has to justify its token cost.
+    > "Only add context Claude doesn't already have"
+    https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
