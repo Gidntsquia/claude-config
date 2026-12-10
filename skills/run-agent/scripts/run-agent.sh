@@ -373,7 +373,9 @@ if [ -z "$prompt" ]; then
 fi
 
 # --handoff: schedule (same path as --at 0 --window --need-tmux, in a child so a failure there cannot stop the
-# note and commit), append the handoff section to plans/WORKER_NOTES.md, commit, print the Note: / Commit: / Relaunch: lines.
+# note and commit), append the handoff section to plans/WORKER_NOTES.md, commit the changes to files git already
+# tracks, print the Note: / Commit: / Relaunch: lines. It sets up nothing: no repo of its own, no ignore rules (the
+# worker makes the repo and its .gitignore at its start, because it knows the project's stack and the handoff does not).
 if [ "$handoff" = 1 ]; then
   HINT="; run /run-agent worker after window to schedule it by hand"
   args=("$agent"); [ -n "$prompt" ] && args+=("$prompt"); [ -n "$dir" ] && args+=(--cwd "$dir")
@@ -382,39 +384,56 @@ if [ "$handoff" = 1 ]; then
   [ -n "$relaunch" ] || relaunch="Relaunch: not scheduled — $(tail -n1 <<<"${sched:-no output from the scheduler}")$HINT"
   text=""; [ -t 0 ] || text=$(cat)
   cd "$start"
-  # the note and the commit go in the start folder, never the git root above it. A start folder in no repo, or
-  # whose git root is ~/files or above (a stray `git init` there), gets a repo of its own first.
-  inited=""; nogit=""
+  # the note goes in the start folder, never the git root above it. A start folder in no repo, or whose git root is
+  # ~/files or above (a stray repo there), gets the note and no commit.
+  nogit=""; in_git=0
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   if python3 "$HERE/startdir.py" --banned "$start"; then nogit=" ($(basename "$start") is never a commit target)"
-  elif [ -z "$top" ] || python3 "$HERE/startdir.py" --banned "$top"; then
-    if git init -q . 2>/dev/null; then
-      inited=" (new repo: git init in $(basename "$start"))"
-      # what a fresh repo's first commit must never take: the notes, secrets, installed dependencies
-      printf '%s\n' plans/ .env '.env.*' '!.env.example' node_modules/ .venv/ venv/ __pycache__/ >> .git/info/exclude
-    fi
+  elif [ -z "$top" ] || python3 "$HERE/startdir.py" --banned "$top"; then nogit=" (the worker makes the repo at its start)"
+  else in_git=1
   fi
-  in_git=0; [ -z "$nogit" ] && git rev-parse --show-toplevel >/dev/null 2>&1 && in_git=1
-  dirty=""
-  [ "$in_git" = 1 ] && dirty=$(git status --porcelain -- . ':!plans' | cut -c4- | paste -sd, - | sed 's/,/, /g')
+  # dirty: every changed path outside plans/; tracked: changes to files git already tracks (edits, deletions, what
+  # the worker staged itself); new: untracked, unignored entries as git prints them (a new folder as `folder/`).
+  # Only the tracked changes are committed: a new file may be build output, and the handoff cannot tell.
+  dirty=""; tracked=""; new=""; left=""; ending=""
+  if [ "$in_git" = 1 ]; then
+    dirty=$(git status --porcelain -- . ':(exclude)plans' | cut -c4- | paste -sd, - | sed 's/,/, /g')
+    tracked=$(git status --porcelain --untracked-files=no -- . ':(exclude)plans')
+    new=$(git status --porcelain -- . ':(exclude)plans' | sed -n 's/^?? //p')
+    if [ -n "$new" ]; then
+      left=$(paste -sd, - <<<"$new" | sed 's/,/, /g')
+      n=$(grep -c '' <<<"$new")
+      ending=" — left uncommitted: $(head -n 10 <<<"$new" | paste -sd, - | sed 's/,/, /g')"
+      [ "$n" -gt 10 ] && ending+=", and $((n - 10)) more"
+    fi
+  else left="all files (no git repository)"
+  fi
   mkdir -p plans
   {
     echo; echo "## Stopped at usage limit — $(TZ=America/New_York date '+%Y-%m-%d %-I:%M %p') ET"
     [ -n "$text" ] && printf '%s\n' "$text"
     echo "Uncommitted/dirty: ${dirty:-none}"
+    echo "Left uncommitted (new files): ${left:-none}"
     echo "$relaunch"
   } >> plans/WORKER_NOTES.md
   echo "Note: plans/WORKER_NOTES.md"
   if [ "$in_git" = 0 ]; then echo "Commit: no git$nogit"
-  elif [ -z "$dirty" ]; then echo "Commit: nothing to commit$inited"
+  elif [ -z "$tracked" ]; then echo "Commit: nothing to commit$ending"
   else
     what=$(awk 'f && NF {sub(/^[-*] */,""); print; exit} /^In progress:/ {r=$0; sub(/^In progress: */,"",r); if (r!="") {print r; exit}; f=1}' <<<"$text")
-    title="WIP: stopped at usage limit — ${what:-see WORKER_NOTES.md}"
-    git add -A -- . && { git reset -q -- plans 2>/dev/null || true; }   # plans/ stays out even when not ignored
-    git commit -q -m "$title" -m "Handoff written by run-agent.sh --handoff; plans/WORKER_NOTES.md has Done / In progress / Next.
+    full="WIP: stopped at usage limit — ${what:-see WORKER_NOTES.md}"
+    # the title is at most 72 characters (a longer one is cut to 71 and ends …); the whole In-progress line opens the body
+    title=$(python3 -c 'import sys; t = sys.argv[1]; print(t if len(t) <= 72 else t[:71].rstrip() + "…")' "$full")
+    lead=""; [ -z "$what" ] || lead="$what
 
-Co-Authored-By: Claude <noreply@anthropic.com>"
-    echo "Commit: $(git rev-parse --short HEAD) $title$inited"
+"
+    git add -u -- . ':(exclude)plans'
+    if git commit -q -m "$title" -m "${lead}Handoff written by run-agent.sh --handoff; plans/WORKER_NOTES.md has Done / In progress / Next.
+
+Co-Authored-By: Claude <noreply@anthropic.com>" -- . ':(exclude)plans' 2>/dev/null; then
+      echo "Commit: $(git rev-parse --short HEAD) $title$ending"
+    else echo "Commit: failed (git commit refused the tracked changes)$ending"
+    fi
   fi
   echo "$relaunch"
   exit 0

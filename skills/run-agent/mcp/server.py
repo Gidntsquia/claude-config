@@ -149,7 +149,10 @@ def jobs() -> str:
 def handoff(prompt: str, done: str, in_progress: str, next: str, model: str = "", effort: str = "") -> str:
     """Usage-limit handoff: schedule `claude --agent worker "<prompt>"` after the usage window in the calling pane,
     append a "Stopped at usage limit" section (Done / In progress / Next) to plans/WORKER_NOTES.md and commit the
-    project files as WIP. Returns the Note: / Commit: / Relaunch: lines."""
+    changes to files git already tracks as WIP (title cut to 72 characters). It never runs git init and adds no new
+    file: new files are named after "left uncommitted:" on the Commit: line and in the note, and a folder with no
+    repo gets "Commit: no git (the worker makes the repo at its start)". Returns the Note: / Commit: / Relaunch:
+    lines."""
     args = ["--handoff", "worker", prompt]
     flags = []
     if model:

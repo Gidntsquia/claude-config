@@ -122,25 +122,23 @@ window() { TM new-window -t t: -n "$1" -c "$2" "$PANE_ENV bash --norc --noprofil
   has "$line" "^running: .* $NOTE\$"
 }
 
-@test "start folder: #87 handoff names the next agent after <project>, inits it and commits there, never in the files folder above it" {
+@test "start folder: #87 handoff names the next agent after <project> and writes its note there, with no repo made and no commit, in <project> or in the files folder above it" {
   in_pane
   printf 'Done: a\nIn progress: the parser\nNext: z\n' > "$T/stdin"
   run ra --handoff worker "." -- --model opus < "$T/stdin"
   local out="$output" id; id="$(sed -n 's/^Relaunch: .*(job #\([0-9]*\))$/\1/p' <<<"$out")"
-  report "handoff (#87)" "$C" "$(jget "$id" cwd)" "name=$(sed -n 's/.*--name "\([^"]*\)".*/\1/p' <<<"$(jget "$id" shown)") | note=$(ls "$PROJ/plans/WORKER_NOTES.md" "$P/plans/WORKER_NOTES.md" 2>/dev/null | tr '\n' ' ')| commit in=$(git -C "$PROJ" rev-parse --show-toplevel 2>/dev/null | sed "s|^$P/||; s|^$P\$|files|")"
+  report "handoff (#87)" "$C" "$(jget "$id" cwd)" "name=$(sed -n 's/.*--name "\([^"]*\)".*/\1/p' <<<"$(jget "$id" shown)") | note=$(ls "$PROJ/plans/WORKER_NOTES.md" "$P/plans/WORKER_NOTES.md" 2>/dev/null | tr '\n' ' ')| line=$(line 2 "$out") | .git in proj=$(ls -d "$PROJ/.git" 2>/dev/null || echo none)"
   assert_success
   assert_equal "$(line 1 "$out")" "Note: plans/WORKER_NOTES.md"
-  has "$(line 2 "$out")" "^Commit: [0-9a-f]* WIP: stopped at usage limit — the parser (new repo: git init in proj)\$"
+  assert_equal "$(line 2 "$out")" "Commit: no git (the worker makes the repo at its start)"
   has "$(line 3 "$out")" '^Relaunch: .* ET (job #[0-9]*)$'
   # the next agent's name and folder
   assert_equal "$(jget "$id" cwd)" "$PROJ"
   assert_equal "$(jget "$id" folder)" "proj"
   has "$(jget "$id" shown)" '--name "worker: proj (opus)"$'
-  # the project holds .git, the note and the commit; plans/ stays out of it
-  assert_equal "$(git -C "$PROJ" rev-parse --show-toplevel)" "$PROJ"
+  # the project holds the note and no repo of its own: the handoff sets up nothing
+  assert_file_not_exist "$PROJ/.git"
   fhas "$PROJ/plans/WORKER_NOTES.md" '^Next: z$'
-  assert_equal "$(git -C "$PROJ" log --format=%s)" "WIP: stopped at usage limit — the parser"
-  assert_equal "$(git -C "$PROJ" show --name-only --format= HEAD)" "app.txt"
   # the temp ~/files has no commit and no plans/
   run git -C "$P" rev-parse -q --verify HEAD
   assert_failure

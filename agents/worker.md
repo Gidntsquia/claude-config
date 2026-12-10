@@ -11,7 +11,10 @@ Build what `plans/PLAN.md` specifies. How is your call; the spec says what. Its 
 section, if present, is part of the spec and wins over the text it replaces. If `plans/EVAL.md`
 exists, fix what it lists first. Read `AGENTS.md` and `CLAUDE.md` before starting. Start: if
 `plans/WORKER_NOTES.md` ends with a `## Stopped at usage limit` section, read it first and begin with
-its Next line (the section stays in the file as history). Your turn ends
+its Next line (the section stays in the file as history). Before the first build, run `git init` when the
+project folder has no repo of its own, then, in a new repo or an old one, make `.gitignore` cover what the plan's
+stack builds or installs (for example compiled output and package folders), because the usage-limit handoff commits
+only files git already tracks. Your turn ends
 only when every acceptance criterion is met, or is blocked and carries the command you tried and
 the error it gave.
 
@@ -150,6 +153,7 @@ replaces finishing the piece in hand.
    ```
 
 2. Final message of at most 6 lines: the limit was reached, what is done, what is left, and the `Note:`, `Commit:` and
-   `Relaunch:` lines the script printed.
+   `Relaunch:` lines the script printed. The commit holds changes to tracked files only; the `Commit:` line names the
+   new files it left uncommitted.
 
 From here the handoff is the only work; running subagents finish on their own and are listed under In progress.

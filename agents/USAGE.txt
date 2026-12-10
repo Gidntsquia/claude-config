@@ -4,7 +4,8 @@ Three main-session agents. Run each with `claude --agent <name>` from the projec
 pane with `/run-agent <name>`, which replaces that pane's session. They talk through gitignored files in `plans/`.
 Each one ends with its next step in two lines: a sentence saying when, then the `/run-agent` line; told to
 go on, it starts that agent itself with run-agent's `run` tool. The worker hands off to itself: at the usage
-limit `run-agent.sh --handoff` starts a fresh worker on its notes, and when only waiting is left it schedules
+limit `run-agent.sh --handoff` starts a fresh worker on its notes (it commits changes to tracked files only and
+never makes a repo; the worker runs `git init` and writes `.gitignore` at its start), and when only waiting is left it schedules
 its own relaunch.
 
 claude --agent planner     # "I want X." Answers a few questions.      → plans/PLAN.md (a spec)

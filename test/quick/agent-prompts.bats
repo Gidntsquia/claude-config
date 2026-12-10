@@ -209,3 +209,15 @@ labels() {
   grep -q '`researcher` subagent' "$f"
   field "$f" tools | tr -d ' ' | tr ',' '\n' | grep -qE '^Agent(\(.*researcher.*\))?$'
 }
+
+# bats test_tags=feature:agent-prompts
+@test "the worker's start has it make the repo and its .gitignore before it builds" {
+  local start; start="$(sed '/^## Who you answer to$/,$d' "$REPO/agents/worker.md")"
+  test -n "$start"
+  grep -q '^## Who you answer to$' "$REPO/agents/worker.md"
+  grep -qF '`git init`' <<<"$start"
+  grep -qF '`.gitignore`' <<<"$start"
+  # the handoff it pairs with sets up nothing
+  run grep -nE '^[^#]*(git init|info/exclude)' "$REPO/skills/run-agent/scripts/run-agent.sh"
+  assert_failure
+}

@@ -13,6 +13,9 @@ setup() {
   git -C "$H" commit -q --allow-empty -m init
   printf 'plans/\n' > "$H/.gitignore"
   echo a > "$H/a.txt"
+  git -C "$H" add .gitignore a.txt                 # the handoff commits tracked changes only: a.txt is tracked,
+  git -C "$H" commit -q -m source                  # then edited
+  echo more >> "$H/a.txt"
   export TMUX="$(TM display -p '#{socket_path}'),0,0" TMUX_PANE="$(TM display -p -t t '#{pane_id}')"
   usage_at $(( $(date +%s) + 120 ))
 }
@@ -37,10 +40,11 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   handoff '' worker
   assert_success
   assert_equal "$(line 2 "$output")" "Commit: nothing to commit"
-  local n; n="$(tail -n 3 "$H/plans/WORKER_NOTES.md")"
+  local n; n="$(tail -n 4 "$H/plans/WORKER_NOTES.md")"
   has "$(line 1 "$n")" "^## Stopped at usage limit — .* ET\$"
   assert_equal "$(line 2 "$n")" "Uncommitted/dirty: none"
-  has "$(line 3 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
+  assert_equal "$(line 3 "$n")" "Left uncommitted (new files): none"
+  has "$(line 4 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
 }
 
 # old: handoff: 3 at once: the three writers were not held together | handoff: 3 at once in one frozen instant -> 3 distinct job ids, each job its own lane's folder
@@ -82,11 +86,12 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
 # old: handoff: note section (heading with time, stdin, Uncommitted, Relaunch)
 @test "the handoff note has a timed heading, the text given, the dirty files and the relaunch" {
   full
-  local n; n="$(tail -n 6 "$H/plans/WORKER_NOTES.md")"
+  local n; n="$(tail -n 7 "$H/plans/WORKER_NOTES.md")"
   has "$(line 1 "$n")" "^## Stopped at usage limit — 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9]*:[0-9][0-9] [AP]M ET\$"
   assert_equal "$(printf '%s\n' "$n" | sed -n 2,4p)" "$(printf 'Done: x\nIn progress: y\nNext: z')"
-  assert_equal "$(line 5 "$n")" "Uncommitted/dirty: .gitignore, a.txt"
-  has "$(line 6 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
+  assert_equal "$(line 5 "$n")" "Uncommitted/dirty: a.txt"
+  assert_equal "$(line 6 "$n")" "Left uncommitted (new files): none"
+  has "$(line 7 "$n")" "^Relaunch: .* ET (job #[0-9]*)\$"
 }
 
 # old: handoff: WIP commit, tree clean, plans/ not committed
@@ -94,6 +99,8 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   full
   assert_equal "$(git -C "$H" log -1 --format=%s)" "WIP: stopped at usage limit — y"
   assert_equal "$(git -C "$H" status --porcelain)" ""
+  assert_equal "$(git -C "$H" show --name-only --format= HEAD)" "a.txt"
+  assert_equal "$(git -C "$H" log -1 --format=%b | head -n 1)" "y"
   has "$(git -C "$H" log -1 --format=%b)" "^Co-Authored-By: Claude <noreply@anthropic.com>\$"
   assert_equal "$(git -C "$H" ls-files plans)" ""
 }
@@ -125,16 +132,80 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   assert_equal "$(git -C "$H" log -1 --format=%s)" "WIP: stopped at usage limit — c"
 }
 
-# old: handoff: non-git dir -> Commit: no git. R2: a folder in no repo gets git init first, plans/ kept out
-@test "handoff outside a git repository runs git init there, writes the note and commits the work" {
+# old: handoff: non-git dir -> Commit: no git. The handoff sets up nothing: no git init, no exclude file (the worker
+# makes the repo and its .gitignore at its start)
+@test "handoff outside a git repository makes no repo: it writes the note and prints Commit: no git" {
   H="$T/nogit"; mkdir -p "$H"
   echo work > "$H/app.txt"
-  handoff 'Next: z\n' worker
+  handoff 'Next: z\n' worker "." -- --model opus
+  echo "# handoff, no repo: $(line 2 "$output") | .git=$(ls -d "$H/.git" 2>/dev/null || echo none)" >&3
   assert_success
-  has "$(line 2 "$output")" "^Commit: [0-9a-f]* WIP: stopped at usage limit .* (new repo: git init in nogit)\$"
+  assert_equal "$(line 1 "$output")" "Note: plans/WORKER_NOTES.md"
+  assert_equal "$(line 2 "$output")" "Commit: no git (the worker makes the repo at its start)"
+  has "$(line 3 "$output")" '^Relaunch: .* ET (job #[0-9]*)$'
+  assert_file_not_exist "$H/.git"
   fhas "$H/plans/WORKER_NOTES.md" "^Next: z\$"
-  assert_equal "$(git -C "$H" rev-parse --show-toplevel)" "$H"
-  assert_equal "$(git -C "$H" show --name-only --format= HEAD)" "app.txt"
+  fhas "$H/plans/WORKER_NOTES.md" "^Left uncommitted (new files): all files (no git repository)\$"
+  local id; id="$(sed -n 's/^Relaunch: .*(job #\([0-9]*\))$/\1/p' <<<"$output")"
+  has "$(jget "$id" shown)" '--name "worker: nogit (opus)"$'
+}
+
+# A repo shaped like slay-the-spire-advisor at its first handoff (a5df38d): source committed, a .gitignore with no
+# build folders, build output and one new source file on disk. The commit takes the tracked edit and nothing new.
+@test "handoff in a repo with build output commits the tracked edit only and names the new files it left" {
+  mkdir -p "$H/src/App/bin/Release" "$H/src/App/obj" "$H/dist"
+  echo code > "$H/src/App/Program.cs"
+  git -C "$H" add src/App/Program.cs; git -C "$H" commit -q -m app
+  local before; before="$(git -C "$H" ls-files | sort)"
+  echo dll > "$H/src/App/bin/Release/App.dll"
+  echo '{}' > "$H/src/App/obj/x.json"
+  echo exe > "$H/dist/App.exe"
+  echo new > "$H/src/App/New.cs"
+  full
+  echo "# handoff, build output: $(line 2 "$output")" >&3
+  echo "# handoff, build output, note: $(grep '^Left uncommitted' "$H/plans/WORKER_NOTES.md")" >&3
+  echo "# handoff, build output, commit: $(git -C "$H" show --name-status --format= HEAD | tr '\t\n' '  ')" >&3
+  assert_success
+  has "$(line 2 "$output")" '^Commit: [0-9a-f]* WIP: stopped at usage limit — y — left uncommitted: dist/, src/App/New.cs, src/App/bin/, src/App/obj/$'
+  # 0 new files: the tracked set is what it was, and the commit holds the one edit
+  assert_equal "$(git -C "$H" ls-files | sort)" "$before"
+  assert_equal "$(git -C "$H" show --name-status --format= HEAD)" "M	a.txt"
+  assert_equal "$(git -C "$H" show --diff-filter=A --name-only --format= HEAD | grep -c . || true)" "0"
+  # the files are still on disk, untracked, and the note names every one
+  assert_file_exist "$H/src/App/bin/Release/App.dll"
+  assert_file_exist "$H/dist/App.exe"
+  assert_equal "$(git -C "$H" status --porcelain | sort)" "$(printf '?? dist/\n?? src/App/New.cs\n?? src/App/bin/\n?? src/App/obj/')"
+  fhas "$H/plans/WORKER_NOTES.md" '^Left uncommitted (new files): dist/, src/App/New.cs, src/App/bin/, src/App/obj/$'
+  if grep -q 'node_modules\|plans/' "$H/.git/info/exclude" 2>/dev/null; then echo "the handoff wrote .git/info/exclude"; return 1; fi
+}
+
+@test "handoff with new files and no tracked change commits nothing and names them" {
+  git -C "$H" checkout -q -- a.txt
+  local i; for i in 01 02 03 04 05 06 07 08 09 10 11 12 13; do echo x > "$H/n$i.txt"; done
+  local head; head="$(git -C "$H" rev-parse HEAD)"
+  full
+  echo "# handoff, 13 new files: $(line 2 "$output")" >&3
+  assert_equal "$(line 2 "$output")" "Commit: nothing to commit — left uncommitted: n01.txt, n02.txt, n03.txt, n04.txt, n05.txt, n06.txt, n07.txt, n08.txt, n09.txt, n10.txt, and 3 more"
+  assert_equal "$(git -C "$H" rev-parse HEAD)" "$head"
+  fhas "$H/plans/WORKER_NOTES.md" '^Left uncommitted (new files): n01.txt, .*, n12.txt, n13.txt$'
+}
+
+@test "a 250-character In-progress line gives a commit title of at most 72 characters, whole in the body" {
+  local long; long="$(python3 -c 'print(("the parser rewrite é " * 12)[:249] + "x")')"   # no space at the end: git strips it
+  assert_equal "$(python3 -c 'import sys; print(len(sys.argv[1]))' "$long")" 250
+  handoff "Done: x\nIn progress: $long\nNext: z\n" worker
+  assert_success
+  local title len; title="$(git -C "$H" log -1 --format=%s)"
+  len="$(python3 -c 'import sys; print(len(sys.argv[1]))' "$title")"
+  echo "# handoff, 250-character In-progress line: title is $len characters: $title" >&3
+  assert_equal "$len" 72
+  has "$title" '^WIP: stopped at usage limit — the parser rewrite .*…$'
+  assert_equal "$(git -C "$H" log -1 --format=%b | head -n 1)" "$long"
+  has "$(line 2 "$output")" "^Commit: [0-9a-f]* ${title}\$"
+  # a short line is kept whole
+  echo again >> "$H/a.txt"
+  handoff 'In progress: short\n' worker
+  assert_equal "$(git -C "$H" log -1 --format=%s)" "WIP: stopped at usage limit — short"
 }
 
 @test "a handoff keeps plans/ out of the commit even when git does not ignore it" {

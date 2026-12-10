@@ -50,8 +50,12 @@ Start folder, on every path (the MCP `run` tool now and with `at`, `run-agent.sh
 `--cwd`, the tool's `dir`) as named; else the nearest folder at or above the caller's folder that holds `plans/` (from
 inside `plans/`, its parent), never `~/files` or above; else the git root, unless that is `~/files` or `~`; else the
 caller's folder. The session is named `<agent>: <that folder's name>`, a scheduled job stores the folder when it is
-booked, and a handoff writes its note and WIP commit there (`git init` first when it is in no repo, or its git root is
-`~/files` or `~`). When it is not the caller's folder, the confirm, `running:` and `scheduled #N:` lines end
+booked, and a handoff writes its note there. A handoff sets up nothing (no `git init`, no ignore rules: the worker
+makes the repo and its `.gitignore` at its start). In a repo it commits only the changes to files git already tracks,
+outside `plans/`, under `WIP: stopped at usage limit — <In-progress line>` cut to 72 characters (the whole line opens
+the body); new files stay uncommitted and are named after ` — left uncommitted: ` on the `Commit:` line (first 10,
+then `and <n> more`) and on the note's `Left uncommitted (new files):` line. With no repo, or a git root of `~/files`
+or `~`, it prints `Commit: no git (the worker makes the repo at its start)`. When it is not the caller's folder, the confirm, `running:` and `scheduled #N:` lines end
 `started in <folder> (you were in <caller folder>)`, both relative to `~/files`.
 
 Before every start (now, scheduled, a new window, the confirm session) run-agent marks the start folder trusted in
