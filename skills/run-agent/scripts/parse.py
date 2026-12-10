@@ -26,6 +26,8 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "run-agent.sh")
+sys.path.insert(0, HERE)
+import startdir  # noqa: E402  (the start-folder rule every path shares)
 
 MODELS = ["fable", "opus", "sonnet", "haiku"]
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
@@ -1126,23 +1128,25 @@ def main():
         if out.get("reset") and p.until < out["reset"]:
             out["skipped"] = f"skipped: reset {out['reset_shown']} is after until {out['until_shown']}"
     # the claude command as shown in the confirmation, and the S call that runs it
-    folder = ""
-    if out["dir"]:
-        folder = os.path.basename(out["dir"])
-    else:
-        try:
-            top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
-        except Exception:  # noqa: BLE001
-            top = ""
-        folder = os.path.basename(top or os.getcwd())
+    # the start folder (startdir.py, the same rule run-agent.sh applies): a named dir as named, else the nearest
+    # folder holding plans/, else the git root, never ~/files or above, else here. "start" and "moved" are present
+    # only when it is not this folder, so the parse of every older string is unchanged
+    start = out["dir"]
+    if not start:
+        here = startdir.here()
+        start = startdir.start_dir(here)
+        moved = startdir.note(start, here)
+        if moved:
+            out["start"], out["moved"] = start, moved
+    folder = os.path.basename(start)
     flags = list(p.flags)
     has_name = any(f in ("--name", "-n") or f.startswith("--name=") for f in flags)
     model = ""
     for k, f in enumerate(flags):
         if f in ("--model", "-m") and k + 1 < len(flags):
             model = flags[k + 1]
-    out["model_default"] = "" if model or not p.agent else default_model(p.agent, out["dir"])
-    ignored = ignored_items(p.ignored, p.agent, out["dir"]) if p.agent else []
+    out["model_default"] = "" if model or not p.agent else default_model(p.agent, start)
+    ignored = ignored_items(p.ignored, p.agent, start) if p.agent else []
     if ignored:  # present only when a value was dropped, so the parse of every older string is unchanged
         out["ignored"] = ignored
     if not has_name and p.agent:

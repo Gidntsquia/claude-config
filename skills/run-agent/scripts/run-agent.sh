@@ -19,11 +19,12 @@
 # the command at that time (pane gone -> new window; server gone -> new session). --jobs / --cancel manage them.
 # A reboot or WSL restart kills the runners; --revive (run-agent-revive.service, at WSL start) restarts them.
 # The new session is named `--name "<agent>: <folder>"` (plus ` (<model>)` when --model is given)
-# unless the flags already carry --name/-n. <folder> = basename of --cwd's dir when given, else of the git
-# root, else of $PWD. With --cwd the pane (shell and claude) restarts in <dir>; the dir must already exist
+# unless the flags already carry --name/-n. <folder> = basename of the start folder: --cwd's dir when given, else
+# startdir.py's rule from $PWD (the nearest folder holding plans/, else the git root, never ~/files or above, else
+# $PWD); when that is not $PWD the confirm, running: and scheduled lines end `started in <folder> (you were in
+# <$PWD>)`. With --cwd the pane (shell and claude) restarts in <dir>; the dir must already exist
 # (this script never creates directories). <dir> resolution: ~ -> $HOME, absolute as is, a path with / ->
-# relative to $PWD, a bare name -> $PWD/<name> if it exists, else a sibling of the current git root
-# (outside a repo: of $PWD). `.`/`..` segments are collapsed; symlinks are left as given.
+# relative to $PWD, a bare name -> $PWD/<name> if it exists, else a sibling of the start folder below. `.`/`..` segments are collapsed; symlinks are left as given.
 set -euo pipefail
 
 USAGE='usage: run-agent.sh <agent> [prompt] [--cwd|-C <dir>] [--target split|window] [--at <epoch> [--at-text <text>] [--window] [--until <epoch>]] [-- claude flags...]
@@ -74,6 +75,13 @@ WORKER_ENV="CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGEN
 WORKER_ENV_SH='w=(); [ "$3" = worker ] && w=(env '"$WORKER_ENV"');'
 STATE="${RUN_AGENT_HOME:-$HOME/.claude/run-agent}"
 
+# start_of <caller dir>: sets START (the folder a run started from there uses, startdir.py) and MOVED (`started in
+# <start> (you were in <caller>)` when they differ, else empty). On any failure: the caller's folder, no note.
+start_of() {
+  START=""; MOVED=""
+  IFS=$'\t' read -r START MOVED < <(python3 "$HERE/startdir.py" "$1" 2>/dev/null) || true
+  [ -n "$START" ] && [ -d "$START" ] || { START="$1"; MOVED=""; }
+}
 # rp <path>: the path with links resolved, whether or not it exists (GNU `realpath -m`; BSD realpath on macOS has no -m)
 rp() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
 # trust_dir <dir>: before every start, mark <dir> (its git root inside a repo) trusted in ~/.claude.json, so the new
@@ -127,8 +135,7 @@ resolve() {
     /*) p="$t" ;;
     */*) p="$PWD/$t" ;;
     *)
-      base=$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")
-      sib="$(normalize "$base/..")"
+      start_of "$PWD"; sib="$(normalize "$START/..")"
       if [ -d "$PWD/$t" ]; then p="$PWD/$t"
       elif [ -d "$sib/$t" ]; then p="$sib/$t"
       else echo "no such directory: $t (looked in $PWD, $sib)" >&2; exit 2
@@ -143,7 +150,7 @@ resolve() {
 
 list_agents() {
   local d f
-  local dirs=("$HOME/.claude/agents" "$PWD/.claude/agents" ${dir:+"$dir/.claude/agents"})
+  local dirs=("$HOME/.claude/agents" "$PWD/.claude/agents" ${start:+"$start/.claude/agents"} ${dir:+"$dir/.claude/agents"})
   [ -n "${RUN_AGENT_AGENTS_DIR:-}" ] && dirs=("$RUN_AGENT_AGENTS_DIR")   # tests: one fixed agents folder
   for d in "${dirs[@]}"; do
     [ -d "$d" ] || continue
@@ -236,7 +243,7 @@ from_agent() {
 # frontmatter `model:`, else settings.json "model", else sonnet. Printed so the user sees what a run defaults to.
 default_model() {
   local f m
-  local dirs=("$PWD/.claude/agents" ${dir:+"$dir/.claude/agents"} "$HOME/.claude/agents")
+  local dirs=("$PWD/.claude/agents" ${start:+"$start/.claude/agents"} ${dir:+"$dir/.claude/agents"} "$HOME/.claude/agents")
   [ -n "${RUN_AGENT_AGENTS_DIR:-}" ] && dirs=("$RUN_AGENT_AGENTS_DIR")   # tests: one fixed agents folder
   for f in "${dirs[@]/%//$1.md}"; do
     [ -f "$f" ] || continue
@@ -264,7 +271,7 @@ fire_waiting() {
   for id in $(python3 "$HERE/jobs.py" waiting "$socket" 2>/dev/null); do
     cwd=$(python3 "$HERE/jobs.py" get "$id" cwd); agent=$(python3 "$HERE/jobs.py" get "$id" agent)
     folder=$(python3 "$HERE/jobs.py" get "$id" folder); shown=$(python3 "$HERE/jobs.py" get "$id" shown)
-    [ -d "$cwd" ] || cwd="$PWD"
+    [ -d "$cwd" ] || { start_of "$PWD"; cwd="$START"; }
     cmd=(); while IFS= read -r -d '' _w; do cmd+=("$_w"); done < <(python3 "$HERE/jobs.py" argv "$id")   # no mapfile: macOS ships bash 3.2
     first="scheduled run #$id fired at $(python3 "$HERE/parse.py" --fmt "$(date +%s)") (was waiting: no pane): $shown"
     wrap=(bash -c 'printf "%s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$first" "${SHELL:-bash}" "$agent" "${cmd[@]}")
@@ -347,6 +354,10 @@ if [ "$have_dir" = 1 ]; then
   dir="$RESOLVED"
   [ "$RES_STATE" = exists ] || { echo "no such directory: $dir" >&2; exit 2; }
 fi
+# The start folder: a named --cwd as named, else startdir.py's rule from here. mv is the line ending when it moved.
+if [ -n "$dir" ]; then start="$dir"; mv=""
+else start_of "$PWD"; start="$START"; mv="${MOVED:+ $MOVED}"
+fi
 
 if ! list_agents | grep -xF -- "$agent" >/dev/null; then  # no -q: grep -q + pipefail trips on SIGPIPE
   { echo "unknown agent: $agent"; echo "valid agents:"; list_agents | awk '!seen[$0]++' | sed 's/^/  /'; } >&2
@@ -370,8 +381,20 @@ if [ "$handoff" = 1 ]; then
   relaunch=$(grep -m1 '^Relaunch: ' <<<"$sched" || true)
   [ -n "$relaunch" ] || relaunch="Relaunch: not scheduled — $(tail -n1 <<<"${sched:-no output from the scheduler}")$HINT"
   text=""; [ -t 0 ] || text=$(cat)
-  cd "${dir:-$PWD}"
-  in_git=0; top=$(git rev-parse --show-toplevel 2>/dev/null) && in_git=1 && cd "$top"
+  cd "$start"
+  # the note and the commit go in the start folder, never the git root above it. A start folder in no repo, or
+  # whose git root is ~/files or above (a stray `git init` there), gets a repo of its own first.
+  inited=""; nogit=""
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
+  if python3 "$HERE/startdir.py" --banned "$start"; then nogit=" ($(basename "$start") is never a commit target)"
+  elif [ -z "$top" ] || python3 "$HERE/startdir.py" --banned "$top"; then
+    if git init -q . 2>/dev/null; then
+      inited=" (new repo: git init in $(basename "$start"))"
+      # what a fresh repo's first commit must never take: the notes, secrets, installed dependencies
+      printf '%s\n' plans/ .env '.env.*' '!.env.example' node_modules/ .venv/ venv/ __pycache__/ >> .git/info/exclude
+    fi
+  fi
+  in_git=0; [ -z "$nogit" ] && git rev-parse --show-toplevel >/dev/null 2>&1 && in_git=1
   dirty=""
   [ "$in_git" = 1 ] && dirty=$(git status --porcelain -- . ':!plans' | cut -c4- | paste -sd, - | sed 's/,/, /g')
   mkdir -p plans
@@ -382,8 +405,8 @@ if [ "$handoff" = 1 ]; then
     echo "$relaunch"
   } >> plans/WORKER_NOTES.md
   echo "Note: plans/WORKER_NOTES.md"
-  if [ "$in_git" = 0 ]; then echo "Commit: no git"
-  elif [ -z "$dirty" ]; then echo "Commit: nothing to commit"
+  if [ "$in_git" = 0 ]; then echo "Commit: no git$nogit"
+  elif [ -z "$dirty" ]; then echo "Commit: nothing to commit$inited"
   else
     what=$(awk 'f && NF {sub(/^[-*] */,""); print; exit} /^In progress:/ {r=$0; sub(/^In progress: */,"",r); if (r!="") {print r; exit}; f=1}' <<<"$text")
     title="WIP: stopped at usage limit — ${what:-see WORKER_NOTES.md}"
@@ -391,7 +414,7 @@ if [ "$handoff" = 1 ]; then
     git commit -q -m "$title" -m "Handoff written by run-agent.sh --handoff; plans/WORKER_NOTES.md has Done / In progress / Next.
 
 Co-Authored-By: Claude <noreply@anthropic.com>"
-    echo "Commit: $(git rev-parse --short HEAD) $title"
+    echo "Commit: $(git rev-parse --short HEAD) $title$inited"
   fi
   echo "$relaunch"
   exit 0
@@ -424,9 +447,7 @@ while [ $i -lt ${#flags[@]} ]; do
   esac
   i=$((i+1))
 done
-if [ -n "$dir" ]; then folder=$(basename "$dir")
-else folder=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")")
-fi
+folder=$(basename "$start")
 model_default=""   # set when no --model was typed: the model the run gets anyway, shown as "(<model>, default)"
 [ -n "$model" ] || model_default=$(default_model "$agent")
 if [ "$has_name" = 0 ]; then
@@ -454,7 +475,7 @@ in_from_now() {  # "in 3h 12m"
 
 if [ "$dry" = 1 ]; then
   echo "command: $shown${model_default:+ ($model_default, default)}$ign"
-  echo "dir: ${dir:-$PWD}"
+  echo "dir: $start${mv:+ (you were in $PWD)}"
   if [ -n "$at" ]; then
     echo "run at: ${at_shown:-$(fmt "$at") (${at_text:-at $(fmt "$at")}, $(in_from_now "$at"))}"
     [ -n "$until_at" ] && echo "until: $(fmt "$until_at")"
@@ -499,33 +520,35 @@ if [ -n "$at" ]; then
   # ${x:+--flag "$x"} stayed one word there and the job lost its until time and its directory
   opt=(); [ -n "$until_at" ] && opt+=(--until "$until_at"); [ -n "${source:-}" ] && opt+=(--source "$source"); [ -n "$at_shown" ] && opt+=(--at-text-raw "$at_text")
   IFS=$'\t' read -r id jobfile < <(python3 "$HERE/jobs.py" write --run-at "$at" --at-text "$([ -n "$at_shown" ] && sed 's/^[^(]*(//; s/, in [^,]*)$//' <<<"$at_shown" || printf %s "$at_text")" --window "$window" \
-    ${opt[@]+"${opt[@]}"} --cwd "${dir:-$PWD}" --target "$target" --pane "$pane" --session "$session" --socket "$socket" \
+    ${opt[@]+"${opt[@]}"} --cwd "$start" --target "$target" --pane "$pane" --session "$session" --socket "$socket" \
     --server-pid "$server_pid" --from-agent "$([ -n "$caller_agent" ] && echo 1 || echo 0)" \
     --shown "$shown" --agent "$agent" --folder "$folder" --claude-bin "$(claude_bin)" --path "${PATH:-}" --home "$HOME" \
     --shell "${SHELL:-bash}" --model-default "$model_default" -- "${cmd[@]}")
   start_runner "$id" "$at"
-  echo "scheduled #$id: $shown${model_default:+ ($model_default, default)} at ${at_shown:-$(fmt "$at")${source:+ $source} ($at_text, $(in_from_now "$at"))}$ign"
+  echo "scheduled #$id: $shown${model_default:+ ($model_default, default)} at ${at_shown:-$(fmt "$at")${source:+ $source} ($at_text, $(in_from_now "$at"))}$ign$mv"
   [ "$need_tmux" = 1 ] && echo "Relaunch: $(fmt "$at") (job #$id)"
   exit 0
 fi
 
 if [ -z "${TMUX:-}" ] || [ -z "${TMUX_PANE:-}" ]; then
   echo "not inside tmux; run:"
+  [ -n "$mv" ] && shown="cd '${start//\'/\'\\\'\'}' && $shown"
   if [ "$agent" = worker ]; then echo "${shown/claude --agent worker/$WORKER_ENV claude --agent worker}"; else echo "$shown"; fi
   [ -z "$ignored" ] || echo "ignored: $ignored"
+  [ -z "$mv" ] || echo "${mv# }"
   exit 1
 fi
 
-wrap=(bash -c 'printf "running: %s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$shown$ign" "${SHELL:-bash}" "$agent" "${cmd[@]}")
+wrap=(bash -c 'printf "running: %s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$shown$ign$mv" "${SHELL:-bash}" "$agent" "${cmd[@]}")
 if [ -n "$target" ]; then
-  new=$(open_target "$target" "$TMUX_PANE" "${dir:-$PWD}" "$agent: $folder" "${wrap[@]}") || { echo "tmux could not open a $target" >&2; exit 2; }
+  new=$(open_target "$target" "$TMUX_PANE" "$start" "$agent: $folder" "${wrap[@]}") || { echo "tmux could not open a $target" >&2; exit 2; }
   where=$(tmux display -p -t "$new" '#{session_name}:#{window_index}.#{pane_index}' 2>/dev/null || echo "$new")
-  echo "opened $where ($new): $shown$ign"
+  echo "opened $where ($new): $shown$ign$mv"
   exit 0
 fi
-trust_dir "${dir:-$PWD}"
+trust_dir "$start"
 tm_guard respawn-pane "${TMUX%%,*}"
-echo "running: $shown$ign"
+echo "running: $shown$ign$mv"
 # Only this pane is touched. The wrapper runs claude with its arguments passed verbatim (no shell
 # re-evaluation), then keeps an interactive shell in the pane so it does not close.
-tmux respawn-pane -k -t "$TMUX_PANE" -c "${dir:-$PWD}" "${wrap[@]}"
+tmux respawn-pane -k -t "$TMUX_PANE" -c "$start" "${wrap[@]}"

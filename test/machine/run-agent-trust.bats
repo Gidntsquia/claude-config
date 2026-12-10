@@ -128,7 +128,7 @@ EOF
   no trusted "$T/repo"
   keys "'$S' planner 'x' 2> '$T/err'"
   claude_ran '^subenv='
-  fhas "$RA_OUT" "^pwd=$T/repo/sub\$"
+  fhas "$RA_OUT" "^pwd=$T/repo\$"
   assert_equal "$(cat "$T/at-start")" "True"
   trusted "$T/repo"
   assert_equal "$(cat "$T/err")" ""

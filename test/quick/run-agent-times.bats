@@ -67,7 +67,7 @@ EOF
 # in <dir> still a directory
 worker in sibling => {"dir":"$T/sibling","dir_state":"exists","dir_typed":"sibling","command":"claude --agent worker \".\" --name \"worker: sibling (sonnet)\"","run":"S worker . --cwd $T/sibling"}
 # dir + at 9pm
-worker in ../../sibling at 9pm => {"dir":"$T/sibling","dir_state":"exists","dir_typed":"../../sibling","command":"claude --agent worker \".\" --name \"worker: sibling (sonnet)\"","at":1792717200,"at_text":"at 9pm","at_shown":"9:00 PM ET (at 9pm, in 3h 0m)",$RESET,"run":"S worker . --cwd $T/sibling --at 1792717200 --at-text 'at 9pm'"}
+worker in ../sibling at 9pm => {"dir":"$T/sibling","dir_state":"exists","dir_typed":"../sibling","command":"claude --agent worker \".\" --name \"worker: sibling (sonnet)\"","at":1792717200,"at_text":"at 9pm","at_shown":"9:00 PM ET (at 9pm, in 3h 0m)",$RESET,"run":"S worker . --cwd $T/sibling --at 1792717200 --at-text 'at 9pm'"}
 # dry with model, effort, at
 worker fable low effort at 9pm dry => {$FLOW,"dry":1,"at":1792717200,"at_text":"at 9pm","at_shown":"9:00 PM ET (at 9pm, in 3h 0m)",$RESET,"run":"S worker . --at 1792717200 --at-text 'at 9pm' -- --model fable --effort low"}
 worker dry run => {"dry":1,$RESET}

@@ -7,7 +7,8 @@
 "Quick safety check" trust dialog never waits for a key in a pane nobody is watching. Stdlib only.
 
 The key is projects["<folder>"].hasTrustDialogAccepted in $CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json;
-<folder> is <dir>'s git root, or <dir> itself outside a repo (links resolved, as Claude Code sees its cwd).
+<folder> is <dir>'s git root, or <dir> itself outside a repo or when that root is ~/files or above (startdir.py:
+never a trust key); links resolved, as Claude Code sees its cwd.
 - Already true: the file is not touched.
 - Otherwise the whole file is rewritten with that one key added (every other key kept, same indent): written to a
   temp file beside it, then renamed over it. A config that is a link is written at the link's target, so the link
@@ -26,6 +27,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import startdir  # noqa: E402  (the start-folder rule: ~/files and above are never a trust key)
+
 
 def config_path():
     """the config file, links resolved: the rename replaces the file a link points at, never the link itself"""
@@ -34,11 +38,13 @@ def config_path():
 
 
 def project_key(d):
-    """<d>'s git root, else <d>; links resolved"""
+    """<d>'s git root, else <d> (also when the root is ~/files or above: startdir.banned); links resolved"""
     try:
         r = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
         top = r.stdout.strip() if r.returncode == 0 else ""
     except OSError:
+        top = ""
+    if top and startdir.banned(top):
         top = ""
     return os.path.realpath(top or d)
 

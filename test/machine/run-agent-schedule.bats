@@ -105,7 +105,7 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   wait_until 20 test -s "$T/jobs1.out"
   fhas "$T/sched.out" "^scheduled #1: $SHOWN at .* ET live (after window, in 0m)\$"
   assert_file_exist "$RUN_AGENT_HOME/jobs/1.json"
-  python3 -c "import json,sys; j=json.load(open(sys.argv[1])); assert j['run_at']==int(sys.argv[2]) and j['at_text']=='after window' and j['window']==1 and j['source']=='live' and j['pane'].startswith('%') and j['session']=='t' and j['argv'][:3]==['claude','--agent','worker'] and j['cwd']==sys.argv[3], j" "$RUN_AGENT_HOME/jobs/1.json" "$R" "$T/repo/sub"
+  python3 -c "import json,sys; j=json.load(open(sys.argv[1])); assert j['run_at']==int(sys.argv[2]) and j['at_text']=='after window' and j['window']==1 and j['source']=='live' and j['pane'].startswith('%') and j['session']=='t' and j['argv'][:3]==['claude','--agent','worker'] and j['cwd']==sys.argv[3], j" "$RUN_AGENT_HOME/jobs/1.json" "$R" "$T/repo"
   fhas "$T/jobs1.out" "^#1  $SHOWN  at .* ET live (after window, in 0m)  \[sleeping (pid [0-9]*)\]\$"
 }
 
@@ -170,7 +170,7 @@ window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   local R; R=$(( $(date +%s) + 3600 )); usage_at "$R"
   run ra --dry-run worker '.' --at "$R" --at-text 'in 1h' -- --model fable
   has "$output" "^command: $SHOWN\$"
-  has "$output" "^dir: $T/repo/sub\$"
+  has "$output" "^dir: $T/repo\$"
   has "$output" "^run at: .* ET (in 1h, in 1h 0m)\$"
   has "$output" "^usage reset: .* ET\$"
   no_jobs

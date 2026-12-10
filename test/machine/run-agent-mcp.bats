@@ -72,7 +72,7 @@ shell_back() { wait_until 15 ra_prompt t; }
   assert_equal "$by_tool" "$output"
   claude_ran '^subenv='
   assert_equal "$(cat "$T/tool.rec")" "$(cat "$RA_OUT")"
-  fhas "$RA_OUT" "^pwd=$T/repo/sub\$"
+  fhas "$RA_OUT" "^pwd=$T/repo\$"
   fhas "$RA_OUT" '^arg=planner$'
   fhas "$RA_OUT" '^arg=fetch it$'
 }

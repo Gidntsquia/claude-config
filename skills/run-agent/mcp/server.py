@@ -106,7 +106,12 @@ def run(agent: str, prompt: str = "", dir: str = "", model: str = "", effort: st
     would run. model = fable | opus | sonnet | haiku or a full id such as claude-opus-5-5 (passed unchanged);
     effort = low | medium | high | xhigh | max. Both reach claude as real --model/--effort flags, now and with `at`
     (the job stores them). Any other value is dropped: the run starts on the agent's default and the returned line
-    ends `ignored: effort "<v>" (started on <default>)`."""
+    ends `ignored: effort "<v>" (started on <default>)`.
+    Start folder, now and with `at` (the job stores it at booking): `dir` when given, used as named; else the
+    nearest folder at or above this session's folder that holds plans/ (from inside plans/, its parent), never
+    ~/files or above; else the git root, unless that is ~/files or ~; else this session's folder. The session is
+    named after that folder; when it is not this session's folder the returned line ends `started in <folder> (you
+    were in <this folder>)`, both relative to ~/files."""
     flags = (["--model", model] if model else []) + (["--effort", effort] if effort else [])
     if not at:
         args = [agent] + ([prompt] if prompt else []) + (["--cwd", dir] if dir else []) + (["--dry-run"] if dry else [])

@@ -125,13 +125,16 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   assert_equal "$(git -C "$H" log -1 --format=%s)" "WIP: stopped at usage limit — c"
 }
 
-# old: handoff: non-git dir -> Commit: no git
-@test "handoff outside a git repository writes the note and says there is no git" {
+# old: handoff: non-git dir -> Commit: no git. R2: a folder in no repo gets git init first, plans/ kept out
+@test "handoff outside a git repository runs git init there, writes the note and commits the work" {
   H="$T/nogit"; mkdir -p "$H"
+  echo work > "$H/app.txt"
   handoff 'Next: z\n' worker
   assert_success
-  assert_equal "$(line 2 "$output")" "Commit: no git"
+  has "$(line 2 "$output")" "^Commit: [0-9a-f]* WIP: stopped at usage limit .* (new repo: git init in nogit)\$"
   fhas "$H/plans/WORKER_NOTES.md" "^Next: z\$"
+  assert_equal "$(git -C "$H" rev-parse --show-toplevel)" "$H"
+  assert_equal "$(git -C "$H" show --name-only --format= HEAD)" "app.txt"
 }
 
 @test "a handoff keeps plans/ out of the commit even when git does not ignore it" {

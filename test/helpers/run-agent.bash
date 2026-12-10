@@ -43,7 +43,7 @@ ra_setup() {
     export PATH="$T/path:$PATH" LC_ALL=C.UTF-8
   fi
   git -C "$T/repo" init -q || return 1
-  cd "$T/repo/sub" || return 1
+  cd "$T/repo" || return 1   # the git root: a call from a subfolder starts here anyway (startdir.py)
 }
 
 # Kill everything this test started: the runners named in any job store under "$T" (each leads its own process
@@ -274,7 +274,7 @@ ra_tmux_setup() {
 }
 ra_server() {
   if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_env_sync || return 1; fi
-  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo/sub" "$PANE_ENV bash --norc --noprofile" >/dev/null 2>&1 || return 1
+  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" >/dev/null 2>&1 || return 1
   ra_ready t
 }
 ra_prompt() { TM capture-pane -p -t "$1" | grep -q '\$ *$'; }

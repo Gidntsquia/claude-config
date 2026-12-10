@@ -146,9 +146,19 @@ def run_line(d, here=False):
     return line
 
 
+def start_of(d):
+    """the folder the run starts in: the named dir, else the parse's start folder (startdir.py), else here"""
+    return d.get("dir") or d.get("start") or os.getcwd()
+
+
+def moved_note(d):
+    """` started in <folder> (you were in <here>)` when the start folder is not this one, else "" """
+    return " " + d["moved"] if d.get("moved") else ""
+
+
 def question(d):
     """(header, question, yes label): the step-5 confirmation text, unchanged from the old SKILL.md"""
-    where = tilde(d["dir"] or os.getcwd()) + (", will be created" if d.get("dir_state") == "missing" else "")
+    where = tilde(start_of(d)) + (", will be created" if d.get("dir_state") == "missing" else "")
     if d.get("at") != "":
         header, yes = "Schedule?", "Yes, schedule it"
         when = d["at_shown"] + (f" until {d['until_shown']}" if d.get("until_shown") else "")
@@ -160,9 +170,9 @@ def question(d):
         q += f"  model: {d['model_default']} (default; type fable/opus to change)"
     if d.get("corrections"):
         q += " (read: " + ", ".join(d["corrections"]) + ")"
-    if re.search(r"(^| )--continue( |$)", d.get("flags", "")) and d["dir"] and d["dir"] != os.getcwd():
-        q += f" (note: --continue resumes the latest session in {tilde(d['dir'])}, not this one)"
-    return header, q + "?" + ignored_note(d), yes
+    if re.search(r"(^| )--continue( |$)", d.get("flags", "")) and start_of(d) != os.getcwd():
+        q += f" (note: --continue resumes the latest session in {tilde(start_of(d))}, not this one)"
+    return header, q + "?" + ignored_note(d) + moved_note(d), yes
 
 
 def ignored_note(d):
@@ -173,7 +183,8 @@ def ignored_note(d):
 def dry_text(d):
     lines = [f"command: {d['command']}" + (f"  ({d['model_default']}, default)" if d.get("model_default") else "")
              + ignored_note(d),
-             f"dir: {tilde(d['dir'] or os.getcwd())}" + (" (will be created)" if d.get("dir_state") == "missing" else ""),
+             f"dir: {tilde(start_of(d))}" + (" (will be created)" if d.get("dir_state") == "missing" else "")
+             + (f" (you were in {tilde(os.getcwd())})" if d.get("moved") else ""),
              f"run at: {d['at_shown'] or 'now'}" + (f" until {d['until_shown']}" if d.get("until_shown") else "")]
     if d.get("target"):
         lines.append(f"opens in: a new {'pane' if d['target'] == 'split' else 'tmux window'}")
@@ -296,7 +307,7 @@ def decide_group(runs):
 def group_question(ds):
     items = []
     for d in ds:
-        where = tilde(d["dir"] or os.getcwd()) + (", will be created" if d.get("dir_state") == "missing" else "")
+        where = tilde(start_of(d)) + (", will be created" if d.get("dir_state") == "missing" else "")
         items.append(f"{d['command']} (in {where})")
     q = f"Start {len(ds)} sessions in one new tmux window, this one left as is: " + "; ".join(items) + "?"
     return "Run?", q, f"Yes, start all {len(ds)}"
@@ -603,11 +614,13 @@ def relaunch(raw):
     prompt = haiku_head() + step(raw, here)
     import uuid
     sid = str(uuid.uuid4())
+    # the confirm session itself opens here, in the caller's folder, so its --step reads folder words (`in ../x`)
+    # and the start folder exactly as this call did; the run it starts goes to the start folder (run-agent.sh)
     cwd = os.getcwd()
     if group:
         sname = f"run-agent: {d['agent']}"
     else:
-        sname = f"run-agent: {d['agent']} {os.path.basename(d['dir'] or cwd)}"
+        sname = f"run-agent: {d['agent']} {os.path.basename(start_of(d))}"
         if d.get("at_shown"):
             sname += " at " + d["at_shown"].split(" (")[0]
     cmd = ["env", f"RUN_AGENT_CONFIRM_ID={sid}", "claude", prompt, "--model", "haiku", "--effort", "low",
@@ -617,7 +630,7 @@ def relaunch(raw):
     wrap = ["bash", "-c", 'printf "%s\\n" "$1"; "${@:4}"; ' + cleanup + '; exec "$2"', "run-agent",
             f"/run-agent {raw}", os.environ.get("SHELL", "bash"), sid, *cmd]
     if target:
-        wname = d["agent"] if group else f"{d['agent']}: {os.path.basename(d['dir'] or cwd)}"
+        wname = d["agent"] if group else f"{d['agent']}: {os.path.basename(start_of(d))}"
         r = subprocess.run([S_REAL, "--open", "window", os.environ["TMUX_PANE"], cwd, wname, *wrap],
                            capture_output=True, text=True)
         if r.returncode != 0:

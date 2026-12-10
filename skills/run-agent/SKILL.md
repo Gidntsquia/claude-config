@@ -45,8 +45,18 @@ call on that tmux server opens it in a new window.
 usage-limit handoff; `S --next <agent> ["prompt"]` prints an agent's closing next step in two lines (short sentence,
 then the `/run-agent` line; no model/effort for any agent); `bin/run-agent` is the same skill as a shell command.)
 
+Start folder, on every path (the MCP `run` tool now and with `at`, `run-agent.sh`, `/run-agent` and its confirm step,
+`--handoff`, a waiting job's relaunch, a new window; `scripts/startdir.py`): a folder named in the call (`in <dir>`,
+`--cwd`, the tool's `dir`) as named; else the nearest folder at or above the caller's folder that holds `plans/` (from
+inside `plans/`, its parent), never `~/files` or above; else the git root, unless that is `~/files` or `~`; else the
+caller's folder. The session is named `<agent>: <that folder's name>`, a scheduled job stores the folder when it is
+booked, and a handoff writes its note and WIP commit there (`git init` first when it is in no repo, or its git root is
+`~/files` or `~`). When it is not the caller's folder, the confirm, `running:` and `scheduled #N:` lines end
+`started in <folder> (you were in <caller folder>)`, both relative to `~/files`.
+
 Before every start (now, scheduled, a new window, the confirm session) run-agent marks the start folder trusted in
-`~/.claude.json` (`hasTrustDialogAccepted` on its git root, or the folder outside a repo; `scripts/trust.py`), so the
+`~/.claude.json` (`hasTrustDialogAccepted` on its git root, or the folder outside a repo or when that root is `~/files`
+or above; `scripts/trust.py`), so the
 new session never waits at the "Quick safety check" trust dialog. When it cannot (no file, invalid JSON, the key gone
 after two writes) it prints `trust not saved: <folder>` on stderr and starts anyway.
 
