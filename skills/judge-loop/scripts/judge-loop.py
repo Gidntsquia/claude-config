@@ -836,7 +836,8 @@ def cmd_baseline(loop):
         if score == 0:
             line += "; " + confirm_pass(loop, st)
         write_faults(loop, st)
-        line += "; faults in plans/loop/faults.md"
+        if not st.get("passed"):
+            line += "; faults in plans/loop/faults.md"
     save(loop.state_path, st)
     return line
 
