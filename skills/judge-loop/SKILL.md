@@ -29,7 +29,7 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
 
 1. In judge mode, put the anchors in `plans/loop/anchors/` before anything is judged, because judges that pass a known-wrong result cannot be trusted with a real one:
    - `wrong-<name>`: one is the first attempt deliberately damaged, and one is an item off the subject;
-   - `ref-<name>`: one of the references, when the plan has references.
+   - `ref-<name>`: one of the references, when the plan has references and a reference is the same kind of thing as the result (a photo for a photo); leave it out when it is not, and `check` says `no reference anchor`.
    An anchor is a file, or a folder laid out like `$LOOP_OUT`.
 2. Run `judge-loop.py check`.
    - Judge mode: it passes when every judge fails each `wrong-*` anchor and no major is confirmed on a `ref-*` anchor. On a miss it names the anchor; tighten `plans/loop/judge_prompt.txt` (or `filter_prompt.txt`) and run `check` again. A clean check freezes both prompts: their hashes go on every results row, and a prompt changed later stops the loop until `check` is clean again and `baseline` has scored the kept best under it.

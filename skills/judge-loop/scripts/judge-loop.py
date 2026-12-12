@@ -682,8 +682,6 @@ def cmd_check(loop):
     refs = [a for a in found if a[1] == "ref"]
     if not wrong:
         raise Stop("check: no wrong-* anchor in plans/loop/anchors/ (a damaged first attempt and an off-subject item)")
-    if loop.sec["refs"] and not refs:
-        raise Stop("check: the plan has references but plans/loop/anchors/ has no ref-* anchor (one reference)")
     for name, _, items in found:
         for _, files in items:
             for _, f in files:
@@ -706,7 +704,8 @@ def cmd_check(loop):
     h = loop.hashes()
     save(loop.checked, dict(h, mode="judge", run=k, time=now_et()))
     return (f"check: clean, every judge failed {len(wrong)} wrong anchor{'s' if len(wrong) != 1 else ''}"
-            + (f" and confirmed no major on {len(refs)} reference anchor{'s' if len(refs) != 1 else ''}" if refs else "")
+            + (f" and confirmed no major on {len(refs)} reference anchor{'s' if len(refs) != 1 else ''}" if refs
+               else " (no reference anchor)" if loop.sec["refs"] else "")
             + f"; prompts frozen at {h['prompt']} and {h['filter']} (${cost:.2f})")
 
 

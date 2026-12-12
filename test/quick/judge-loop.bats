@@ -51,9 +51,10 @@ PY
   echo "a note" > ref.txt
   jl_commit start
   jl_step no-anchor "$JL" check
+  keep_logs refused
   jl_anchor wrong-damaged "MAJORS=2"
   jl_step no-ref-anchor "$JL" check
-  keep_logs refused
+  keep_logs no-ref
   jl_anchor wrong-offsubject "MAJORS=0"
   jl_anchor ref-photo "MAJORS=1"
   jl_step missed "$JL" check
@@ -183,12 +184,13 @@ PY
   assert_output --partial "run check first"
 }
 
-@test "check wants a wrong anchor, and a reference anchor when the plan has references" {
+@test "check wants a wrong anchor; a reference anchor is judged when there is one, and its absence is said" {
   jl_saw no-anchor
   assert_failure
   assert_output --partial "no wrong-* anchor in plans/loop/anchors/"
-  jl_saw no-ref-anchor
-  assert_failure
-  assert_output --partial "no ref-* anchor"
   assert_equal "$(wc -l < "$FAKE_CTL/refused-argv.log" | tr -d ' ')" 0
+  jl_saw no-ref-anchor
+  assert_success
+  assert_output --partial "check: clean"
+  assert_output --partial "no reference anchor"
 }
