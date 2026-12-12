@@ -160,12 +160,13 @@ labels() {
 # bats test_tags=feature:agent-prompts
 @test "every MCP tool an agent names is one its server offers" {
   local ref server tool file n=0
-  for ref in $(grep -ohE 'mcp__(run-agent|helper-wiki)__[a-z_]+' "${MD[@]}" | sort -u); do
+  for ref in $(grep -ohE 'mcp__(run-agent|helper-wiki|research-catalog)__[a-z_]+' "${MD[@]}" | sort -u); do
     server="${ref#mcp__}"
     server="${server%%__*}"
     tool="${ref##*__}"
     case "$server" in
       run-agent) file="$REPO/skills/run-agent/mcp/server.py" ;;
+      research-catalog) file="$REPO/planner-mcp/server.py" ;;
       *) file="$REPO/helper-mcp/server.py" ;;
     esac
     run python3 -I "$REPO/test/fixtures/agent-prompts/mcp_tools.py" "$file"
@@ -174,7 +175,56 @@ labels() {
     printf '%s\n' "$output" | grep -qx -- "$tool"
     n=$((n + 1))
   done
-  test "$n" -ge 6
+  test "$n" -ge 7
+}
+
+# bats test_tags=feature:agent-prompts
+@test "the planner's pick server path leads from its own file to the server, and no skill carries the pick" {
+  local rel
+  rel="$(grep -oE '/\.\./[A-Za-z0-9_./-]+server\.py' "$REPO/agents/planner.md")"
+  assert_equal "$rel" "/../planner-mcp/server.py"
+  [ -e "$REPO/agents$rel" ]
+  test -x "$REPO/planner-mcp/server.py"
+  # the pick is a tool of planner sessions only: a skill of that name would be listed in every session
+  [ ! -e "$REPO/skills/research-catalog" ]
+  field "$REPO/agents/planner.md" tools | tr -d ' ' | tr ',' '\n' | grep -qx 'mcp__research-catalog__\*'
+}
+
+# bats test_tags=feature:agent-prompts
+@test "the planner names no agent-style file: earlier practices reach it through the pick" {
+  run grep -niE 'agent-style|agent definition' "$REPO/agents/planner.md" "$REPO/agents/researcher.md"
+  assert_failure
+}
+
+# bats test_tags=feature:agent-prompts
+@test "a pick for a kind of thing returns the earlier research that holds its practices" {
+  # No real claude: a stand-in answers with the catalog lines that share a word with the request, as each picking
+  # call would, so the test follows the request through the catalog to the returned paths and starts no model.
+  local root="$BATS_TEST_TMPDIR/files" bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$HOME/.claude" "$bin" "$root/one/plans/research" "$root/two/plans/research"
+  printf '{"projects": "%s"}\n' "$root" > "$HOME/.claude/claude-config.json"
+  printf '# Practices for a widget report\nAnswers: which practices a widget report follows\n' \
+    > "$root/one/plans/research/widget-report-practices.md"
+  printf '# Ferry timetables\nAnswers: when the ferry leaves\n' > "$root/two/plans/research/ferry.md"
+  cat > "$bin/claude" <<'FAKE'
+#!/usr/bin/env python3
+import json, re, sys
+prompt = sys.stdin.read()
+words = set(re.findall(r"[a-z]+", prompt.rsplit("Request: ", 1)[1].lower()))
+lines = prompt.split("<catalog>\n")[1].split("</catalog>")[0].splitlines()
+hit = [l.split("\t")[0] for l in lines if words & set(re.findall(r"[a-z]+", l.split("\t", 1)[1].lower()))]
+print(json.dumps({"type": "result", "is_error": False, "result": "\n".join(hit)}))
+FAKE
+  chmod +x "$bin/claude"
+  PATH="$bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "widget report"
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | sed -n 1p)" \
+    "$root/one/plans/research/widget-report-practices.md	which practices a widget report follows"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "^$root/")" 1
+  # a kind nothing earlier covers: the sentence planner.md's "Research" section tells the planner to act on
+  PATH="$bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "zeppelin"
+  assert_failure
+  [[ "$output" == "No pick was made: "* ]]
 }
 
 # bats test_tags=feature:agent-prompts
