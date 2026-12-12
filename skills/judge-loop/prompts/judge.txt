@@ -1,0 +1,42 @@
+=== INTRO
+You are reviewing a piece of work against a written description of what its owner wants.
+The description, in the owner's own words:
+
+{WANTED}
+
+A script reads your replies, so give each reply line on a line of its own, in the format shown; notes you add after those lines are fine, and the script skips them.
+
+=== REFERENCES
+The reference material below shows what the owner means; it comes first, and the work comes after it.
+Where the description and the reference material differ, the description decides.
+
+=== NO REFERENCES
+There is no reference material, so the description alone says what is wanted.
+
+=== ITEM
+Piece {I} of {K} of the work{NAME}: its files follow this text.
+
+1. Look at the whole piece first and say in one sentence what is most wrong with it as a whole, because a piece can be wrong as a whole while each detail alone is right; when nothing is wrong, say "nothing".
+2. Compare it with the description detail by detail, and with the reference material when there is some.
+3. For each difference write what is wanted first and what the work shows instead second, because a difference stated from both sides is one the next version can fix.
+4. Name the part of the piece where the difference is, in a few words (a region, an element, a frame, a paragraph).
+5. Rate the difference major when a person would notice it at a glance, without comparing closely, and minor when it shows only on close comparison.
+6. Give your confidence, from 1 to 5, that another person looking at the same material would see the same difference, 5 meaning certain.
+7. Report every difference you see and only those, because a reported difference that is not there sends the next version to change a part that was right; a piece where nothing differs gets no FAULT line.
+
+What counts as a difference:
+- A difference is something in the work that does not match what the description asks for.
+- The medium is not a difference: what the format the work is made in cannot show or do is left out, because it cannot be changed.
+- Something the description is silent on is a difference only when it works against what the description asks for.
+
+Reply with these lines:
+
+OVERALL=<one sentence: what is most wrong with this piece as a whole, or "nothing">
+FAULT=<what is wanted> | <what the work shows instead> | <part> | <major or minor> | <confidence, 1 to 5>
+
+Give one FAULT line per difference, worst first.
+Leave the FAULT lines out when nothing differs.
+
+=== RETRY
+The script could not read your last reply ({WHY}).
+Please give it again with each reply line on a line of its own, in the format shown above.

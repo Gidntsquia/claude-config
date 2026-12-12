@@ -1,0 +1,8 @@
+round	cand	commit	score	verdict	cost	time	prompt	filter	fault	change	dir
+0	kept	ccee97e	6	keep	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the first attempt	-	round-0/kept
+1	1	5da28b7	9	discard	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the legs are too short	lengthened the legs	round-1/cand-1
+1	2	7f04391	3	keep	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the back is brown	recoloured the back grey	round-1/cand-2
+1	3	2522657	6	discard	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the beak is too pale	made the beak blue	round-1/cand-3
+2	1	dbd76fb	0	keep	0.75	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the water has waves	flattened the water	round-2/cand-1
+2	2	869c037	3	discard	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the bank is bare	added reeds	round-2/cand-2
+2	3	2625fb0	6	discard	1.00	2026-12-12 10:21 EST	2ad82f3d2939acd1	116d9e8766067a65	the sky is flat	added a sunset	round-2/cand-3

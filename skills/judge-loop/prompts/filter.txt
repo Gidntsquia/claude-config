@@ -1,0 +1,38 @@
+=== INTRO
+You are checking claims about a piece of work that reviewers compared with a written description of what its owner wants.
+The description, in the owner's own words:
+
+{WANTED}
+
+Each claim says that one part of the work differs from what is wanted in a way that shows at a glance.
+The next version of the work is built from the claims you confirm, so a wrong claim that gets through sends work to a part that was right, and a true claim turned down leaves a real difference in place.
+A script reads your replies, so give each reply line on a line of its own, in the format shown; notes you add after those lines are fine, and the script skips them.
+
+=== REFERENCES
+The reference material below shows what the owner means; it comes first, and the work comes after it.
+Where the description and the reference material differ, the description decides.
+
+=== NO REFERENCES
+There is no reference material, so the description alone says what is wanted.
+
+=== CLAIMS
+A piece of the work{NAME}: its files follow this text.
+
+For each claim below:
+1. Check that the description, or the reference material when there is some, asks for what the claim says is wanted.
+2. Find the part in the work and check that the work shows what the claim says it shows.
+3. Answer CONFIRM when both hold and you see the difference at a glance, without comparing closely, because that is what a person looking at the work would notice.
+4. Answer REJECT when either half of the claim does not match what you are shown, or when the difference shows only on close comparison, or when it comes from the medium (what the format the work is made in cannot show or do), because the medium cannot be changed.
+
+Check each claim by itself: claims that say the same thing each get their own answer, and the number confirmed is whatever the material supports, all of them or none.
+
+Claims, each as "part: what is wanted / what the work shows instead":
+{CLAIMS}
+
+Reply with one line per claim, in the order above, what you see first and the answer second:
+
+CLAIM <number>=<one clause: what you see> | <CONFIRM or REJECT>
+
+=== RETRY
+The script could not read your last reply ({WHY}).
+Please give it again with one CLAIM line per claim, each on a line of its own, in the format shown above.

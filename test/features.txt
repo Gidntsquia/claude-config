@@ -28,3 +28,4 @@ doc-skills | write-readme, write-report and review-skill instructions | skills/w
 context-trims | context trims survive the settings merge | settings.json bin/merge-settings.py
 test-runner | test/run: tiers, lint, feature list | test/run test/lib/ test/features.txt test/helpers/test-run.bash bin/release/
 autopilot | unattended workflow: director, orchestrator, builders, checkers, judge and their script | skills/autopilot/ agents/director.md agents/orchestrator.md agents/direction-setter.md agents/builder.md agents/checker.md agents/judge.md
+judge-loop | worker/judge converging loop: check, baseline, candidates, rounds, page (hidden skill) | skills/judge-loop/ test/fixtures/judge-loop/

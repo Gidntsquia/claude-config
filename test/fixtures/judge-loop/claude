@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Stand-in `claude -p --input-format stream-json` for the judge-loop tests: one `result` line per user message.
+
+What it answers is set by tokens in the text it is sent (the judged files are sent inline, so a test writes the
+tokens into the file its Capture command copies):
+  MAJORS=<n>          a judge reply with n major FAULT lines
+  MINORS=<n>          plus n minor ones
+  REJECT=<m>          the first m majors carry the word "doubtful", which the second pass answers REJECT
+  SEQ=<name>:a,b,c    the number of majors for this file's 1st, 2nd, 3rd ... judge reply (the last repeats)
+  GARBLE              a judge's first reply is unreadable; the reply to the retry is good
+A message that holds "CLAIM <number>=" is the second pass: one CLAIM line per numbered claim, CONFIRM unless the
+claim says "doubtful". Under $FAKE_CTL it appends its command line and folder to argv.log and every message's
+text and picture count to msgs.jsonl.
+"""
+import fcntl
+import json
+import os
+import re
+import sys
+
+CTL = os.environ["FAKE_CTL"]
+
+
+def log(name, rec):
+    with open(os.path.join(CTL, name), "a", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.write(json.dumps(rec) + "\n")
+
+
+def seq(name, values):
+    """The next value of a named sequence, counted across every stand-in process."""
+    path = os.path.join(CTL, f"seq-{name}")
+    with open(path, "a+", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        i = int(f.read() or 0)
+        f.seek(0)
+        f.truncate()
+        f.write(str(i + 1))
+    return values[min(i, len(values) - 1)]
+
+
+def judge(text, state):
+    if "GARBLE" in text and not state.get("garbled"):
+        state["garbled"] = True
+        state["last"] = text
+        return "I looked at everything and it seems fine to me."
+    if "could not read your last reply" in text:
+        text = state["last"]
+    state["last"] = text
+    majors = sum(int(n) for n in re.findall(r"MAJORS=(\d+)", text))
+    for name, values in re.findall(r"SEQ=(\w+):([\d,]+)", text):
+        majors += seq(name, [int(v) for v in values.split(",")])
+    minors = sum(int(n) for n in re.findall(r"MINORS=(\d+)", text))
+    reject = sum(int(n) for n in re.findall(r"REJECT=(\d+)", text))
+    out = ["OVERALL=" + ("nothing" if majors + minors == 0 else "the whole reads wrong")]
+    for i in range(1, majors + 1):
+        doubt = "doubtful " if i <= reject else ""
+        out.append(f"FAULT={doubt}wanted thing {i} | shown thing {i} | part {i} | major | 4")
+    for i in range(1, minors + 1):
+        out.append(f"FAULT=wanted small {i} | shown small {i} | edge {i} | minor | 2")
+    return "\n".join(out)
+
+
+def second_pass(text):
+    out = []
+    block = text.split("Reply with one line per claim")[0]
+    for m in re.finditer(r"(?m)^(\d+)\. (.*)$", block):
+        verdict = "REJECT" if "doubtful" in m.group(2) else "CONFIRM"
+        out.append(f"CLAIM {m.group(1)}=what I see | {verdict}")
+    return "\n".join(out)
+
+
+def main():
+    log("argv.log", {"argv": sys.argv[1:], "cwd": os.getcwd()})
+    state = {}
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        content = json.loads(line)["message"]["content"]
+        text = "\n".join(c["text"] for c in content if c["type"] == "text")
+        images = sum(1 for c in content if c["type"] == "image")
+        log("msgs.jsonl", {"text": text, "images": images})
+        reply = second_pass(text) if re.search(r"CLAIM <number>=", text) or state.get("filter") else judge(text, state)
+        if re.search(r"CLAIM <number>=", text):
+            state["filter"] = True
+        print(json.dumps({"type": "result", "is_error": False, "result": reply, "total_cost_usd": 0.25}), flush=True)
+
+
+main()
