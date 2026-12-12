@@ -1040,12 +1040,19 @@ def esc(x):
 
 
 def show_files(loop, files):
-    """Files as the page shows them: a picture by its path from the page, anything else as its text."""
+    """Files as the page shows them: a picture built in as a data: URI, so the page alone still shows it;
+    anything else as its text."""
+    import base64
     out = []
     for label, path in files:
         out.append(f'<div class="name">{esc(label)}</div>')
-        if os.path.splitext(path)[1].lower() in IMAGES:
-            out.append(f'<img src="{esc(loop.rel(path))}" alt="{esc(label)}">')
+        kind = IMAGES.get(os.path.splitext(path)[1].lower())
+        if kind:
+            try:
+                data = base64.b64encode(open(path, "rb").read()).decode()
+                out.append(f'<img src="data:{kind};base64,{data}" alt="{esc(label)}">')
+            except OSError:
+                out.append("<pre>(file is gone)</pre>")
         else:
             try:
                 body = open(path, encoding="utf-8", errors="replace").read()[:20000]

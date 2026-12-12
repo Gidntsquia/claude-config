@@ -48,6 +48,21 @@ setup() { jl_setup; }
   refute_output --partial "the reference heron"
 }
 
+@test "page builds pictures in as data: URIs, so the page alone still shows them" {
+  jl_recorded
+  local png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
+  rm plans/loop/round-2/cand-1/out/art.txt
+  printf '%s' "$png" | base64 -d > plans/loop/round-2/cand-1/out/art.png
+  printf '%s' "$png" | base64 -d > ref.png
+  sed -i.bak 's/^References: .*/References: ref.png/' plans/PLAN.md
+  run "$JL" page
+  assert_success
+  run cat plans/loop/page.html
+  assert_output --partial "<img src=\"data:image/png;base64,$png\" alt=\"art.png\">"
+  assert_output --partial "<img src=\"data:image/png;base64,$png\" alt=\"reference 1\">"
+  refute_output --regexp '<img src="[^d]'
+}
+
 @test "the skill is hidden from the model and says the order: check, baseline, rounds" {
   local f="$REPO/skills/judge-loop/SKILL.md" c
   run sed -n '1,/^---$/p;2,/^---$/p' "$f"

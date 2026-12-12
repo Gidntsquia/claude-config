@@ -39,7 +39,7 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
    1. Read `plans/loop/faults.md` (the judges' confirmed faults of the kept best) and, after `judge-loop.py history`, `plans/loop/history.md`; pick the fault to work on, and leave a change that a `discard` row already tried.
    2. Build one change in the working tree and run `judge-loop.py cand K "<the fault worked on>" "<the change>"` for K = 1, 2, 3. Make one change per candidate, because a candidate with two changes cannot say which one moved the score. `cand` commits the tree on branch `loop/r<N>-c<K>`, runs `Capture:` and puts the working tree back on the kept best, so the next candidate starts from it.
    3. Run `judge-loop.py round`. It scores the three, and the lowest is kept only when its score is below the kept best's and `Guard:` exits 0 on it; otherwise all three are discarded and git stays on the kept best.
-5. Run `judge-loop.py page` after a round, when the loop ends, and whenever the user asks how it is going; it writes `plans/loop/page.html` for a person to read.
+5. Run `judge-loop.py page` after a round, when the loop ends, and whenever the user asks how it is going; it writes `plans/loop/page.html` for a person to read, with every picture built in, so the page alone can be copied or sent.
 
 `judge-loop.py status` prints the round, the kept best and the time used.
 
