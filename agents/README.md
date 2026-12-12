@@ -4,6 +4,7 @@ One markdown file per agent (`claude --agent <name>`); `USAGE.txt` has the hand-
 
 - `planner.md`, `worker.md`, `evaluator.md`, `helper.md`: the plan loop (see `USAGE.txt`).
   - worker: at the usage limit it schedules its own relaunch via `/run-agent` (after the window resets), writes a `## Stopped at usage limit` handoff section in `plans/WORKER_NOTES.md`, commits its changes to tracked files (new files stay uncommitted and are named; no `git init`: the worker makes the repo and its `.gitignore` at its start), and stops; the relaunch reads that section first.
+  - judged loop: when the planner's plan has a `## Judged loop` section (the user set its time limit), the worker improves the result in rounds with `../skills/judge-loop/scripts/judge-loop.py` until it passes or the limit ends it; how: `../skills/judge-loop/SKILL.md`.
 - `director.md`, `orchestrator.md`, `builder.md`, `checker.md`, `judge.md`: the unattended workflow, separate from the
   plan loop (see `USAGE.txt`). The director is the one session that asks; the other four have no AskUserQuestion. Their
   script is `../skills/autopilot/scripts/autopilot.sh`; a run's files are in the project's `plans/auto/<run-id>/`.

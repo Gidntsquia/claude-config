@@ -28,6 +28,12 @@ claude --agent assistant   # runs your tmux sessions: status, launch, send, clos
                            # lives in assistant/ (not agents/): starts only in a project whose
                            # .claude/agents/assistant.md links to <clone>/assistant/assistant.md
 
+A judged loop inside the plan loop: when the result is judged by eye or by one number, the planner asks for a time
+limit (its menu gives the cost per round) and writes a "## Judged loop" section into plans/PLAN.md. The worker then
+runs ~/.claude/skills/judge-loop/scripts/judge-loop.py (check | baseline | cand | round | history | status | page):
+3 candidates a round, fresh judges or the metric score them, the lowest is kept only when it beats the kept best,
+and only a pass or the time limit ends the loop. Its files are in plans/loop/; page.html shows every round.
+
 The unattended workflow (separate from the plan loop; its files are in plans/auto/<run-id>/, not plans/PLAN.md):
 
 claude --agent director    # the one session that asks: menus until every criterion is a command or a screen

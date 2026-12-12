@@ -201,8 +201,8 @@ labels() {
   # No real claude: a stand-in answers with the catalog lines that share a word with the request, as each picking
   # call would, so the test follows the request through the catalog to the returned paths and starts no model.
   local root="$BATS_TEST_TMPDIR/files" bin="$BATS_TEST_TMPDIR/bin"
-  mkdir -p "$HOME/.claude" "$bin" "$root/one/plans/research" "$root/two/plans/research"
-  printf '{"projects": "%s"}\n' "$root" > "$HOME/.claude/claude-config.json"
+  mkdir -p "$TEST_HOME/.claude" "$bin" "$root/one/plans/research" "$root/two/plans/research"
+  printf '{"projects": "%s"}\n' "$root" > "$TEST_HOME/.claude/claude-config.json"
   printf '# Practices for a widget report\nAnswers: which practices a widget report follows\n' \
     > "$root/one/plans/research/widget-report-practices.md"
   printf '# Ferry timetables\nAnswers: when the ferry leaves\n' > "$root/two/plans/research/ferry.md"
@@ -224,7 +224,7 @@ FAKE
   # a kind nothing earlier covers: the sentence planner.md's "Research" section tells the planner to act on
   PATH="$bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "zeppelin"
   assert_failure
-  [[ "$output" == "No pick was made: "* ]]
+  assert_output --regexp "^No pick was made: "
 }
 
 # bats test_tags=feature:agent-prompts

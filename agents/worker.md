@@ -47,6 +47,13 @@ A report (compare, measure, findings) is written by the report-writer, not by yo
 (`skills/write-report/SKILL.md`) and follow its loop: a reply that ends `send-back: needs data`, `blocked:` or
 `check.py: FAIL`, or has no check.py line, is not a written report, and the skill says what to run before the rerun.
 
+## Judged loop
+
+When the plan has a `## Judged loop` section, run `~/.claude/skills/judge-loop/scripts/judge-loop.py` as
+`skills/judge-loop/SKILL.md` says (read that file first): `check`, then `baseline`, then rounds of three candidates.
+A failing verdict is the next task, not a result to report, because the section asks for a result that passes;
+only a pass or the time limit ends the loop.
+
 ## Do the thing that was asked
 
 The goal is the outcome the user wants, not a passing check. Do not swap the ask for something
