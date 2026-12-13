@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A stand-in for `claude --agent worker "<prompt>"`: does what the phased-plan skill's Worker section says with no
-model, then hands off the way mcp__run-agent__next(run=true) does (`run-agent.sh --relaunch '<line>'`)."""
+model, then hands off the way mcp__run-agent__next(run=true) does (`run-agent.sh --next <agent> "<prompt>" --run`)."""
 import os, re, subprocess, sys
 T = os.environ["E2E_DIR"]; PLAN_PY = os.environ["E2E_PLAN_PY"]; S = os.environ["E2E_S"]
 argv = sys.argv[1:]
@@ -14,10 +14,10 @@ def plan(*a):
     return p.returncode, p.stdout
 log(f"start {agent} {prompt!r} pid={os.getpid()} env_sub={os.environ.get('CLAUDE_CODE_SUBAGENT_MODEL','')}")
 def hand_off(agent, prompt):
-    """what mcp__run-agent__next does with run true: run-agent.sh --relaunch from this agent's process"""
+    """what mcp__run-agent__next does with run true (the server sets RUN_AGENT_FROM from this agent's --agent)"""
     os.environ["RUN_AGENT_FROM"] = os.environ.get("E2E_AGENT", agent)
-    r = subprocess.run([S, "--relaunch", f'{agent} "{prompt}"'], capture_output=True, text=True)
-    log(f"relaunch rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr.strip()[-300:]!r}")
+    r = subprocess.run([S, "--next", agent, prompt, "--run"], capture_output=True, text=True)
+    log(f"next rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr.strip()[-300:]!r}")
 os.environ["E2E_AGENT"] = agent
 m = re.match(r"^phase (\d+)$", prompt)
 if agent == "evaluator" and m:
@@ -27,7 +27,13 @@ if agent == "evaluator" and m:
     with open(os.path.join("plans", "EVAL.md"), "w") as f:
         f.write(f"# Eval — x\nVerdict: continue\nPhase: {m.group(1)}, checkpoint passed {stamp} ET\n")
     log(f"look at phase {m.group(1)}: continue")
-    hand_off("worker", ".")
+    rc, out = plan("status")   # the Evaluator section: after continue, hand off to the phase status names
+    nxt = out.strip().splitlines()[-1]
+    k = re.match(r"^next: phase (\d+)$", nxt)
+    if k:
+        hand_off("worker", f"phase {k.group(1)}")
+    else:
+        log(f"stop: {nxt}")
     sys.exit(0)
 if agent != "worker":
     log(f"stop at {agent} {prompt!r}"); sys.exit(0)

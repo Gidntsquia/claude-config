@@ -734,7 +734,37 @@ def next_sentence(agent, prompt, caller):
     return f"Next, start the {agent} agent here:"
 
 
+# the detached start behind `--next ... --run`: waits so the caller's tool call returns first, then relaunches; a failed
+# start is written to the log and shown in the pane that stays, instead of vanishing
+NEXT_RUN = ('sleep "${RUN_AGENT_NEXT_DELAY:-2}"; printf "%s next: %s\\n" "$(date "+%F %T")" "$1" >>"$2"; '
+            '"$0" --relaunch "$1" >>"$2" 2>&1 || { echo "exit $?" >>"$2"; '
+            'tmux display-message -t "$3" "run-agent could not start $1; see $2" 2>/dev/null; }')
+
+
+def start_next(raw):
+    """`--next <agent> [prompt] --run`: start that run in the calling tmux pane 2 s from now, detached, so this call
+    (the MCP tool or the Bash fallback) returns before the pane is replaced. One line on what happens."""
+    env = dict(os.environ)
+    for k, v in claude_environ().items():
+        if k in ("TMUX", "TMUX_PANE") and v and not env.get(k):
+            env[k] = v
+    if not (env.get("TMUX") and env.get("TMUX_PANE")):
+        print("did not start: the calling session is not inside tmux"); return 0
+    who = from_agent()
+    if who and not env.get("RUN_AGENT_FROM"):
+        env["RUN_AGENT_FROM"] = who  # the detached start outlives this process, so its parent claude is gone by then
+    home = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")
+    os.makedirs(os.path.join(home, "logs"), exist_ok=True)
+    log = os.path.join(home, "logs", "next.log")
+    subprocess.Popen(["bash", "-c", NEXT_RUN, S_REAL, raw, log, env["TMUX_PANE"]], env=env, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    print(f"running in 2 s: /run-agent {raw} (pane {env['TMUX_PANE']} is replaced; a failed start is logged in {log})")
+    return 0
+
+
 def next_line(args):
+    run = "--run" in args
+    args = [a for a in args if a != "--run"]
     agent = args[0] if args else "worker"
     prompt = args[1] if len(args) > 1 else NEXT_PROMPT.get(agent, "")
     argv = claude_argv()
@@ -749,7 +779,7 @@ def next_line(args):
     if agent == "worker":  # usage-guard R15: the caps run-agent.sh forces (WORKER_ENV there), kept when it is bypassed
         plain = WORKER_ENV.split() + plain
     print("Without run-agent: " + " ".join(plain))
-    return 0
+    return start_next(" ".join(words[1:])) if run else 0
 
 
 def hook():

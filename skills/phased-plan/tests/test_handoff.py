@@ -1,7 +1,7 @@
 # feature:phased-plans
 """Each phase is built by a fresh worker session that run-agent starts: the hand-off chain run for real in a private
 tmux server, with a stand-in `claude` (fixtures/fake_claude.py) that follows the Worker section's steps with no model
-and hands off as `mcp__run-agent__next` with run true does (`run-agent.sh --relaunch 'worker "phase <n>"'`).
+and hands off as `mcp__run-agent__next` with run true does (`run-agent.sh --next worker "phase <n>" --run`).
 What this cannot show: that a real model follows the skill. That is checked by running it.
 Run: uv run pytest skills/phased-plan/tests"""
 import os
@@ -68,6 +68,7 @@ def chain():
             time.sleep(0.25)
         return log.read_text(encoding="utf-8") if log.is_file() else ""
 
+    start.env, start.sock = env, sock
     yield start, t, proj
     subprocess.run(["tmux", "-S", str(sock), "kill-server"], env=env, capture_output=True)
     shutil.rmtree(t, ignore_errors=True)
@@ -107,7 +108,34 @@ def test_after_a_look_says_continue_the_evaluator_starts_the_next_phase_s_worker
     log = start(agent="evaluator", prompt="phase 1")   # the user starts the look they chose
     assert "look at phase 1: continue" in log
     starts = re.findall(r"^start worker '([^']*)' pid=(\d+)", log, re.M)
-    assert [s[0] for s in starts] == ["phase 1", ".", "phase 3"], log
+    assert [s[0] for s in starts] == ["phase 1", "phase 2", "phase 3"], log
     assert len({s[1] for s in starts}) == 3, "each phase must be its own process"
     assert log.rstrip().endswith('stop: next: evaluator "."'), log
     assert all((t / f"built-{n}").is_file() for n in (1, 2, 3))
+
+
+def test_outside_tmux_the_run_is_not_started_and_the_lines_are_how_the_user_starts_it(chain):
+    start, t, proj = chain
+    r = subprocess.run([str(S), "--next", "worker", "phase 2", "--run"], capture_output=True, text=True,
+                       env=start.env, cwd=proj)
+    lines = r.stdout.strip().splitlines()
+    assert r.returncode == 0 and lines[1] == '/run-agent worker "phase 2"', r.stdout + r.stderr
+    assert lines[-1] == "did not start: the calling session is not inside tmux"
+
+
+def test_a_start_that_fails_after_the_call_returned_is_logged_and_the_pane_stays(chain):
+    start, t, proj = chain
+    subprocess.run(["tmux", "-S", str(start.sock), "new-session", "-d", "-x", "200", "-y", "50", "-c", str(proj),
+                    f"RUN_AGENT_FROM=worker {S} --next nosuch x --run > {t / 'out.txt'}; sleep 30"],
+                   env=start.env, check=True)
+    log = t / "home" / "logs" / "next.log"
+    for _ in range(60):
+        if log.is_file() and "exit " in log.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.25)
+    text = log.read_text(encoding="utf-8")
+    assert "next: nosuch" in text and "unknown agent: nosuch" in text and "exit 2" in text, text
+    assert "running in 2 s: /run-agent nosuch" in (t / "out.txt").read_text(encoding="utf-8")
+    panes = subprocess.run(["tmux", "-S", str(start.sock), "list-panes", "-a", "-F", "#{pane_start_command}"],
+                           env=start.env, capture_output=True, text=True).stdout
+    assert "--next nosuch x --run" in panes, "the pane that asked keeps running when the start fails: " + panes

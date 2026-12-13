@@ -49,9 +49,12 @@ def test_the_skill_is_named_after_its_folder_and_says_when_to_load_it():
 def test_the_planner_worker_and_evaluator_each_send_a_phased_plan_to_the_skill():
     for name, path in AGENTS.items():
         text = flat(path)
-        assert "`skills/phased-plan/SKILL.md`" in text, f"{name} does not name the skill's file"
+        # the worker reads only its own steps, so a fresh session per phase loads less
+        own = "worker-steps.md" if name == "worker" else "SKILL.md"
+        assert f"`skills/phased-plan/{own}`" in text, f"{name} does not name the skill's file"
+        assert (SKILL / own).is_file()
         section_name = {"planner": "Planner", "worker": "Worker", "evaluator": "Evaluator"}[name]
-        assert f"its {section_name} section" in text, f"{name} is not sent to the skill's {section_name} section"
+        assert f"{section_name} section" in text, f"{name} is not sent to the skill's {section_name} section"
         assert f"## {section_name}" in SKILL_MD.read_text(encoding="utf-8")
 
 
@@ -69,7 +72,7 @@ def test_every_plan_py_command_the_skill_and_agents_name_is_one_plan_py_offers()
     offered = {a or b for a, b in offered}
     assert offered == {"check", "status", "brief", "record"}
     named = set()
-    for f in [SKILL_MD, *AGENTS.values()]:
+    for f in [SKILL_MD, SKILL / "worker-steps.md", *AGENTS.values()]:
         named |= set(re.findall(r"plan\.py ([a-z]+)", f.read_text(encoding="utf-8")))
     assert named, "nothing names a plan.py command"
     assert named <= offered, f"named but not offered: {named - offered}"
@@ -96,14 +99,14 @@ def test_every_next_step_status_prints_is_one_the_skill_says_what_to_do_with():
         'phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again',
         'planner "Replan based on plans/EVAL.md"', 'planner "phase <n>"',
     ])
-    worker = section(SKILL_MD.read_text(encoding="utf-8"), "Worker")
-    flat_worker = re.sub(r"\s+", " ", worker)
-    assert "names the evaluator or the planner, end your turn with that agent's next lines" in flat_worker
+    flat_worker = flat(SKILL / "worker-steps.md")   # the skill's Worker section, the one file a phase's worker reads
+    assert "build nothing; hand off to that agent with the prompt it names" in flat_worker
     for k in ('evaluator "."', 'evaluator "phase <n>"', 'next: phase <n>', 'planner "phase <n>"', "starts with `done:`",
               'fix what plans/EVAL.md lists, then record its checkpoint again', "When status exits 1"):
-        assert k in flat_worker, f"the Worker section does not act on: {k}"
+        assert k in flat_worker, f"the worker's steps do not act on: {k}"
+    assert "`worker-steps.md`" in section(SKILL_MD.read_text(encoding="utf-8"), "Worker")
     worker_md = flat(AGENTS["worker"])
-    for k in ('next: phase <n>', 'next: evaluator "phase <n>"', 'next: planner "phase <n>"'):
+    for k in ('`phase <n>`', '`evaluator "phase <n>"`', '`planner "phase <n>"`'):
         assert k in worker_md, f"the worker prompt gives no final message for: {k}"
 
 
@@ -127,9 +130,11 @@ def test_the_worker_section_uses_none_of_the_words_the_worker_may_not_end_on():
     banned = re.search(r'Any other message\s*\((.*?)\) is not a final message', worker_md, re.S).group(1)
     phrases = [p for p in re.findall(r'"([^"]+)"', banned)]
     assert "not started" in phrases
-    worker = re.sub(r"\s+", " ", section(SKILL_MD.read_text(encoding="utf-8"), "Worker"))
-    for p in phrases:
-        assert p not in worker, f"the skill's Worker section says {p!r}, which worker.md calls not final"
+    for text in (section(SKILL_MD.read_text(encoding="utf-8"), "Worker"),
+                 (SKILL / "worker-steps.md").read_text(encoding="utf-8")):
+        worker = re.sub(r"\s+", " ", text)
+        for p in phrases:
+            assert p not in worker, f"the worker's steps say {p!r}, which worker.md calls not final"
 
 
 def _launch():
@@ -154,11 +159,13 @@ def test_the_closing_next_step_names_the_phase(agent, prompt, want):
 
 def test_each_phase_hands_off_to_a_fresh_worker_that_run_agent_starts():
     """Jet's point of the feature: a fresh session per phase, started through run-agent, not one long run."""
-    worker = re.sub(r"\s+", " ", section(SKILL_MD.read_text(encoding="utf-8"), "Worker"))
-    assert "A session builds one phase" in worker
-    assert "`mcp__run-agent__next` tool" in worker and "agent is `worker`, prompt `phase <n>`, with run true" in worker
-    assert "run stays false" in worker   # a look or the final evaluation waits for the user
+    worker = flat(SKILL / "worker-steps.md")
+    assert "This session builds one phase" in worker
+    assert "`run` is true for `phase <n>` (agent `worker`)" in worker
+    assert "`run` stays false for `evaluator \"phase <n>\"`" in worker   # a look or the final evaluation waits for the user
     assert "in the same turn" not in worker and "one run" not in worker
+    # the pane is replaced 2 s after the call, so it is the session's last action
+    assert "call `mcp__run-agent__next` as the last thing you do" in worker
     assert "one phase per session" in flat(AGENTS["worker"])
     assert "one turn" not in flat(AGENTS["worker"])
     planner_pass = re.sub(r"\s+", " ", SKILL_MD.read_text(encoding="utf-8"))

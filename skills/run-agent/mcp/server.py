@@ -16,7 +16,6 @@ With RUN_AGENT_MCP_DEBUG=1 each start appends its environment (own TMUX/TMUX_PAN
 """
 from __future__ import annotations
 
-import builtins as _builtins
 import os
 import shlex
 import subprocess
@@ -142,21 +141,9 @@ def next(agent: str, prompt: str = "", run: bool = False) -> str:
     print as they are. agent = worker | evaluator | planner | helper. run=True also starts that agent 2 s later in
     the calling tmux pane (this session is replaced); leave it False unless the user asked for the handoff to run.
     A phased plan is that ask: its worker hands the next phase to a fresh worker with run=True (skills/phased-plan)."""
-    args = ["--next", agent] + ([prompt] if prompt else [])
-    out = _run(args)
-    if not run:
-        return out
-    line = _builtins.next((x for x in out.splitlines() if x.startswith("/run-agent ")), "")
-    if not line:
-        return out + "\nnot started: no /run-agent line"
-    env = _env()
-    if not (env.get("TMUX") and env.get("TMUX_PANE")):
-        return out + "\nnot started: the calling session is not inside tmux"
-    # detached and delayed so this result reaches the session before its pane is replaced
-    subprocess.Popen(["bash", "-c", 'sleep 2; exec "$0" --relaunch "$1"', S, line[len("/run-agent "):]],
-                     env=env, cwd=_cwd(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
-    return out + f"\nrunning in 2 s: {line} (pane {env['TMUX_PANE']} is replaced)"
+    # --run: run-agent.sh prints the three lines, then starts the run 2 s later, detached, in the calling pane (the
+    # pane comes from _env); the same path as the Bash fallback `run-agent.sh --next <agent> "<prompt>" --run`
+    return _run(["--next", agent] + ([prompt] if prompt else []) + (["--run"] if run else []))
 
 
 if __name__ == "__main__":

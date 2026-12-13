@@ -99,7 +99,8 @@ Built in this order, one worker session per phase. The Ask, What to build and Do
 
 When `plan.py status` names `planner "phase <n>"`, phase <n>'s research waited on an earlier phase that is now built.
 
-1. Read `plans/PLAN.md`, `plans/CHECKPOINTS.md`, `plans/WORKER_NOTES.md` and what the earlier phases built.
+1. Run `plan.py brief <n>` (it carries the earlier phases' notes) and read `plans/PLAN.md`, which you rewrite; open
+   the code the earlier phases built only where the open question needs it.
 2. Send that phase's open question and the facts it needs to the researcher, with step 4's budgets, and write the
    findings to `plans/research/phase-<n>-<slug>.md`.
 3. Rewrite only phase <n>'s block and the wording of its requirements, keeping their numbers and replacing each
@@ -108,7 +109,8 @@ When `plan.py status` names `planner "phase <n>"`, phase <n>'s research waited o
 4. Ask the user only when a finding contradicts the Ask, with one question as step 4 says.
 5. Leave the plan in place (no archive), run `plan.py check`, and reply as step 5 says, with the lines
    `mcp__run-agent__next` returns for agent `worker`, prompt `phase <n>`, run true, so phase <n>'s worker starts by
-   itself as every phase's does.
+   itself as every phase's does. The pane is replaced 2 s after that call returns, so write the reply's text first and
+   make the call the last thing you do.
 
 ### Replan of a phased plan
 
@@ -121,38 +123,11 @@ only where the user's words in `plans/EVAL.md` change them. PLAN.md and EVAL.md 
 
 ## Worker
 
-A session builds one phase, the one `plan.py status` names, whatever phase its launch prompt names, and ends.
-
-1. Run `plan.py status`. When its `next:` line names the evaluator or the planner, end your turn with that agent's next
-   lines (the prompt as named), as the hand-off below says. When `next:` is `evaluator "."` and `plans/EVAL.md` is a
-   final evaluation (no `Phase:` line) whose verdict is `rerun worker`, fix what it lists first, as your prompt says,
-   then end the same way. When `next:` starts with `done:`, every phase is built and the user said ship: there is
-   nothing to build, so say so. When status exits 1, the plan fails its check: build nothing and end with the
-   planner's next lines, the prompt it names.
-2. For `next: phase <n>`, run `plan.py brief <n>` and build that phase's requirements from it. The brief is your plan:
-   open `plans/PLAN.md`, a research file or an earlier phase's code only where the brief points you, because what you
-   read stays in this session's context until it ends.
-3. Run the phase's checkpoint and look at what it printed. When it fails, fix and run it again, in this session; record
-   `plan.py record <n> failed "<the error>"` only when you stop with it still failing (a blocker, the usage limit), so
-   the next session sees it in `status`.
-4. When it passes, record it: `plan.py record <n> passed "<command: what it printed>" --note "<what the next phase
-   needs that the code and plan do not say: a command, a file, a choice you made and why>"`. Read the brief's Ask and
-   Done when against the result and add one line to `plans/WORKER_NOTES.md`: the phase, the done-checks it moved and
-   how, so drift shows at the phase where it starts. Commit as the repo's rules say, so the next session starts from it.
-5. Run `plan.py status` and hand off what `next:` names.
-6. For `next: phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again`, fix those items, rerun and
-   record the checkpoint, and hand off to agent `evaluator`, prompt `phase <n>`.
-
-The hand-off is this session's final message: what is met in this phase, the phases still to build, and the lines the
-`mcp__run-agent__next` tool returns for the agent and prompt `next:` names. For `next: phase <n>` the tool's agent is
-`worker`, prompt `phase <n>`, with run true, so the next phase's fresh worker starts by itself in this pane and this
-session ends; `next: planner "phase <n>"` also takes run true, because that research pass sits between two phases.
-When the tool says it could not start the session (no tmux), or the tool is missing and you printed the Bash fallback's
-lines, those three lines are how the user starts it. For `evaluator "phase <n>"` and `evaluator "."` run stays false,
-because the user chose to look, or is the one who answers. The user asked for these starts by choosing a phased plan.
-A `record` takes only the phase in hand or one already built, so a phase waiting on a look or on research cannot be
-recorded past. At the usage limit the handoff's Next line names the phase and the requirement in hand ("phase 2: R5
-half built").
+A worker reads `worker-steps.md` beside this file instead of this one, so each phase's fresh session loads only its own
+steps. In short: a session builds the one phase `plan.py status` names from `plan.py brief <n>`, runs its checkpoint,
+records it with a `--note` for the next phase, commits, and calls `mcp__run-agent__next` as its last action: run true
+for the next phase's worker (`phase <k>`) and for a research pass (`planner "phase <k>"`), run false for a look or the
+final evaluation.
 
 ## Evaluator (launch prompt `phase <n>`)
 
@@ -165,9 +140,12 @@ half built").
    worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <time> ET` in the place the format gives
    it, with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
    reads it to know which checkpoint you looked at.
-4. End with the lines `mcp__run-agent__next` returns for agent `worker`, prompt `.`: for `continue` with run true, so
-   the next phase's fresh worker starts as soon as the user's look is written down, and for `rerun worker` with run
-   false, so the user reads the eval first; for `replan`, as usual.
+4. For `continue`, run `plan.py status` and end with the lines `mcp__run-agent__next` returns for agent `worker` and
+   the `phase <k>` its `next:` line names, with run true, so the next phase's fresh worker starts as soon as the user's
+   look is written down. The pane is replaced 2 s after that call returns, so `evshow.sh end`, closing what you
+   launched and the final message's text all come before it, and the call is the last thing you do (load it with
+   ToolSearch when it is not listed; the Bash fallback takes `--run`). For `rerun worker`, agent `worker`, prompt `.`,
+   run false, so the user reads the eval first; for `replan`, as usual.
 
 A phase look on the phone takes both words: `phase <n> phone`. The final evaluation (prompt `.`) judges every criterion as
 usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence.

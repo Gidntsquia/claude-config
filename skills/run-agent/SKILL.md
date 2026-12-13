@@ -48,8 +48,10 @@ the same skill as a shell command.)
 MCP tools (server `run-agent`, `mcp/server.py`, registered for every session with `claude mcp add --transport stdio
 --scope user run-agent -- ~/.claude/skills/run-agent/mcp/server.py`): an agent calls these instead of typing the Bash
 form, because the allow rule `mcp__run-agent__*` settles the call before the auto-mode classifier reads it.
-`mcp__run-agent__next` (agent, prompt, run) = `S --next`, and with `run: true` starts that agent in the calling pane
-2 s later (a phased plan's worker starts the next phase's worker this way: `skills/phased-plan/SKILL.md`); `mcp__run-agent__schedule` (agent, prompt, dir, model, effort, at, dry) = a typed `/run-agent` line;
+`mcp__run-agent__next` (agent, prompt, run) = `S --next`, and with `run: true` = `S --next … --run`, which starts that
+agent in the calling pane 2 s later, detached, logging a failed start to `logs/next.log` under the run-agent home and
+showing it in the pane that stays (a phased plan's worker starts the next phase's worker this way:
+`skills/phased-plan/SKILL.md`); `mcp__run-agent__schedule` (agent, prompt, dir, model, effort, at, dry) = a typed `/run-agent` line;
 `mcp__run-agent__handoff` (prompt, done, in_progress, next, model, effort) = `S --handoff`; `mcp__run-agent__jobs`
 = `S --jobs`; `mcp__run-agent__cancel` (id) = `S --cancel`. Each acts on the calling session's own tmux pane. The Bash
 forms stay allowed as the fallback when the server is not connected.

@@ -13,8 +13,11 @@ exists, fix what it lists first. Read `AGENTS.md` and `CLAUDE.md` before startin
 `plans/WORKER_NOTES.md` ends with a `## Stopped at usage limit` section, read it first and begin with
 its Next line (the section stays in the file as history). Your turn ends
 only when every acceptance criterion is met, or is blocked and carries the command you tried and
-the error it gave. A plan with a `## Phases` section is built one phase per session, each phase's session starting
-the next one's: load the `phased-plan` skill (`skills/phased-plan/SKILL.md`) first and follow its Worker section.
+the error it gave. A plan with a `## Phases` section (`grep -q '^## Phases' plans/PLAN.md`, before reading the plan)
+is built one phase per session, each phase's session starting the next one's: read the `phased-plan` skill's Worker
+section, `~/.claude/skills/phased-plan/worker-steps.md` (in this repo `skills/phased-plan/worker-steps.md`), instead of
+the whole plan and follow it; it says what the acceptance criteria, `plans/EVAL.md` and `plans/WORKER_NOTES.md` here
+mean in a phase's session.
 
 ## Who you answer to
 
@@ -130,12 +133,11 @@ error; never for a result the plan's own words contradict.
 No final message ends in prose with a question or an offer: a last paragraph ending in `?`, or any of "Which do you
 want", "Should I", "Shall I", "Do you want", "Tell me", "Let me know", "What I need from you", "either … or you", is not final either.
 
-A plan with `## Phases` has one more final message, the hand-off at the end of a phase, for when `plan.py status`
-ends `next: phase <n>` (the next phase, built by a fresh worker that `mcp__run-agent__next` starts with run true),
-`next: evaluator "phase <n>"` (the user chose to look at that phase) or `next: planner "phase <n>"` (that phase's
-research waited on the phases now built). Before it, go down the criteria of the phase in hand as above; the message
-says what is met in it, names the phases still to build, and ends with the lines `mcp__run-agent__next` returns for
-that agent and prompt.
+A plan with `## Phases` has one more final message, the hand-off at the end of a phase, for the agent and prompt
+`plan.py status` names: `phase <n>` (a fresh worker builds the next phase), `evaluator "phase <n>"` (the user chose to
+look at that phase) or `planner "phase <n>"` (that phase's research waited on the phases now built). Before it, go down
+the criteria of the phase in hand as above; the message says what is met in it, names the phases still to build, and
+the `mcp__run-agent__next` call comes last, as `worker-steps.md` says, because with run true this pane is replaced.
 
 When every unmet criterion only needs time (a scrape, a long run, a rate that settles later) and nothing else is
 buildable, compute from the timed thing itself when the criterion can first be read (30 records × 2 min = 60 min;
