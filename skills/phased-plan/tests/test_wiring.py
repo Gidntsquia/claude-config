@@ -95,13 +95,13 @@ def test_every_next_step_status_prints_is_one_the_skill_says_what_to_do_with():
     returns = re.findall(r"return f?'([^']*)'|return f?\"([^\"]*)\"", body)
     kinds = sorted({re.sub(r"\{[^}]*\}", "<n>", a or b) for a, b in returns})
     assert kinds == sorted([
-        'evaluator "."', 'evaluator "phase <n>"', 'phase <n>', 'done: plans/EVAL.md says ship',
+        'evaluator "."', 'evaluator "phase <n>"', 'evaluator "phase <n> phone"', 'phase <n>', 'done: plans/EVAL.md says ship',
         'phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again',
         'planner "Replan based on plans/EVAL.md"', 'planner "phase <n>"',
     ])
     flat_worker = flat(SKILL / "worker-steps.md")   # the skill's Worker section, the one file a phase's worker reads
     assert "build nothing; hand off to that agent with the prompt it names" in flat_worker
-    for k in ('evaluator "."', 'evaluator "phase <n>"', 'next: phase <n>', 'planner "phase <n>"', "starts with `done:`",
+    for k in ('evaluator "."', 'evaluator "phase <n>"', 'evaluator "phase <n> phone"', 'next: phase <n>', 'planner "phase <n>"', "starts with `done:`",
               'fix what plans/EVAL.md lists, then record its checkpoint again', "When status exits 1"):
         assert k in flat_worker, f"the worker's steps do not act on: {k}"
     assert "`worker-steps.md`" in section(SKILL_MD.read_text(encoding="utf-8"), "Worker")
@@ -157,12 +157,13 @@ def test_the_closing_next_step_names_the_phase(agent, prompt, want):
     assert _launch().next_sentence(agent, prompt, "worker") == want
 
 
-@pytest.mark.parametrize("prompt,want", [
-    ("phase 1", "Next, once the plan looks right, start phase 1's worker here:"),   # a new plan: the user looks first
-    ("phase 3", "Next, a fresh worker builds phase 3 here:"),   # a research pass hands on to the waiting phase
+@pytest.mark.parametrize("prompt,run,want", [
+    ("phase 1", False, "Next, once the plan looks right, start phase 1's worker here:"),   # a new plan: the user looks first
+    ("phase 3", False, "Next, once the plan looks right, start phase 3's worker here:"),   # a replan of a half-built plan
+    ("phase 3", True, "Next, a fresh worker builds phase 3 here:"),   # a research pass hands on to the waiting phase
 ])
-def test_the_planner_s_next_step_for_a_phase_worker(prompt, want):
-    assert _launch().next_sentence("worker", prompt, "planner") == want
+def test_the_planner_s_next_step_for_a_phase_worker(prompt, run, want):
+    assert _launch().next_sentence("worker", prompt, "planner", run) == want
 
 
 def test_each_phase_hands_off_to_a_fresh_worker_that_run_agent_starts():

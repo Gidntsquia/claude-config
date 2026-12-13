@@ -33,8 +33,10 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 
 1. Run `plan.py status`. Then, by its last line:
    - `next: phase <n>`: steps 2 to 5.
-   - `next: phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again`: fix those items, rerun and record the
-     checkpoint as in steps 3 and 4, and hand off to agent `evaluator`, prompt `phase <n>`.
+   - `next: phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again`: run `plan.py brief <n>` (it holds
+     the phase's criteria and any amendment the look added), fix those items, rerun and record the checkpoint as in
+     steps 3 and 4 with the heading `## Phase <n> (<name>) fix — <time> ET`, and hand off to what status then names:
+     `evaluator "phase <n>"`, or `evaluator "phase <n> phone"` when the user looked on the phone.
    - `next: evaluator ...` or `next: planner ...`: build nothing; hand off to that agent with the prompt it names. When it is
      `evaluator "."` and `plans/EVAL.md` is a final evaluation whose verdict is `rerun worker`, fix what it lists
      first, as your instructions say, then hand off the same way.

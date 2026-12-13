@@ -217,6 +217,28 @@ class Plan:
                 out.append(line)
         return out
 
+    def phase_amendments(self, p):
+        """The Amendments entries that name one of phase p's requirements or done-checks, or name none (they apply to
+        every phase). An entry is a top-level `- ` line with the lines indented under it."""
+        entries, cur = [], None
+        for line in self.sec("Amendments").splitlines():
+            if line.startswith("- "):
+                cur = [line]
+                entries.append(cur)
+            elif cur is not None and line.strip():
+                cur.append(line)
+        out = []
+        for e in entries:
+            text = "\n".join(e)
+            reqs = set()
+            for m in re.finditer(r"\bR(\d+)(?:\s*[-–]\s*R?(\d+))?", text):
+                a = int(m.group(1))
+                reqs.update(range(a, (int(m.group(2)) if m.group(2) else a) + 1))
+            dones = {int(n) for n in re.findall(r"\bDone (\d+)", text)}
+            if (not reqs and not dones) or reqs & set(p["reqs"]) or dones & set(p["serves"]):
+                out.append(text)
+        return out
+
     def phase_req_lines(self, p):
         out, last_group = [], None
         for n in p["reqs"]:
@@ -461,6 +483,13 @@ def read_eval(plan):
     return verdict, phase, when
 
 
+def eval_on_phone(plan):
+    """the look was on the phone path (the evaluator's `phone path` line), so a look again after a fix stays there"""
+    f = plan.path.parent / "EVAL.md"
+    return f.is_file() and any(plain(l).strip().lower() == "phone path"
+                               for l in f.read_text(encoding="utf-8").splitlines())
+
+
 def look_step(plan, p, log, ev):
     """The next step while phase p's look is not settled, or None once its look said continue."""
     if ev is None or ev[1] != p["n"]:
@@ -474,12 +503,19 @@ def look_step(plan, p, log, ev):
     if verdict.startswith("replan"):
         return 'planner "Replan based on plans/EVAL.md"'
     if any(r["result"] == "passed" and r["i"] > looked["i"] for r in of(p, log)):
-        return f'evaluator "phase {p["n"]}"'   # fixed and recorded again since the look: look again
+        # fixed and recorded again since the look: look again, where the user looked last time
+        if eval_on_phone(plan):
+            return f'evaluator "phase {p["n"]} phone"'
+        return f'evaluator "phase {p["n"]}"'
     return f"phase {p['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
 
 
 def next_step(plan, log):
     ev = read_eval(plan)
+    if ev is not None and ev[1] is None and ev[0].startswith("replan"):
+        # a final-style replan, wherever the build stands: the planner archives EVAL.md when it replans, so one still
+        # here has not been acted on, and building the old next phase would build what the user asked to change
+        return 'planner "Replan based on plans/EVAL.md"'
     for p in plan.phases:
         if not passed(p, log):
             if p["waits"] is not None and not any(r["result"] == "passed" for r in of(p, log)):
@@ -582,9 +618,11 @@ def brief(plan, log_path, n):
     out += ["## Requirements for this phase"] + plan.phase_req_lines(p) + [""]
     crit = plan.phase_criteria(p)
     out += ["## Acceptance criteria for this phase"] + (crit or ["(none name this phase's requirements)"]) + [""]
-    for s in ("Constraints", "Amendments"):
-        if s in plan.sections:
-            out += [f"## {s}", plan.sec(s), ""]
+    if "Constraints" in plan.sections:
+        out += ["## Constraints", plan.sec("Constraints"), ""]
+    if "Amendments" in plan.sections:
+        # only the ones for this phase: an amendment a look made to phase 2 is not phase 4's work
+        out += ["## Amendments for this phase"] + (plan.phase_amendments(p) or ["(none name this phase's requirements)"]) + [""]
     handed = []
     for q in plan.phases:
         if q["n"] == n:

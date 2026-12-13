@@ -359,6 +359,26 @@ def test_a_fix_recorded_after_the_look_asks_for_a_new_look_even_in_the_same_minu
     assert next_line(proj) == 'next: evaluator "phase 1"'
 
 
+def test_a_look_on_the_phone_is_looked_at_again_on_the_phone(proj):
+    rec(proj, 1)
+    look(proj, 1, "rerun worker", phase_line="phone path\nPhase: {n}, checkpoint passed {when} ET")
+    assert next_line(proj).startswith("next: phase 1: fix")
+    rec(proj, 1, "passed", "fixed")
+    assert next_line(proj) == 'next: evaluator "phase 1 phone"'
+
+
+def test_a_final_style_replan_written_mid_build_goes_to_the_planner(proj):
+    """an EVAL.md with no Phase line and a replan verdict, as the evaluator writes it when the user asks for a change
+    outside a look: building the old next phase would build what the user wants changed"""
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    final(proj, "replan")
+    assert next_line(proj) == 'next: planner "Replan based on plans/EVAL.md"'
+    final(proj, "rerun worker")   # any other no-Phase verdict mid-build is the last run's, and changes nothing
+    assert next_line(proj) == "next: phase 3"
+
+
 def test_a_phase_recorded_again_after_its_look_said_continue_needs_no_new_look(proj):
     rec(proj, 1)
     look(proj, 1, "continue")
@@ -453,11 +473,19 @@ def test_a_brief_holds_its_own_requirements_and_criteria_and_no_other_phases(pro
     assert "phase 3 Shopping list: to build — ends with: the shopping list" in out
 
 
-def test_a_brief_carries_the_amendments(proj):
+def test_a_brief_carries_the_amendments_for_its_phase_only(proj):
     with open(proj / "plans" / "PLAN.md", "a", encoding="utf-8") as f:
-        f.write("\n## Amendments\n- 2026-12-13 \"make the Swap button green\"\n  - [ ] Swap is green. (user)\n")
+        f.write("\n## Amendments\n"
+                "- 2026-12-13 \"make the Swap button green\"\n  - [ ] R5: Swap is green. (user)\n"
+                "- 2026-12-13 \"show the source link\"\n  - [ ] R1: each recipe links its page.\n    Replaces: R1\n"
+                "- 2026-12-13 \"bigger text\"\n  - [ ] text is at least 16px everywhere. (user)\n")
+    rc, out = run(proj, "brief", "2")
+    assert "## Amendments for this phase" in out
+    assert "make the Swap button green" in out and "bigger text" in out
+    assert "show the source link" not in out
     rc, out = run(proj, "brief", "1")
-    assert "## Amendments" in out and "make the Swap button green" in out
+    assert "show the source link" in out and "Replaces: R1" in out and "bigger text" in out
+    assert "make the Swap button green" not in out
 
 
 def test_a_brief_for_a_missing_phase_is_a_usage_error(proj):

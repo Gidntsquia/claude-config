@@ -711,10 +711,11 @@ def claude_argv():
     return proc.parent_claude(test=TEST)[1]
 
 
-def next_sentence(agent, prompt, caller):
+def next_sentence(agent, prompt, caller, run=False):
     """one short sentence before the command: what it runs and when"""
     phase = re.match(r"phase (\d+)\b", prompt)  # a phased plan (skills/phased-plan): one phase's worker, look or research
-    if agent == "worker" and phase and caller == "planner" and phase.group(1) == "1":
+    if agent == "worker" and phase and caller == "planner" and not run:
+        # a new plan or a replan: the user reads it first (a research pass hands on with run true, and starts it)
         return f"Next, once the plan looks right, start phase {phase.group(1)}'s worker here:"
     if agent == "worker" and phase:
         return f"Next, a fresh worker builds phase {phase.group(1)} here:"
@@ -774,7 +775,7 @@ def next_line(args):
     if prompt:
         words.append('"%s"' % prompt); plain.append('"%s"' % prompt)
     # no model/effort for any agent: each starts on its own default, never the calling session's
-    print(next_sentence(agent, prompt, caller))
+    print(next_sentence(agent, prompt, caller, run))
     print(" ".join(words))
     if agent == "worker":  # usage-guard R15: the caps run-agent.sh forces (WORKER_ENV there), kept when it is bypassed
         plain = WORKER_ENV.split() + plain

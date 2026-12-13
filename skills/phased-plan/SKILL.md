@@ -38,7 +38,7 @@ carry over:
 - `plans/WORKER_NOTES.md`, the worker's own notes (launch commands, a usage-limit handoff).
 
 `plan.py brief <n>` puts it together: the whole Ask, What to build, Done when, Facts and Constraints, then phase <n>,
-its requirements, its acceptance criteria, the Amendments, one line per other phase, and under `## Handed over by
+its requirements, its acceptance criteria, the Amendments that name them (or name none), one line per other phase, and under `## Handed over by
 earlier phases` each built phase's note. So no phase is read without the goal it serves, and the brief is the one
 thing a fresh worker reads before it builds. `status` refuses a plan that fails `check`. `example-PLAN.md` beside this
 file is a phased plan that passes the check.
@@ -110,11 +110,13 @@ When `plan.py status` names `planner "phase <n>"`, phase <n>'s research waited o
 
 1. Run `plan.py brief <n>` (it carries the earlier phases' notes) and read `plans/PLAN.md`, which you rewrite; open
    the code the earlier phases built only where the open question needs it.
-2. Send that phase's open question and the facts it needs to the researcher, with step 4's budgets, and write the
-   findings to `plans/research/phase-<n>-<slug>.md`.
-3. Rewrite only phase <n>'s block and the wording of its requirements, keeping their numbers and replacing each
-   "(assumed)" default with what was found; new requirements take the next numbers. The Research line now names the
-   file and heading.
+2. When the answer is in the repo (a file the earlier phases wrote, a sample of the user's data, what a command
+   prints), read it yourself and note where it came from. Send the researcher only what lies outside the repo: that
+   phase's open question and the facts it needs, with step 4's budgets. Either way, write the findings to
+   `plans/research/phase-<n>-<slug>.md`.
+3. Rewrite only phase <n>'s block, the wording of its requirements and its acceptance criteria (the ones that name its
+   requirements), keeping the numbers and replacing each "(assumed)" default, in either place, with what was found;
+   new requirements take the next numbers. The Research line now names the file and heading.
 4. Ask the user only when a finding contradicts the Ask, with one question as step 4 says.
 5. Leave the plan in place (no archive), run `plan.py check`, and reply as step 5 says, with the lines
    `mcp__run-agent__next` returns for agent `worker`, prompt `phase <n>`, run true, so phase <n>'s worker starts by
@@ -129,8 +131,11 @@ A built phase (`plan.py status` shows it passed) keeps its number, name, require
 the checkpoint records refer to them, and loses its Stop for a look, because its look is over. Rewrite only the phases
 not yet built; new requirements take numbers after the last one. When `plans/EVAL.md` asks to change what a built phase
 does, the change is a new phase after the built ones, with new requirements. The Ask, What to build and Done when change
-only where the user's words in `plans/EVAL.md` change them. PLAN.md and EVAL.md are archived as step 5 says;
-`plans/CHECKPOINTS.md` stays.
+only where the user's words in `plans/EVAL.md` change them, and those words go into the Ask as a line of their own, quoted
+and dated, so later phases' briefs carry them. Ask the user only about the new or changed parts; the built phases and
+the answers they rest on are settled. PLAN.md and EVAL.md are archived as step 5 says; `plans/CHECKPOINTS.md` stays.
+Hand off to what `plan.py status` names after the check (usually worker `phase <k>`, the first unbuilt phase), with run
+false, so the user reads the new plan before it is built.
 
 ## Worker
 
@@ -144,9 +149,12 @@ final evaluation or a phase that ended on a blocker.
 
 1. Run `plan.py brief <n>` and `plan.py status`. When status shows no passed checkpoint for phase <n>, write no EVAL.md:
    say the phase is not built yet and end with the next lines for agent `worker`, prompt `.`.
-2. Judge only that phase's criteria, the ones the brief lists under the phase, the Amendments that name its
-   requirements, and the Ask inside one item as usual; later phases are not built yet, so they get no check and no
-   question.
+2. Judge only that phase's criteria, the ones the brief lists under the phase, the Amendments it lists for the phase,
+   and the Ask inside one item as usual: that item asks whether what the phase's `Ends with` line names does what the
+   user wanted, and may carry the Ask's own question beside it as a second question in the same AskUserQuestion.
+   Later phases are not built yet, so they get no check and no question. An amendment you add in a phase look starts
+   its criterion with the requirement it changes (`- [ ] R5: ...`), because the brief shows an amendment only to the
+   phases whose requirements it names, and one that names none to every phase.
 3. Write `plans/EVAL.md` as usual, with the verdict `continue` when every criterion of the phase passes (else `rerun
    worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <time> ET` in the place the format gives
    it, with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
