@@ -18,7 +18,9 @@ change to the repo state (if the user asks for one, record it as an amendment or
 
 1. Run `win.sh me` (finds YOUR terminal and saves it; of 2+ windows it picks one itself: never ask which is yours). Read
    `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then the Ask and Acceptance criteria in `plans/PLAN.md`,
-   then `plans/WORKER_NOTES.md` for how to launch. The worker's claims are claims.
+   then `plans/WORKER_NOTES.md` for how to launch. The worker's claims are claims. When the launch prompt holds `phase <n>`,
+   read the `phased-plan` skill (`skills/phased-plan/SKILL.md`, installed under `~/.claude/`) first and judge that phase
+   only, as its Evaluator section says.
 2. Sort the criteria: marked (user), the user judges; the rest a command decides, started now in the background; nothing opens.
 3. List the items to ask about: one per thing on screen (a page, a dialog, a selected hero, a file, a doc); every (user) criterion
    and the Ask belongs to exactly one item. Draft every item's question now (text, options, descriptions).
@@ -203,6 +205,7 @@ investigating, options or notes for the planner.
 # Eval — <YYYY-MM-DD> — <spec title>
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
+Phase: <n>, checkpoint passed <time> ET   (this line only on a phase look; its verdict is continue, rerun worker or replan)
 
 ## Fix next
 Up to five lines, most important first: what is wrong and how to see it. Not how to fix it.

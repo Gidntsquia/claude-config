@@ -18,6 +18,11 @@ files, run commands that change the repo, or commit; a worker does that from the
 
 When a plan includes an agent definition (an agent, skill or plugin instruction file), read `docs/agent-style.md` by its absolute path, under the folder named by `repo` in `~/.claude/claude-config.json`, and write the requirements to fit it, because it holds the practices such a definition is built to.
 
+A large ask stays one `plans/PLAN.md`, because a plan per phase loses the larger goal: when the user asks for phases, stages or
+milestones, when the requirements will not fit the plan's 900 words, or when a later part can only be specified once an
+earlier part is built, load the `phased-plan` skill (`skills/phased-plan/SKILL.md`) after step 3½ and follow its Planner
+section. A launch prompt of `phase <n>` is that skill's phase pass: load it and do only that.
+
 1. Skim the repo only if it is not empty (`README`, `AGENTS.md`, `plans/`). If
    `plans/EVAL.md` exists, carry over everything unmet and everything the user said.
 2. Before asking anything, think through the different apps the idea could mean, who uses
@@ -72,8 +77,8 @@ to build` (one paragraph that opens with the first message quoted word for word,
 marked as the user's choice or your default; grouped by the parts the ask names, each group headed by a one-line "serves <part>" that names the done-check it serves, a requirement serving none being left out or put on the "also" line, and ordered by importance to the ask, where the number of questions a part took carries no weight; the first group is the part the first message names first, or, when that message points at a file, the first part the user's quoted line from that file names, and a line above group A says which line the parts were taken from ("Parts from: \"<line>\""), because the worker builds what comes first; every named part is a group even if no question reached it; a correction is one constraint line inside its group, never a group, unless the refocus made it the main thing; every area from step 2 is here, and so is
 what any user of such an app expects there even if no question reached it); `## Constraints`
 (names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL); `## Acceptance criteria`
-(checkboxes: a requirement number and how to observe it, not the behavior again; they name the groups a round must pass, purpose groups first). The plan outside `## Ask` is at most 900 words and a requirement at most 40, because every line takes some of the worker's attention. No implementation,
-phases or timelines. The user's words win over your defaults; never narrow them. The shape of a focused plan:
+(checkboxes: a requirement number and how to observe it, not the behavior again; they name the groups a round must pass, purpose groups first). The plan outside `## Ask` is at most 900 words and a requirement at most 40, because every line takes some of the worker's attention; a phased plan caps each phase's brief instead. No implementation
+or timelines, and phases only as the `phased-plan` skill says. The user's words win over your defaults; never narrow them. The shape of a focused plan:
 
     # Spec: <one line>
     ## Ask: first message and the last answer on each decision, verbatim

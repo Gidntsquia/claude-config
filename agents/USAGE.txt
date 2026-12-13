@@ -13,6 +13,12 @@ claude --agent evaluator "phone"  # same, but on your phone: each item comes as 
 claude --agent worker      # fixes what EVAL.md lists                   (repeat)
 claude --agent planner     # only when EVAL.md says replan (big changes)
 
+A large ask is one PLAN.md in phases (skills/phased-plan): the worker builds them in order in one run, checking each
+and recording it in WORKER_NOTES.md, and stops only where the plan says to:
+
+claude --agent evaluator "phase 2"   # a look at one phase, when you chose to stop after it  → EVAL.md, verdict continue
+claude --agent planner "phase 3"     # research for a phase that had to wait for the phases before it
+
 /run-agent worker "."      # the same handoff from a tmux pane: replaces this pane's session
 /run-agent worker "." in 2h             # scheduled; `/run-agent jobs` lists it, `/run-agent cancel` drops it
 

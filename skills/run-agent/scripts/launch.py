@@ -717,8 +717,14 @@ def next_sentence(agent, prompt, caller):
         return "Next, after reading this eval, rerun the worker here:"
     if agent == "worker":
         return "Next, once the plan looks right, start the worker here:"
+    where = " on your phone:" if re.search(r"\bphone\b", prompt, re.I) else " here:"
+    phase = re.match(r"phase (\d+)\b", prompt)  # a phased plan (skills/phased-plan): a look at, or research for, one phase
+    if agent == "evaluator" and phase:
+        return f"Next, look at phase {phase.group(1)} with the evaluator" + where
     if agent == "evaluator":
-        return "Next, check this work with the evaluator" + (" on your phone:" if prompt == "phone" else " here:")
+        return "Next, check this work with the evaluator" + where
+    if agent == "planner" and phase:
+        return f"Next, research phase {phase.group(1)} with the planner here:"
     if agent == "planner" and "EVAL" in prompt:
         return "Next, after reading this eval, replan here:"
     return f"Next, start the {agent} agent here:"

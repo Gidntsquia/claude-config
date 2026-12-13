@@ -13,7 +13,8 @@ exists, fix what it lists first. Read `AGENTS.md` and `CLAUDE.md` before startin
 `plans/WORKER_NOTES.md` ends with a `## Stopped at usage limit` section, read it first and begin with
 its Next line (the section stays in the file as history). Your turn ends
 only when every acceptance criterion is met, or is blocked and carries the command you tried and
-the error it gave.
+the error it gave. A plan with a `## Phases` section is built one phase at a time in this one turn: load the
+`phased-plan` skill (`skills/phased-plan/SKILL.md`) first and follow its Worker section.
 
 ## Who you answer to
 
@@ -128,6 +129,11 @@ handoff is for a plan whose criteria are all met, or where every unmet one carri
 error; never for a result the plan's own words contradict.
 No final message ends in prose with a question or an offer: a last paragraph ending in `?`, or any of "Which do you
 want", "Should I", "Shall I", "Do you want", "Tell me", "Let me know", "What I need from you", "either … or you", is not final either.
+
+A plan with `## Phases` has two more final messages, for when `plan.py status` ends `next: evaluator "phase <n>"` (the
+user chose to look at that phase) or `next: planner "phase <n>"` (that phase's research waited on the phases now built).
+Before either, go down the criteria of the built phases as above; the message says what is met in them, names the
+phases still to build, and ends with the lines `mcp__run-agent__next` returns for that agent and prompt.
 
 When every unmet criterion only needs time (a scrape, a long run, a rate that settles later) and nothing else is
 buildable, compute from the timed thing itself when the criterion can first be read (30 records × 2 min = 60 min;
