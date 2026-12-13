@@ -140,7 +140,8 @@ def next(agent: str, prompt: str = "", run: bool = False) -> str:
     """The closing next step an agent ends its turn with: returns the three lines `run-agent.sh --next <agent>
     ["<prompt>"]` prints (a sentence, the `/run-agent` line, a `Without run-agent: claude ...` line) for the agent to
     print as they are. agent = worker | evaluator | planner | helper. run=True also starts that agent 2 s later in
-    the calling tmux pane (this session is replaced); leave it False unless the user asked for the handoff to run."""
+    the calling tmux pane (this session is replaced); leave it False unless the user asked for the handoff to run.
+    A phased plan is that ask: its worker hands the next phase to a fresh worker with run=True (skills/phased-plan)."""
     args = ["--next", agent] + ([prompt] if prompt else [])
     out = _run(args)
     if not run:

@@ -47,13 +47,23 @@ def chain():
     (proj / "plans" / "research" / "phase-3-amounts.md").write_text("## Parsing amounts\nx\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(proj)], check=True)
 
-    def start(plan_text):
-        (proj / "plans" / "PLAN.md").write_text(plan_text, encoding="utf-8")
-        subprocess.run(["tmux", "-S", str(sock), "new-session", "-d", "-x", "200", "-y", "50", "-c", str(proj),
-                        "claude --agent worker 'phase 1'; sleep 5"], env=env, check=True)
-        log = t / "sessions.log"
+    log = t / "sessions.log"
+
+    def stops():
+        return len(re.findall(r"^stop", log.read_text(encoding="utf-8"), re.M)) if log.is_file() else 0
+
+    def start(plan_text=None, agent="worker", prompt="phase 1"):
+        """starts `claude --agent <agent> '<prompt>'` in a pane, as the user would, and waits for the chain to stop"""
+        if plan_text is not None:
+            (proj / "plans" / "PLAN.md").write_text(plan_text, encoding="utf-8")
+        before = stops()
+        cmd = ["tmux", "-S", str(sock), "new-session" if before == 0 else "new-window", "-d", "-c", str(proj),
+               f"claude --agent {agent} '{prompt}'; sleep 5"]
+        if before == 0:
+            cmd[4:4] = ["-x", "200", "-y", "50"]
+        subprocess.run(cmd, env=env, check=True)
         for _ in range(120):
-            if log.is_file() and re.search(r"^stop", log.read_text(encoding="utf-8"), re.M):
+            if stops() > before:
                 break
             time.sleep(0.25)
         return log.read_text(encoding="utf-8") if log.is_file() else ""
@@ -89,3 +99,15 @@ def test_a_phase_the_user_chose_to_look_at_stops_the_chain_for_the_evaluator(cha
     assert re.findall(r"^start worker '(phase \d)'", log, re.M) == ["phase 1"], log
     assert log.rstrip().endswith('stop: next: evaluator "phase 1"'), log
     assert not (t / "built-2").exists()
+
+
+def test_after_a_look_says_continue_the_evaluator_starts_the_next_phase_s_worker(chain):
+    start, t, proj = chain
+    start(example(look=True))
+    log = start(agent="evaluator", prompt="phase 1")   # the user starts the look they chose
+    assert "look at phase 1: continue" in log
+    starts = re.findall(r"^start worker '([^']*)' pid=(\d+)", log, re.M)
+    assert [s[0] for s in starts] == ["phase 1", ".", "phase 3"], log
+    assert len({s[1] for s in starts}) == 3, "each phase must be its own process"
+    assert log.rstrip().endswith('stop: next: evaluator "."'), log
+    assert all((t / f"built-{n}").is_file() for n in (1, 2, 3))

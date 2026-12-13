@@ -4,6 +4,7 @@ model, then hands off the way mcp__run-agent__next(run=true) does (`run-agent.sh
 import os, re, subprocess, sys
 T = os.environ["E2E_DIR"]; PLAN_PY = os.environ["E2E_PLAN_PY"]; S = os.environ["E2E_S"]
 argv = sys.argv[1:]
+os.environ.pop("RUN_AGENT_FROM", None)
 agent = argv[argv.index("--agent") + 1] if "--agent" in argv else "?"
 prompt = argv[argv.index("--agent") + 2] if "--agent" in argv and len(argv) > argv.index("--agent") + 2 else ""
 def log(s):
@@ -12,6 +13,22 @@ def plan(*a):
     p = subprocess.run([sys.executable, "-I", PLAN_PY, *a], capture_output=True, text=True)
     return p.returncode, p.stdout
 log(f"start {agent} {prompt!r} pid={os.getpid()} env_sub={os.environ.get('CLAUDE_CODE_SUBAGENT_MODEL','')}")
+def hand_off(agent, prompt):
+    """what mcp__run-agent__next does with run true: run-agent.sh --relaunch from this agent's process"""
+    os.environ["RUN_AGENT_FROM"] = os.environ.get("E2E_AGENT", agent)
+    r = subprocess.run([S, "--relaunch", f'{agent} "{prompt}"'], capture_output=True, text=True)
+    log(f"relaunch rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr.strip()[-300:]!r}")
+os.environ["E2E_AGENT"] = agent
+m = re.match(r"^phase (\d+)$", prompt)
+if agent == "evaluator" and m:
+    # a phase look whose every criterion passes: EVAL.md with continue and the Phase line, then the worker, run true
+    rc, out = plan("status")
+    stamp = re.search(rf"^phase {m.group(1)} .*?: passed (\d{{4}}-\d\d-\d\d \d\d:\d\d) ET", out, re.M).group(1)
+    with open(os.path.join("plans", "EVAL.md"), "w") as f:
+        f.write(f"# Eval — x\nVerdict: continue\nPhase: {m.group(1)}, checkpoint passed {stamp} ET\n")
+    log(f"look at phase {m.group(1)}: continue")
+    hand_off("worker", ".")
+    sys.exit(0)
 if agent != "worker":
     log(f"stop at {agent} {prompt!r}"); sys.exit(0)
 rc, out = plan("status")
@@ -29,8 +46,6 @@ nxt = out.strip().splitlines()[-1]
 log(f"after phase {n}: {nxt}")
 m = re.match(r"^next: phase (\d+)$", nxt)
 if m:
-    os.environ["RUN_AGENT_FROM"] = "worker"
-    r = subprocess.run([S, "--relaunch", f'worker "phase {m.group(1)}"'], capture_output=True, text=True)
-    log(f"relaunch rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr.strip()[-300:]!r}")
+    hand_off("worker", f"phase {m.group(1)}")
 else:
     log(f"stop: {nxt}")

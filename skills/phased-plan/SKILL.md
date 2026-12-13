@@ -146,11 +146,13 @@ A session builds one phase, the one `plan.py status` names, whatever phase its l
 The hand-off is this session's final message: what is met in this phase, the phases still to build, and the lines the
 `mcp__run-agent__next` tool returns for the agent and prompt `next:` names. For `next: phase <n>` the tool's agent is
 `worker`, prompt `phase <n>`, with run true, so the next phase's fresh worker starts by itself in this pane and this
-session ends; when the tool says it could not start the worker (no tmux, or the tool is missing and you printed the
-Bash fallback's lines), those three lines are how the user starts it. For `evaluator "phase <n>"`, `planner "phase <n>"` and `evaluator "."` run stays false, because the
-user chose to look, or is the one who answers. A `record` takes only the phase in hand or one already built, so a phase
-waiting on a look or on research cannot be recorded past. At the usage limit the handoff's Next line names the phase and
-the requirement in hand ("phase 2: R5 half built").
+session ends; `next: planner "phase <n>"` also takes run true, because that research pass sits between two phases.
+When the tool says it could not start the session (no tmux), or the tool is missing and you printed the Bash fallback's
+lines, those three lines are how the user starts it. For `evaluator "phase <n>"` and `evaluator "."` run stays false,
+because the user chose to look, or is the one who answers. The user asked for these starts by choosing a phased plan.
+A `record` takes only the phase in hand or one already built, so a phase waiting on a look or on research cannot be
+recorded past. At the usage limit the handoff's Next line names the phase and the requirement in hand ("phase 2: R5
+half built").
 
 ## Evaluator (launch prompt `phase <n>`)
 
@@ -163,7 +165,9 @@ the requirement in hand ("phase 2: R5 half built").
    worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <time> ET` in the place the format gives
    it, with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
    reads it to know which checkpoint you looked at.
-4. End with the next lines for agent `worker`, prompt `.`, for `continue` and `rerun worker`; for `replan`, as usual.
+4. End with the lines `mcp__run-agent__next` returns for agent `worker`, prompt `.`: for `continue` with run true, so
+   the next phase's fresh worker starts as soon as the user's look is written down, and for `rerun worker` with run
+   false, so the user reads the eval first; for `replan`, as usual.
 
 A phase look on the phone takes both words: `phase <n> phone`. The final evaluation (prompt `.`) judges every criterion as
 usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence.
