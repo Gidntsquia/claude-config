@@ -207,7 +207,7 @@ investigating, options or notes for the planner.
 # Eval — <YYYY-MM-DD> — <spec title>
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
-Phase: <n>, checkpoint passed <time> ET   (this line only on a phase look; its verdict is continue, rerun worker or replan)
+Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET   (this line only on a phase look; its verdict is continue, rerun worker or replan)
 
 ## Fix next
 Up to five lines, most important first: what is wrong and how to see it. Not how to fix it.

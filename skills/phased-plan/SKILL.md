@@ -41,7 +41,7 @@ carry over:
 its requirements, its acceptance criteria, the Amendments that name them (or name none), one line per other phase, and under `## Handed over by
 earlier phases` each built phase's note. So no phase is read without the goal it serves, and the brief is the one
 thing a fresh worker reads before it builds. `status` refuses a plan that fails `check`. `example-PLAN.md` beside this
-file is a phased plan that passes the check.
+file is a phased plan that passes the check once the research file its phase 3 names exists.
 
 ## Planner
 
@@ -156,13 +156,14 @@ final evaluation or a phase that ended on a blocker.
    its criterion with the requirement it changes (`- [ ] R5: ...`), because the brief shows an amendment only to the
    phases whose requirements it names, and one that names none to every phase.
 3. Write `plans/EVAL.md` as usual, with the verdict `continue` when every criterion of the phase passes (else `rerun
-   worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <time> ET` in the place the format gives
+   worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET` in the place the format gives
    it, with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
-   reads it to know which checkpoint you looked at.
+   reads it to know which checkpoint you looked at. Then run `plan.py status`: for `rerun worker` its `next:` line must
+   be `phase <n>: fix what plans/EVAL.md lists...`, for `replan` the planner, for `continue` the next phase or its
+   research; when it still names `evaluator "phase <n>"`, your `Phase:` line does not match the record, so correct it
+   from `status` before you hand off.
 4. For `continue`, run `plan.py status` and hand off to what its `next:` line names, with run true for a worker's
-   `phase <k>` and for `planner "phase <k>"`, so the next session starts as soon as the user's look is written down. If
-   it still names `evaluator "phase <n>"`, your `Phase:` line's time does not match the record: correct it from
-   `status` first. The pane is replaced 2 s after that call returns, so `evshow.sh end`, closing what you launched and
+   `phase <k>` and for `planner "phase <k>"`, so the next session starts as soon as the user's look is written down. The pane is replaced 2 s after that call returns, so `evshow.sh end`, closing what you launched and
    the final message's text all come before it, and the call is the last thing you do (when the tool is not listed,
    the Bash fallback from the project root takes `--run`). For `rerun worker`, agent `worker`, prompt `.`,
    run false, so the user reads the eval first; for `replan`, as usual.

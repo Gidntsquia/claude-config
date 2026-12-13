@@ -255,8 +255,10 @@ class Plan:
         return words(self.title) + sum(words(b) for k, b in self.sections.items() if k not in ("Ask", "Amendments"))
 
     def brief_words(self, p):
-        """The words a worker reads for phase p, the Ask left out (as the planner's cap leaves it out)."""
-        n = sum(words(self.sec(s)) for s in SHARED) + words(p["block"])
+        """The words a worker reads for phase p that the planner wrote, the Ask left out (as the planner's cap leaves
+        it out). Amendments are left out too: the evaluator adds them mid-build, and a plan they push over the cap
+        must still build."""
+        n = sum(words(self.sec(s)) for s in SHARED) + words(p["block"]) + words(self.phases_intro or "")
         n += sum(words(l) for l in self.phase_req_lines(p)) + sum(words(l) for l in self.phase_criteria(p))
         return n
 
@@ -520,6 +522,13 @@ def next_step(plan, log):
         if not passed(p, log):
             if p["waits"] is not None and not any(r["result"] == "passed" for r in of(p, log)):
                 return f'planner "phase {p["n"]}"'
+            if p["look"] and ev is not None and ev[1] == p["n"] and not ev[0].startswith(("continue", "ship")) \
+                    and any(r["result"] == "passed" and r["when"] == ev[2] for r in of(p, log)):
+                # a fix after the look ended on a blocker: the look's list is still the work, so the next session
+                # must still be told to read plans/EVAL.md
+                if ev[0].startswith("replan"):
+                    return 'planner "Replan based on plans/EVAL.md"'
+                return f"phase {p['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
             return f"phase {p['n']}"
         later = plan.phases[plan.phases.index(p) + 1:]
         if p["look"] and later and not any(passed(q, log) for q in later):
@@ -562,7 +571,7 @@ def status(plan, log_path):
     for p in plan.phases:
         print(state_line(p, log))
     step = next_step(plan, log)
-    m = re.match(r"phase (\d+)$", step)
+    m = re.match(r"phase (\d+)(?:$|:)", step)
     r = last(plan.phase(int(m.group(1))), log) if m else None
     if r is not None and r["result"] == "failed":
         # a session that ended on a blocker: the next one is the user's to start, or fresh workers would retry it unseen

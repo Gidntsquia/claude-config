@@ -113,8 +113,8 @@ def test_every_next_step_status_prints_is_one_the_skill_says_what_to_do_with():
 def test_the_phase_line_the_evaluator_writes_is_the_one_status_reads(tmp_path):
     plan = load_plan()
     ev = flat(AGENTS["evaluator"])
-    assert "Phase: <n>, checkpoint passed <time> ET" in ev
-    assert "Phase: <n>, checkpoint passed <time> ET" in flat(SKILL_MD)
+    assert "Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET" in ev
+    assert "Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET" in flat(SKILL_MD)
     (tmp_path / "plans").mkdir()
     (tmp_path / "plans" / "EVAL.md").write_text(
         "# Eval — 2026-12-13 — x\nVerdict: continue\nPhase: 2, checkpoint passed 2026-12-13 15:04 ET\n", encoding="utf-8")
@@ -181,3 +181,26 @@ def test_each_phase_hands_off_to_a_fresh_worker_that_run_agent_starts():
     assert "prompt `phase <n>`, run true" in planner_pass
     tools = re.search(r"^tools: (.*)$", AGENTS["worker"].read_text(encoding="utf-8"), re.M).group(1)
     assert "mcp__run-agent__*" in tools
+
+
+def test_the_next_session_starts_in_the_calling_claude_s_folder_not_the_shell_s(monkeypatch, tmp_path, capsys):
+    """the Bash fallback runs in whatever folder the Bash tool has cd'd to; the next worker must start at the project root"""
+    launch = _launch()
+    root, sub = tmp_path / "proj", tmp_path / "proj" / "web"
+    sub.mkdir(parents=True)
+    monkeypatch.chdir(sub)
+    monkeypatch.setenv("RUN_AGENT_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(launch, "claude_environ", lambda: {"PWD": str(root), "TMUX": "/tmp/t,1,0", "TMUX_PANE": "%7"})
+    monkeypatch.setattr(launch, "from_agent", lambda: "worker")
+    seen = {}
+    monkeypatch.setattr(launch.subprocess, "Popen", lambda args, **kw: seen.update(kw, args=args))
+    assert launch.start_next('worker "phase 2"') == 0
+    assert seen["cwd"] == str(root) and seen["env"]["PWD"] == str(root)
+    assert "running in 2 s" in capsys.readouterr().out
+
+
+def test_a_prompt_with_double_quotes_is_not_cut_short(monkeypatch, capsys):
+    launch = _launch()
+    monkeypatch.setattr(launch, "claude_argv", lambda: [])
+    assert launch.next_line(["worker", 'phase 2 "the swap one"']) == 0
+    assert "/run-agent worker \"phase 2 'the swap one'\"" in capsys.readouterr().out

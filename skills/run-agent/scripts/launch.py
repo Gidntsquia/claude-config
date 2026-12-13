@@ -28,10 +28,12 @@
                                     ~/b`): one new tmux window holding only their panes, tiled (four = 2x2); the
                                     calling pane is left alone. --here: this pane (the confirm, alone in the window
                                     it opened) becomes the first run. relaunch/cli confirm a group once.
-  launch.py next <agent> [prompt]   the closing next step an agent ends with: a sentence saying what the command does
-                                    and when to run it, the `/run-agent <agent> ["prompt"] <model> <effort>` line,
-                                    then a labelled line with the plain `claude --agent ...` form; model/effort read
-                                    from this session's claude process (flags, then --name).
+  launch.py next <agent> [prompt] [--run]
+                                    the closing next step an agent ends with: a sentence saying what the command does
+                                    and when to run it, the `/run-agent <agent> ["prompt"]` line (no model or effort:
+                                    each agent starts on its own default), then a labelled line with the plain
+                                    `claude --agent ...` form. --run also starts it in this tmux pane 2 s later,
+                                    from the calling claude's folder (a phased plan's next phase).
 """
 import json
 import os
@@ -757,7 +759,13 @@ def start_next(raw):
     home = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")
     os.makedirs(os.path.join(home, "logs"), exist_ok=True)
     log = os.path.join(home, "logs", "next.log")
-    subprocess.Popen(["bash", "-c", NEXT_RUN, S_REAL, raw, log, env["TMUX_PANE"]], env=env, stdin=subprocess.DEVNULL,
+    # start where the calling claude was started (the project root), not where the Bash fallback's shell has cd'd to,
+    # because the next session finds plans/PLAN.md from its own folder
+    root = claude_environ().get("PWD") or ""
+    cwd = root if root and os.path.isdir(root) else None
+    if cwd:
+        env["PWD"] = cwd
+    subprocess.Popen(["bash", "-c", NEXT_RUN, S_REAL, raw, log, env["TMUX_PANE"]], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     print(f"running in 2 s: /run-agent {raw} (pane {env['TMUX_PANE']} is replaced; a failed start is logged in {log})")
     return 0
@@ -768,6 +776,7 @@ def next_line(args):
     args = [a for a in args if a != "--run"]
     agent = args[0] if args else "worker"
     prompt = args[1] if len(args) > 1 else NEXT_PROMPT.get(agent, "")
+    prompt = prompt.replace('"', "'")  # the run line quotes the prompt in "...", as schedule() does
     argv = claude_argv()
     caller = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--agent"), "")
     words = ["/run-agent", agent]

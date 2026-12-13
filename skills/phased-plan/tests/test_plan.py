@@ -359,6 +359,17 @@ def test_a_fix_recorded_after_the_look_asks_for_a_new_look_even_in_the_same_minu
     assert next_line(proj) == 'next: evaluator "phase 1"'
 
 
+def test_a_fix_that_ends_on_a_blocker_keeps_the_look_s_list_as_the_work(proj):
+    rec(proj, 1)
+    look(proj, 1, "rerun worker")
+    rec(proj, 1, "failed", "bun test import: cannot reach the recipe site")
+    rc, out = run(proj, "status")
+    assert out.splitlines()[-2].startswith("blocked: phase 1's last checkpoint failed")
+    assert out.splitlines()[-1] == "next: phase 1: fix what plans/EVAL.md lists, then record its checkpoint again"
+    rec(proj, 1, "passed", "fixed")
+    assert next_line(proj) == 'next: evaluator "phase 1"'
+
+
 def test_a_look_on_the_phone_is_looked_at_again_on_the_phone(proj):
     rec(proj, 1)
     look(proj, 1, "rerun worker", phase_line="phone path\nPhase: {n}, checkpoint passed {when} ET")
