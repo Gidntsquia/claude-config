@@ -565,3 +565,13 @@ def test_the_final_fix_round_does_not_go_by_file_times(proj):
     os.utime(ev, (log.stat().st_mtime + 60,) * 2)    # the evaluation looks newer, but the fix answered it
     assert next_line(proj) == 'next: evaluator "."'
     assert "    answers evaluation: " in log.read_text(encoding="utf-8")
+
+
+def test_a_phase_built_after_a_continue_names_no_evaluation(proj):
+    """the next phase's record answers nothing: only a fix of a rerun (or a rebuild after a replan) names the look"""
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    log = (proj / "plans" / "CHECKPOINTS.md").read_text(encoding="utf-8")
+    assert "answers evaluation" not in log.split("## Phase 2")[-1]
+    assert next_line(proj).startswith("next: phase 3")

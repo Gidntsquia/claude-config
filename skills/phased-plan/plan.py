@@ -630,7 +630,10 @@ def record(plan, log_path, n, result, evidence, note=""):
     note = " ".join(note.split())
     if note:
         body += f"\n    note: {note}"
-    if eval_id(plan):   # a record made after an evaluation says which one it came after
+    ev = read_eval(plan)
+    if ev is not None and not ev[0].startswith(("continue", "ship")):
+        # a record made after an evaluation that sent work back says which one it answers; one made after a look's
+        # continue answers nothing, and saying it did would read as a look the phase never had
         body += f"\n    answers evaluation: {eval_id(plan)}"
     old = log_path.read_text(encoding="utf-8") if log_path.is_file() else "# Checkpoints (written by plan.py record)\n"
     if not old.endswith("\n"):

@@ -53,7 +53,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    - When status exits 1, the plan fails its check: build nothing and hand off to the planner with the prompt it names.
 2. Run `plan.py brief <n>` and build that phase from it. The brief is your plan: open `plans/PLAN.md`, a research file
    or an earlier phase's code only where the brief points you, because what you read stays in context.
-3. Run the phase's checkpoint. When it fails, fix it and run it again. Only when you end on a blocker (a command you
+3. Run the phase's checkpoint (when it says earlier checkpoints print as before, run those before you change anything
+   and compare with that output, not with older records). When it fails, fix it and run it again. Only when you end on a blocker (a command you
    ran and the error it gave), record `plan.py record <n> failed "<the command: the error>"`: `status` then prints a
    `blocked:` line, and the next session for that phase is the user's to start.
 4. When it passes, read the brief's Ask and Done when against the result, and append (`cat >>`, so the earlier phases'
@@ -62,8 +63,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    section in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
    what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
    and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
-   tells the next session the code is there. The record adds an `answers evaluation:` line by itself when
-   `plans/EVAL.md` has a verdict: it ties the record to the look it answers; leave it as written.
+   tells the next session the code is there. After a fix round the record adds an `answers evaluation:`
+   line by itself: it ties the record to the evaluation it answers; leave it as written.
 5. Run `plan.py status` and hand off to what its `next:` line names.
 
 At the usage limit, your instructions' usage-limit handoff replaces these steps: record nothing, and its Next line names
@@ -72,7 +73,7 @@ the phase and the requirement in hand ("phase 2: R5 half built").
 ## The hand-off
 
 Your final message says what is met in this phase and which phases are still to build. Before a look (`evaluator
-"phase <n>"`) it also gives the command that runs the phase on the user's own data, because trying it is why they
+"phase <n>"`) or the final evaluation (`evaluator "."`) it also gives the command that runs the phase on the user's own data, because trying it is why they
 chose to look.
 
 `run` is true for `phase <n>` (agent `worker`) and for `planner "phase <n>"`, so the next session starts by itself in
