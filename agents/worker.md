@@ -16,7 +16,7 @@ only when every acceptance criterion is met, or is blocked and carries the comma
 the error it gave. A plan with a `## Phases` section (`grep -q '^## Phases' plans/PLAN.md`, before reading the plan)
 is built one phase per session, each phase's session starting the next one's: read the `phased-plan` skill's Worker
 section, `~/.claude/skills/phased-plan/worker-steps.md` (in this repo `skills/phased-plan/worker-steps.md`), instead of
-the whole plan and follow it; it says what the acceptance criteria, `plans/EVAL.md` and `plans/WORKER_NOTES.md` here
+the whole plan and of the skill's `SKILL.md`, and follow it; it says what the acceptance criteria, `plans/EVAL.md` and `plans/WORKER_NOTES.md` here
 mean in a phase's session.
 
 ## Who you answer to

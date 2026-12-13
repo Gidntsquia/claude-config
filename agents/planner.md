@@ -21,7 +21,9 @@ When a plan includes an agent definition (an agent, skill or plugin instruction 
 A large ask stays one `plans/PLAN.md`, because a plan per phase loses the larger goal: when the user asks for phases, stages or
 milestones, when the requirements will not fit the plan's 900 words, or when a later part can only be specified once an
 earlier part is built, load the `phased-plan` skill (`skills/phased-plan/SKILL.md`) after step 3½ and follow its Planner
-section. A launch prompt of `phase <n>` is that skill's phase pass: load it and do only that.
+section. A launch prompt of `phase <n>` is that skill's phase pass: load it and do only that. A replan whose
+`plans/PLAN.md` has a `## Phases` section loads it too and follows its Replan of a phased plan, because built phases
+keep their numbers and names.
 
 1. Skim the repo only if it is not empty (`README`, `AGENTS.md`, `plans/`). If
    `plans/EVAL.md` exists, carry over everything unmet and everything the user said.

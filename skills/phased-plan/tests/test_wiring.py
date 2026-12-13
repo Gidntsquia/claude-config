@@ -157,6 +157,14 @@ def test_the_closing_next_step_names_the_phase(agent, prompt, want):
     assert _launch().next_sentence(agent, prompt, "worker") == want
 
 
+@pytest.mark.parametrize("prompt,want", [
+    ("phase 1", "Next, once the plan looks right, start phase 1's worker here:"),   # a new plan: the user looks first
+    ("phase 3", "Next, a fresh worker builds phase 3 here:"),   # a research pass hands on to the waiting phase
+])
+def test_the_planner_s_next_step_for_a_phase_worker(prompt, want):
+    assert _launch().next_sentence("worker", prompt, "planner") == want
+
+
 def test_each_phase_hands_off_to_a_fresh_worker_that_run_agent_starts():
     """Jet's point of the feature: a fresh session per phase, started through run-agent, not one long run."""
     worker = flat(SKILL / "worker-steps.md")

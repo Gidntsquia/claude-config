@@ -139,3 +139,13 @@ def test_a_start_that_fails_after_the_call_returned_is_logged_and_the_pane_stays
     panes = subprocess.run(["tmux", "-S", str(start.sock), "list-panes", "-a", "-F", "#{pane_start_command}"],
                            env=start.env, capture_output=True, text=True).stdout
     assert "--next nosuch x --run" in panes, "the pane that asked keeps running when the start fails: " + panes
+
+
+def test_a_phase_that_ends_on_a_blocker_waits_for_the_user_instead_of_restarting_itself(chain):
+    start, t, proj = chain
+    start.env["E2E_FAIL_PHASE"] = "2"
+    log = start(example(look=False))
+    assert re.findall(r"^start worker '(phase \d)'", log, re.M) == ["phase 1", "phase 2"], log
+    assert re.search(r'^stop: next: phase 2 \(/run-agent worker "phase 2"\)$', log, re.M), log
+    time.sleep(3)   # a run-true hand-off would have started phase 2 again by now
+    assert len(re.findall(r"^start worker", (t / "sessions.log").read_text(encoding="utf-8"), re.M)) == 2

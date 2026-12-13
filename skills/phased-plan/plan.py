@@ -7,7 +7,7 @@
                                               phase's brief at most 900 words without the Ask. One `FAIL <rule>:
                                               <what>` line per problem, then `plan check: PASS (...)` (exit 0) or
                                               `plan check: FAIL <n>` (exit 1).
-  plan.py status [--plan P] [--log L]         one line per phase (not started, passed or failed at <time> ET),
+  plan.py status [--plan P] [--log L]         one line per phase (to build, passed or failed at <time> ET),
                                               then `next: ...`: the phase to build, a fix, the evaluator for a
                                               phase look or the end, the planner for research that waited or a
                                               replan, or `done`. A plan that fails check: its FAIL lines, exit 1.
@@ -481,7 +481,7 @@ def next_step(plan, log):
 
 def state_line(p, log):
     r = last(p, log)
-    state = "not started" if r is None else f"{r['result']} {r['when']} ET"
+    state = "to build" if r is None else f"{r['result']} {r['when']} ET"
     if r is not None and r["result"] == "failed" and r["why"]:
         state += f": {r['why'][:100]}"
     if p["waits"] is not None:
@@ -505,7 +505,13 @@ def status(plan, log_path):
     log = read_log(log_path)
     for p in plan.phases:
         print(state_line(p, log))
-    print(f"next: {next_step(plan, log)}")
+    step = next_step(plan, log)
+    m = re.match(r"phase (\d+)$", step)
+    r = last(plan.phase(int(m.group(1))), log) if m else None
+    if r is not None and r["result"] == "failed":
+        # a session that ended on a blocker: the next one is the user's to start, or fresh workers would retry it unseen
+        print(f"blocked: phase {m.group(1)}'s last checkpoint failed; its next worker starts when the user starts it")
+    print(f"next: {step}")
     return 0
 
 
@@ -563,9 +569,12 @@ def brief(plan, log_path, n):
     for q in plan.phases:
         if q["n"] == n:
             break
-        r = next((r for r in reversed(of(q, log)) if r["result"] == "passed"), None)
-        if r is not None:
-            handed.append(f"- phase {q['n']} {q['name']} (passed {r['when']} ET): {r['note'] or r['why']}")
+        done = [r for r in of(q, log) if r["result"] == "passed"]
+        if done:
+            # every note the phase left, oldest first: a record again after a look adds to the hand-over, never wipes it
+            notes = list(dict.fromkeys(r["note"] for r in done if r["note"]))
+            handed.append(f"- phase {q['n']} {q['name']} (passed {done[-1]['when']} ET): "
+                          + ("; then: ".join(notes) if notes else done[-1]["why"]))
     if handed:
         out += ["## Handed over by earlier phases"] + handed + [""]
     out.append("## Other phases")

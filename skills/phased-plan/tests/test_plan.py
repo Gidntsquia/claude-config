@@ -171,9 +171,9 @@ def test_status_before_any_work_starts_at_phase_1(proj):
     rc, out = run(proj, "status")
     assert rc == 0, out
     assert out.splitlines() == [
-        "phase 1 Keep recipes: not started (stop for a look)",
-        "phase 2 Plan the week: not started",
-        "phase 3 Shopping list: not started",
+        "phase 1 Keep recipes: to build (stop for a look)",
+        "phase 2 Plan the week: to build",
+        "phase 3 Shopping list: to build",
         "next: phase 1",
     ]
 
@@ -261,8 +261,32 @@ def test_a_failed_checkpoint_keeps_the_phase_in_hand_and_shows_why(proj):
     assert re.match(r"^phase 1 Keep recipes: failed \d{4}-\d\d-\d\d \d\d:\d\d ET: restart lost the recipes "
                     r"\(stop for a look\)$", out.splitlines()[0]), out
     assert out.splitlines()[-1] == "next: phase 1"
+    # a session that ended on a blocker: the next one is the user's to start, so no fresh worker retries it unseen
+    assert out.splitlines()[-2] == "blocked: phase 1's last checkpoint failed; its next worker starts when the user starts it"
     rec(proj, 1, "passed", "restart kept them")
     assert next_line(proj) == 'next: evaluator "phase 1"'
+    rc, out = run(proj, "status")
+    assert not any(l.startswith("blocked:") for l in out.splitlines()), out
+
+
+def test_a_record_again_after_a_look_adds_to_the_hand_over_and_never_wipes_it(proj):
+    run(proj, "record", "1", "passed", "x", "--note", "DB is at data/box.sqlite")
+    run(proj, "record", "1", "passed", "y", "--note", "fixed newest-first order")
+    run(proj, "record", "1", "passed", "z")
+    rc, out = run(proj, "brief", "2")
+    line = next(l for l in out.splitlines() if l.startswith("- phase 1 "))
+    assert line.endswith(": DB is at data/box.sqlite; then: fixed newest-first order"), line
+
+
+def test_status_prints_none_of_the_words_the_worker_may_not_end_on(proj):
+    """a worker pastes status lines into its hand-off; worker.md calls a message with these words not final"""
+    worker_md = (Path(__file__).resolve().parents[3] / "agents" / "worker.md").read_text(encoding="utf-8")
+    banned = re.findall(r'"([^"]+)"', re.search(r'Any other message\s*\((.*?)\) is not a final message',
+                                                worker_md, re.S).group(1))
+    rec(proj, 1, "failed", "x")
+    rc, out = run(proj, "status")
+    for b in banned:
+        assert b not in out, b
 
 
 def test_record_needs_evidence_and_a_known_phase(proj):
@@ -347,7 +371,7 @@ def test_a_phase_whose_research_waits_sends_the_next_step_to_the_planner(proj):
     rec(proj, 1)
     look(proj, 1, "continue")
     rc, out = run(proj, "status")
-    assert "phase 3 Shopping list: not started (research waits on phase 2)" in out.splitlines()
+    assert "phase 3 Shopping list: to build (research waits on phase 2)" in out.splitlines()
     assert out.splitlines()[-1] == "next: phase 2"
     rec(proj, 2)
     assert next_line(proj) == 'next: planner "phase 3"'
@@ -362,7 +386,7 @@ def test_after_a_replan_an_old_phase_records_do_not_count_for_a_renamed_phase(pr
     # the replan swaps the two unbuilt phases: phase 2 is now the shopping list
     edit(proj, "### Phase 2: Plan the week", "### Phase 2: Shopping list first")
     rc, out = run(proj, "status")
-    assert "phase 2 Shopping list first: not started" in out.splitlines(), out
+    assert "phase 2 Shopping list first: to build" in out.splitlines(), out
 
 
 def test_status_and_record_refuse_a_plan_that_fails_its_check(proj):
@@ -409,8 +433,8 @@ def test_a_brief_holds_its_own_requirements_and_criteria_and_no_other_phases(pro
     assert "- [ ] Done 2 / R4–R5 (user)" in out
     assert "- [ ] Done 1 / R1:" not in out
     assert "- Checkpoint: `bun test week`" in out
-    assert "phase 1 Keep recipes: not started (stop for a look) — ends with: a pasted link shows up" in out
-    assert "phase 3 Shopping list: not started — ends with: the shopping list" in out
+    assert "phase 1 Keep recipes: to build (stop for a look) — ends with: a pasted link shows up" in out
+    assert "phase 3 Shopping list: to build — ends with: the shopping list" in out
 
 
 def test_a_brief_carries_the_amendments(proj):

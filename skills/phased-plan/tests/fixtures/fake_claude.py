@@ -45,13 +45,20 @@ if not m:
 n = m.group(1)
 rc, brief = plan("brief", n)
 open(os.path.join(T, f"brief-{n}.txt"), "w").write(brief)
-open(os.path.join(T, f"built-{n}"), "w").write("x")
-plan("record", n, "passed", f"built-{n} exists", "--note", f"phase {n} left built-{n}")
+if os.environ.get("E2E_FAIL_PHASE") == n:
+    # a blocker: record it failed, then hand off with run false, so the user starts the next try
+    plan("record", n, "failed", "make: no such file")
+else:
+    open(os.path.join(T, f"built-{n}"), "w").write("x")
+    plan("record", n, "passed", f"built-{n} exists", "--note", f"phase {n} left built-{n}")
 rc, out = plan("status")
 nxt = out.strip().splitlines()[-1]
 log(f"after phase {n}: {nxt}")
 m = re.match(r"^next: phase (\d+)$", nxt)
-if m:
+if m and not any(l.startswith("blocked:") for l in out.splitlines()):
     hand_off("worker", f"phase {m.group(1)}")
+elif m:
+    r = subprocess.run([S, "--next", "worker", f"phase {n}"], capture_output=True, text=True)   # run false
+    log(f"stop: {nxt} ({r.stdout.splitlines()[1] if r.stdout else ''})")
 else:
     log(f"stop: {nxt}")
