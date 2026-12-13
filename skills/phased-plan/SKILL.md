@@ -77,7 +77,9 @@ part exists. Otherwise the plan is one piece, as before.
    its own clean state (a fresh data file or folder it names, in a folder git ignores, which phase 1's requirements
    add to `.gitignore` when it is not there), because later phases run it again. When a later phase
    needs something an earlier one must keep (a column, a file, a field), put it in the earlier phase's requirements,
-   because each phase's worker sees only one line of the phases after it.
+   because each phase's worker sees only one line of the phases after it. When a phase changes what an earlier
+   phase's tests or checkpoint rely on (a new network call, a new default output file), its requirements say so, and
+   a checkpoint that copies fixtures names the copy command.
 6. Run `plan.py check` and fix every FAIL line, then reply as step 5 says, the one line naming the file and its phases
    ("plans/PLAN.md written in 3 phases") and the next lines for agent `worker`, prompt `phase 1`, run false, because
    the user reads the plan and starts phase 1; open items still end the reply as round 2 says.

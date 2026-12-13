@@ -29,7 +29,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
   `plans/` out, as your instructions say.
 - A defect you know of inside one of the phase's criteria leaves that criterion unmet: fix it, or end on it as a
   blocker (step 3), never pass the phase with it as a `For the evaluator:` line.
-- `AGENTS.md` and `CLAUDE.md` are read when present; with neither, commits get a plain one-line message.
+- `AGENTS.md` and `CLAUDE.md` are read when present; with neither, a commit gets a short message plus any trailer
+  your instructions add.
 - Your final message's closing lines: the hand-off below says when it has them.
 
 ## Steps
@@ -61,7 +62,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    section in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
    what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
    and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
-   tells the next session the code is there.
+   tells the next session the code is there. The record adds an `answers evaluation:` line by itself when
+   `plans/EVAL.md` has a verdict: it ties the record to the look it answers; leave it as written.
 5. Run `plan.py status` and hand off to what its `next:` line names.
 
 At the usage limit, your instructions' usage-limit handoff replaces these steps: record nothing, and its Next line names

@@ -24,12 +24,17 @@ python3 -I ~/.claude/skills/phased-plan/plan.py brief <n>    # phase <n>'s goal,
    be `phase <n>: fix what plans/EVAL.md lists...`, for `replan` the planner, for `continue` the next phase or its
    research; when it still names `evaluator "phase <n>"`, your `Phase:` line does not match the record, so correct it
    from `status` before you hand off.
-4. For `continue`, run `plan.py status` and hand off to what its `next:` line names, with run true for a worker's
+4. For `continue`, run `plan.py status` and hand off to what its `next:` line names (`next: phase <k>` is agent
+   `worker`, prompt `phase <k>`), with run true for a worker's
    `phase <k>` and for `planner "phase <k>"`, so the next session starts as soon as the user's look is written down. The pane is replaced 2 s after that call returns, so `evshow.sh end`, closing what you launched and
    the final message's text all come before it, and the call is the last thing you do (when the tool is not listed,
    run the Bash fallback from the project root: `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "phase <k>"
    --run`). For `rerun worker`, agent `worker`, prompt `.`,
    run false, so the user reads the eval first (that worker takes the fix from `plan.py status`, not from its prompt); for `replan`, as usual.
+
+A second look at the same phase archives the first one's EVAL.md as `plans/archive/EVAL-<date>-phase<n>-<HHMM>.md`
+and does not read it: the brief's Amendments carry what it found. Copies of the checkpoint's data go in a `mktemp -d`
+folder outside the project, removed before the hand-off, so the next phase's checkpoint starts clean.
 
 A phase look on the phone takes both words: `phase <n> phone`. The final evaluation (prompt `.`) judges every criterion as
 usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence.
