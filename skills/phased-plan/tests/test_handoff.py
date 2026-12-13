@@ -58,7 +58,9 @@ def chain():
             (proj / "plans" / "PLAN.md").write_text(plan_text, encoding="utf-8")
         before = stops()
         cmd = ["tmux", "-S", str(sock), "new-session" if before == 0 else "new-window", "-d", "-c", str(proj),
-               f"claude --agent {agent} '{prompt}'; sleep 5"]
+               # the shell outlives claude, as a user's does: the pane must still be there when the detached start
+               # replaces it 2 s after the hand-off, however slow the machine (a 5 s sleep raced on macOS CI)
+               f"claude --agent {agent} '{prompt}'; sleep 120"]
         if before == 0:
             cmd[4:4] = ["-x", "200", "-y", "50"]
         subprocess.run(cmd, env=env, check=True)
