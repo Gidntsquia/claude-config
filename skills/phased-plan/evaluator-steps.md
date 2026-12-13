@@ -37,4 +37,5 @@ and does not read it: the brief's Amendments carry what it found. Copies of the 
 folder outside the project, removed before the hand-off, so the next phase's checkpoint starts clean.
 
 A phase look on the phone takes both words: `phase <n> phone`. The final evaluation (prompt `.`) judges every criterion as
-usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence.
+usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence. A final evaluation after a fix
+round judges everything again, its archived EVAL.md unread, and `ship` ends with no hand-off lines.
