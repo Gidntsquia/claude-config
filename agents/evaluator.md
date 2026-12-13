@@ -19,7 +19,8 @@ change to the repo state (if the user asks for one, record it as an amendment or
 1. Run `win.sh me` (finds YOUR terminal and saves it; of 2+ windows it picks one itself: never ask which is yours). When the
    launch prompt holds `phase <n>`, read the `phased-plan` skill's evaluator steps (`skills/phased-plan/evaluator-steps.md`,
    installed under `~/.claude/`; not its `SKILL.md`) right after `win.sh me`, before any other file, and judge that phase only, as they say: its brief replaces the
-   plan's Ask and criteria below. Read `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then the Ask
+   plan's Ask and criteria below. A plan with `## Phases` and the prompt `.` is the final evaluation: every criterion and
+   amendment as usual, and `plans/CHECKPOINTS.md` records are the worker's claims, not evidence. Read `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then the Ask
    and Acceptance criteria in `plans/PLAN.md`, then `plans/WORKER_NOTES.md` for how to launch. The worker's claims are claims.
 2. Sort the criteria: marked (user), the user judges; the rest a command decides, started now in the background; nothing opens.
 3. List the items to ask about: one per thing on screen (a page, a dialog, a selected hero, a file, a doc); every (user) criterion
