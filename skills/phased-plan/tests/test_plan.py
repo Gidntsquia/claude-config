@@ -411,7 +411,8 @@ def test_all_phases_passed_hands_over_to_the_evaluator_and_its_verdict(proj):
     assert next_line(proj) == fix                        # still the evaluation's list, not a phase's
     rec(proj, 3, "passed", "fixed milk")                 # a fix recorded after the evaluation: look again
     assert next_line(proj) == 'next: evaluator "."'
-    final(proj, "rerun worker")                          # a new evaluation after that record: its list is the work
+    (proj / "plans" / "EVAL.md").write_text("# Eval — 2026-12-14 — recipe box\nVerdict: rerun worker\n", encoding="utf-8")
+    # a new evaluation after that record (another day's): its list is the work
     assert next_line(proj) == fix
     final(proj, "replan")
     assert next_line(proj) == 'next: planner "Replan based on plans/EVAL.md"'
@@ -528,3 +529,39 @@ def test_plan_and_log_can_be_named(proj, tmp_path_factory):
     assert (other / "L.md").is_file() and not (proj / LOG).exists()
     rc, out = run(other, "status", "--plan", plan, "--log", str(other / "L.md"))
     assert out.splitlines()[-1] == 'next: evaluator "phase 1"'
+
+
+def test_with_a_look_after_each_phase_a_blocker_on_phase_2_never_reopens_phase_1_s_look(proj):
+    edit(proj, "- Checkpoint: `bun test week`", "- Stop for a look: yes\n- Checkpoint: `bun test week`")
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    look(proj, 2, "rerun worker")
+    rec(proj, 2, "failed", "bun test week: boom")
+    rc, out = run(proj, "status")
+    assert out.splitlines()[-2].startswith("blocked: phase 2's")
+    assert out.splitlines()[-1] == "next: phase 2: fix what plans/EVAL.md lists, then record its checkpoint again"
+
+
+def test_a_look_at_the_newer_of_two_records_in_one_minute_is_not_read_as_fixed(proj):
+    rec(proj, 1, "passed", "first")
+    rec(proj, 1, "passed", "rerun after a tweak")   # very likely the same minute
+    look(proj, 1, "rerun worker")
+    assert next_line(proj).startswith("next: phase 1: fix")
+
+
+def test_the_final_fix_round_does_not_go_by_file_times(proj):
+    """a clone, a copy or a checkout rewrites file times; the record carries which evaluation it came after"""
+    import os
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    rec(proj, 3)
+    final(proj, "rerun worker")
+    log, ev = proj / "plans" / "CHECKPOINTS.md", proj / "plans" / "EVAL.md"
+    os.utime(log, (ev.stat().st_mtime + 60,) * 2)    # the log looks newer, but no fix was recorded
+    assert next_line(proj).startswith("next: fix:")
+    rec(proj, 2, "passed", "fixed swap")
+    os.utime(ev, (log.stat().st_mtime + 60,) * 2)    # the evaluation looks newer, but the fix answered it
+    assert next_line(proj) == 'next: evaluator "."'
+    assert "    answers evaluation: " in log.read_text(encoding="utf-8")

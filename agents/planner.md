@@ -24,7 +24,8 @@ part can only be specified once an earlier part is built, load the `phased-plan`
 installed under `~/.claude/`) after step 3½ and follow its Planner
 section. A launch prompt of `phase <n>` is that skill's phase pass: load it and do only that. A replan whose
 `plans/PLAN.md` has a `## Phases` section loads it too and follows its Replan of a phased plan, because built phases
-keep their numbers and names.
+keep their numbers and names. So does a launch prompt of `Fix plans/PLAN.md so plan.py check passes`: follow its Fix
+of a failing plan.
 
 1. Skim the repo only if it is not empty (`README`, `AGENTS.md`, `plans/`). If
    `plans/EVAL.md` exists, carry over everything unmet and everything the user said.

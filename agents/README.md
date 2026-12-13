@@ -3,7 +3,7 @@
 One markdown file per agent (`claude --agent <name>`); `USAGE.txt` has the hand-off rules between them.
 
 - `planner.md`, `worker.md`, `evaluator.md`, `helper.md`: the plan loop (see `USAGE.txt`).
-  - a large plan in phases: all three load `../skills/phased-plan/SKILL.md`; `plan.py` beside it checks the plan, says which phase is next and records each phase's checkpoint; each phase's worker starts the next one's through run-agent.
+  - a large plan in phases: the planner loads `../skills/phased-plan/SKILL.md`, a phase's worker reads only `worker-steps.md` beside it and a look at one phase only `evaluator-steps.md`; `plan.py` beside it checks the plan, says which phase is next and records each phase's checkpoint; each phase's worker starts the next one's through run-agent.
   - worker: at the usage limit it schedules its own relaunch via `/run-agent` (after the window resets), writes a `## Stopped at usage limit` handoff section in `plans/WORKER_NOTES.md`, commits, and stops; the relaunch reads that section first.
 - `report-writer.md`: the essay a study's data supports, in a storyteller's voice (Opus medium; one checker loop by
   default, a second read only when a high finding moves the ending). When to call for a report and how to run it,

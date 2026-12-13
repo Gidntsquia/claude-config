@@ -433,9 +433,11 @@ def read_log(log):
         m = RECORD.match(line)
         if m:
             out.append({"n": int(m.group(1)), "name": m.group(2), "result": m.group(3), "when": m.group(4),
-                        "why": "", "note": ""})
+                        "why": "", "note": "", "eval": ""})
         elif out and line.startswith("    note: "):
             out[-1]["note"] = line[len("    note: "):].strip()
+        elif out and line.startswith("    answers evaluation: "):
+            out[-1]["eval"] = line[len("    answers evaluation: "):].strip()
         elif out and line.strip() and not out[-1]["why"]:
             out[-1]["why"] = line.strip()
     for i, r in enumerate(out):
@@ -497,14 +499,18 @@ def look_step(plan, p, log, ev):
     if ev is None or ev[1] != p["n"]:
         return f'evaluator "phase {p["n"]}"'
     verdict, _, when = ev
-    looked = next((r for r in of(p, log) if r["result"] == "passed" and r["when"] == when), None)
+    # the newest record of that minute made before this EVAL.md: two records can share a minute, and the look saw the
+    # newer; one made after the EVAL.md (it carries its id) is a fix, never the record looked at
+    cur = eval_id(plan)
+    looked = next((r for r in reversed(of(p, log))
+                   if r["result"] == "passed" and r["when"] == when and r["eval"] != cur), None)
     if looked is None:
         return f'evaluator "phase {p["n"]}"'   # the look named a checkpoint this phase never recorded
     if verdict.startswith(("continue", "ship")):
         return None
     if verdict.startswith("replan"):
         return 'planner "Replan based on plans/EVAL.md"'
-    if any(r["result"] == "passed" and r["i"] > looked["i"] for r in of(p, log)):
+    if any(r["result"] == "passed" and r["eval"] == cur for r in of(p, log)):
         # fixed and recorded again since the look: look again, where the user looked last time
         if eval_on_phone(plan):
             return f'evaluator "phase {p["n"]} phone"'
@@ -515,13 +521,18 @@ def look_step(plan, p, log, ev):
 FINAL_FIX = "fix: what plans/EVAL.md lists, then record the phase each fix belongs to"
 
 
-def recorded_since_eval(plan, log_path):
-    """a passed record was written after plans/EVAL.md: only `record` writes the log, so its time is the last record's"""
-    ev, lg = plan.path.parent / "EVAL.md", Path(log_path) if log_path else None
-    return bool(lg and lg.is_file() and ev.is_file() and lg.stat().st_mtime > ev.stat().st_mtime)
+def eval_id(plan):
+    """A short fingerprint of plans/EVAL.md (a look or the final evaluation), so a record can say which evaluation it
+    came after: file contents survive a clone, a copy or a checkout, where file times do not, and a record's minute
+    cannot tell a fix made in the minute of the look from a record the look saw."""
+    import hashlib
+    f = plan.path.parent / "EVAL.md"
+    if read_eval(plan) is None:
+        return ""
+    return hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
 
 
-def next_step(plan, log, log_path=None):
+def next_step(plan, log):
     ev = read_eval(plan)
     if ev is not None and ev[1] is None and ev[0].startswith("replan"):
         # a final-style replan, wherever the build stands: the planner archives EVAL.md when it replans, so one still
@@ -544,7 +555,7 @@ def next_step(plan, log, log_path=None):
                 return f"phase {p['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
             return f"phase {p['n']}"
         later = plan.phases[plan.phases.index(p) + 1:]
-        if p["look"] and later and not any(passed(q, log) for q in later):
+        if p["look"] and later and not any(r["result"] == "passed" for q in later for r in of(q, log)):
             # once a later phase has passed, this look was settled: record refuses a phase while a look waits
             step = look_step(plan, p, log, ev)
             if step:
@@ -554,7 +565,7 @@ def next_step(plan, log, log_path=None):
             return "done: plans/EVAL.md says ship"
         if ev[0].startswith("replan"):
             return 'planner "Replan based on plans/EVAL.md"'
-        if ev[0].startswith("rerun") and not (log and log[-1]["result"] == "passed" and recorded_since_eval(plan, log_path)):
+        if ev[0].startswith("rerun") and not (log and log[-1]["result"] == "passed" and log[-1]["eval"] == eval_id(plan)):
             # the final evaluation's list is the work until a fix is recorded after it; then it is looked at again
             return FINAL_FIX
     return 'evaluator "."'
@@ -586,7 +597,7 @@ def status(plan, log_path):
     log = read_log(log_path)
     for p in plan.phases:
         print(state_line(p, log))
-    step = next_step(plan, log, log_path)
+    step = next_step(plan, log)
     m = re.match(r"phase (\d+)(?:$|:)", step)
     r = last(plan.phase(int(m.group(1))), log) if m else None
     if r is not None and r["result"] == "failed":
@@ -608,7 +619,7 @@ def record(plan, log_path, n, result, evidence, note=""):
         return 1
     log = read_log(log_path)
     built = any(r["result"] == "passed" for r in of(p, log))
-    step = next_step(plan, log, log_path)
+    step = next_step(plan, log)
     mine = (f"phase {n}", f"phase {n}: ", f'evaluator "phase {n}"')
     if not built and not (step == f"phase {n}" or step.startswith(mine[1])):
         # a phase is built in its turn: after every earlier phase passed and every earlier look said continue
@@ -619,6 +630,8 @@ def record(plan, log_path, n, result, evidence, note=""):
     note = " ".join(note.split())
     if note:
         body += f"\n    note: {note}"
+    if eval_id(plan):   # a record made after an evaluation says which one it came after
+        body += f"\n    answers evaluation: {eval_id(plan)}"
     old = log_path.read_text(encoding="utf-8") if log_path.is_file() else "# Checkpoints (written by plan.py record)\n"
     if not old.endswith("\n"):
         old += "\n"

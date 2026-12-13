@@ -38,7 +38,7 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
      `## Phase <n> (<name>) fix — <time> ET`. Status then names `evaluator "phase <n>"`, or `evaluator "phase <n> phone"`
      when the user looked on the phone.
    - `next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to`: the final evaluation sent work
-     back. Read `plans/EVAL.md` and the plan's `## Acceptance criteria`; fix each item, rerun the checkpoint of each phase
+     back. Read `plans/EVAL.md` and the plan's `## Acceptance criteria` and `## Amendments`; fix each item, rerun the checkpoint of each phase
      whose requirement you changed, add a `## Final evaluation fix — <time> ET` section to `plans/WORKER_NOTES.md`,
      commit, and record each of those phases (`record <n> passed`). Status then names `evaluator "."`. When you end on
      a blocker instead, record it failed and hand off agent `worker`, prompt `.`, with run false.
@@ -50,9 +50,10 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 3. Run the phase's checkpoint. When it fails, fix it and run it again. Only when you end on a blocker (a command you
    ran and the error it gave), record `plan.py record <n> failed "<the command: the error>"`: `status` then prints a
    `blocked:` line, and the next session for that phase is the user's to start.
-4. When it passes, read the brief's Ask and Done when against the result, and append to `plans/WORKER_NOTES.md` a
-   section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; update `## Launch` when
-   the phase adds a page or command. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
+4. When it passes, read the brief's Ask and Done when against the result, and append (`cat >>`, so the earlier phases'
+   sections stay unread) to `plans/WORKER_NOTES.md` a
+   section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; edit the `## Launch`
+   section in place when the phase adds a page or command. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
    what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
    and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
    tells the next session the code is there.

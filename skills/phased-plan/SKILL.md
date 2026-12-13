@@ -37,9 +37,10 @@ carry over:
 - The project itself: the code and tests the earlier phases built, committed as the repo's rules say.
 - `plans/WORKER_NOTES.md`, the worker's own notes (launch commands, a usage-limit handoff).
 
-`plan.py brief <n>` puts it together: the whole Ask, What to build, Done when, Facts and Constraints, then phase <n>,
-its requirements, its acceptance criteria, the Amendments that name them (or name none), one line per other phase, and under `## Handed over by
-earlier phases` each built phase's note. So no phase is read without the goal it serves, and the brief is the one
+`plan.py brief <n>` puts it together: the whole Ask, What to build, Done when and Facts, then phase <n>, its
+requirements and acceptance criteria, the Constraints, the Amendments that name them (or name none), under `## Handed
+over by earlier phases` each built phase's notes, and one line per other phase (with its checkpoint, for the last
+phase, which reruns them). So no phase is read without the goal it serves, and the brief is the one
 thing a fresh worker reads before it builds. `status` refuses a plan that fails `check`. `example-PLAN.md` beside this
 file is a phased plan that passes the check once the research file its phase 3 names exists.
 
@@ -136,6 +137,12 @@ and dated, so later phases' briefs carry them. Ask the user only about the new o
 the answers they rest on are settled. PLAN.md and EVAL.md are archived as step 5 says; `plans/CHECKPOINTS.md` stays.
 Hand off to what `plan.py status` names after the check (usually worker `phase <k>`, the first unbuilt phase), with run
 false, so the user reads the new plan before it is built.
+
+### Fix of a failing plan (launch prompt `Fix plans/PLAN.md so plan.py check passes`)
+
+`plan.py status` sends here when the plan fails its check, usually after an edit by hand. Run `plan.py check` and fix
+only the lines it fails, in place: no archive and no new questions, because built phases and their records stay. Then
+run `plan.py status` and hand off to what its `next:` line names, with run false, so the user sees the plan was fixed.
 
 ## Worker
 

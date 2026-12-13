@@ -10,7 +10,7 @@ python3 -I ~/.claude/skills/phased-plan/plan.py brief <n>    # phase <n>'s goal,
 ```
 
 1. Run `plan.py brief <n>` and `plan.py status`. When status shows no passed checkpoint for phase <n>, write no EVAL.md:
-   say the phase is not built yet and end with the next lines for agent `worker`, prompt `.`.
+   say the phase is not built yet and end with the next lines for agent `worker`, prompt `phase <n>`, run false.
 2. Judge only that phase's criteria, the ones the brief lists under the phase, the Amendments it lists for the phase,
    and the Ask inside one item as usual: that item asks whether what the phase's `Ends with` line names does what the
    user wanted, and may carry the Ask's own question beside it as a second question in the same AskUserQuestion.

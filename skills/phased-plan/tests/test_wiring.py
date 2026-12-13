@@ -208,3 +208,12 @@ def test_a_prompt_with_double_quotes_is_not_cut_short(monkeypatch, capsys):
     monkeypatch.setattr(launch, "claude_argv", lambda: [])
     assert launch.next_line(["worker", 'phase 2 "the swap one"']) == 0
     assert "/run-agent worker \"phase 2 'the swap one'\"" in capsys.readouterr().out
+
+
+def test_the_prompt_status_gives_for_a_failing_plan_is_one_the_planner_knows():
+    """status sends a plan that fails check back to the planner; a planner that read it as a new ask would archive
+    the plan and drop the built phases"""
+    src = (SKILL / "plan.py").read_text(encoding="utf-8")
+    prompt = re.search(r'next: planner "([^"]+)"', src).group(1)
+    assert f"`{prompt}`" in flat(AGENTS["planner"])
+    assert f"`{prompt}`" in flat(SKILL_MD)
