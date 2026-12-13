@@ -10,8 +10,9 @@ sets the order the requirements are built in and how each phase is checked. Phas
 never one plan per phase, because a planner that sees only its own phase loses the larger goal, and a full plan and
 evaluation per phase made the work too slow.
 
-Each phase is built by its own worker session. When a phase passes its checkpoint, the worker records it, writes what
-the next phase needs to know, and starts a fresh worker for the next phase through run-agent, then its session ends.
+Each phase is built by its own worker session. When a phase passes its checkpoint, the worker commits and records it,
+writes what the next phase needs to know, and starts a fresh worker for the next phase through run-agent, then its
+session ends.
 A fresh session reads one phase's brief instead of carrying every earlier phase's files, commands and output in its
 context, which costs fewer tokens and keeps the worker's attention on the phase in hand.
 
@@ -52,23 +53,31 @@ part exists. Otherwise the plan is one piece, as before.
    phases, in the order the worker can build and check them, each ending with something a person can observe working.
 2. Ask one AskUserQuestion: "This is big enough to build in phases, a fresh worker session for each, started when the
    phase before passes its check: 1 <name>, 2 <name>, 3 <name>. Build it this way?", with the options "Yes, these
-   phases", "Stop after each phase so I can look", "One plan, no phases" and "Change the phases: …". The default is
-   "Yes, these phases", or "Stop after each phase so I can look" when the user's words ask to use, try or see each part
-   as it is done, because their words win over your defaults. Quote the answer under `## Ask` as `Phases: <answer>`.
+   phases", "Stop after each phase so I can look", "One plan, no phases" and "Change the phases: …"; when the user's words
+   name one part to try first ("I want to try the import before you go on"), "Stop after each phase so I can look" is
+   replaced by "Stop after <that phase> only". The default is "Yes, these phases", or the stop the user's words ask for
+   (to try one part, or to use, try or see each part as it is done), because their words win over your defaults. Quote
+   the answer under `## Ask` as `Phases: <answer>`; when the answer was typed and a later round only confirmed your
+   reading of it, quote the typed words, not the "Yes".
    When their words already settle both the phases and the stops, ask nothing and quote those words instead, because
    what an answer settles is never asked again.
 3. Research once (step 4), with the fact list covering every phase. A phase whose facts only exist once an earlier
    phase is built (the data it produces, the format it settles on; not the user's own files, which exist now) gets the
    line `- Research: after phase <k>: <the open question>`. Write its requirements now with your best concrete default,
-   marked "(assumed)", and you replace the default with what the research found in a phase pass.
+   marked "(assumed)", and you replace the default with what the research found in a phase pass. When research
+   already ran after round 1, before there were phases, file its findings by phase as step 4 says when you write the
+   plan.
 4. A finding only one phase needs goes under a heading in `plans/research/phase-<n>-<slug>.md`, named on that phase's
    Research line and not again in Facts, so the worker opens the depth only for the phase it is building. A finding
    several phases need stays a Facts bullet with its `plans/research/<slug>.md` path, as step 4 says.
 5. Write PLAN.md in the planner's format with one numbering of requirements for the whole plan, and put `## Phases`
-   right after `## Requirements`. A checkpoint names the commands and files the phase itself builds.
+   right after `## Requirements`. A checkpoint names the commands and files the phase itself builds, and starts from
+   its own clean state (a fresh data file or folder it names), because later phases run it again. When a later phase
+   needs something an earlier one must keep (a column, a file, a field), put it in the earlier phase's requirements,
+   because each phase's worker sees only one line of the phases after it.
 6. Run `plan.py check` and fix every FAIL line, then reply as step 5 says, the one line naming the file and its phases
-   ("plans/PLAN.md written in 3 phases") and the next lines for agent `worker`, prompt `phase 1`; open items still end
-   the reply as round 2 says.
+   ("plans/PLAN.md written in 3 phases") and the next lines for agent `worker`, prompt `phase 1`, run false, because
+   the user reads the plan and starts phase 1; open items still end the reply as round 2 says.
 
 ```
 ## Phases
@@ -127,9 +136,9 @@ only where the user's words in `plans/EVAL.md` change them. PLAN.md and EVAL.md 
 
 A worker reads `worker-steps.md` beside this file instead of this one, so each phase's fresh session loads only its own
 steps. In short: a session builds the one phase `plan.py status` names from `plan.py brief <n>`, runs its checkpoint,
-records it with a `--note` for the next phase, commits, and calls `mcp__run-agent__next` as its last action: run true
-for the next phase's worker (`phase <k>`) and for a research pass (`planner "phase <k>"`), run false for a look or the
-final evaluation.
+commits, records it with a `--note` for the next phase, and calls `mcp__run-agent__next` as its last action: run true
+for the next phase's worker (`phase <k>`) and for a research pass (`planner "phase <k>"`), run false for a look, the
+final evaluation or a phase that ended on a blocker.
 
 ## Evaluator (launch prompt `phase <n>`)
 

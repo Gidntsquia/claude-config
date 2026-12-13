@@ -125,8 +125,14 @@ class Plan:
     def _parse_requirements(self):
         """self.reqs: number -> (text, group header line); self.req_numbers keeps duplicates in order."""
         self.reqs, self.req_numbers, self.groups = {}, [], {}
+        self.req_also, self.req_stray = [], []   # "also, built after the above" lines; lines that fit no pattern
         group, cur = None, None
         for line in self.sec("Requirements").splitlines():
+            if re.match(r"^\s*also, built after the above\b", line, re.I):
+                self.req_also.append(line.strip()); cur = None
+                continue
+            if re.match(r"^\s*Parts from:", line):
+                continue
             m = re.match(r"^(\d+)\.\s+(.*)$", line)
             if m:
                 cur = int(m.group(1))
@@ -141,6 +147,8 @@ class Plan:
             if cur is not None and line.startswith((" ", "\t")) and line.strip():
                 self.reqs[cur][0] += " " + line.strip()  # a wrapped requirement
                 continue
+            if line.strip():
+                self.req_stray.append(line.strip())
             cur = None
 
     def _parse_phases(self):
@@ -295,6 +303,18 @@ def check_phases(plan):
     want = list(range(1, len(ps) + 1))
     if got != want:
         bad.append(f"phases: numbered {', '.join(map(str, got))}; they must run {', '.join(map(str, want))}")
+    for line in plan.req_also:
+        bad.append(f"requirements: \"{line[:60]}\" has no requirement number, so no phase builds it; number its items "
+                   f"into the phase they belong to")
+    for line in plan.req_stray:
+        bad.append(f"requirements: \"{line[:60]}\" is not a requirement, group or wrapped line; indent a requirement's "
+                   f"second line, or number it")
+    for g, ds in plan.groups.items():
+        if not ds:
+            bad.append(f"requirements: group \"{g[:60]}\" names no done-check; end it with serves done-check <n>")
+    for line, reqs, dones in plan.criteria:
+        if not reqs and not dones:
+            bad.append(f"acceptance: \"{line.strip()[:60]}\" names no R<n> or Done <n>, so no phase's brief shows it")
     owner = {}
     for p in ps:
         n = p["n"]
@@ -309,8 +329,10 @@ def check_phases(plan):
         need = sorted({d for r in p["reqs"] if r in plan.reqs for d in plan.groups.get(plan.reqs[r][1], [])})
         for d in need:
             if d not in p["serves"]:
-                bad.append(f"serves: phase {n} builds requirements from a group that serves done-check {d}; "
-                           f"add it to the phase's Serves line")
+                groups = sorted({plan.reqs[r][1][:2].rstrip(".") for r in p["reqs"] if r in plan.reqs and plan.reqs[r][1]
+                                 and d in plan.groups.get(plan.reqs[r][1], [])})
+                bad.append(f"serves: phase {n} builds requirements from group {', '.join(groups)}, which serves done-check "
+                           f"{d}; add it to the phase's Serves line, or correct the group's serves line")
         for r in p["reqs"]:
             if r not in plan.reqs:
                 bad.append(f"requirements: phase {n} names R{r}, which is not under ## Requirements")
@@ -361,14 +383,12 @@ def check_research(plan, p):
     f = plan.root() / rel
     if not f.is_file():
         return [f"research: phase {n} names {rel}, which does not exist"]
-    h = re.search(r"\"(#+ [^\"]+)\"", value)
-    if not h and "#" in value:
+    heads = re.findall(r"\"(#+ [^\"]+)\"", value)
+    if not heads and "#" in value:
         return [f"research: phase {n}: put the heading in quotes, like {rel} \"## <heading>\""]
-    if h:
-        lines = {l.strip() for l in f.read_text(encoding="utf-8").splitlines()}
-        if h.group(1).strip() not in lines:
-            return [f"research: phase {n} names heading \"{h.group(1)}\", which {rel} does not have"]
-    return []
+    lines = {l.strip() for l in f.read_text(encoding="utf-8").splitlines()}
+    return [f"research: phase {n} names heading \"{h}\", which {rel} does not have"
+            for h in heads if h.strip() not in lines]
 
 
 # ---- the checkpoint log: status and record ---------------------------------------------------------------------

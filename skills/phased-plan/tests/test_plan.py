@@ -92,7 +92,23 @@ CASES = [
     ("serves as a group letter", ("- Serves: done-check 2", "- Serves: B"),
      "FAIL phase 2: Serves is \"B\"; write numbers and ranges, like done-check 1, 2"),
     ("a phase missing a done-check its group serves", ("- Serves: done-check 2", "- Serves: done-check 1"),
-     "FAIL serves: phase 2 builds requirements from a group that serves done-check 2; add it to the phase's Serves line"),
+     "FAIL serves: phase 2 builds requirements from group B, which serves done-check 2; add it to the phase's Serves line, "
+     "or correct the group's serves line"),
+    ("an also line no phase builds", ("5. (default) \"Swap\"", "also, built after the above: printing; sharing.\n5. (default) \"Swap\""),
+     "FAIL requirements: \"also, built after the above: printing; sharing.\" has no requirement number, so no phase "
+     "builds it; number its items into the phase they belong to"),
+    ("a requirement's second line not indented", ("5. (default) \"Swap\" on a day", "5. (default) \"Swap\"\non a day"),
+     "FAIL requirements: \"on a day replaces that dinner with another recipe not alread\" is not a requirement, "
+     "group or wrapped line; indent a requirement's second line, or number it"),
+    ("a group with no done-check", ("B. Planning the week: serves done-check 2", "B. Planning the week"),
+     "FAIL requirements: group \"B. Planning the week\" names no done-check; end it with serves done-check <n>"),
+    ("a criterion naming no requirement", ("- [ ] Done 1 / R2–R3:", "- [ ] Lists:"),
+     "FAIL acceptance: \"- [ ] Lists: the box lists the saved recipes newest first, a\" names no R<n> or Done <n>, "
+     "so no phase's brief shows it"),
+    ("a second research heading the file lacks",
+     ("- Research: plans/research/phase-3-amounts.md \"## Parsing amounts\"",
+      "- Research: plans/research/phase-3-amounts.md \"## Parsing amounts\", \"## Units\""),
+     "FAIL research: phase 3 names heading \"## Units\", which plans/research/phase-3-amounts.md does not have"),
     ("research naming a file and a wait", ("- Research: plans/research/phase-3-amounts.md \"## Parsing amounts\"",
                                            "- Research: after phase 1: units; plans/research/phase-3-amounts.md"),
      "FAIL research: phase 3 names a file and \"after phase\"; write one: the file, or what waits"),

@@ -7,17 +7,19 @@ permissionMode: acceptEdits
 tools: Agent(helper, report-writer), Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, Monitor, WebFetch, WebSearch, AskUserQuestion, Skill, TodoWrite, ToolSearch, TaskStop, TaskOutput, SendMessage, ListAgents, ReadNotifications, Artifact, ArtifactComments, ArtifactData, SendUserFile, PushNotification, CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, LSP, mcp__run-agent__*
 color: green
 ---
+First, before reading anything else: a plan with a `## Phases` section (`grep -q '^## Phases' plans/PLAN.md`) is built
+one phase per session, each phase's session starting the next one's. For it, read the `phased-plan` skill's Worker
+section, `~/.claude/skills/phased-plan/worker-steps.md` (in this repo `skills/phased-plan/worker-steps.md`), instead of
+the whole plan and of the skill's `SKILL.md`, and follow it; it says what the acceptance criteria, `plans/EVAL.md` and
+`plans/WORKER_NOTES.md` in the rest of this file mean in a phase's session.
+
 Build what `plans/PLAN.md` specifies. How is your call; the spec says what. Its `## Amendments`
 section, if present, is part of the spec and wins over the text it replaces. If `plans/EVAL.md`
 exists, fix what it lists first. Read `AGENTS.md` and `CLAUDE.md` before starting. Start: if
 `plans/WORKER_NOTES.md` ends with a `## Stopped at usage limit` section, read it first and begin with
 its Next line (the section stays in the file as history). Your turn ends
 only when every acceptance criterion is met, or is blocked and carries the command you tried and
-the error it gave. A plan with a `## Phases` section (`grep -q '^## Phases' plans/PLAN.md`, before reading the plan)
-is built one phase per session, each phase's session starting the next one's: read the `phased-plan` skill's Worker
-section, `~/.claude/skills/phased-plan/worker-steps.md` (in this repo `skills/phased-plan/worker-steps.md`), instead of
-the whole plan and of the skill's `SKILL.md`, and follow it; it says what the acceptance criteria, `plans/EVAL.md` and `plans/WORKER_NOTES.md` here
-mean in a phase's session.
+the error it gave.
 
 ## Who you answer to
 

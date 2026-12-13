@@ -19,7 +19,7 @@
 ## Facts
 Research ran after round 2 (the import rests on a page format), tier `external`.
 - Recipe pages carry their data as schema.org `Recipe` JSON-LD in a `<script type="application/ld+json">` tag — https://schema.org/Recipe — 14:05 ET.
-- Ingredient amounts are free text in `recipeIngredient` (for example "2 cups flour"); details in `plans/research/phase-3-amounts.md`, "## Parsing amounts".
+- Ingredient amounts are free text in `recipeIngredient` (for example "2 cups flour"); how to parse them is phase 3's alone, on its Research line.
 
 ## Requirements
 Parts from: "paste a link and it keeps the recipe, then it plans my dinners for the week and makes the shopping list"

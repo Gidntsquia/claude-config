@@ -21,8 +21,12 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
   criteria are every criterion in the plan again.
 - `plans/EVAL.md` is acted on only when `status` points to it: a `next: phase <n>: fix what plans/EVAL.md lists` line,
   or a final evaluation (no `Phase:` line) whose verdict is `rerun worker`. A look's `continue` is settled history.
-- `plans/WORKER_NOTES.md` gets one short section per phase (step 4) and keeps the launch commands; earlier sections
-  stay. A `## Stopped at usage limit` or `## Waiting` section followed by a later phase's section is history.
+- `plans/WORKER_NOTES.md` keeps one `## Launch` section (how to start the project, updated as phases add to it) and
+  gets one short section per phase (step 4), with any doubt for the evaluator on a `For the evaluator:` line inside it;
+  earlier sections stay. A `## Stopped at usage limit` or `## Waiting` section followed by a later phase's section is
+  history.
+- The checkpoint's named fixture files (sample inputs the plan names) are the plan's own check, not a stand-in for the
+  real thing; the check on the user's real data is the user's look, or the final evaluation.
 - Nothing else reaches the next session: what it needs goes in the record's `--note`, the code and its commits.
 
 ## Steps
@@ -44,10 +48,11 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    and the error it gave). Then hand off `phase <n>` with run false: `status` prints a `blocked:` line, and the next
    session for that phase is the user's to start once the blocker is cleared, so fresh workers never retry it unseen.
    A session that starts on a phase whose last record failed builds it as usual.
-4. When it passes, record it: `plan.py record <n> passed "<command: what it printed>" --note "<what the next phase
-   needs that the code and plan do not say: a command, a file, a choice you made and why>"`. Read the brief's Ask and
-   Done when against the result and append to `plans/WORKER_NOTES.md` a section `## Phase <n> (<name>) — <time> ET`
-   with a line or two: the done-checks it moved and how, so drift shows at the phase where it starts. Commit as the repo's rules say.
+4. When it passes, read the brief's Ask and Done when against the result and append to `plans/WORKER_NOTES.md` a
+   section `## Phase <n> (<name>) — <time> ET` with a line or two: the done-checks it moved and how, so drift shows at
+   the phase where it starts. Commit as the repo's rules say, then record it: `plan.py record <n> passed "<command:
+   what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
+   you made and why>"`. Commit first, because a passed record tells the next session the code is there.
 5. Run `plan.py status` and hand off to what its `next:` line names.
 
 At the usage limit, your instructions' usage-limit handoff replaces these steps: record nothing, and its Next line names
@@ -56,7 +61,8 @@ the phase and the requirement in hand ("phase 2: R5 half built").
 ## The hand-off
 
 The hand-off is this session's final message: what is met in this phase, the phases still to build, and the lines
-`mcp__run-agent__next` returns. `run` is true for `phase <n>` (agent `worker`), unless `status` printed a `blocked:`
+`mcp__run-agent__next` returns. Before a look (`evaluator "phase <n>"`) it also gives the command that runs the phase
+on the user's own data, because trying it is why they chose to look. `run` is true for `phase <n>` (agent `worker`), unless `status` printed a `blocked:`
 line, and for `planner "phase <n>"`, so the
 next session starts by itself in this pane; the user asked for these starts by choosing a phased plan. `run` stays
 false for `evaluator "phase <n>"` and `evaluator "."`, because the user chose to look, or is the one who answers, and
@@ -64,7 +70,7 @@ for the planner's fix of a failing plan.
 
 With run true, this pane is replaced 2 s after the call returns, so anything after the call may never happen:
 
-1. Finish everything first: the record, the WORKER_NOTES line, the commit, and stop anything you started.
+1. Finish everything first: the WORKER_NOTES section, the commit, the record, and stop anything you started.
 2. Write the final message's text (what is met, the phases still to build), then call `mcp__run-agent__next` as the
    last thing you do. When the tool is not listed, load it with ToolSearch (`select:mcp__run-agent__next`); only when
    that finds nothing, run the Bash fallback as a standalone command from the project root, which does the same:
