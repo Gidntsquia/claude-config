@@ -50,12 +50,15 @@ def test_the_planner_worker_and_evaluator_each_send_a_phased_plan_to_the_skill()
     for name, path in AGENTS.items():
         text = flat(path)
         # the worker reads only its own steps, so a fresh session per phase loads less
-        own = "worker-steps.md" if name == "worker" else "SKILL.md"
+        # and so does a phase look's evaluator
+        own = {"worker": "worker-steps.md", "evaluator": "evaluator-steps.md"}.get(name, "SKILL.md")
         assert f"`skills/phased-plan/{own}`" in text, f"{name} does not name the skill's file"
         assert (SKILL / own).is_file()
         section_name = {"planner": "Planner", "worker": "Worker", "evaluator": "Evaluator"}[name]
-        assert f"{section_name} section" in text, f"{name} is not sent to the skill's {section_name} section"
-        assert f"## {section_name}" in SKILL_MD.read_text(encoding="utf-8")
+        if own == "SKILL.md":
+            assert f"{section_name} section" in text, f"{name} is not sent to the skill's {section_name} section"
+        else:   # the skill's own section points to the steps file, so a reader of SKILL.md finds them
+            assert f"`{own}`" in section(SKILL_MD.read_text(encoding="utf-8"), section_name)
 
 
 def test_the_planner_keeps_a_large_ask_in_one_plan():
