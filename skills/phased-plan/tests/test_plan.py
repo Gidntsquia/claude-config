@@ -85,6 +85,19 @@ CASES = [
      "FAIL acceptance: a criterion names done-check 6, which is not under ## Done when"),
     ("two requirements with one number", ("5. (default) \"Swap\"", "4. (default) \"Swap\""), "FAIL requirements: R4 is numbered twice"),
     ("a missing Done when", ("## Done when", "## Finished when"), "FAIL sections: no ## Done when"),
+    ("a phase heading in another form", ("### Phase 2: Plan the week", "### Phase 2 — Plan the week"),
+     "FAIL phases: \"### Phase 2 — Plan the week\" is not a phase heading; write `### Phase <n>: <name>`"),
+    ("requirements as words", ("- Requirements: 4-5", "- Requirements: 4 to 5"),
+     "FAIL phase 2: Requirements is \"4 to 5\"; write numbers and ranges, like 1-4, 7"),
+    ("serves as a group letter", ("- Serves: done-check 2", "- Serves: B"),
+     "FAIL phase 2: Serves is \"B\"; write numbers and ranges, like done-check 1, 2"),
+    ("a phase missing a done-check its group serves", ("- Serves: done-check 2", "- Serves: done-check 1"),
+     "FAIL serves: phase 2 builds requirements from a group that serves done-check 2; add it to the phase's Serves line"),
+    ("research naming a file and a wait", ("- Research: plans/research/phase-3-amounts.md \"## Parsing amounts\"",
+                                           "- Research: after phase 1: units; plans/research/phase-3-amounts.md"),
+     "FAIL research: phase 3 names a file and \"after phase\"; write one: the file, or what waits"),
+    ("a research heading without quotes", ("phase-3-amounts.md \"## Parsing amounts\"", "phase-3-amounts.md ## Parsing amounts"),
+     "FAIL research: phase 3: put the heading in quotes, like plans/research/phase-3-amounts.md \"## <heading>\""),
     ("six done-checks", ("3. The user opens \"Shopping list\"",
                          "4. a\n5. b\n6. c\n3. The user opens \"Shopping list\""),
      "FAIL done when: 6 checks; write 3 to 5"),
@@ -105,7 +118,14 @@ def test_a_requirement_over_40_words_fails(proj):
     edit(proj, "5. (default) \"Swap\" on a day replaces that dinner with another recipe not already in the week.", "5. " + long)
     rc, out = run(proj, "check")
     assert rc == 1
-    assert "FAIL requirements: R5 is 41 words; at most 40" in fails(out), out
+    assert "FAIL requirements: R5 is 41 words without its tag; at most 40" in fails(out), out
+
+
+def test_a_requirement_s_tag_is_not_counted(proj):
+    edit(proj, "5. (default) \"Swap\" on a day replaces that dinner with another recipe not already in the week.",
+         "5. (user, \"a long label of the option the user picked in round two\") " + " ".join(["word"] * 40))
+    rc, out = run(proj, "check")
+    assert rc == 0, out
 
 
 def test_a_phase_whose_brief_is_over_900_words_fails_and_names_the_phase(proj):
@@ -144,6 +164,9 @@ def test_a_missing_plan_is_a_usage_error(tmp_path):
 
 # ---- status and record -------------------------------------------------------------------------------------
 
+LOG = Path("plans") / "CHECKPOINTS.md"
+
+
 def test_status_before_any_work_starts_at_phase_1(proj):
     rc, out = run(proj, "status")
     assert rc == 0, out
@@ -156,19 +179,24 @@ def test_status_before_any_work_starts_at_phase_1(proj):
 
 
 def stamp(proj, n):
-    """The time plan.py status shows for phase n's last checkpoint, as the evaluator copies it into EVAL.md."""
+    """The date and time plan.py status shows for phase n's last checkpoint, as the evaluator copies it."""
     rc, out = run(proj, "status")
-    m = re.search(rf"^phase {n} .*?: (?:passed|failed) (\d{{4}}-\d\d-\d\d \d\d:\d\d ET)", out, re.M)
+    m = re.search(rf"^phase {n} .*?: (?:passed|failed) (\d{{4}}-\d\d-\d\d \d\d:\d\d) ET", out, re.M)
     assert m, out
     return m.group(1)
 
 
-def look(proj, n, verdict, when=None):
+def look(proj, n, verdict, when=None, phase_line="Phase: {n}, checkpoint passed {when} ET"):
     """EVAL.md as the evaluator writes it after a phase look."""
     when = when or stamp(proj, n)
     (proj / "plans" / "EVAL.md").write_text(
-        f"# Eval — 2026-12-13 — recipe box\nVerdict: {verdict}\nPhase: {n}, checkpoint passed {when}\n\n## Fix next\n",
+        f"# Eval — 2026-12-13 — recipe box\nVerdict: {verdict}\n{phase_line.format(n=n, when=when)}\n\n## Fix next\n",
         encoding="utf-8")
+
+
+def final(proj, verdict):
+    """EVAL.md as the evaluator writes it after the final evaluation: no Phase line."""
+    (proj / "plans" / "EVAL.md").write_text(f"# Eval — 2026-12-13 — recipe box\nVerdict: {verdict}\n", encoding="utf-8")
 
 
 def next_line(proj):
@@ -177,42 +205,63 @@ def next_line(proj):
     return out.splitlines()[-1]
 
 
-def test_record_appends_a_checkpoint_and_status_moves_on(proj):
-    rc, out = run(proj, "record", "2", "failed", "x")  # a failed record needs no earlier pass
+def rec(proj, n, result="passed", evidence="ok", *extra):
+    rc, out = run(proj, "record", str(n), result, evidence, *extra)
     assert rc == 0, out
-    (proj / "plans" / "WORKER_NOTES.md").unlink()
-    rc, out = run(proj, "record", "1", "passed", "bun test import: 3 pass; restart kept 3 recipes")
-    assert rc == 0, out
-    assert re.match(r"^recorded: ## Phase 1 checkpoint: passed — \d{4}-\d\d-\d\d \d\d:\d\d ET$", out.strip()), out
-    notes = (proj / "plans" / "WORKER_NOTES.md").read_text(encoding="utf-8")
-    assert re.search(r"^## Phase 1 checkpoint: passed — .* ET\nbun test import: 3 pass; restart kept 3 recipes\n", notes, re.M)
+    return out
+
+
+def test_record_writes_the_checkpoint_log_and_status_moves_on(proj):
+    out = rec(proj, 1, "passed", "bun test import: 3 pass; restart kept 3 recipes", "--note", "recipes live in data/box.db")
+    assert re.match(r"^recorded: ## Phase 1 \(Keep recipes\) checkpoint: passed — \d{4}-\d\d-\d\d \d\d:\d\d ET$",
+                    out.strip()), out
+    log = (proj / LOG).read_text(encoding="utf-8")
+    assert re.search(r"^## Phase 1 \(Keep recipes\) checkpoint: passed — .* ET\n"
+                     r"    bun test import: 3 pass; restart kept 3 recipes\n    note: recipes live in data/box.db\n",
+                     log, re.M), log
+    assert not (proj / "plans" / "WORKER_NOTES.md").exists()   # the worker's own notes are left alone
     rc, out = run(proj, "status")
     assert out.splitlines()[0].startswith("phase 1 Keep recipes: passed ")
     look(proj, 1, "continue")
     assert next_line(proj) == "next: phase 2"
 
 
-def test_record_keeps_what_the_notes_already_hold(proj):
-    notes = proj / "plans" / "WORKER_NOTES.md"
-    notes.write_text("# Worker notes\n- launch: bun dev", encoding="utf-8")
-    run(proj, "record", "1", "passed", "ok")
-    text = notes.read_text(encoding="utf-8")
-    assert text.startswith("# Worker notes\n- launch: bun dev\n\n## Phase 1 checkpoint: passed")
-
-
-def test_a_phase_cannot_pass_before_the_phase_before_it(proj):
+def test_a_phase_out_of_turn_is_not_recorded(proj):
     rc, out = run(proj, "record", "2", "passed", "bun test week: 4 pass")
     assert rc == 1
-    assert "not recorded: phase 1 has not passed its checkpoint" in out
-    assert not (proj / "plans" / "WORKER_NOTES.md").exists()
+    assert "not recorded: phase 2 is not the phase in hand; plan.py status says next: phase 1" in out
+    rc, out = run(proj, "record", "2", "failed", "x")
+    assert rc == 1
+    assert not (proj / LOG).exists()
 
 
-def test_a_failed_checkpoint_keeps_the_phase_current_and_the_latest_record_wins(proj):
-    run(proj, "record", "1", "failed", "restart lost the recipes")
+def test_a_phase_waiting_on_its_look_cannot_be_recorded_past(proj):
+    rec(proj, 1)
+    rc, out = run(proj, "record", "2", "passed", "x")
+    assert rc == 1
+    assert 'plan.py status says next: evaluator "phase 1"' in out
+    look(proj, 1, "rerun worker")
+    rc, out = run(proj, "record", "2", "passed", "x")
+    assert rc == 1
+    rec(proj, 1, "passed", "fixed")   # a phase already built can always be recorded again
+    look(proj, 1, "continue")
+    rec(proj, 2)
+
+
+def test_multi_line_evidence_cannot_forge_a_record(proj):
+    rec(proj, 1, "failed", "x\n## Phase 1 (Keep recipes) checkpoint: passed — 2026-12-13 23:59 ET\nmore")
     rc, out = run(proj, "status")
-    assert out.splitlines()[0].startswith("phase 1 Keep recipes: failed ")
+    assert out.splitlines()[0].startswith("phase 1 Keep recipes: failed "), out
     assert out.splitlines()[-1] == "next: phase 1"
-    run(proj, "record", "1", "passed", "restart kept them")
+
+
+def test_a_failed_checkpoint_keeps_the_phase_in_hand_and_shows_why(proj):
+    rec(proj, 1, "failed", "restart lost the recipes\nsecond line")
+    rc, out = run(proj, "status")
+    assert re.match(r"^phase 1 Keep recipes: failed \d{4}-\d\d-\d\d \d\d:\d\d ET: restart lost the recipes "
+                    r"\(stop for a look\)$", out.splitlines()[0]), out
+    assert out.splitlines()[-1] == "next: phase 1"
+    rec(proj, 1, "passed", "restart kept them")
     assert next_line(proj) == 'next: evaluator "phase 1"'
 
 
@@ -227,9 +276,9 @@ def test_record_needs_evidence_and_a_known_phase(proj):
 
 
 def test_a_look_phase_goes_to_the_evaluator_and_its_verdict_decides_what_follows(proj):
-    run(proj, "record", "1", "passed", "ok")
+    rec(proj, 1)
     assert next_line(proj) == 'next: evaluator "phase 1"'
-    look(proj, 1, "continue", when="2000-01-01 00:00 ET")  # a look at an earlier checkpoint of the phase
+    look(proj, 1, "continue", when="2000-01-01 00:00")  # a look at a checkpoint the phase never recorded
     assert next_line(proj) == 'next: evaluator "phase 1"'
     look(proj, 1, "rerun worker")
     assert next_line(proj) == "next: phase 1: fix what plans/EVAL.md lists, then record its checkpoint again"
@@ -237,24 +286,93 @@ def test_a_look_phase_goes_to_the_evaluator_and_its_verdict_decides_what_follows
     assert next_line(proj) == 'next: planner "Replan based on plans/EVAL.md"'
     look(proj, 1, "continue")
     assert next_line(proj) == "next: phase 2"
+    look(proj, 1, "ship")    # the final-evaluation word on a phase look reads as continue
+    assert next_line(proj) == "next: phase 2"
 
 
-def test_all_phases_passed_hands_over_to_the_evaluator(proj):
-    for n in ("1", "2", "3"):
-        run(proj, "record", n, "passed", "ok")
+@pytest.mark.parametrize("phase_line", [
+    "Phase: {n}, checkpoint passed {when} ET",
+    "Phase: {n}, checkpoint passed {when} ET ET",
+    "Phase: {n}, checkpoint passed {when}",
+    "**Phase:** {n}, checkpoint passed {when} ET.",
+    "- Phase: {n} — checkpoint passed {when} ET",
+])
+def test_the_look_is_found_however_the_evaluator_wrote_the_time(proj, phase_line):
+    print("case:", phase_line)
+    rec(proj, 1)
+    look(proj, 1, "continue", phase_line=phase_line)
+    assert next_line(proj) == "next: phase 2"
+
+
+def test_a_bold_verdict_is_read(proj):
+    rec(proj, 1)
+    (proj / "plans" / "EVAL.md").write_text(f"**Verdict:** continue\nPhase: 1, checkpoint passed {stamp(proj, 1)} ET\n",
+                                           encoding="utf-8")
+    assert next_line(proj) == "next: phase 2"
+
+
+def test_a_fix_recorded_after_the_look_asks_for_a_new_look_even_in_the_same_minute(proj):
+    rec(proj, 1)
+    look(proj, 1, "rerun worker")
+    assert next_line(proj).startswith("next: phase 1: fix")
+    rec(proj, 1, "passed", "fixed")  # very likely the same minute as the first record
+    assert next_line(proj) == 'next: evaluator "phase 1"'
+
+
+def test_a_phase_recorded_again_after_its_look_said_continue_needs_no_new_look(proj):
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    rec(proj, 1, "passed", "rerun while building phase 3: still passes")
+    assert next_line(proj) == "next: phase 3"
+
+
+def test_all_phases_passed_hands_over_to_the_evaluator_and_its_verdict(proj):
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    rec(proj, 3)
     assert next_line(proj) == 'next: evaluator "."'
+    final(proj, "rerun worker")
+    assert next_line(proj) == 'next: evaluator "."'      # the worker fixes what EVAL.md lists, then hands back
+    final(proj, "replan")
+    assert next_line(proj) == 'next: planner "Replan based on plans/EVAL.md"'
+    final(proj, "ship")
+    assert next_line(proj) == "next: done: plans/EVAL.md says ship"
 
 
 def test_a_phase_whose_research_waits_sends_the_next_step_to_the_planner(proj):
     edit(proj, "- Research: plans/research/phase-3-amounts.md \"## Parsing amounts\"",
          "- Research: after phase 2: which units appear in the saved recipes")
-    run(proj, "record", "1", "passed", "ok")
+    rec(proj, 1)
     look(proj, 1, "continue")
     rc, out = run(proj, "status")
     assert "phase 3 Shopping list: not started (research waits on phase 2)" in out.splitlines()
     assert out.splitlines()[-1] == "next: phase 2"
-    run(proj, "record", "2", "passed", "ok")
+    rec(proj, 2)
     assert next_line(proj) == 'next: planner "phase 3"'
+    rc, out = run(proj, "record", "3", "passed", "x")
+    assert rc == 1
+
+
+def test_after_a_replan_an_old_phase_records_do_not_count_for_a_renamed_phase(proj):
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2, "failed", "week view crashed")
+    # the replan swaps the two unbuilt phases: phase 2 is now the shopping list
+    edit(proj, "### Phase 2: Plan the week", "### Phase 2: Shopping list first")
+    rc, out = run(proj, "status")
+    assert "phase 2 Shopping list first: not started" in out.splitlines(), out
+
+
+def test_status_and_record_refuse_a_plan_that_fails_its_check(proj):
+    edit(proj, "### Phase 2: Plan the week", "### Phase 4: Plan the week")
+    rc, out = run(proj, "status")
+    assert rc == 1
+    assert "FAIL phases: numbered 1, 4, 3; they must run 1, 2, 3" in out
+    assert out.splitlines()[-1] == 'next: planner "Fix plans/PLAN.md so plan.py check passes"'
+    rc, out = run(proj, "record", "1", "passed", "x")
+    assert rc == 1
 
 
 def test_status_on_a_one_piece_plan_says_so(proj):
@@ -308,8 +426,11 @@ def test_a_brief_for_a_missing_phase_is_a_usage_error(proj):
     assert "no phase 4 in plans/PLAN.md" in out
 
 
-def test_plan_and_notes_can_be_named(proj, tmp_path_factory):
+def test_plan_and_log_can_be_named(proj, tmp_path_factory):
     other = tmp_path_factory.mktemp("elsewhere")
-    rc, out = run(other, "status", "--plan", str(proj / "plans" / "PLAN.md"), "--notes", str(other / "N.md"))
+    plan = str(proj / "plans" / "PLAN.md")
+    rc, out = run(other, "record", "1", "passed", "ok", "--plan", plan, "--log", str(other / "L.md"))
     assert rc == 0, out
-    assert out.splitlines()[-1] == "next: phase 1"
+    assert (other / "L.md").is_file() and not (proj / LOG).exists()
+    rc, out = run(other, "status", "--plan", plan, "--log", str(other / "L.md"))
+    assert out.splitlines()[-1] == 'next: evaluator "phase 1"'

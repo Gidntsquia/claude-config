@@ -7,17 +7,20 @@
                                               phase's brief at most 900 words without the Ask. One `FAIL <rule>:
                                               <what>` line per problem, then `plan check: PASS (...)` (exit 0) or
                                               `plan check: FAIL <n>` (exit 1).
-  plan.py status [--plan P] [--notes N]       one line per phase (not started, passed or failed at <time> ET),
-                                              then `next: ...`: the phase to build, the evaluator for a phase
-                                              look or the end, or the planner for research that waited.
-  plan.py brief <n> [--plan P] [--notes N]    what a worker reads for phase <n>: the whole Ask, What to build,
+  plan.py status [--plan P] [--log L]         one line per phase (not started, passed or failed at <time> ET),
+                                              then `next: ...`: the phase to build, a fix, the evaluator for a
+                                              phase look or the end, the planner for research that waited or a
+                                              replan, or `done`. A plan that fails check: its FAIL lines, exit 1.
+  plan.py brief <n> [--plan P] [--log L]      what a worker reads for phase <n>: the whole Ask, What to build,
                                               Done when, Facts, that phase, its requirements and criteria,
                                               Constraints, Amendments, and one line per other phase.
-  plan.py record <n> passed|failed <evidence...> [--plan P] [--notes N]
-                                              appends `## Phase <n> checkpoint: <result> — <time> ET` and the
-                                              evidence to the notes. A pass needs every earlier phase passed.
+  plan.py record <n> passed|failed <evidence...> [--note TEXT] [--plan P] [--log L]
+                                              appends `## Phase <n> (<name>) checkpoint: <result> — <time> ET`,
+                                              the evidence, indented, and `note: TEXT` to the log; the next
+                                              phase's brief shows the note. Only the phase in hand (or
+                                              one already built) can be recorded; otherwise exit 1.
 
-P defaults to plans/PLAN.md; N to WORKER_NOTES.md beside P. Exit 2: no plan, no such phase, bad arguments.
+P defaults to plans/PLAN.md; L to CHECKPOINTS.md beside P. Exit 2: no plan, no such phase, bad arguments.
 """
 import argparse
 import datetime as dt
@@ -31,6 +34,8 @@ WORD_CAP = 900
 REQ_CAP = 40
 MAX_PHASES = 8
 FIELDS = ["serves", "requirements", "ends with", "checkpoint", "research", "stop for a look"]
+TAG = re.compile(r'^\([a-z]+,\s*"[^"]*"\)\s*')
+LIST = re.compile(r"^(?:done-checks?\s+)?R?\d+(?:\s*[-–]\s*R?\d+)?(?:\s*(?:,|and)\s*R?\d+(?:\s*[-–]\s*R?\d+)?)*\.?$", re.I)
 RANGE = re.compile(r"R?(\d+)(?:\s*[-–]\s*R?(\d+))?")
 
 
@@ -130,6 +135,8 @@ class Plan:
                 continue
             if re.match(r"^[A-Z]\.\s", line):
                 group, cur = line, None
+                s = re.search(r"serves done-checks?\s+([\d,\s\-–and]+)", line)
+                self.groups[group] = numbers(s.group(1)) if s else []
                 continue
             if cur is not None and line.startswith((" ", "\t")) and line.strip():
                 self.reqs[cur][0] += " " + line.strip()  # a wrapped requirement
@@ -140,8 +147,11 @@ class Plan:
         """self.phases: list of dicts in file order (n, name, fields, block text); self.phases_intro."""
         self.phases, self.has_phases = [], "Phases" in self.sections
         cur, intro = None, []
+        self.odd_headings = []
         for line in self.sec("Phases").splitlines():
             m = re.match(r"^### Phase (\d+):\s*(.+?)\s*$", line)
+            if line.startswith("### ") and not m:
+                self.odd_headings.append(line.strip())
             if m:
                 cur = {"n": int(m.group(1)), "name": m.group(2), "fields": {}, "lines": [line], "last": None}
                 self.phases.append(cur)
@@ -211,6 +221,9 @@ class Plan:
             out.append(f"{n}. {text}")
         return out
 
+    def one_piece_words(self):
+        return words(self.title) + sum(words(b) for k, b in self.sections.items() if k not in ("Ask", "Amendments"))
+
     def brief_words(self, p):
         """The words a worker reads for phase p, the Ask left out (as the planner's cap leaves it out)."""
         n = sum(words(self.sec(s)) for s in SHARED) + words(p["block"])
@@ -220,7 +233,8 @@ class Plan:
 
 # ---- check --------------------------------------------------------------------------------------------------
 
-def check(plan):
+def problems(plan):
+    """Every rule the plan breaks, one `<rule>: <what>` string each."""
     bad = []
     for s in REQUIRED:
         if s not in plan.sections:
@@ -233,8 +247,9 @@ def check(plan):
             bad.append(f"requirements: R{n} is numbered twice")
         seen.add(n)
     for n, (text, _) in sorted(plan.reqs.items()):
-        if words(text) > REQ_CAP:
-            bad.append(f"requirements: R{n} is {words(text)} words; at most {REQ_CAP}")
+        w = words(TAG.sub("", text))   # the (user, "<label>") tag in front is not counted
+        if w > REQ_CAP:
+            bad.append(f"requirements: R{n} is {w} words without its tag; at most {REQ_CAP}")
     for line, reqs, dones in plan.criteria:
         for n in sorted(set(reqs)):
             if n not in plan.reqs:
@@ -244,15 +259,18 @@ def check(plan):
                 bad.append(f"acceptance: a criterion names done-check {n}, which is not under ## Done when")
     if plan.has_phases:
         bad.extend(check_phases(plan))
-        summary = None
-        if plan.phases:
-            biggest = max(plan.brief_words(p) for p in plan.phases)
-            summary = f"{len(plan.phases)} phases, {len(plan.reqs)} requirements, largest brief {biggest} words"
+    elif plan.one_piece_words() > WORD_CAP:
+        bad.append(f"words: {plan.one_piece_words()} words without the Ask; at most {WORD_CAP}")
+    return bad
+
+
+def check(plan):
+    bad = problems(plan)
+    if plan.has_phases and plan.phases:
+        biggest = max(plan.brief_words(p) for p in plan.phases)
+        summary = f"{len(plan.phases)} phases, {len(plan.reqs)} requirements, largest brief {biggest} words"
     else:
-        total = words(plan.title) + sum(words(b) for k, b in plan.sections.items() if k not in ("Ask", "Amendments"))
-        if total > WORD_CAP:
-            bad.append(f"words: {total} words without the Ask; at most {WORD_CAP}")
-        summary = f"one piece, {len(plan.reqs)} requirements, {total} words without the Ask"
+        summary = f"one piece, {len(plan.reqs)} requirements, {plan.one_piece_words()} words without the Ask"
     for b in bad:
         print(f"FAIL {b}")
     if bad:
@@ -271,6 +289,8 @@ def check_phases(plan):
         bad.append("phases: one phase; a one-phase plan is a one-piece plan, so drop ## Phases")
     if len(ps) > MAX_PHASES:
         bad.append(f"phases: {len(ps)} phases; at most {MAX_PHASES}")
+    for h in plan.odd_headings:
+        bad.append(f"phases: \"{h}\" is not a phase heading; write `### Phase <n>: <name>`")
     got = [p["n"] for p in ps]
     want = list(range(1, len(ps) + 1))
     if got != want:
@@ -282,6 +302,15 @@ def check_phases(plan):
                              ("checkpoint", "Checkpoint")):
             if not p["fields"].get(field):
                 bad.append(f"phase {n}: no {label} line")
+        for field, label, example in (("requirements", "Requirements", "1-4, 7"), ("serves", "Serves", "done-check 1, 2")):
+            v = p["fields"].get(field, "")
+            if v and not LIST.match(v.strip()):
+                bad.append(f"phase {n}: {label} is \"{v}\"; write numbers and ranges, like {example}")
+        need = sorted({d for r in p["reqs"] if r in plan.reqs for d in plan.groups.get(plan.reqs[r][1], [])})
+        for d in need:
+            if d not in p["serves"]:
+                bad.append(f"serves: phase {n} builds requirements from a group that serves done-check {d}; "
+                           f"add it to the phase's Serves line")
         for r in p["reqs"]:
             if r not in plan.reqs:
                 bad.append(f"requirements: phase {n} names R{r}, which is not under ## Requirements")
@@ -316,6 +345,11 @@ def check_research(plan, p):
     if not value:
         return []
     n = p["n"]
+    has_file = "plans/research/" in value
+    if p["waits"] is not None and has_file:
+        return [f"research: phase {n} names a file and \"after phase\"; write one: the file, or what waits"]
+    if re.search(r"after phase", value, re.I) and p["waits"] is None:
+        return [f"research: phase {n}: write \"after phase <k>: <question>\" at the start of the line"]
     if p["waits"] is not None:
         if p["waits"] >= n:
             return [f"research: phase {n} waits on phase {p['waits']}; research can only wait on an earlier phase"]
@@ -328,6 +362,8 @@ def check_research(plan, p):
     if not f.is_file():
         return [f"research: phase {n} names {rel}, which does not exist"]
     h = re.search(r"\"(#+ [^\"]+)\"", value)
+    if not h and "#" in value:
+        return [f"research: phase {n}: put the heading in quotes, like {rel} \"## <heading>\""]
     if h:
         lines = {l.strip() for l in f.read_text(encoding="utf-8").splitlines()}
         if h.group(1).strip() not in lines:
@@ -335,39 +371,119 @@ def check_research(plan, p):
     return []
 
 
-# ---- notes: status and record ---------------------------------------------------------------------------------
+# ---- the checkpoint log: status and record ---------------------------------------------------------------------
+# plans/CHECKPOINTS.md is written only by `record`, so a worker that rewrites WORKER_NOTES.md cannot lose a record.
+# A record carries the phase's number and name: after a replan renumbers or renames an unbuilt phase, the old
+# phase's records no longer count for the new one.
 
-RECORD = re.compile(r"^## Phase (\d+) checkpoint: (passed|failed) — (\d{4}-\d\d-\d\d \d\d:\d\d ET)\s*$", re.M)
+RECORD = re.compile(r"^## Phase (\d+) \((.*)\) checkpoint: (passed|failed) — (\d{4}-\d\d-\d\d \d\d:\d\d) ET\s*$")
+STAMP = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
 
 
-def records(notes):
-    """phase number -> (result, time) of its last checkpoint record."""
-    out = {}
-    if notes.is_file():
-        for n, result, when in RECORD.findall(notes.read_text(encoding="utf-8")):
-            out[int(n)] = (result, when)
+def read_log(log):
+    """Every record in file order: dicts with n, name, result, when (no ET) and the first line of evidence."""
+    out = []
+    if not log.is_file():
+        return out
+    for line in log.read_text(encoding="utf-8").splitlines():
+        m = RECORD.match(line)
+        if m:
+            out.append({"n": int(m.group(1)), "name": m.group(2), "result": m.group(3), "when": m.group(4),
+                        "why": "", "note": ""})
+        elif out and line.startswith("    note: "):
+            out[-1]["note"] = line[len("    note: "):].strip()
+        elif out and line.strip() and not out[-1]["why"]:
+            out[-1]["why"] = line.strip()
+    for i, r in enumerate(out):
+        r["i"] = i
     return out
 
 
-def last_look(plan):
-    """(verdict, phase, checkpoint time) from the EVAL.md beside the plan, when it is a phase look."""
+def of(p, log):
+    """The records of phase p as it is now named."""
+    return [r for r in log if r["n"] == p["n"] and r["name"] == p["name"]]
+
+
+def last(p, log):
+    rs = of(p, log)
+    return rs[-1] if rs else None
+
+
+def passed(p, log):
+    r = last(p, log)
+    return r is not None and r["result"] == "passed"
+
+
+def plain(line):
+    """A line with Markdown emphasis and a list dash taken off, so `**Verdict:** ship` reads as `Verdict: ship`."""
+    return re.sub(r"^[-*+]\s+", "", line.replace("**", "").replace("__", "").strip())
+
+
+def read_eval(plan):
+    """(verdict, phase or None, checkpoint time or None) from the EVAL.md beside the plan; None when it has no
+    verdict. A Phase line makes it a phase look; without one it is the final evaluation."""
     f = plan.path.parent / "EVAL.md"
     if not f.is_file():
         return None
-    text = f.read_text(encoding="utf-8")
-    v = re.search(r"^Verdict:\s*(.+?)\s*$", text, re.M)
-    ph = re.search(r"^Phase:\s*(\d+),\s*checkpoint passed\s+(.+?)\s*$", text, re.M)
-    if not v or not ph:
+    verdict, phase, when = None, None, None
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = plain(line)
+        m = re.match(r"^Verdict:\s*(.+?)\s*$", line, re.I)
+        if m and verdict is None:
+            verdict = m.group(1).lower()
+        m = re.match(r"^Phase:\s*(\d+)\b(.*)$", line, re.I)
+        if m and phase is None:
+            phase = int(m.group(1))
+            s = STAMP.search(m.group(2))
+            when = s.group(0) if s else None
+    if verdict is None:
         return None
-    return v.group(1).lower(), int(ph.group(1)), ph.group(2)
+    return verdict, phase, when
 
 
-def state_line(p, rec):
-    if p["n"] in rec:
-        result, when = rec[p["n"]]
-        state = f"{result} {when}"
-    else:
-        state = "not started"
+def look_step(plan, p, log, ev):
+    """The next step while phase p's look is not settled, or None once its look said continue."""
+    if ev is None or ev[1] != p["n"]:
+        return f'evaluator "phase {p["n"]}"'
+    verdict, _, when = ev
+    looked = next((r for r in of(p, log) if r["result"] == "passed" and r["when"] == when), None)
+    if looked is None:
+        return f'evaluator "phase {p["n"]}"'   # the look named a checkpoint this phase never recorded
+    if verdict.startswith(("continue", "ship")):
+        return None
+    if verdict.startswith("replan"):
+        return 'planner "Replan based on plans/EVAL.md"'
+    if any(r["result"] == "passed" and r["i"] > looked["i"] for r in of(p, log)):
+        return f'evaluator "phase {p["n"]}"'   # fixed and recorded again since the look: look again
+    return f"phase {p['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
+
+
+def next_step(plan, log):
+    ev = read_eval(plan)
+    for p in plan.phases:
+        if not passed(p, log):
+            if p["waits"] is not None and not any(r["result"] == "passed" for r in of(p, log)):
+                return f'planner "phase {p["n"]}"'
+            return f"phase {p['n']}"
+        later = plan.phases[plan.phases.index(p) + 1:]
+        if p["look"] and later and not any(passed(q, log) for q in later):
+            # once a later phase has passed, this look was settled: record refuses a phase while a look waits
+            step = look_step(plan, p, log, ev)
+            if step:
+                return step
+    if ev is not None and ev[1] is None:   # a final evaluation, after every phase passed
+        if ev[0].startswith("ship"):
+            return "done: plans/EVAL.md says ship"
+        if ev[0].startswith("replan"):
+            return 'planner "Replan based on plans/EVAL.md"'
+    return 'evaluator "."'
+
+
+def state_line(p, log):
+    r = last(p, log)
+    state = "not started" if r is None else f"{r['result']} {r['when']} ET"
+    if r is not None and r["result"] == "failed" and r["why"]:
+        state += f": {r['why'][:100]}"
     if p["waits"] is not None:
         state += f" (research waits on phase {p['waits']})"
     if p["look"]:
@@ -375,64 +491,61 @@ def state_line(p, rec):
     return f"phase {p['n']} {p['name']}: {state}"
 
 
-def next_step(plan, rec):
-    cur = next((p for p in plan.phases if rec.get(p["n"], ("",))[0] != "passed"), None)
-    if cur is None:
-        return 'evaluator "."'
-    prev = next((p for p in plan.phases if p["n"] == cur["n"] - 1), None)
-    if prev is not None and prev["look"]:
-        ev = last_look(plan)
-        if ev is None or ev[1] != prev["n"] or ev[2] != rec[prev["n"]][1]:
-            return f'evaluator "phase {prev["n"]}"'
-        verdict = ev[0]
-        if verdict.startswith("replan"):
-            return 'planner "Replan based on plans/EVAL.md"'
-        if not verdict.startswith("continue"):
-            return f"phase {prev['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
-    if cur["waits"] is not None:
-        return f'planner "phase {cur["n"]}"'
-    return f"phase {cur['n']}"
-
-
-def status(plan, notes):
+def status(plan, log_path):
     if not plan.has_phases:
         print(f"one piece: {plan.shown} has no ## Phases")
         return 0
-    rec = records(notes)
+    bad = problems(plan)
+    if bad:
+        for b in bad:
+            print(f"FAIL {b}")
+        print(f"status: {plan.shown} fails plan.py check, so nothing is built from it")
+        print('next: planner "Fix plans/PLAN.md so plan.py check passes"')
+        return 1
+    log = read_log(log_path)
     for p in plan.phases:
-        print(state_line(p, rec))
-    print(f"next: {next_step(plan, rec)}")
+        print(state_line(p, log))
+    print(f"next: {next_step(plan, log)}")
     return 0
 
 
-def record(plan, notes, n, result, evidence):
+def record(plan, log_path, n, result, evidence, note=""):
     p = plan.phase(n)
     if result not in ("passed", "failed"):
         raise Usage(f"the result is passed or failed, not {result}")
     evidence = evidence.strip()
     if not evidence:
         raise Usage("record needs the evidence: what the checkpoint ran and printed")
-    rec = records(notes)
-    if result == "passed":
-        for q in plan.phases:
-            if q["n"] < n and rec.get(q["n"], ("",))[0] != "passed":
-                print(f"not recorded: phase {q['n']} has not passed its checkpoint")
-                return 1
-    head = f"## Phase {p['n']} checkpoint: {result} — {now_et()}"
-    old = notes.read_text(encoding="utf-8") if notes.is_file() else ""
-    if old and not old.endswith("\n"):
+    if problems(plan):
+        print(f"not recorded: {plan.shown} fails plan.py check")
+        return 1
+    log = read_log(log_path)
+    built = any(r["result"] == "passed" for r in of(p, log))
+    step = next_step(plan, log)
+    mine = (f"phase {n}", f"phase {n}: ", f'evaluator "phase {n}"')
+    if not built and not (step == f"phase {n}" or step.startswith(mine[1])):
+        # a phase is built in its turn: after every earlier phase passed and every earlier look said continue
+        print(f"not recorded: phase {n} is not the phase in hand; plan.py status says next: {step}")
+        return 1
+    head = f"## Phase {p['n']} ({p['name']}) checkpoint: {result} — {now_et()}"
+    body = "\n".join("    " + l.rstrip() for l in evidence.splitlines() if l.strip())
+    note = " ".join(note.split())
+    if note:
+        body += f"\n    note: {note}"
+    old = log_path.read_text(encoding="utf-8") if log_path.is_file() else "# Checkpoints (written by plan.py record)\n"
+    if not old.endswith("\n"):
         old += "\n"
-    notes.parent.mkdir(parents=True, exist_ok=True)
-    notes.write_text(old + ("\n" if old else "") + f"{head}\n{evidence}\n", encoding="utf-8")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text(old + f"\n{head}\n{body}\n", encoding="utf-8")
     print(f"recorded: {head}")
     return 0
 
 
 # ---- brief --------------------------------------------------------------------------------------------------
 
-def brief(plan, notes, n):
+def brief(plan, log_path, n):
     p = plan.phase(n)
-    rec = records(notes)
+    log = read_log(log_path)
     out = [f"# Phase {n} of {len(plan.phases)}: {p['name']} (from {plan.shown})", ""]
     if plan.title:
         out += [plan.title, ""]
@@ -446,10 +559,19 @@ def brief(plan, notes, n):
     for s in ("Constraints", "Amendments"):
         if s in plan.sections:
             out += [f"## {s}", plan.sec(s), ""]
+    handed = []
+    for q in plan.phases:
+        if q["n"] == n:
+            break
+        r = next((r for r in reversed(of(q, log)) if r["result"] == "passed"), None)
+        if r is not None:
+            handed.append(f"- phase {q['n']} {q['name']} (passed {r['when']} ET): {r['note'] or r['why']}")
+    if handed:
+        out += ["## Handed over by earlier phases"] + handed + [""]
     out.append("## Other phases")
     for q in plan.phases:
         if q["n"] != n:
-            out.append(f"{state_line(q, rec)} — ends with: {q['fields'].get('ends with', '')}")
+            out.append(f"{state_line(q, log)} — ends with: {q['fields'].get('ends with', '')}")
     print("\n".join(out).rstrip())
     return 0
 
@@ -463,7 +585,7 @@ def main(argv):
 
     def common(sp):
         sp.add_argument("--plan", default="plans/PLAN.md")
-        sp.add_argument("--notes", default=None, help="default: WORKER_NOTES.md beside the plan")
+        sp.add_argument("--log", default=None, help="the checkpoint log; default: CHECKPOINTS.md beside the plan")
 
     common(sub.add_parser("check"))
     common(sub.add_parser("status"))
@@ -474,18 +596,19 @@ def main(argv):
     r.add_argument("phase", type=int)
     r.add_argument("result")
     r.add_argument("evidence", nargs="+")
+    r.add_argument("--note", default="", help="what the next phase's fresh worker needs that the code and plan do not say")
     common(r)
     a = ap.parse_args(argv)
     try:
         plan = Plan(a.plan)
-        notes = Path(a.notes) if a.notes else plan.path.parent / "WORKER_NOTES.md"
+        log = Path(a.log) if a.log else plan.path.parent / "CHECKPOINTS.md"
         if a.cmd == "check":
             return check(plan)
         if a.cmd == "status":
-            return status(plan, notes)
+            return status(plan, log)
         if a.cmd == "brief":
-            return brief(plan, notes, a.phase)
-        return record(plan, notes, a.phase, a.result, " ".join(a.evidence))
+            return brief(plan, log, a.phase)
+        return record(plan, log, a.phase, a.result, " ".join(a.evidence), a.note)
     except Usage as e:
         print(f"plan.py: {e}", file=sys.stderr)
         return 2

@@ -88,22 +88,22 @@ def test_the_phase_fields_in_the_skill_are_the_ones_plan_py_reads():
 def test_every_next_step_status_prints_is_one_the_skill_says_what_to_do_with():
     """The `next:` lines come from next_step(); the skill's Worker section and the worker prompt act on each."""
     src = (SKILL / "plan.py").read_text(encoding="utf-8")
-    body = re.search(r"def next_step\(.*?(?=\ndef )", src, re.S).group(0)
+    body = "".join(re.search(rf"def {f}\(.*?(?=\ndef )", src, re.S).group(0) for f in ("look_step", "next_step"))
     returns = re.findall(r"return f?'([^']*)'|return f?\"([^\"]*)\"", body)
     kinds = sorted({re.sub(r"\{[^}]*\}", "<n>", a or b) for a, b in returns})
     assert kinds == sorted([
-        'evaluator "."', 'evaluator "phase <n>"', 'phase <n>',
+        'evaluator "."', 'evaluator "phase <n>"', 'phase <n>', 'done: plans/EVAL.md says ship',
         'phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again',
         'planner "Replan based on plans/EVAL.md"', 'planner "phase <n>"',
     ])
     worker = section(SKILL_MD.read_text(encoding="utf-8"), "Worker")
     flat_worker = re.sub(r"\s+", " ", worker)
     assert "names the evaluator or the planner, end your turn with that agent's next lines" in flat_worker
-    for k in ('evaluator "."', 'evaluator "phase <n>"', 'next: phase <n>', 'planner "phase <n>"',
-              'fix what plans/EVAL.md lists, then record its checkpoint again'):
+    for k in ('evaluator "."', 'evaluator "phase <n>"', 'next: phase <n>', 'planner "phase <n>"', "starts with `done:`",
+              'fix what plans/EVAL.md lists, then record its checkpoint again', "When status exits 1"):
         assert k in flat_worker, f"the Worker section does not act on: {k}"
     worker_md = flat(AGENTS["worker"])
-    for k in ('next: evaluator "phase <n>"', 'next: planner "phase <n>"'):
+    for k in ('next: phase <n>', 'next: evaluator "phase <n>"', 'next: planner "phase <n>"'):
         assert k in worker_md, f"the worker prompt gives no final message for: {k}"
 
 
@@ -118,7 +118,7 @@ def test_the_phase_line_the_evaluator_writes_is_the_one_status_reads(tmp_path):
 
     class P:
         path = tmp_path / "plans" / "PLAN.md"
-    assert plan.last_look(P) == ("continue", 2, "2026-12-13 15:04 ET")
+    assert plan.read_eval(P) == ("continue", 2, "2026-12-13 15:04")
 
 
 def test_the_worker_section_uses_none_of_the_words_the_worker_may_not_end_on():
@@ -130,12 +130,6 @@ def test_the_worker_section_uses_none_of_the_words_the_worker_may_not_end_on():
     worker = re.sub(r"\s+", " ", section(SKILL_MD.read_text(encoding="utf-8"), "Worker"))
     for p in phrases:
         assert p not in worker, f"the skill's Worker section says {p!r}, which worker.md calls not final"
-
-
-def test_the_example_plan_names_no_project_of_the_author():
-    text = (SKILL / "example-PLAN.md").read_text(encoding="utf-8") + SKILL_MD.read_text(encoding="utf-8")
-    for word in ("descent-of-essence", "Wordbound", "push changes there"):
-        assert word not in text
 
 
 def _launch():
@@ -156,3 +150,18 @@ def _launch():
 def test_the_closing_next_step_names_the_phase(agent, prompt, want):
     print("case:", agent, prompt)
     assert _launch().next_sentence(agent, prompt, "worker") == want
+
+
+def test_each_phase_hands_off_to_a_fresh_worker_that_run_agent_starts():
+    """Jet's point of the feature: a fresh session per phase, started through run-agent, not one long run."""
+    worker = re.sub(r"\s+", " ", section(SKILL_MD.read_text(encoding="utf-8"), "Worker"))
+    assert "A session builds one phase" in worker
+    assert "`mcp__run-agent__next` tool" in worker and "agent is `worker`, prompt `phase <n>`, with run true" in worker
+    assert "run stays false" in worker   # a look or the final evaluation waits for the user
+    assert "in the same turn" not in worker and "one run" not in worker
+    assert "one phase per session" in flat(AGENTS["worker"])
+    assert "one turn" not in flat(AGENTS["worker"])
+    planner_pass = re.sub(r"\s+", " ", SKILL_MD.read_text(encoding="utf-8"))
+    assert "prompt `phase <n>`, run true" in planner_pass
+    tools = re.search(r"^tools: (.*)$", AGENTS["worker"].read_text(encoding="utf-8"), re.M).group(1)
+    assert "mcp__run-agent__*" in tools

@@ -25,5 +25,5 @@ helper | helper agent and its wiki MCP server
 assistant | assistant agent, its MCP server and guard hook
 doc-skills | write-readme, write-report and review-skill instructions
 context-trims | context trims survive the settings merge
-phased-plans | a large plan in phases: plan.py check, status, brief and record, and the agents sent to them
+phased-plans | a large plan in phases: plan.py check, status, brief and record, a fresh worker per phase started through run-agent, and the agents sent to them
 test-runner | test/run: tiers, lint, feature list

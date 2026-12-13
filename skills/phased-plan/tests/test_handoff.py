@@ -1,0 +1,91 @@
+# feature:phased-plans
+"""Each phase is built by a fresh worker session that run-agent starts: the hand-off chain run for real in a private
+tmux server, with a stand-in `claude` (fixtures/fake_claude.py) that follows the Worker section's steps with no model
+and hands off as `mcp__run-agent__next` with run true does (`run-agent.sh --relaunch 'worker "phase <n>"'`).
+What this cannot show: that a real model follows the skill. That is checked by running it.
+Run: uv run pytest skills/phased-plan/tests"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+REPO = SKILL.parent.parent
+S = REPO / "skills" / "run-agent" / "scripts" / "run-agent.sh"
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32" or not shutil.which("tmux"),
+                                reason="run-agent needs tmux, which Windows Git Bash lacks")
+
+
+@pytest.fixture
+def chain():
+    # short and under /tmp: a tmux socket path has a length limit
+    t = Path(os.path.realpath(tempfile.mkdtemp(prefix="rap.", dir="/tmp")))
+    sock = t / "run-agent-test-phases"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "TMUX", "ANTHROPIC", "RUN_AGENT_"))}
+    (t / "home").mkdir()
+    (t / "agents").mkdir()
+    (t / "bin").mkdir()
+    for a, model in (("worker", "sonnet"), ("planner", "fable"), ("evaluator", "opus"), ("helper", "opus")):
+        (t / "agents" / f"{a}.md").write_text(f"---\nmodel: {model}\n---\n", encoding="utf-8")
+    fake = t / "bin" / "claude"
+    shutil.copy(HERE / "fixtures" / "fake_claude.py", fake)
+    fake.chmod(0o755)
+    env.update(RUN_AGENT_TEST="1", RUN_AGENT_TEST_DIR=str(t), RUN_AGENT_HOME=str(t / "home"), TMUX_TMPDIR=str(t),
+               RUN_AGENT_AGENTS_DIR=str(t / "agents"), HOME=str(t / "home"), SHELL="/bin/sh", TERM="xterm-256color",
+               PATH=f"{t / 'bin'}{os.pathsep}{env.get('PATH', '')}", E2E_DIR=str(t), E2E_PLAN_PY=str(SKILL / "plan.py"),
+               E2E_S=str(S), PYTHONDONTWRITEBYTECODE="1")
+    proj = t / "proj"
+    (proj / "plans" / "research").mkdir(parents=True)
+    (proj / "plans" / "research" / "phase-3-amounts.md").write_text("## Parsing amounts\nx\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+
+    def start(plan_text):
+        (proj / "plans" / "PLAN.md").write_text(plan_text, encoding="utf-8")
+        subprocess.run(["tmux", "-S", str(sock), "new-session", "-d", "-x", "200", "-y", "50", "-c", str(proj),
+                        "claude --agent worker 'phase 1'; sleep 5"], env=env, check=True)
+        log = t / "sessions.log"
+        for _ in range(120):
+            if log.is_file() and re.search(r"^stop", log.read_text(encoding="utf-8"), re.M):
+                break
+            time.sleep(0.25)
+        return log.read_text(encoding="utf-8") if log.is_file() else ""
+
+    yield start, t, proj
+    subprocess.run(["tmux", "-S", str(sock), "kill-server"], env=env, capture_output=True)
+    shutil.rmtree(t, ignore_errors=True)
+
+
+def example(look=True):
+    text = (SKILL / "example-PLAN.md").read_text(encoding="utf-8")
+    return text if look else text.replace("- Stop for a look: yes\n", "")
+
+
+def test_each_phase_is_built_by_a_fresh_worker_that_the_one_before_starts(chain):
+    start, t, proj = chain
+    log = start(example(look=False))
+    starts = re.findall(r"^start worker '(phase \d)' pid=(\d+) env_sub=(\S*)$", log, re.M)
+    assert [s[0] for s in starts] == ["phase 1", "phase 2", "phase 3"], log
+    assert len({s[1] for s in starts}) == 3, "each phase must be its own process"
+    # the workers run-agent starts get the usage caps a worker always gets (WORKER_ENV)
+    assert [s[2] for s in starts[1:]] == ["sonnet", "sonnet"], log
+    assert log.rstrip().endswith('stop: next: evaluator "."'), log
+    brief3 = (t / "brief-3.txt").read_text(encoding="utf-8")
+    assert "## Handed over by earlier phases" in brief3
+    assert "phase 1 left built-1" in brief3 and "phase 2 left built-2" in brief3
+    assert all((t / f"built-{n}").is_file() for n in (1, 2, 3))
+
+
+def test_a_phase_the_user_chose_to_look_at_stops_the_chain_for_the_evaluator(chain):
+    start, t, proj = chain
+    log = start(example(look=True))
+    assert re.findall(r"^start worker '(phase \d)'", log, re.M) == ["phase 1"], log
+    assert log.rstrip().endswith('stop: next: evaluator "phase 1"'), log
+    assert not (t / "built-2").exists()

@@ -6,7 +6,7 @@
 - How you'd tell it's right: The shopping list matches what the five dinners need, nothing missing, nothing twice
 - Import from: Any recipe page with schema.org Recipe data
 - Week plan: Five dinners, no recipe twice in a week
-- Phases: Yes, these phases
+- Phases: Change the phases: stop after Keep recipes so I can try importing
 
 ## What to build
 "I want one place for my recipes: paste a link and it keeps the recipe, then it plans my dinners for the week and makes the shopping list." The purpose, in the user's words: one place for recipes that also plans the week and makes the list.
@@ -35,7 +35,7 @@ C. Shopping list: serves done-check 3
 7. (default) Amounts of the same ingredient in the same unit are added up ("1 cup + 2 cups milk" shows "3 cups milk"); amounts in different units are listed side by side.
 
 ## Phases
-Built in this order. The Ask, What to build and Done when above hold for every phase.
+Built in this order, one worker session per phase. The Ask, What to build and Done when above hold for every phase.
 
 ### Phase 1: Keep recipes
 - Serves: done-check 1

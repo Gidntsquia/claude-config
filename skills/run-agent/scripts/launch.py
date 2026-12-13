@@ -713,12 +713,16 @@ def claude_argv():
 
 def next_sentence(agent, prompt, caller):
     """one short sentence before the command: what it runs and when"""
+    phase = re.match(r"phase (\d+)\b", prompt)  # a phased plan (skills/phased-plan): one phase's worker, look or research
+    if agent == "worker" and phase and caller == "planner":
+        return f"Next, once the plan looks right, start phase {phase.group(1)}'s worker here:"
+    if agent == "worker" and phase:
+        return f"Next, a fresh worker builds phase {phase.group(1)} here:"
     if agent == "worker" and caller == "evaluator":
         return "Next, after reading this eval, rerun the worker here:"
     if agent == "worker":
         return "Next, once the plan looks right, start the worker here:"
     where = " on your phone:" if re.search(r"\bphone\b", prompt, re.I) else " here:"
-    phase = re.match(r"phase (\d+)\b", prompt)  # a phased plan (skills/phased-plan): a look at, or research for, one phase
     if agent == "evaluator" and phase:
         return f"Next, look at phase {phase.group(1)} with the evaluator" + where
     if agent == "evaluator":
