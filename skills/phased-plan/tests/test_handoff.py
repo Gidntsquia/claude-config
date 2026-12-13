@@ -79,8 +79,12 @@ def example(look=True):
     return text if look else text.replace("- Stop for a look: yes\n", "")
 
 
-def test_each_phase_is_built_by_a_fresh_worker_that_the_one_before_starts(chain):
+@pytest.mark.parametrize("via", ["mcp", "bash"])
+def test_each_phase_is_built_by_a_fresh_worker_that_the_one_before_starts(chain, via):
+    """via mcp: the run-agent MCP server's next(run=True), the worker's first choice; via bash: the fallback"""
     start, t, proj = chain
+    if via == "mcp":
+        start.env["E2E_VIA"] = "mcp"
     log = start(example(look=False))
     starts = re.findall(r"^start worker '(phase \d)' pid=(\d+) env_sub=(\S*)$", log, re.M)
     assert [s[0] for s in starts] == ["phase 1", "phase 2", "phase 3"], log
@@ -88,6 +92,8 @@ def test_each_phase_is_built_by_a_fresh_worker_that_the_one_before_starts(chain)
     # the workers run-agent starts get the usage caps a worker always gets (WORKER_ENV)
     assert [s[2] for s in starts[1:]] == ["sonnet", "sonnet"], log
     assert log.rstrip().endswith('stop: next: evaluator "."'), log
+    if via == "mcp":
+        assert len(re.findall(r"^next via mcp: '.*running in 2 s: /run-agent worker", log, re.M)) == 2, log
     brief3 = (t / "brief-3.txt").read_text(encoding="utf-8")
     assert "## Handed over by earlier phases" in brief3
     assert "phase 1 left built-1" in brief3 and "phase 2 left built-2" in brief3

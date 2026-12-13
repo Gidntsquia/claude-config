@@ -16,8 +16,27 @@ log(f"start {agent} {prompt!r} pid={os.getpid()} env_sub={os.environ.get('CLAUDE
 def hand_off(agent, prompt):
     """what mcp__run-agent__next does with run true (the server sets RUN_AGENT_FROM from this agent's --agent)"""
     os.environ["RUN_AGENT_FROM"] = os.environ.get("E2E_AGENT", agent)
+    if os.environ.get("E2E_VIA") == "mcp":
+        log(f"next via mcp: {mcp_next()(agent, prompt, True)!r}")
+        return
     r = subprocess.run([S, "--next", agent, prompt, "--run"], capture_output=True, text=True)
     log(f"next rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr.strip()[-300:]!r}")
+def mcp_next():
+    """the run-agent MCP server's own next(), with a stand-in for the mcp package (no download in the tests)"""
+    import importlib.util, types
+    fast = types.ModuleType("mcp.server.fastmcp")
+    class FastMCP:
+        def __init__(self, *a, **k): pass
+        def tool(self): return lambda f: f
+    fast.FastMCP = FastMCP
+    for name in ("mcp", "mcp.server"):
+        sys.modules.setdefault(name, types.ModuleType(name))
+    sys.modules["mcp.server.fastmcp"] = fast
+    path = os.path.join(os.path.dirname(os.path.dirname(S)), "mcp", "server.py")
+    spec = importlib.util.spec_from_file_location("run_agent_server", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.next
 os.environ["E2E_AGENT"] = agent
 m = re.match(r"^phase (\d+)$", prompt)
 if agent == "evaluator" and m:
