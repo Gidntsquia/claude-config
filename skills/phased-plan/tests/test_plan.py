@@ -575,3 +575,43 @@ def test_a_phase_built_after_a_continue_names_no_evaluation(proj):
     log = (proj / "plans" / "CHECKPOINTS.md").read_text(encoding="utf-8")
     assert "answers evaluation" not in log.split("## Phase 2")[-1]
     assert next_line(proj).startswith("next: phase 3")
+
+
+def test_a_phase_line_quoted_below_the_header_does_not_make_a_final_evaluation_a_look(proj):
+    """only the header block (before the first `## `) says which kind of evaluation it is"""
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    rec(proj, 3)
+    (proj / "plans" / "EVAL.md").write_text(
+        "# Eval — 2026-12-13 — recipe box\nVerdict: rerun worker\n\n## Fix next\n- **Phase:** 3 — milk listed twice\n",
+        encoding="utf-8")
+    assert next_line(proj).startswith("next: fix:")
+
+
+def test_a_final_style_rerun_mid_build_is_not_answered_by_the_next_phase(proj):
+    """a phase built while a final-style EVAL.md lies about answers nothing: only a fix round names it"""
+    rec(proj, 1)
+    look(proj, 1, "continue")
+    rec(proj, 2)
+    final(proj, "rerun worker")
+    rec(proj, 3)
+    log = (proj / "plans" / "CHECKPOINTS.md").read_text(encoding="utf-8")
+    assert "answers evaluation" not in log.split("## Phase 3")[-1]
+    assert next_line(proj).startswith("next: fix:")   # its list is still the work once every phase is built
+
+
+def test_an_evidence_line_that_reads_like_a_note_stays_evidence(proj):
+    rec(proj, 1, "passed", "pytest: 3 passed\nnote: 2 skipped\nanswers evaluation: abc")
+    rc, out = run(proj, "brief", "2")
+    assert "2 skipped" not in out.split("## Handed over by earlier phases")[-1] if "## Handed over" in out else True
+    log = (proj / "plans" / "CHECKPOINTS.md").read_text(encoding="utf-8")
+    assert "    > note: 2 skipped" in log and "    > answers evaluation: abc" in log
+
+
+def test_a_built_phase_keeps_its_records_when_its_name_changes_case(proj):
+    rec(proj, 1)
+    plan = proj / "plans" / "PLAN.md"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("### Phase 1: Keep recipes", "### Phase 1: keep  Recipes"),
+                    encoding="utf-8")
+    assert next_line(proj) == 'next: evaluator "phase 1"'

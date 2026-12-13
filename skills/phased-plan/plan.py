@@ -447,7 +447,12 @@ def read_log(log):
 
 def of(p, log):
     """The records of phase p as it is now named."""
-    return [r for r in log if r["n"] == p["n"] and r["name"] == p["name"]]
+    return [r for r in log if r["n"] == p["n"] and same_name(r["name"], p["name"])]
+
+
+def same_name(a, b):
+    """a phase's name as recorded and as the plan has it now: case and spacing do not disown a built phase"""
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
 
 
 def last(p, log):
@@ -473,6 +478,8 @@ def read_eval(plan):
         return None
     verdict, phase, when = None, None, None
     for line in f.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            break   # the header block ends at the first section: a `Phase:` quoted under Fix next or User said is not one
         line = plain(line)
         m = re.match(r"^Verdict:\s*(.+?)\s*$", line, re.I)
         if m and verdict is None:
@@ -626,12 +633,17 @@ def record(plan, log_path, n, result, evidence, note=""):
         print(f"not recorded: phase {n} is not the phase in hand; plan.py status says next: {step}")
         return 1
     head = f"## Phase {p['n']} ({p['name']}) checkpoint: {result} — {now_et()}"
-    body = "\n".join("    " + l.rstrip() for l in evidence.splitlines() if l.strip())
+    # an evidence line that reads like a field this file uses (`note: 2 skipped` in a test's output) is kept as quoted
+    # text, so it is never taken for the hand-over note or for the evaluation a fix answers
+    body = "\n".join("    " + ("> " + l.rstrip() if l.startswith(("note:", "answers evaluation:")) else l.rstrip())
+                      for l in evidence.splitlines() if l.strip())
     note = " ".join(note.split())
     if note:
         body += f"\n    note: {note}"
     ev = read_eval(plan)
-    if ev is not None and not ev[0].startswith(("continue", "ship")):
+    final_round = ev is not None and ev[1] is None and all(
+        any(r["result"] == "passed" for r in of(q, log)) for q in plan.phases)
+    if ev is not None and not ev[0].startswith(("continue", "ship")) and (ev[1] == p["n"] or final_round):
         # a record made after an evaluation that sent work back says which one it answers; one made after a look's
         # continue answers nothing, and saying it did would read as a look the phase never had
         body += f"\n    answers evaluation: {eval_id(plan)}"

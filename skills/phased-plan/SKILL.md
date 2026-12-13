@@ -63,8 +63,8 @@ part exists. Otherwise the plan is one piece, as before.
    When their words already settle both the phases and the stops, ask nothing and quote those words instead, because
    what an answer settles is never asked again.
 3. Research once (step 4), with the fact list covering every phase. A phase whose facts only exist once an earlier
-   phase is built (the data it produces, the format it settles on; not the user's own files, which exist now) gets the
-   line `- Research: after phase <k>: <the open question>`. Write its requirements now with your best concrete default,
+   phase is built (the data it produces, the format it settles on, a file the user said they will add once that phase
+   works; not the user's own files that exist now) gets the line `- Research: after phase <k>: <the open question>`. Write its requirements now with your best concrete default,
    marked "(assumed)", and you replace the default with what the research found in a phase pass. When research
    already ran after round 1, before there were phases, file its findings by phase as step 4 says when you write the
    plan.
@@ -116,7 +116,9 @@ When `plan.py status` names `planner "phase <n>"`, phase <n>'s research waited o
 1. Run `plan.py brief <n>` (it carries the earlier phases' notes) and read `plans/PLAN.md`, which you rewrite; open
    the code the earlier phases built only where the open question needs it.
 2. When the answer is in the repo (a file the earlier phases wrote, a sample of the user's data, what a command
-   prints), read it yourself and note where it came from. Send the researcher only what lies outside the repo: that
+   prints), read it yourself and note where it came from. When what it needs is not there yet (the user's files they
+   said they would add), change nothing: say which files and where, and hand off agent `planner`, prompt `phase <n>`,
+   with run false, so the user adds them and starts this pass again. Send the researcher only what lies outside the repo: that
    phase's open question and the facts it needs, with step 4's budgets. Either way, write the findings to
    `plans/research/phase-<n>-<slug>.md`.
 3. Rewrite only phase <n>'s block, the wording of its requirements and its acceptance criteria (the ones that name its
@@ -145,7 +147,8 @@ false, so the user reads the new plan before it is built.
 ### Fix of a failing plan (launch prompt `Fix plans/PLAN.md so plan.py check passes`)
 
 `plan.py status` sends here when the plan fails its check, usually after an edit by hand. Run `plan.py check` and fix
-only the lines it fails, in place: no archive and no new questions, because built phases and their records stay. Then
+only the lines it fails, in place: no archive and no new questions, because built phases and their records stay. Keep a
+built phase's number and name as they are, because its records find it by them. Then
 run `plan.py status` and hand off to what its `next:` line names, with run false, so the user sees the plan was fixed.
 
 ## Worker

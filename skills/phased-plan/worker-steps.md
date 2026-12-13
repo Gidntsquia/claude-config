@@ -45,7 +45,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
      when the user looked on the phone.
    - `next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to`: the final evaluation sent work
      back. Read `plans/EVAL.md`; each item names a requirement or an amendment of one, and the phase that lists that
-     requirement is the item's phase: run `plan.py brief <n>` for it (its criteria, amendments and checkpoint). Run the
+     requirement is the item's phase (an item that names none belongs to the phase whose `Ends with` covers it, else
+     the last phase): run `plan.py brief <n>` for it (its criteria, amendments and checkpoint). Run the
      checkpoints of the phases whose code you will touch before you change anything, fix each item, run them again and
      compare. Then append one `## Final evaluation fix — <time> ET` section to `plans/WORKER_NOTES.md` (naming any
      `For the evaluator:` line it settles), commit, and record each item's phase (`record <n> passed`). Status then

@@ -137,7 +137,8 @@ want", "Should I", "Shall I", "Do you want", "Tell me", "Let me know", "What I n
 
 A plan with `## Phases` has one more final message, the hand-off at the end of a phase, for the agent and prompt
 `plan.py status` names: `phase <n>` (a fresh worker builds the next phase), `evaluator "phase <n>"` (the user chose to
-look at that phase) or `planner "phase <n>"` (that phase's research waited on the phases now built). Before it, go down
+look at that phase) or `planner "phase <n>"` (that phase's research waited on the phases now built); after the last phase, or a fix of
+the final evaluation, `evaluator "."`. Before it, go down
 the criteria of the phase in hand as above; the message says what is met in it, names the phases still to build, and
 the `mcp__run-agent__next` call comes last, as `worker-steps.md` says, because with run true this pane is replaced.
 
