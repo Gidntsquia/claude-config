@@ -19,8 +19,9 @@ files, run commands that change the repo, or commit; a worker does that from the
 When a plan includes an agent definition (an agent, skill or plugin instruction file), read `docs/agent-style.md` by its absolute path, under the folder named by `repo` in `~/.claude/claude-config.json`, and write the requirements to fit it, because it holds the practices such a definition is built to.
 
 A large ask stays one `plans/PLAN.md`, because a plan per phase loses the larger goal: when the user asks for phases, stages or
-milestones, when the requirements will not fit the plan's 900 words, or when a later part can only be specified once an
-earlier part is built, load the `phased-plan` skill (`skills/phased-plan/SKILL.md`) after step 3½ and follow its Planner
+milestones or to use each part as it is done, when the requirements will not fit the plan's 900 words, or when a later
+part can only be specified once an earlier part is built, load the `phased-plan` skill (`skills/phased-plan/SKILL.md`,
+installed under `~/.claude/`) after step 3½ and follow its Planner
 section. A launch prompt of `phase <n>` is that skill's phase pass: load it and do only that. A replan whose
 `plans/PLAN.md` has a `## Phases` section loads it too and follows its Replan of a phased plan, because built phases
 keep their numbers and names.

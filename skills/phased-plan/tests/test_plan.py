@@ -49,7 +49,7 @@ def test_the_example_plan_passes_the_check(proj):
     rc, out = run(proj, "check")
     assert rc == 0, out
     assert fails(out) == []
-    assert re.search(r"^plan check: PASS \(3 phases, 7 requirements, largest brief \d+ words\)$", out, re.M), out
+    assert re.search(r"^plan check: PASS \(3 phases, 7 requirements, largest brief \d+ words without the Ask\)$", out, re.M), out
 
 
 CASES = [
@@ -474,6 +474,14 @@ def test_every_phase_brief_carries_the_ask_and_the_done_checks(proj):
         assert ask in out
         assert done in out
         assert "## What to build" in out and "## Constraints" in out
+
+
+def test_the_last_phase_s_brief_carries_the_earlier_checkpoints_it_reruns(proj):
+    rc, out = run(proj, "brief", "3")
+    assert "phase 2 Plan the week: to build — ends with: \"This week\" shows five different dinners and Swap replaces " \
+           "one. — checkpoint: `bun test week` passes, including a box of exactly five recipes." in out
+    rc, out = run(proj, "brief", "2")
+    assert "checkpoint: `bun test import`" not in out   # only the last phase reruns them
 
 
 def test_a_brief_holds_its_own_requirements_and_criteria_and_no_other_phases(proj):

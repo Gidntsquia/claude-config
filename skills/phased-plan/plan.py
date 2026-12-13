@@ -300,7 +300,7 @@ def check(plan):
     bad = problems(plan)
     if plan.has_phases and plan.phases:
         biggest = max(plan.brief_words(p) for p in plan.phases)
-        summary = f"{len(plan.phases)} phases, {len(plan.reqs)} requirements, largest brief {biggest} words"
+        summary = f"{len(plan.phases)} phases, {len(plan.reqs)} requirements, largest brief {biggest} words without the Ask"
     else:
         summary = f"one piece, {len(plan.reqs)} requirements, {plan.one_piece_words()} words without the Ask"
     for b in bad:
@@ -661,9 +661,13 @@ def brief(plan, log_path, n):
     if handed:
         out += ["## Handed over by earlier phases"] + handed + [""]
     out.append("## Other phases")
+    last = n == plan.phases[-1]["n"]
     for q in plan.phases:
         if q["n"] != n:
-            out.append(f"{state_line(q, log)} — ends with: {q['fields'].get('ends with', '')}")
+            line = f"{state_line(q, log)} — ends with: {q['fields'].get('ends with', '')}"
+            if last:   # the last phase's checkpoint reruns every earlier one, so it needs their commands
+                line += f" — checkpoint: {q['fields'].get('checkpoint', '')}"
+            out.append(line)
     print("\n".join(out).rstrip())
     return 0
 

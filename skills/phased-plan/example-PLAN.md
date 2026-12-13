@@ -41,7 +41,7 @@ Built in this order, one worker session per phase. The Ask, What to build and Do
 - Serves: done-check 1
 - Requirements: 1-3
 - Ends with: a pasted link shows up in the box as a saved recipe, and is still there after a restart.
-- Checkpoint: `bun test import` passes on the three saved pages in `test/pages/`; the app shows the saved recipe after a restart.
+- Checkpoint: `bun test import` passes on the three saved pages in `test/pages/`, and `bun test restart` saves one into a fresh `tmp/box-check.sqlite`, restarts the app on it and finds it there.
 - Stop for a look: yes
 
 ### Phase 2: Plan the week
