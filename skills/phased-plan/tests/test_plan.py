@@ -477,12 +477,16 @@ def test_every_phase_brief_carries_the_ask_and_the_done_checks(proj):
         assert "## What to build" in out and "## Constraints" in out
 
 
-def test_the_last_phase_s_brief_carries_the_earlier_checkpoints_it_reruns(proj):
+def test_a_brief_carries_the_earlier_phases_checkpoints(proj):
+    """the last phase reruns them, and any phase's checkpoint may start from an earlier one's (its import, its data)"""
     rc, out = run(proj, "brief", "3")
     assert "phase 2 Plan the week: to build — ends with: \"This week\" shows five different dinners and Swap replaces " \
            "one. — checkpoint: `bun test week` passes, including a box of exactly five recipes." in out
     rc, out = run(proj, "brief", "2")
-    assert "checkpoint: `bun test import`" not in out   # only the last phase reruns them
+    assert "phase 1 Keep recipes" in out and "— checkpoint: `bun test" in out.split("## Other phases")[1].splitlines()[1]
+    assert "checkpoint: `bun test week`" not in out.split("## Other phases")[1]   # its own is in its block
+    rc, out = run(proj, "brief", "1")
+    assert "— checkpoint:" not in out.split("## Other phases")[1]   # later phases' checkpoints are not its work
 
 
 def test_a_brief_holds_its_own_requirements_and_criteria_and_no_other_phases(proj):

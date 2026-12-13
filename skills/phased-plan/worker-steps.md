@@ -62,13 +62,14 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    ran and the error it gave), record `plan.py record <n> failed "<the command: the error>"`: `status` then prints a
    `blocked:` line, and the next session for that phase is the user's to start.
 4. When it passes, read the brief's Ask and Done when against the result, and append (`cat >>`, so the earlier phases'
-   sections stay unread) to `plans/WORKER_NOTES.md` a
-   section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; write the `## Launch`
-   section when there is none, else edit it in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
-   what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
-   and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
-   tells the next session the code is there. After a fix round the record adds an `answers evaluation:`
-   line by itself: it ties the record to the evaluation it answers; leave it as written.
+   sections stay unread; to edit `## Launch`, read only it: `sed -n '/^## Launch/,/^## [^L]/p'`) to
+   `plans/WORKER_NOTES.md` a section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it
+   moved; write the `## Launch` section when there is none, else edit it in place when the phase adds a page or
+   command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed
+   "<command: what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a
+   file, a choice and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because
+   a passed record tells the next session the code is there. After a fix round the record adds an `answers
+   evaluation:` line by itself: it ties the record to the evaluation it answers; leave it as written.
 5. Run `plan.py status` and hand off to what its `next:` line names.
 
 At the usage limit, your instructions' usage-limit handoff replaces these steps: record nothing, and its Next line names

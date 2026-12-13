@@ -689,11 +689,10 @@ def brief(plan, log_path, n):
     if handed:
         out += ["## Handed over by earlier phases"] + handed + [""]
     out.append("## Other phases")
-    last = n == plan.phases[-1]["n"]
     for q in plan.phases:
         if q["n"] != n:
             line = f"{state_line(q, log)} — ends with: {q['fields'].get('ends with', '')}"
-            if last:   # the last phase's checkpoint reruns every earlier one, so it needs their commands
+            if q["n"] < n:   # a checkpoint can start from an earlier one's (its import, its data), and the last reruns them
                 line += f" — checkpoint: {q['fields'].get('checkpoint', '')}"
             out.append(line)
     print("\n".join(out).rstrip())
