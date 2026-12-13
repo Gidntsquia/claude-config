@@ -70,10 +70,12 @@ part exists. Otherwise the plan is one piece, as before.
    plan.
 4. A finding only one phase needs goes under a heading in `plans/research/phase-<n>-<slug>.md`, named on that phase's
    Research line and not again in Facts, so the worker opens the depth only for the phase it is building. A finding
-   several phases need stays a Facts bullet with its `plans/research/<slug>.md` path, as step 4 says.
+   several phases need stays a Facts bullet with its `plans/research/<slug>.md` path, as step 4 says. When every
+   finding is one phase's, Facts still holds a line saying so, because the check requires the section.
 5. Write PLAN.md in the planner's format with one numbering of requirements for the whole plan, and put `## Phases`
    right after `## Requirements`. A checkpoint names the commands and files the phase itself builds, and starts from
-   its own clean state (a fresh data file or folder it names), because later phases run it again. When a later phase
+   its own clean state (a fresh data file or folder it names, in a folder git ignores, which phase 1's requirements
+   add to `.gitignore` when it is not there), because later phases run it again. When a later phase
    needs something an earlier one must keep (a column, a file, a field), put it in the earlier phase's requirements,
    because each phase's worker sees only one line of the phases after it.
 6. Run `plan.py check` and fix every FAIL line, then reply as step 5 says, the one line naming the file and its phases

@@ -27,6 +27,9 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 - When git tracks `plans/` (`git check-ignore -q plans/PLAN.md` fails), add `plans/WORKER_NOTES.md` to the phase's
   commit and, after the record, commit `plans/CHECKPOINTS.md` (which the record writes) on its own; otherwise leave
   `plans/` out, as your instructions say.
+- A defect you know of inside one of the phase's criteria leaves that criterion unmet: fix it, or end on it as a
+  blocker (step 3), never pass the phase with it as a `For the evaluator:` line.
+- `AGENTS.md` and `CLAUDE.md` are read when present; with neither, commits get a plain one-line message.
 - Your final message's closing lines: the hand-off below says when it has them.
 
 ## Steps
@@ -34,8 +37,10 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 1. Run `plan.py status`. Then, by its last line:
    - `next: phase <n>`: steps 2 to 5.
    - `next: phase <n>: fix what plans/EVAL.md lists, then record its checkpoint again`: run `plan.py brief <n>` (it
-     holds the phase's criteria and any amendment the look added), fix the items, then steps 3 to 5 with the heading
-     `## Phase <n> (<name>) fix — <time> ET`. Status then names `evaluator "phase <n>"`, or `evaluator "phase <n> phone"`
+     holds the phase's criteria and any amendment the look added), fix the items (open the phase's research file only when an item needs it), then steps 3 to 5 with the heading
+     `## Phase <n> (<name>) fix — <time> ET`. When a fix adds to the checkpoint's fixture, say in that section and
+     the `--note` what the checkpoint now prints beyond what EVAL.md quoted, and name any earlier `For the evaluator:`
+     line the fix settles. Status then names `evaluator "phase <n>"`, or `evaluator "phase <n> phone"`
      when the user looked on the phone.
    - `next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to`: the final evaluation sent work
      back. Read `plans/EVAL.md` and the plan's `## Acceptance criteria` and `## Amendments`; fix each item, rerun the checkpoint of each phase
@@ -53,7 +58,7 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 4. When it passes, read the brief's Ask and Done when against the result, and append (`cat >>`, so the earlier phases'
    sections stay unread) to `plans/WORKER_NOTES.md` a
    section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; edit the `## Launch`
-   section in place when the phase adds a page or command. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
+   section in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
    what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
    and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
    tells the next session the code is there.
@@ -80,6 +85,7 @@ With run true, the pane is replaced 2 s after the call returns, so nothing after
 2. Write the final message's text, then call `mcp__run-agent__next` as the last thing you do. When the tool is not
    listed, load it with ToolSearch (`select:mcp__run-agent__next`); only when that finds nothing, run the Bash
    fallback as a standalone command, which does the same:
-   `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "phase <k>" --run`.
+   `~/.claude/skills/run-agent/scripts/run-agent.sh --next <agent> "<prompt>" --run` (without `--run` when run is
+   false, as for a look: `--next evaluator "phase 1"`, which only prints the lines and starts nothing).
 3. When it answers `running in 2 s: ...`, you are done: write nothing more. When it answers `did not start: ...`, end
    with every line it returned, `did not start` included: they are how the user starts the next phase.

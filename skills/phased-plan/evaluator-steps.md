@@ -18,8 +18,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py brief <n>    # phase <n>'s goal,
    its criterion with the requirement it changes (`- [ ] R5: ...`), because the brief shows an amendment only to the
    phases whose requirements it names, and one that names none to every phase.
 3. Write `plans/EVAL.md` as usual, with the verdict `continue` when every criterion of the phase passes (else `rerun
-   worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET` in the place the format gives
-   it, with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
+   worker` or `replan` as usual), and the line `Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET` below the verdict
+   (after the `phone path` and `no-flash:` lines when they are there; `plan.py` finds it on any line), with the date and time `plan.py status` shows for that phase (`2026-12-13 15:04`), because the worker's status
    reads it to know which checkpoint you looked at. Then run `plan.py status`: for `rerun worker` its `next:` line must
    be `phase <n>: fix what plans/EVAL.md lists...`, for `replan` the planner, for `continue` the next phase or its
    research; when it still names `evaluator "phase <n>"`, your `Phase:` line does not match the record, so correct it
@@ -29,7 +29,7 @@ python3 -I ~/.claude/skills/phased-plan/plan.py brief <n>    # phase <n>'s goal,
    the final message's text all come before it, and the call is the last thing you do (when the tool is not listed,
    run the Bash fallback from the project root: `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "phase <k>"
    --run`). For `rerun worker`, agent `worker`, prompt `.`,
-   run false, so the user reads the eval first; for `replan`, as usual.
+   run false, so the user reads the eval first (that worker takes the fix from `plan.py status`, not from its prompt); for `replan`, as usual.
 
 A phase look on the phone takes both words: `phase <n> phone`. The final evaluation (prompt `.`) judges every criterion as
 usual; a checkpoint record in `plans/CHECKPOINTS.md` is the worker's claim, not evidence.
