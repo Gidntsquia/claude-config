@@ -44,10 +44,13 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
      line the fix settles. Status then names `evaluator "phase <n>"`, or `evaluator "phase <n> phone"`
      when the user looked on the phone.
    - `next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to`: the final evaluation sent work
-     back. Read `plans/EVAL.md` and the plan's `## Acceptance criteria` and `## Amendments`; fix each item, rerun the checkpoint of each phase
-     whose requirement you changed, add a `## Final evaluation fix — <time> ET` section to `plans/WORKER_NOTES.md`,
-     commit, and record each of those phases (`record <n> passed`). Status then names `evaluator "."`. When you end on
-     a blocker instead, record it failed and hand off agent `worker`, prompt `.`, with run false.
+     back. Read `plans/EVAL.md`; each item names a requirement or an amendment of one, and the phase that lists that
+     requirement is the item's phase: run `plan.py brief <n>` for it (its criteria, amendments and checkpoint). Run the
+     checkpoints of the phases whose code you will touch before you change anything, fix each item, run them again and
+     compare. Then append one `## Final evaluation fix — <time> ET` section to `plans/WORKER_NOTES.md` (naming any
+     `For the evaluator:` line it settles), commit, and record each item's phase (`record <n> passed`). Status then
+     names `evaluator "."`. When you end on a blocker instead, record it failed and hand off agent `worker`, prompt
+     `.`, with run false.
    - `next: evaluator ...` or `next: planner ...`: build nothing; hand off to that agent with the prompt it names.
    - When `next:` starts with `done:`, every phase is built and the user said ship: say so, and hand off nothing.
    - When status exits 1, the plan fails its check: build nothing and hand off to the planner with the prompt it names.
@@ -73,8 +76,8 @@ the phase and the requirement in hand ("phase 2: R5 half built").
 ## The hand-off
 
 Your final message says what is met in this phase and which phases are still to build. Before a look (`evaluator
-"phase <n>"`) or the final evaluation (`evaluator "."`) it also gives the command that runs the phase on the user's own data, because trying it is why they
-chose to look.
+"phase <n>"`) or the final evaluation (`evaluator "."`) it also gives the command that runs what was built on the
+user's own data, because trying it is why they chose to look.
 
 `run` is true for `phase <n>` (agent `worker`) and for `planner "phase <n>"`, so the next session starts by itself in
 this pane; the user asked for that by choosing a phased plan. It is false when `status` printed `blocked:` or still
