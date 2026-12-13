@@ -63,8 +63,8 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
    `blocked:` line, and the next session for that phase is the user's to start.
 4. When it passes, read the brief's Ask and Done when against the result, and append (`cat >>`, so the earlier phases'
    sections stay unread) to `plans/WORKER_NOTES.md` a
-   section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; edit the `## Launch`
-   section in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
+   section `## Phase <n> (<name>) — <time> ET` with a line or two on the done-checks it moved; write the `## Launch`
+   section when there is none, else edit it in place when the phase adds a page or command or makes a line in it wrong. Commit as the repo's rules say, then record: `plan.py record <n> passed "<command:
    what it printed>" --note "<what the next phase needs that the code and plan do not say: a command, a file, a choice
    and why, a departure from the Constraints, a doubt left for the evaluator>"`. Commit first, because a passed record
    tells the next session the code is there. After a fix round the record adds an `answers evaluation:`
