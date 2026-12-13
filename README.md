@@ -48,6 +48,7 @@ To update, tell Claude: "update my claude-config to the latest release, followin
 ## Features 🔬
 
 - The planner asks a few questions and writes a spec with the requirements and acceptance criteria. When a requirement rests on a fact it can't know, researcher subagents look it up.
+- A large ask becomes one spec in phases, each carrying the whole ask and its done-checks. Each phase gets a fresh worker session, started by the one before when its check passes, and the chain stops only where you chose to look.
 - The worker builds the spec and follows what you tell it over what the plan says. At the usage limit it writes down what's done and hands off to a fresh worker.
 - The evaluator runs the app and asks you whether it works. Small changes you ask for are added to the spec, and big ones are sent back to the planner.
 - Every agent ends with the `/run-agent` line that starts the next one in the same tmux pane. Add a time like `in 2h` or `after window` to schedule the run.

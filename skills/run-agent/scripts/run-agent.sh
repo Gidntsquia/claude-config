@@ -5,7 +5,7 @@
 #        [-- claude flags...] | --parse '<raw $ARGUMENTS>' | --dry-run <same as a run> | --jobs | --cancel [id]
 #        | --handoff <agent> [prompt] [-- claude flags...] | --revive | --resolve <dir> | --list | --help
 #        | --relaunch '<raw>' (the /run-agent skill) | --step [--here] '<raw>' | --cli <words...> (bin/run-agent)
-#        | --next <agent> [prompt] | --open <target> <pane> <dir> <name> <cmd...>
+#        | --next <agent> [prompt] [--run] | --open <target> <pane> <dir> <name> <cmd...>
 # --relaunch does what needs no question at once (jobs, cancel, errors, dry, every run not marked `confirm`) and otherwise hands the
 # confirmation to a haiku session (launch.py): the calling pane is respawned into it, or with split/window a new
 # tmux window opens with it, and that session replaces its own pane on Yes. --target split|window: open the
@@ -43,6 +43,7 @@ USAGE='usage: run-agent.sh <agent> [prompt] [--cwd|-C <dir>] [--target split|win
                          hands every confirmation to a haiku session (launch.py)
   --cli <words...>       bin/run-agent: the same, confirming with read -p (or a tmux popup)
   --next <agent> [prompt] print an agent'\''s closing next step: a sentence, the /run-agent line, a labelled claude line
+                         (with a trailing --run, also start it in this tmux pane 2 s later, as the next tool'\''s run=true)
   --dry-run ...          print the command, directory and run time; run and schedule nothing
   --handoff ...          usage-limit handoff in one call: schedule after the window (--need-tmux path), append a
                          "## Stopped at usage limit — <time> ET" section (stdin text, Uncommitted, Relaunch) to

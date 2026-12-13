@@ -43,6 +43,7 @@ to this repo. `test/run` checks that every path named here exists.
 - An install never overwrites or backs up a file of the user's own; it says `kept yours`.
 - The root `CLAUDE.md` is every installed user's global file; repo-only instructions live in `.claude/CLAUDE.md`.
 - On a Mac the evaluator opens items in a separate Firefox, never moving the user's terminal or browser.
+- A large ask is one plan in phases (`skills/phased-plan/`), never a plan per phase: per-phase plans lost the overall goal and an evaluation per phase was too slow. Each phase gets a fresh worker session that run-agent starts, because one session carrying every phase costs more tokens.
 
 ## Next
 

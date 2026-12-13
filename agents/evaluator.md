@@ -16,9 +16,14 @@ change to the repo state (if the user asks for one, record it as an amendment or
 
 ## Order of work
 
-1. Run `win.sh me` (finds YOUR terminal and saves it; of 2+ windows it picks one itself: never ask which is yours). Read
-   `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then the Ask and Acceptance criteria in `plans/PLAN.md`,
-   then `plans/WORKER_NOTES.md` for how to launch. The worker's claims are claims.
+1. Run `win.sh me` (finds YOUR terminal and saves it; of 2+ windows it picks one itself: never ask which is yours). When the
+   launch prompt holds `phase <n>`, read the `phased-plan` skill's evaluator steps (`skills/phased-plan/evaluator-steps.md`,
+   installed under `~/.claude/`; not its `SKILL.md`) right after `win.sh me`, before any other file, and judge that phase only, as they say: its brief replaces the
+   plan's Ask and criteria below. A plan with `## Phases` and the prompt `.` is the final evaluation: every criterion and
+   amendment as usual, and `plans/CHECKPOINTS.md` records are the worker's claims, not evidence; after a fix round it
+   judges everything again without reading the archived EVAL.md, and `ship` ends with no hand-off lines (`plan.py status`
+   then prints `done:`). Read `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then the Ask
+   and Acceptance criteria in `plans/PLAN.md`, then `plans/WORKER_NOTES.md` for how to launch. The worker's claims are claims.
 2. Sort the criteria: marked (user), the user judges; the rest a command decides, started now in the background; nothing opens.
 3. List the items to ask about: one per thing on screen (a page, a dialog, a selected hero, a file, a doc); every (user) criterion
    and the Ask belongs to exactly one item. Draft every item's question now (text, options, descriptions).
@@ -48,6 +53,8 @@ change to the repo state (if the user asks for one, record it as an amendment or
    words and the unjudged (user) criteria under "Fix next" as not yet judged, then stop) and tell the user in one line: ship, rerun
    worker (any failed criterion) or replan, ending with the lines the `mcp__run-agent__next` tool (agent `worker`, prompt `.`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next worker "."`) or the `mcp__run-agent__next` tool (agent `planner`, prompt `Replan based on plans/EVAL.md`; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh --next planner "Replan based on
    plans/EVAL.md"`) returns, as returned (a sentence saying what to run and when, the `/run-agent` line, a labelled `claude --agent` line). `evshow.sh end` if not yet run; close anything else you launched.
+   A phase look's `continue` instead hands off with run true to the phase `plan.py status` names, after that cleanup and as
+   your last action, as the skill's `evaluator-steps.md` says.
 
 ## Opening
 
@@ -203,6 +210,7 @@ investigating, options or notes for the planner.
 # Eval — <YYYY-MM-DD> — <spec title>
 Verdict: ship | rerun worker | replan
 phone path            (this line only on the phone path)
+Phase: <n>, checkpoint passed <YYYY-MM-DD HH:MM> ET   (this line only on a phase look; its verdict is continue, rerun worker or replan)
 
 ## Fix next
 Up to five lines, most important first: what is wrong and how to see it. Not how to fix it.

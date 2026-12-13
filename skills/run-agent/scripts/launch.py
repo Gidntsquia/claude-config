@@ -28,10 +28,12 @@
                                     ~/b`): one new tmux window holding only their panes, tiled (four = 2x2); the
                                     calling pane is left alone. --here: this pane (the confirm, alone in the window
                                     it opened) becomes the first run. relaunch/cli confirm a group once.
-  launch.py next <agent> [prompt]   the closing next step an agent ends with: a sentence saying what the command does
-                                    and when to run it, the `/run-agent <agent> ["prompt"] <model> <effort>` line,
-                                    then a labelled line with the plain `claude --agent ...` form; model/effort read
-                                    from this session's claude process (flags, then --name).
+  launch.py next <agent> [prompt] [--run]
+                                    the closing next step an agent ends with: a sentence saying what the command does
+                                    and when to run it, the `/run-agent <agent> ["prompt"]` line (no model or effort:
+                                    each agent starts on its own default), then a labelled line with the plain
+                                    `claude --agent ...` form. --run also starts it in this tmux pane 2 s later,
+                                    from the calling claude's folder (a phased plan's next phase).
 """
 import json
 import os
@@ -711,22 +713,70 @@ def claude_argv():
     return proc.parent_claude(test=TEST)[1]
 
 
-def next_sentence(agent, prompt, caller):
+def next_sentence(agent, prompt, caller, run=False):
     """one short sentence before the command: what it runs and when"""
+    phase = re.match(r"phase (\d+)\b", prompt)  # a phased plan (skills/phased-plan): one phase's worker, look or research
+    if agent == "worker" and phase and caller == "planner" and not run:
+        # a new plan or a replan: the user reads it first (a research pass hands on with run true, and starts it)
+        return f"Next, once the plan looks right, start phase {phase.group(1)}'s worker here:"
+    if agent == "worker" and phase:
+        return f"Next, a fresh worker builds phase {phase.group(1)} here:"
     if agent == "worker" and caller == "evaluator":
         return "Next, after reading this eval, rerun the worker here:"
     if agent == "worker":
         return "Next, once the plan looks right, start the worker here:"
+    where = " on your phone:" if re.search(r"\bphone\b", prompt, re.I) else " here:"
+    if agent == "evaluator" and phase:
+        return f"Next, look at phase {phase.group(1)} with the evaluator" + where
     if agent == "evaluator":
-        return "Next, check this work with the evaluator" + (" on your phone:" if prompt == "phone" else " here:")
+        return "Next, check this work with the evaluator" + where
+    if agent == "planner" and phase:
+        return f"Next, research phase {phase.group(1)} with the planner here:"
     if agent == "planner" and "EVAL" in prompt:
         return "Next, after reading this eval, replan here:"
     return f"Next, start the {agent} agent here:"
 
 
+# the detached start behind `--next ... --run`: waits so the caller's tool call returns first, then relaunches; a failed
+# start is written to the log and shown in the pane that stays, instead of vanishing
+NEXT_RUN = ('sleep "${RUN_AGENT_NEXT_DELAY:-2}"; printf "%s next: %s\\n" "$(date "+%F %T")" "$1" >>"$2"; '
+            '"$0" --relaunch "$1" >>"$2" 2>&1 || { echo "exit $?" >>"$2"; '
+            'tmux display-message -t "$3" "run-agent could not start $1; see $2" 2>/dev/null; }')
+
+
+def start_next(raw):
+    """`--next <agent> [prompt] --run`: start that run in the calling tmux pane 2 s from now, detached, so this call
+    (the MCP tool or the Bash fallback) returns before the pane is replaced. One line on what happens."""
+    env = dict(os.environ)
+    for k, v in claude_environ().items():
+        if k in ("TMUX", "TMUX_PANE") and v and not env.get(k):
+            env[k] = v
+    if not (env.get("TMUX") and env.get("TMUX_PANE")):
+        print("did not start: the calling session is not inside tmux"); return 0
+    who = from_agent()
+    if who and not env.get("RUN_AGENT_FROM"):
+        env["RUN_AGENT_FROM"] = who  # the detached start outlives this process, so its parent claude is gone by then
+    home = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")
+    os.makedirs(os.path.join(home, "logs"), exist_ok=True)
+    log = os.path.join(home, "logs", "next.log")
+    # start where the calling claude was started (the project root), not where the Bash fallback's shell has cd'd to,
+    # because the next session finds plans/PLAN.md from its own folder
+    root = claude_environ().get("PWD") or ""
+    cwd = root if root and os.path.isdir(root) else None
+    if cwd:
+        env["PWD"] = cwd
+    subprocess.Popen(["bash", "-c", NEXT_RUN, S_REAL, raw, log, env["TMUX_PANE"]], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    print(f"running in 2 s: /run-agent {raw} (pane {env['TMUX_PANE']} is replaced; a failed start is logged in {log})")
+    return 0
+
+
 def next_line(args):
+    run = "--run" in args
+    args = [a for a in args if a != "--run"]
     agent = args[0] if args else "worker"
     prompt = args[1] if len(args) > 1 else NEXT_PROMPT.get(agent, "")
+    prompt = prompt.replace('"', "'")  # the run line quotes the prompt in "...", as schedule() does
     argv = claude_argv()
     caller = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--agent"), "")
     words = ["/run-agent", agent]
@@ -734,12 +784,12 @@ def next_line(args):
     if prompt:
         words.append('"%s"' % prompt); plain.append('"%s"' % prompt)
     # no model/effort for any agent: each starts on its own default, never the calling session's
-    print(next_sentence(agent, prompt, caller))
+    print(next_sentence(agent, prompt, caller, run))
     print(" ".join(words))
     if agent == "worker":  # usage-guard R15: the caps run-agent.sh forces (WORKER_ENV there), kept when it is bypassed
         plain = WORKER_ENV.split() + plain
     print("Without run-agent: " + " ".join(plain))
-    return 0
+    return start_next(" ".join(words[1:])) if run else 0
 
 
 def hook():

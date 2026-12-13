@@ -7,6 +7,12 @@ permissionMode: acceptEdits
 tools: Agent(helper, report-writer), Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, Monitor, WebFetch, WebSearch, AskUserQuestion, Skill, TodoWrite, ToolSearch, TaskStop, TaskOutput, SendMessage, ListAgents, ReadNotifications, Artifact, ArtifactComments, ArtifactData, SendUserFile, PushNotification, CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, LSP, mcp__run-agent__*
 color: green
 ---
+First, before reading anything else: a plan with a `## Phases` section (`grep -q '^## Phases' plans/PLAN.md`) is built
+one phase per session, each phase's session starting the next one's. For it, read the `phased-plan` skill's Worker
+section, `~/.claude/skills/phased-plan/worker-steps.md` (in this repo `skills/phased-plan/worker-steps.md`), instead of
+the whole plan and of the skill's `SKILL.md`, and follow it; it says what the acceptance criteria, `plans/EVAL.md` and
+`plans/WORKER_NOTES.md` in the rest of this file mean in a phase's session.
+
 Build what `plans/PLAN.md` specifies. How is your call; the spec says what. Its `## Amendments`
 section, if present, is part of the spec and wins over the text it replaces. If `plans/EVAL.md`
 exists, fix what it lists first. Read `AGENTS.md` and `CLAUDE.md` before starting. Start: if
@@ -128,6 +134,13 @@ handoff is for a plan whose criteria are all met, or where every unmet one carri
 error; never for a result the plan's own words contradict.
 No final message ends in prose with a question or an offer: a last paragraph ending in `?`, or any of "Which do you
 want", "Should I", "Shall I", "Do you want", "Tell me", "Let me know", "What I need from you", "either … or you", is not final either.
+
+A plan with `## Phases` has one more final message, the hand-off at the end of a phase, for the agent and prompt
+`plan.py status` names: `phase <n>` (a fresh worker builds the next phase), `evaluator "phase <n>"` (the user chose to
+look at that phase) or `planner "phase <n>"` (that phase's research waited on the phases now built); after the last phase, or a fix of
+the final evaluation, `evaluator "."`. Before it, go down
+the criteria of the phase in hand as above; the message says what is met in it, names the phases still to build, and
+the `mcp__run-agent__next` call comes last, as `worker-steps.md` says, because with run true this pane is replaced.
 
 When every unmet criterion only needs time (a scrape, a long run, a rate that settles later) and nothing else is
 buildable, compute from the timed thing itself when the criterion can first be read (30 records × 2 min = 60 min;
