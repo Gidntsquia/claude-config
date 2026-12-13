@@ -118,21 +118,27 @@ When `plan.py status` names `planner "phase <n>"`, phase <n>'s research waited o
 1. Run `plan.py brief <n>` (it carries the earlier phases' notes) and read `plans/PLAN.md`, which you rewrite; open
    the code the earlier phases built only where the open question needs it.
 2. When the answer is in the repo (a file the earlier phases wrote, a sample of the user's data, what a command
-   prints), read it yourself and note where it came from. When what it needs is not there yet (the user's files they
+   prints), read it yourself, with read-only commands where you need them (a query, a throwaway one-liner), and note
+   where it came from. When what it needs is not there yet (the user's files they
    said they would add), change nothing: say which files and where, and hand off agent `planner`, prompt `phase <n>`,
-   with run false, so the user adds them and starts this pass again. Send the researcher only what lies outside the repo: that
+   with run false, so the user adds them and starts this pass again.
+   Send the researcher only what lies outside the repo: that
    phase's open question and the facts it needs, with step 4's budgets. Either way, write the findings to
    `plans/research/phase-<n>-<slug>.md`.
 3. Rewrite only phase <n>'s block, the wording of its requirements and its acceptance criteria (the ones that name its
-   requirements), keeping the numbers and replacing each "(assumed)" default, in either place, with what was found;
-   new requirements take the next numbers. The Research line now names the file and heading.
+   requirements), keeping the numbers and replacing each "(assumed)" default the findings settle, in either place, with
+   what was found and the research file's path in brackets; a default they leave open stays "(assumed)". New
+   requirements take the next numbers. The Research line now names the file and heading. Values read from the user's
+   own files (names, amounts, accounts) go into a git-ignored file the code reads, never into committed code or test
+   fixtures, unless the user said otherwise.
 4. Ask the user only when a finding contradicts the Ask, with one question as step 4 says.
 5. Leave the plan in place (no archive), run `plan.py check`, and reply as step 5 says, with the lines
    `mcp__run-agent__next` returns for agent `worker`, prompt `phase <n>`, run true, so phase <n>'s worker starts by
    itself as every phase's does. First run `plan.py status`: its `next:` line must name `phase <n>`, else fix the plan
    (a Research line still waiting) before you hand off. The pane is replaced 2 s after that call returns, so write the
-   reply's text first and make the call the last thing you do (when the tool is not listed, the Bash fallback from the
-   project root takes `--run`).
+   reply's line first and make the call the last thing you do (when the tool is not listed, the Bash fallback from the
+   project root takes `--run`). When it answers `running in 2 s`, write nothing more; when it answers `did not start`,
+   end with every line it returned, because they are how the user starts phase <n>.
 
 ### Replan of a phased plan
 
