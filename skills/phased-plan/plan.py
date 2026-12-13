@@ -512,14 +512,27 @@ def look_step(plan, p, log, ev):
     return f"phase {p['n']}: fix what plans/EVAL.md lists, then record its checkpoint again"
 
 
-def next_step(plan, log):
+FINAL_FIX = "fix: what plans/EVAL.md lists, then record the phase each fix belongs to"
+
+
+def recorded_since_eval(plan, log_path):
+    """a passed record was written after plans/EVAL.md: only `record` writes the log, so its time is the last record's"""
+    ev, lg = plan.path.parent / "EVAL.md", Path(log_path) if log_path else None
+    return bool(lg and lg.is_file() and ev.is_file() and lg.stat().st_mtime > ev.stat().st_mtime)
+
+
+def next_step(plan, log, log_path=None):
     ev = read_eval(plan)
     if ev is not None and ev[1] is None and ev[0].startswith("replan"):
         # a final-style replan, wherever the build stands: the planner archives EVAL.md when it replans, so one still
         # here has not been acted on, and building the old next phase would build what the user asked to change
         return 'planner "Replan based on plans/EVAL.md"'
+    final_rerun = ev is not None and ev[1] is None and ev[0].startswith("rerun")
     for p in plan.phases:
         if not passed(p, log):
+            if final_rerun and any(r["result"] == "passed" for r in of(p, log)) and all(
+                    any(r["result"] == "passed" for r in of(q, log)) for q in plan.phases):
+                return FINAL_FIX   # a final evaluation's fix that ended on a blocker: its list is still the work
             if p["waits"] is not None and not any(r["result"] == "passed" for r in of(p, log)):
                 return f'planner "phase {p["n"]}"'
             if p["look"] and ev is not None and ev[1] == p["n"] and not ev[0].startswith(("continue", "ship")) \
@@ -541,6 +554,9 @@ def next_step(plan, log):
             return "done: plans/EVAL.md says ship"
         if ev[0].startswith("replan"):
             return 'planner "Replan based on plans/EVAL.md"'
+        if ev[0].startswith("rerun") and not (log and log[-1]["result"] == "passed" and recorded_since_eval(plan, log_path)):
+            # the final evaluation's list is the work until a fix is recorded after it; then it is looked at again
+            return FINAL_FIX
     return 'evaluator "."'
 
 
@@ -570,7 +586,7 @@ def status(plan, log_path):
     log = read_log(log_path)
     for p in plan.phases:
         print(state_line(p, log))
-    step = next_step(plan, log)
+    step = next_step(plan, log, log_path)
     m = re.match(r"phase (\d+)(?:$|:)", step)
     r = last(plan.phase(int(m.group(1))), log) if m else None
     if r is not None and r["result"] == "failed":
@@ -592,7 +608,7 @@ def record(plan, log_path, n, result, evidence, note=""):
         return 1
     log = read_log(log_path)
     built = any(r["result"] == "passed" for r in of(p, log))
-    step = next_step(plan, log)
+    step = next_step(plan, log, log_path)
     mine = (f"phase {n}", f"phase {n}: ", f'evaluator "phase {n}"')
     if not built and not (step == f"phase {n}" or step.startswith(mine[1])):
         # a phase is built in its turn: after every earlier phase passed and every earlier look said continue

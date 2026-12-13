@@ -16,15 +16,17 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
 - "Every acceptance criterion" means the phase's own, the ones its brief lists. Later phases are the next sessions'
   work, not unmet items: your final message names them as still to build. A fix of a final evaluation (an EVAL.md
   with no `Phase:` line) is judged on every criterion again.
-- `plans/EVAL.md` is acted on only when `status` points to it (a fix line, or a final evaluation whose verdict is
-  `rerun worker`). A look's `continue` is settled history.
+- `plans/EVAL.md` is acted on only when `status` points to it with a fix line. A look's `continue` is settled history.
 - `plans/WORKER_NOTES.md` keeps one `## Launch` section and gets one short section per phase (step 4); a doubt for the
   evaluator goes on a `For the evaluator:` line inside it. A `## Stopped at usage limit` or `## Waiting` section
   followed by a later phase's section is history.
-- The checkpoint's fixture files are the plan's own check, not a stand-in for the user's real data.
+- The checkpoint's fixture files are the plan's own check, not a stand-in for the user's real data. One the plan names
+  that does not exist yet is yours to write by hand from the plan's words, before the code runs on it, never from the
+  code's own output, which would check nothing.
 - Nothing else reaches the next session: what it needs goes in the code, its commits and the record's `--note`.
-- When git tracks `plans/` (`git check-ignore -q plans/PLAN.md` fails), add `plans/WORKER_NOTES.md` and
-  `plans/CHECKPOINTS.md` to the phase's commit; otherwise leave `plans/` out, as your instructions say.
+- When git tracks `plans/` (`git check-ignore -q plans/PLAN.md` fails), add `plans/WORKER_NOTES.md` to the phase's
+  commit and, after the record, commit `plans/CHECKPOINTS.md` (which the record writes) on its own; otherwise leave
+  `plans/` out, as your instructions say.
 - Your final message's closing lines: the hand-off below says when it has them.
 
 ## Steps
@@ -35,9 +37,12 @@ python3 -I ~/.claude/skills/phased-plan/plan.py record <n> passed "<what the che
      holds the phase's criteria and any amendment the look added), fix the items, then steps 3 to 5 with the heading
      `## Phase <n> (<name>) fix — <time> ET`. Status then names `evaluator "phase <n>"`, or `evaluator "phase <n> phone"`
      when the user looked on the phone.
-   - `next: evaluator ...` or `next: planner ...`: build nothing; hand off to that agent with the prompt it names. When it
-     is `evaluator "."` and `plans/EVAL.md` is a final evaluation whose verdict is `rerun worker`, fix what it lists
-     first, as your instructions say.
+   - `next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to`: the final evaluation sent work
+     back. Read `plans/EVAL.md` and the plan's `## Acceptance criteria`; fix each item, rerun the checkpoint of each phase
+     whose requirement you changed, add a `## Final evaluation fix — <time> ET` section to `plans/WORKER_NOTES.md`,
+     commit, and record each of those phases (`record <n> passed`). Status then names `evaluator "."`. When you end on
+     a blocker instead, record it failed and hand off agent `worker`, prompt `.`, with run false.
+   - `next: evaluator ...` or `next: planner ...`: build nothing; hand off to that agent with the prompt it names.
    - When `next:` starts with `done:`, every phase is built and the user said ship: say so, and hand off nothing.
    - When status exits 1, the plan fails its check: build nothing and hand off to the planner with the prompt it names.
 2. Run `plan.py brief <n>` and build that phase from it. The brief is your plan: open `plans/PLAN.md`, a research file

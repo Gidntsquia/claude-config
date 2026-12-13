@@ -405,7 +405,14 @@ def test_all_phases_passed_hands_over_to_the_evaluator_and_its_verdict(proj):
     rec(proj, 3)
     assert next_line(proj) == 'next: evaluator "."'
     final(proj, "rerun worker")
-    assert next_line(proj) == 'next: evaluator "."'      # the worker fixes what EVAL.md lists, then hands back
+    fix = "next: fix: what plans/EVAL.md lists, then record the phase each fix belongs to"
+    assert next_line(proj) == fix
+    rec(proj, 3, "failed", "the fix broke the list")
+    assert next_line(proj) == fix                        # still the evaluation's list, not a phase's
+    rec(proj, 3, "passed", "fixed milk")                 # a fix recorded after the evaluation: look again
+    assert next_line(proj) == 'next: evaluator "."'
+    final(proj, "rerun worker")                          # a new evaluation after that record: its list is the work
+    assert next_line(proj) == fix
     final(proj, "replan")
     assert next_line(proj) == 'next: planner "Replan based on plans/EVAL.md"'
     final(proj, "ship")

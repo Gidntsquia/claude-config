@@ -101,6 +101,7 @@ def test_every_next_step_status_prints_is_one_the_skill_says_what_to_do_with():
     ])
     flat_worker = flat(SKILL / "worker-steps.md")   # the skill's Worker section, the one file a phase's worker reads
     assert "build nothing; hand off to that agent with the prompt it names" in flat_worker
+    assert f"`next: {load_plan().FINAL_FIX}`" in flat_worker
     for k in ('evaluator "."', 'evaluator "phase <n>"', 'evaluator "phase <n> phone"', 'next: phase <n>', 'planner "phase <n>"', "starts with `done:`",
               'fix what plans/EVAL.md lists, then record its checkpoint again', "When status exits 1"):
         assert k in flat_worker, f"the worker's steps do not act on: {k}"
