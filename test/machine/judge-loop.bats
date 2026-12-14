@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # not on Windows: the loop starts shell commands and headless sessions the Unix way
 # bats file_tags=feature:judge-loop
-# The slower cases (over 1.5 s alone) of test/quick/judge-loop-pass.bats: whole rounds in judge mode.
+# The slower cases (over 1.5 s alone) of test/machine/judge-loop-pass.bats: whole rounds in judge mode.
 # A score of 0 in judge mode is a pass only after a second judging of the same files and of the anchors
 # (skills/judge-loop/scripts/judge-loop.py), and every scored row carries the frozen prompts' hashes.
 load ../helpers/common
