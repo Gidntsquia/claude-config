@@ -11,7 +11,7 @@ Rules for writing agent definitions (the files in `agents/`, and any agent, skil
 3. **Colleague test.** A line a new colleague would stumble on is rewritten until they would not, because what confuses a reader with little context confuses the model too.
    > "Show your prompt to a colleague with minimal context on the task and ask them to follow it. If they'd be confused, Claude will be too."
    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-4. **Give the reason with the rule.** One clause saying why is enough.
+4. **Give the reason where it is new.** A clause saying why stays when a reader without it would act differently: do the wrong thing in a case the rule covers, or lack a basis for a case the rule does not name. A clause the reader could rebuild from the rule, the tool's own limits or the repo goes, and a reason that stays is one clause, because each paragraph has to justify its token cost (rule 20).
    > "Providing context or motivation behind your instructions … can give Claude more information about your goals."
    https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
 5. **Plain wording.** Plain sentences, with capitals, "must" and "critical" left out, because forceful wording makes the model apply a rule more widely than it was meant.
@@ -79,7 +79,7 @@ Rules for writing agent definitions (the files in `agents/`, and any agent, skil
 25. **One job per subagent, least tool access.** A subagent does one kind of task with only the tools that task needs, because a narrow agent is easier to trust and to test.
     > "each subagent should excel at one specific task … grant only necessary permissions"
     https://code.claude.com/docs/en/sub-agents
-26. **Fixed values get a stated reason.** A number, limit or path in a script or prompt has a comment or clause saying why it is that value, because a value nobody can justify cannot be tuned by the model either.
+26. **Fixed values get a stated reason.** A number, limit or path in a script (a comment), or in a prompt where rule 4 calls for one has a comment or clause saying why it is that value, because a value nobody can justify cannot be tuned by the model either.
     > "No 'voodoo constants' (all values justified)"
     https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 27. **Scripts handle their own errors.** A script an agent runs ends every case with text that says what happened, because an exit code or a stack trace leaves the model to guess.

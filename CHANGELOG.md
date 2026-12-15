@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `docs/agent-style.md` rule 4 is now "Give the reason where it is new": a clause saying why stays when a reader without it would act differently, and one the reader could rebuild from the rule, the tool's own limits or the repo goes; rule 26 asks for a reason on a fixed value in a script, or in a prompt where rule 4 calls for one.
 - `judge-loop.py check` no longer refuses a plan with references but no `ref-*` anchor: it judges the wrong anchors and its clean line says `(no reference anchor)`, for a reference that is not the same kind of thing as the result.
 - Tests: `test/quick/usage-guard-launches.bats` asks the guard inside a process namespace of its own on Linux, so headless runs live on the machine no longer fail it (two real judges gave `3 parallel headless claude runs`); `judge-loop-number.bats` and `judge-loop-pass.bats` moved to `test/machine/`, because a change touching `skills/judge-loop/` and one more feature took 10 to 12 s against the 10 s limit.
 - `judge-loop.py page` builds every picture (pieces and references) into `page.html` as a data: URI, so the page copied alone to another folder or a phone still shows them.
