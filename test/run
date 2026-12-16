@@ -31,8 +31,9 @@
 # The quick tier has two time limits, so it stays quick: a passing test that took over TEST_MAX_TEST_S seconds (5)
 # fails as `FAILED <feature>: <test name> took <n> s (limit 5 s)`, and a file that took over TEST_MAX_FILE_S (60)
 # as `FAILED time: <file> took <n> s (limit 60 s)`. A test that cannot be made faster moves to test/machine/.
-# Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first, and
-# test/results/test-times.txt: one `<seconds> <file>: <test name>` line per test.
+# Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first,
+# test/results/test-times.txt: one `<seconds> <file>: <test name>` line per test, and test/results/file-ms.txt: the
+# last `<milliseconds> <file>` of every test file, which the next run reads to start its slowest files first.
 # Faults, repeated runs and the trust report are release tools: bin/release/faults, repeat, trust-report.
 
 set -u
@@ -90,41 +91,42 @@ fail_lines() { local l; while IFS= read -r l; do [ -z "$l" ] || fail_line "FAILE
 #   fixed port       two runs on one machine would collide; ask the OS for a free port
 #   bare ! [[ ((     under macOS's bash 3.2 such a line fails silently in the middle of a test
 lint() {
-  local f rel problems=0 out
+  local f problems=0 out files=()
   for f in "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats "$HERE"/helpers/*.bash; do
-    [ -f "$f" ] || continue
-    rel="${f#$REPO/}"
-    out="$(awk -v file="$rel" '
-      function bad(rule) { printf "lint: %s:%d: %s\n", file, NR, rule; n++ }
-      BEGIN {
-        quick   = (file ~ /^test\/quick\//)
-        waitlib = (file == "test/helpers/wait.bash")
-        homelib = (file == "test/helpers/home.bash")
-      }
-      /^[ \t]*#/ { next }
-      {
-        line = $0
-        if (!waitlib && (line ~ /(^|[^A-Za-z0-9_.\/-])((\/usr)?\/bin\/)?sleep([ \t]|$)/ || line ~ /time\.sleep\(/))
-          bad("sleep: use wait_until <seconds> <command>")
-        if (quick && line ~ /(^|[^A-Za-z0-9_.\/-])((\/usr)?\/bin\/)?(curl|wget)([ \t]|$)/)
-          bad("curl or wget in the quick tier: no network here")
-        if (!homelib && (line ~ /\$HOME([^A-Za-z0-9_]|$)/ || line ~ /\$\{HOME[}:]/ || line ~ /(^|[ \t"\047:])~(\/|[ \t"\047]|$)/ || line ~ /=~(\/|["\047]|$)/))
-          bad("$HOME or ~: use \"$TEST_HOME\" from temp_home")
-        if (file ~ /\.bats$/ && line ~ /^[ \t]*(!|\[\[|\(\()[ \t]/ && line !~ /(\|\||&&|\\$)/)
-          bad("a bare !, [[ or (( cannot fail a test under bash 3.2: use [ ], run with assert_failure, or add || false")
-        if (line ~ /(^|[ \t;&|])skip[ \t]*($|;|\}|#)/)
-          bad("skip with no reason: skip \"<tool> missing\"")
-        if (line ~ /(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):[0-9][0-9]+/ || line ~ /(--port|-port|PORT)[ =][0-9][0-9]+/)
-          bad("fixed port number: ask the OS for a free port")
-      }
-      END { exit (n > 0) }
-    ' "$f")"
-    if [ -n "$out" ]; then
-      echo "$out"
-      fail_lines <<<"$out"
-      problems=$((problems + $(printf '%s\n' "$out" | wc -l)))
-    fi
+    [ -f "$f" ] && files[${#files[@]}]="$f"
   done
+  # one awk run for every file: a run per file cost 0.4 s of a change run's 10
+  out="$([ "${#files[@]}" -eq 0 ] || awk -v skip="$((${#REPO} + 1))" '
+    function bad(rule) { printf "lint: %s:%d: %s\n", file, FNR, rule }
+    FNR == 1 {
+      file = substr(FILENAME, skip + 1)
+      quick   = (file ~ /^test\/quick\//)
+      waitlib = (file == "test/helpers/wait.bash")
+      homelib = (file == "test/helpers/home.bash")
+    }
+    /^[ \t]*#/ { next }
+    {
+      line = $0
+      if (!waitlib && (line ~ /(^|[^A-Za-z0-9_.\/-])((\/usr)?\/bin\/)?sleep([ \t]|$)/ || line ~ /time\.sleep\(/))
+        bad("sleep: use wait_until <seconds> <command>")
+      if (quick && line ~ /(^|[^A-Za-z0-9_.\/-])((\/usr)?\/bin\/)?(curl|wget)([ \t]|$)/)
+        bad("curl or wget in the quick tier: no network here")
+      if (!homelib && (line ~ /\$HOME([^A-Za-z0-9_]|$)/ || line ~ /\$\{HOME[}:]/ || line ~ /(^|[ \t"\047:])~(\/|[ \t"\047]|$)/ || line ~ /=~(\/|["\047]|$)/))
+        bad("$HOME or ~: use \"$TEST_HOME\" from temp_home")
+      if (file ~ /\.bats$/ && line ~ /^[ \t]*(!|\[\[|\(\()[ \t]/ && line !~ /(\|\||&&|\\$)/)
+        bad("a bare !, [[ or (( cannot fail a test under bash 3.2: use [ ], run with assert_failure, or add || false")
+      if (line ~ /(^|[ \t;&|])skip[ \t]*($|;|\}|#)/)
+        bad("skip with no reason: skip \"<tool> missing\"")
+      if (line ~ /(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):[0-9][0-9]+/ || line ~ /(--port|-port|PORT)[ =][0-9][0-9]+/)
+        bad("fixed port number: ask the OS for a free port")
+    }
+  ' "${files[@]}")"
+  if [ -n "$out" ]; then
+    echo "$out"
+    fail_lines <<<"$out"
+    problems=$(printf '%s\n' "$out" | wc -l)
+    problems=$((problems))
+  fi
   total=$((total + problems))
   failed=$((failed + problems))
   [ "$problems" -eq 0 ] && echo "lint: clean" || echo "lint: $problems problem(s)"
@@ -257,11 +259,30 @@ touched_features() {
     }' "$HERE/features.txt"
 }
 # picked <quick file>: a change run holds it (core, changed itself, or tagged with a touched feature)
+# The core files and the files of the touched features are found once, in two greps over the quick tier (PICKS, one
+# path per line): three greps per file cost 0.2 s of every change run.
+PICKS=""; PICKS_SET=0
+picks() {
+  local ids
+  PICKS_SET=1
+  PICKS="$(grep -lx '# core' "$HERE"/quick/*.bats 2>/dev/null)"
+  [ -n "$TOUCHED" ] || return 0
+  ids="$(printf '%s' "$TOUCHED" | tr -s ' \n' '||')"; ids="${ids#|}"; ids="${ids%|}"
+  PICKS="$PICKS
+$(grep -lE "^[[:space:]]*#[[:space:]]*(bats[[:space:]]+(file|test)_tags=(.*,)?[[:space:]]*)?feature:($ids)([[:space:],]|\$)" "$HERE"/quick/*.bats 2>/dev/null)"
+}
 picked() {
-  local id
-  grep -qx '# core' "$1" && return 0
-  printf '%s\n' "$CHANGED" | grep -qxF -- "${1#$REPO/}" && return 0
-  for id in $TOUCHED; do has_tag "$1" "feature:$id" && return 0; done
+  [ "$PICKS_SET" = 1 ] || picks
+  case "
+$PICKS
+" in *"
+$1
+"*) return 0 ;; esac
+  case "
+$CHANGED
+" in *"
+${1#$REPO/}
+"*) return 0 ;; esac
   return 1
 }
 # the lines a change run opens with: what was touched, and the heavy tests it leaves out
@@ -274,7 +295,7 @@ change_plan() {
   if [ -n "$TOUCHED" ]; then
     # one pass over every machine file: "<feature> <count>" for each feature that has a test there
     for f in "$HERE"/machine/*.bats; do
-      case "$(basename "$f")" in _*) ;; *) [ -f "$f" ] && ids="$ids $f" ;; esac
+      case "${f##*/}" in _*) ;; *) [ -f "$f" ] && ids="$ids $f" ;; esac
     done
     # shellcheck disable=SC2086
     counts="$(test_features_many $ids | cut -f1 | sort | uniq -c)"
@@ -292,7 +313,11 @@ find_bats() {
   [ -f "$BATS" ] && return 0
   if command -v bats >/dev/null 2>&1; then
     BATS="$(command -v bats)"
-    echo "test/vendor/bats-core is absent: using $BATS ($("$BATS" --version 2>/dev/null))"
+    # the version is read from bats' own file when it is where an install puts it: `bats --version` takes 0.13 s
+    local v=""
+    v="$(sed -n "s/^export BATS_VERSION=['\"]*\([0-9][0-9.]*\).*/Bats \1/p" "${BATS%/*}/../libexec/bats-core/bats" 2>/dev/null | head -n 1)"
+    [ -n "$v" ] || v="$("$BATS" --version 2>/dev/null)"
+    echo "test/vendor/bats-core is absent: using $BATS ($v)"
     return 0
   fi
   echo "test/vendor/bats-core is missing and no bats is on PATH"
@@ -324,6 +349,12 @@ SHUFFLE_SEED="${TEST_SEED:-}" # the order of the test files
 pids=()    # slot -> process group of the running file, "" when free
 TIMES=""   # `<seconds> <file>` per finished file, for test/results/times.txt
 TEST_TIMES=""   # `<seconds> <file>: <test name>` per test, for test/results/test-times.txt
+FILE_MS=""      # `<milliseconds> <file>` per finished file, for test/results/file-ms.txt (the next run's order)
+# now_ms: sets NOW_MS, the clock in milliseconds (whole seconds under bash 3.2, which has no EPOCHREALTIME)
+now_ms() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then NOW_MS="${EPOCHREALTIME/[.,]/}"; NOW_MS=$((${NOW_MS%???}))
+  else NOW_MS=$((SECONDS * 1000)); fi
+}
 
 stop_all() {
   local p
@@ -338,48 +369,97 @@ trap 'exit 143' TERM
 
 # finish_file <file> <log> <exit status> <seconds> <timed out: 0|1>: print the output and add up its tests.
 finish_file() {
-  local f="$1" out rc="$3" ok notok plan written missing rel="${1#$REPO/}" map name case why="" TAB="$(printf '\t')"
-  local raw slow=0 secs
-  raw="$(cat "$2")"
-  # bats --timing ends each result with ` in <n>ms` (before a `# skip`): taken off here, so names stay as written
-  out="$(printf '%s\n' "$raw" | sed -E 's/^((not )?ok [0-9]+ .*) in [0-9]+ms( # skip .*)?$/\1\3/')"
+  local f="$1" out rc="$3" ok notok plan written missing rel="${1#$REPO/}" name case why="" TAB="$(printf '\t')"
+  local slow=0 secs meta line fails="" slows="" lack="" nskip lacking
+  # One awk pass reads the log and the test file: a pipeline per number cost 28 process starts a file, in every
+  # run and in every run the runner's own tests start. It writes the output to <log>.out with bats --timing's
+  # ` in <n>ms` taken off each result (before a `# skip`), so names stay as written, and prints the numbers:
+  #   S <ok> <not ok> <skipped> <skipped for a missing tool> <bats' plan> <tests written>
+  #   F <name><TAB><case>   a failed test; a looped test prints `case: <input>` before each case, and the last one
+  #                         printed by a failed test is the case that failed (it goes on its line in brackets)
+  #   T <seconds> <file>: <name>      W <seconds><TAB><name> (passed, over max)      L <name> # skip ...missing
+  meta="$(awk -v o="$2.out" -v rel="$rel" -v max="$MAX_TEST_S" '
+    function strip(s,   t, off, best, bl, tail) {
+      if (s !~ /^(not )?ok [0-9]+ .* in [0-9]+ms( # skip .*)?$/) return s
+      # the last ` in <n>ms` that the end of the line or ` # skip ` follows
+      t = s; off = 0; best = 0
+      while (match(t, / in [0-9]+ms/)) {
+        tail = substr(t, RSTART + RLENGTH)
+        if (tail == "" || tail ~ /^ # skip /) { best = off + RSTART; bl = RLENGTH }
+        off += RSTART; t = substr(t, RSTART + 1)
+      }
+      if (!best) return s
+      return substr(s, 1, best - 1) substr(s, best + bl)
+    }
+    function flush() { if (have) F[++nf] = name "\t" c; have = 0 }
+    BEGIN { printf "" > o; plan = "" }
+    FILENAME != ARGV[1] { if ($0 ~ /^[ \t\r\f\v]*@test[ \t\r\f\v]/) written++; next }
+    {
+      raw = $0; s = strip(raw); print s > o
+      if (s ~ /^ok /) ok++
+      if (s ~ /^not ok /) notok++
+      if (s ~ /^ok .* # skip/) skips++
+      if (s ~ /^ok .* # skip .*missing/) lacking++
+      if (s ~ / # skip .*missing/ && s ~ /^ok [0-9][0-9]* /) { t = s; sub(/^ok [0-9][0-9]* /, "", t); L[++nl] = t }
+      if (plan == "" && s ~ /^1\.\.[0-9][0-9]*$/) plan = substr(s, 4)
+      if (s ~ /^not ok [0-9]+ /) { flush(); name = s; sub(/^not ok [0-9]+ /, "", name); have = 1; c = "" }
+      else if (s ~ /^ok [0-9]+ /) flush()
+      else if (have && s ~ /^# case: /) c = substr(s, 9)
+      if (raw ~ /^(not )?ok [0-9]+ .* in [0-9]+ms( # skip .*)?$/) {
+        n = raw; sub(/^(not )?ok [0-9]+ /, "", n); sub(/ # skip .*$/, "", n)
+        ms = n; sub(/^.* in /, "", ms); sub(/ms$/, "", ms); sub(/ in [0-9]+ms$/, "", n)
+        T[++nt] = sprintf("%.1f %s: %s", ms / 1000, rel, n)
+      }
+      if (raw ~ /^ok [0-9]+ .* in [0-9]+ms$/) {
+        ms = $NF; sub(/ms$/, "", ms)
+        if (ms + 0 > max * 1000) {
+          n = raw; sub(/^ok [0-9]+ /, "", n); sub(/ in [0-9]+ms$/, "", n)
+          W[++nw] = sprintf("%.1f\t%s", ms / 1000, n)
+        }
+      }
+    }
+    END {
+      flush()
+      print "S " ok + 0, notok + 0, skips + 0, lacking + 0, (plan == "" ? "-" : plan), written + 0
+      for (i = 1; i <= nf; i++) print "F " F[i]
+      for (i = 1; i <= nt; i++) print "T " T[i]
+      for (i = 1; i <= nw; i++) print "W " W[i]
+      for (i = 1; i <= nl; i++) print "L " L[i]
+    }' "$2" "$f")"
+  out="$(<"$2.out")"
   printf -- '-- %s (%s s)\n%s\n' "$rel" "$4" "$out"
   TIMES="$TIMES$4 $rel
 "
-  map="$(test_features "$f")"
-  # A looped test prints `case: <input>` before each case; the last one printed by a failed test is the case that
-  # failed, and goes on its line in brackets.
+  ok=0; notok=0; nskip=0; lacking=0; plan=""; written=0
+  while IFS= read -r line; do
+    case "$line" in
+      "S "*) read -r ok notok nskip lacking plan written <<<"${line#S }"; [ "$plan" != - ] || plan="" ;;
+      "F "*) fails="$fails${line#F }
+" ;;
+      "T "*) TEST_TIMES="$TEST_TIMES${line#T }
+" ;;
+      "W "*) slows="$slows${line#W }
+" ;;
+      "L "*) lack="$lack${line#L }
+" ;;
+    esac
+  done <<<"$meta"
+  # the feature of a failure is looked up only when there is one
+  local map=""
+  [ -z "$fails$slows$lack" ] || map="$(test_features "$f")"
   while IFS="$TAB" read -r name case; do
+    [ -n "$name" ] || continue
     fail_line "FAILED $(feature_of "$map" "$name"): $name${case:+ [$case]}"
-  done < <(printf '%s\n' "$out" | awk '
-    function flush() { if (have) print name "\t" c; have = 0 }
-    /^not ok [0-9]+ / { flush(); name = $0; sub(/^not ok [0-9]+ /, "", name); have = 1; c = ""; next }
-    /^ok [0-9]+ / { flush(); next }
-    have && /^# case: / { c = substr($0, 9) }
-    END { flush() }')
-  ok="$(printf '%s\n' "$out" | grep -c '^ok ')"
-  notok="$(printf '%s\n' "$out" | grep -c '^not ok ')"
+  done <<<"$fails"
   total=$((total + ok + notok))
   failed=$((failed + notok))
-  TEST_TIMES="$TEST_TIMES$(printf '%s\n' "$raw" | awk -v rel="$rel" '
-    /^(not )?ok [0-9]+ .* in [0-9]+ms( # skip .*)?$/ {
-      name = $0; sub(/^(not )?ok [0-9]+ /, "", name); sub(/ # skip .*$/, "", name)
-      ms = name; sub(/^.* in /, "", ms); sub(/ms$/, "", ms); sub(/ in [0-9]+ms$/, "", name)
-      printf "%.1f %s: %s\n", ms / 1000, rel, name
-    }')
-"
   if [ "$LIMITS" = 1 ]; then
     while IFS="$TAB" read -r secs name; do
+      [ -n "$secs" ] || continue
       echo "$rel: $name took $secs s (limit $MAX_TEST_S s)"
       fail_line "FAILED $(feature_of "$map" "$name"): $name took $secs s (limit $MAX_TEST_S s)"
       slow=$((slow + 1))
-    done < <(printf '%s\n' "$raw" | awk -v max="$MAX_TEST_S" '
-      /^ok [0-9]+ .* in [0-9]+ms$/ {
-        ms = $NF; sub(/ms$/, "", ms)
-        if (ms + 0 <= max * 1000) next
-        name = $0; sub(/^ok [0-9]+ /, "", name); sub(/ in [0-9]+ms$/, "", name)
-        printf "%.1f\t%s\n", ms / 1000, name
-      }')
+    done <<<"$slows"
     failed=$((failed + slow))
     if [ "$5" != 1 ] && [ "$4" -gt "$MAX_FILE_S" ]; then
       echo "$rel: took $4 s (limit $MAX_FILE_S s)"
@@ -387,25 +467,20 @@ finish_file() {
       total=$((total + 1)); failed=$((failed + 1))
     fi
   fi
-  skips=$((skips + $(printf '%s\n' "$out" | grep -c '^ok .* # skip')))
+  skips=$((skips + nskip))
   # In the quick tier a missing tool is a failure, never a skip.
-  if [ "$tier_now" = quick ]; then
-    local lacking
-    lacking="$(printf '%s\n' "$out" | grep -c '^ok .* # skip .*missing')"
-    if [ "$lacking" -gt 0 ]; then
-      echo "$rel: $lacking skipped for a missing tool: in the quick tier that is a failure"
-      failed=$((failed + lacking))
-      while IFS= read -r name; do
-        fail_line "FAILED $(feature_of "$map" "${name%% # skip *}"): $name"
-      done < <(printf '%s\n' "$out" | sed -n '/ # skip .*missing/s/^ok [0-9][0-9]* //p')
-    fi
+  if [ "$tier_now" = quick ] && [ "$lacking" -gt 0 ]; then
+    echo "$rel: $lacking skipped for a missing tool: in the quick tier that is a failure"
+    failed=$((failed + lacking))
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      fail_line "FAILED $(feature_of "$map" "${name%% # skip *}"): $name"
+    done <<<"$lack"
   fi
   # bats itself stopped (a syntax error, a crash, a killed run): that is never a pass, whatever lines it printed.
   # bats also drops the tests of a file it cannot parse and still exits 0, so the tests are counted here too.
-  written="$(grep -c '^[[:space:]]*@test[[:space:]]' "$f")"
   # --only runs part of a file: bats' own plan line is then the count to meet.
   [ -z "$ONLY_TAG" ] || written=0
-  plan="$(printf '%s\n' "$out" | sed -n 's/^1\.\.\([0-9][0-9]*\)$/\1/p' | head -1)"
   [ -n "$plan" ] && [ "$plan" -gt "$written" ] && written="$plan"
   missing=$((written - ok - notok))
   [ "$missing" -lt 0 ] && missing=0
@@ -419,7 +494,7 @@ finish_file() {
   elif [ "$notok" -eq 0 ] && [ "$rc" != 0 ]; then
     why="$rel: bats exited $rc with no failing test"; missing=1
   fi
-  [ -z "$why" ] || { echo "$why"; fail_line "FAILED $(feature_of "$map" ""): $why"; }
+  [ -z "$why" ] || { echo "$why"; fail_line "FAILED $(feature_of "$(test_features "$f")" ""): $why"; }
   total=$((total + missing))
   failed=$((failed + missing))
 }
@@ -437,10 +512,10 @@ skipped_file() {
 # Files whose name starts with `_` (the template) are not run.
 run_bats() {
   local t="$1" f i n next=0 running=0 timed_out rc not_here
-  local files=() slot_file=() slot_start=()
+  local files=() slot_file=() slot_start=() slot_ms=()
   for f in "$HERE/$t"/*.bats; do
     [ -f "$f" ] || continue
-    case "$(basename "$f")" in _*) continue ;; esac
+    case "${f##*/}" in _*) continue ;; esac
     [ -z "$ONLY_TAG" ] || has_tag "$f" "$ONLY_TAG" || continue
     if [ "$CHANGE" = 1 ] && [ "$t" = quick ]; then picked "$f" || continue; fi
     files[${#files[@]}]="$f"
@@ -452,10 +527,16 @@ run_bats() {
     while IFS= read -r f; do order[${#order[@]}]="$f"; done < <(printf '%s\n' "${files[@]}" | shuffle "$SHUFFLE_SEED")
     files=("${order[@]}")
   elif [ "$n" -gt 1 ]; then
-    # largest file first: the longest files start at once and the short ones fill the end, so no slow file is
-    # left running alone while the other slots stand empty (in name order test-run.bats was, for minutes)
+    # slowest file first: the longest files start at once and the short ones fill the end, so no slow file is
+    # left running alone while the other slots stand empty (in name order test-run.bats was, for minutes).
+    # "Slowest" is what the last run measured (test/results/file-ms.txt); a file with no time there goes before
+    # the timed ones, largest first, because size is the only guess (and a poor one: test-run.bats is small).
     local bysize=()
-    while IFS= read -r f; do bysize[${#bysize[@]}]="$f"; done < <(ls -S "${files[@]}")
+    while IFS= read -r f; do bysize[${#bysize[@]}]="$f"; done < <(ls -S "${files[@]}" |
+      awk -v skip="$((${#REPO} + 2))" -v times="$HERE/results/file-ms.txt" '
+        BEGIN { while ((getline l < times) > 0) { k = l; sub(/^[0-9]+ /, "", k); ms[k] = l + 0 } }
+        { rel = substr($0, skip); printf "%d\t%s\n", ((rel in ms) ? ms[rel] : 2000000000 - NR), $0 }' |
+      sort -t "$(printf '\t')" -k1,1nr | cut -f2-)
     [ "${#bysize[@]}" -eq "$n" ] && files=("${bysize[@]}")
   fi
   echo "== $t ($n files, $JOBS at a time)"
@@ -472,7 +553,7 @@ run_bats() {
         fi
         pids[$i]=$!
         set +m
-        slot_file[$i]="${files[$next]}"; slot_start[$i]=$SECONDS
+        slot_file[$i]="${files[$next]}"; slot_start[$i]=$SECONDS; now_ms; slot_ms[$i]=$NOW_MS
         next=$((next + 1)); running=$((running + 1))
       elif [ -n "${pids[$i]:-}" ]; then
         timed_out=0
@@ -482,13 +563,15 @@ run_bats() {
           kill -9 -- "-${pids[$i]}" 2>/dev/null
         fi
         wait "${pids[$i]}" 2>/dev/null; rc=$?
+        now_ms; FILE_MS="$FILE_MS$((NOW_MS - slot_ms[i])) ${slot_file[$i]#$REPO/}
+"
         finish_file "${slot_file[$i]}" "$WORK/$i.log" "$rc" $((SECONDS - slot_start[i])) "$timed_out"
         pids[$i]=""; running=$((running - 1))
         continue   # fill this slot again at once
       fi
       i=$((i + 1))
     done
-    [ "$running" -gt 0 ] && sleep 0.2
+    [ "$running" -gt 0 ] && sleep 0.05   # 0.2 left each freed slot empty for 0.1 s on average, 17 files a run
   done
   rm -rf "$WORK"; WORK=""
 }
@@ -589,6 +672,18 @@ fi
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
   printf '%s' "$TIMES" | sort -k1,1nr -k2 > "$HERE/results/times.txt"
   printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 > "$HERE/results/test-times.txt"
+  # file-ms.txt keeps the last time of every file that still exists, so a run of a few files loses nothing
+  kept="$FILE_MS"
+  if [ -f "$HERE/results/file-ms.txt" ]; then
+    while read -r ms rel; do
+      case "
+$FILE_MS" in *" $rel
+"*) continue ;; esac
+      [ -f "$REPO/$rel" ] && kept="$kept$ms $rel
+"
+    done < "$HERE/results/file-ms.txt"
+  fi
+  printf '%s' "$kept" | sort -k1,1nr -k2 > "$HERE/results/file-ms.txt"
 fi
 [ "$skips" -eq 0 ] || echo "skipped $skips (counted in the total below; each says why above)"
 if [ "$failed" -eq 0 ]; then

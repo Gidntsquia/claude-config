@@ -465,3 +465,20 @@ Rule R4: among tests that fail for exactly the same non-empty set of planted fau
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
 - On Linux `bin/release/faults --release` prints `mac-only <feature>/<fault>` for a fault caught only by tests that skip off macOS and leaves it out of `caught <n> of <m>`: `phone-pictures` two (`range-line-numbers-restart`, `terminal-colours-lost`), `terminal-setup/iterm-old-default-lost` and `usage-api` two. A Mac run catches them. `phone-pictures/short-page-blank-tail` was a third until 2026-12-09; it is now planted in `phone-cuts.js` and caught on Linux too.
 - The run limit is wall-clock seconds: a machine busier than the loaded runs below can push a change run over 10 s; the fix is to wait, not to raise the limit.
+
+## 2026-12-16: a change run on 4 CPUs
+
+The machine now shows 4 CPUs (2 cores, 2 threads each). A change that touched three features (agent-prompts,
+judge-loop, test-runner: 17 quick files, 107 tests) ran 11 to 13 s against the 10 s limit. Measured, in this order:
+
+| What | Before | After |
+|---|---|---|
+| `test/run` before the first file starts (lint, feature list, picking) | 1.7 s | 0.2 s |
+| The same change, files one at a time (`TEST_JOBS=1`) | 28.4 s | 24.5 s |
+| The same change, 4 at a time, machine idle | 11.8 s | 10.1 to 10.7 s |
+| After the two judge-loop scenario files moved to `test/machine/` (16 tests) | | 7.3 to 8.5 s, five runs |
+
+What was tried and gave nothing: fewer process starts per finished file (28 fewer, same seconds), a `PATH` without
+the Windows folders (0.8 s of 24 one at a time, none 4 at a time), 3, 6 or 8 files at once. What the seconds are:
+bats takes 0.2 s to start a file and 63 ms a test with an empty body, and a stand-in session is a python start
+(45 ms; a judge-loop `check` starts 8). Four files at once finish in their sum divided by about 2.4.

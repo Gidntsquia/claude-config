@@ -27,7 +27,7 @@ test_files() {
   for f in "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats \
            "$REPO"/skills/*/tests/test_*.py "$REPO"/hooks/*/tests/test_*.py "$REPO"/helper-mcp/tests/test_*.py "$REPO"/assistant/tests/test_*.py; do
     [ -f "$f" ] || continue
-    case "$(basename "$f")" in _*) continue ;; esac
+    case "${f##*/}" in _*) continue ;; esac
     printf '%s\n' "$f"
   done
 }

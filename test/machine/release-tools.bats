@@ -90,6 +90,24 @@ run_step() {
 }
 
 # bats test_tags=feature:test-runner
+@test "test/run: the file that took longest in the last run starts first, whatever its size, and each run records the times" {
+  put a.bats "echo a >>\"\$ORDER\""
+  put z.bats "echo z >>\"\$ORDER\""
+  python3 -c 'import sys; open(sys.argv[1], "a").write("# padding\n" * 200)' "$R/test/quick/z.bats"
+  mkdir -p "$R/test/results"
+  printf '5000 test/quick/a.bats\n10 test/quick/z.bats\n70 test/quick/gone.bats\n' >"$R/test/results/file-ms.txt"
+  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
+  assert_success
+  assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "az"
+  # this run's own times replace the old ones, and a file that is gone is dropped
+  run cat "$R/test/results/file-ms.txt"
+  assert_equal "${#lines[@]}" 2
+  assert_a_line_matches '^[0-9]+ test/quick/a\.bats$'
+  assert_a_line_matches '^[0-9]+ test/quick/z\.bats$'
+  refute_output --partial "5000 test/quick/a.bats"
+}
+
+# bats test_tags=feature:test-runner
 @test "bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was" {
   fault_repo
   fault wrong-total "total 3" "total 4"

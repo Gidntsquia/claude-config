@@ -5,6 +5,7 @@
 # (test/fixtures/judge-loop/claude) whose replies are set by tokens in the judged file: the judges' command line,
 # the score, the check on the anchors and the frozen prompts. Two projects are run once for the file
 # (setup_file); each test reads what their steps printed and what the stand-in was sent.
+# The two scenarios cost 2 s of stand-in sessions before the first test, so the file is in the machine tier.
 load ../helpers/common
 load ../helpers/judge-loop
 

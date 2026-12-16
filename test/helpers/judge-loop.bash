@@ -1,4 +1,4 @@
-# Shared by test/quick/judge-loop*.bats and test/machine/judge-loop.bats: a scratch git project whose plan carries a
+# Shared by test/quick/judge-loop-docs.bats and test/machine/judge-loop*.bats: a scratch git project whose plan carries a
 # `## Judged loop` section, and a stand-in claude on PATH (test/fixtures/judge-loop/claude).
 JL="$REPO/skills/judge-loop/scripts/judge-loop.py"
 
