@@ -25,7 +25,7 @@ Work the list in this order:
 2. Settle the facts on the list, in order; the list is the whole job, because the plan's wording depends on those facts and on nothing beside them.
 3. Once a fact's line is written it stays as written; return to it when a later fact on the list contradicts it.
 4. For an open question ("which approaches exist for <x>, which fits here, and why") you may explore: search, read the pages and files that bear on it, compare the choices.
-5. Your last step is the reply lines below: keep working until every line of the list has one, and stop earlier only when the budget is spent. A line left then is `unverified` with the reason `budget` and what a further round would need to look at, because the planner sends another round for the gaps you name.
+5. Your last step is the reply lines below: keep working until every line of the list has one, and stop earlier only when the budget is spent; a line left then is `unverified` with the reason `budget` and its `next:` part, because the planner sends a further research round for the gaps you name.
 
 Allowed calls are probes that leave the repo unchanged (`git status --porcelain` identical before and after):
 
@@ -39,7 +39,7 @@ Keep to those calls, because the user and the planner are working in this repo w
 Reply with one line per fact or question, and make those lines the whole reply, because the planner copies them into the plan:
 
 - `settled: <fact> — <source: URL, file path, or the exact command in backticks> — <HH:MM ET>`
-- `unverified: <fact> — <exact call> → <error, timeout, or budget>`; with `budget`, add ` — next: <what a further round would look at>`
+- `unverified: <fact> — <exact call> → <error, timeout, or budget>`; with `budget`, add ` — next: <what a further research round would look at>`
 - for a question, `finding: <question> — <answer in about 60 words> — recommended: <choice> because <one clause> — <sources>`
 
 The 60 words of a finding are a default, because the planner quotes a finding in one menu question; an answer that compares several choices may take more.

@@ -16,7 +16,7 @@ A `## Judged loop` section in `plans/PLAN.md` switches on the worker's build-jud
 
 ## Judge mode: the pilot comes first
 
-Read `~/.claude/skills/judge-loop-pilot/SKILL.md` before you write a judge-mode plan, because by default that plan is a pilot and the section waits for the user's words on it. That file says what the pilot plan holds, when to skip it and how the user's words become the section's `Rejected:` and `Accepted:` lines. Number mode has no pilot: go on to the time limit.
+Read `~/.claude/skills/judge-loop-pilot/SKILL.md` in full before you write a judge-mode plan, because by default that plan is a pilot and the section waits for the user's words on it. That file says what the pilot plan holds, when to skip it and how the user's words become the section's `Rejected:` and `Accepted:` lines. Number mode has no pilot: go on to the time limit.
 
 ## The time limit
 

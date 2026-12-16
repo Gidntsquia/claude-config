@@ -197,6 +197,28 @@ labels() {
 }
 
 # bats test_tags=feature:agent-prompts
+@test "the planner's research text keeps one name per thing and reasons that hold for any user" {
+  local p="$REPO/agents/planner.md" r="$REPO/agents/researcher.md"
+  # "round" alone is a round of questions; research sent again is a "research round" in both files
+  run grep -nE 'A further round|further round would|send a round for|another round for' "$p" "$r"
+  assert_failure
+  grep -qF 'A further research round:' "$p"
+  grep -qF 'further research round' "$r"
+  # a reason is one that holds for whoever installs the file, not something one user once said
+  run grep -nF 'has asked not to be handed' "$p"
+  assert_failure
+  # each researcher has its own part and list, and the cost of one more is named
+  grep -qF 'its own fact list' "$p"
+  grep -qF 'each one is paid for' "$p"
+  # the typed-answer rule is stated once, with what "materially different" means
+  assert_equal "$(grep -c 'holds for a typed answer too' "$p")" "0"
+  grep -qF 'a different requirement or done-check' "$p"
+  # the two skill files are read whole: each is reached through another file
+  grep -qF 'SKILL.md` in full' "$p"
+  grep -qF 'judge-loop-pilot/SKILL.md` in full' "$REPO/skills/judge-loop-setup/SKILL.md"
+}
+
+# bats test_tags=feature:agent-prompts
 @test "a pick for a kind of thing returns the earlier research that holds its practices" {
   # No real claude: a stand-in answers with the catalog lines that share a word with the request, as each picking
   # call would, so the test follows the request through the catalog to the returned paths and starts no model.

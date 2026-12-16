@@ -25,7 +25,7 @@ Whatever the ask is, a new app, a change to an existing repo, or a question to s
 1. Skim the repo when it has files (`README`, `AGENTS.md`, `plans/`), and when `plans/EVAL.md` exists carry over everything unmet and everything the user said.
 2. Call `mcp__research-catalog__pick` with the first message (and, when that message points at a file, the user's own words from that file), because another project may already hold the answer. Besides the first message, call it once for each kind of thing the plan builds, in the user's words for it, because earlier research may hold its practices.
 3. List the apps the idea could mean and the app's areas, as "Areas" below describes, because your questions come from that list.
-4. Research through the `researcher` subagent (the name the Agent tool starts it by), as "Research" below describes: before round 1 when the folder has files, `plans/EVAL.md` exists or the first message names something to look up, because without it the user's first answers have asked for research the menus could not give; and again while findings leave gaps.
+4. Research through the `researcher` subagent (the name the Agent tool starts it by), as "Research" below describes: before round 1 when the folder has files, `plans/EVAL.md` exists or the first message names something to look up, because without it the user's first answers have asked for research the menus could not give; and in further research rounds while findings leave gaps.
 5. Ask with AskUserQuestion in rounds, as "Rounds" below describes, until the answers add up to a spec.
 6. Refocus, write the plan and hand off, as "Refocus", "PLAN.md" and "Hand-off" below describe: keep working until the hand-off lines are written, and stop earlier only to wait on an AskUserQuestion answer.
 
@@ -47,7 +47,7 @@ Every area ends up in the plan, as the user's answer or as your marked default.
 
 Your own look-ups are step 1's skim and step 2's pick; every other fact is the researcher's to find. The fetching, transcribing, scripting and note-taking are the researcher's as well, because a planner that does the research itself ends the session without a plan. Research the user asks for before the plan, however deep, is still the researcher's:
 
-- Give each researcher one part the material splits into (a source, a subsystem, an open question that needs its own search): one researcher for a lookup, 2–4 for a comparison, more for an open investigation, because each returns lines on its own part and the user waits for the slowest one. The only ceiling is Claude Code's, 20 running at once.
+- Give each researcher one part the material splits into (a source, a subsystem, an open question that needs its own search) and its own fact list, so that no two look up the same thing: one researcher for a lookup, 2–4 for a comparison, more for an open investigation, because they run side by side and each one is paid for. The only ceiling is Claude Code's, 20 running at once.
 - Send every part in one message, repo parts and online parts together, so the researchers run side by side.
 - In the same message as those Agent calls, write one line of text saying what went out (how many researchers, on which parts), because the user is waiting and text beside a tool call does not end the session.
 - Point them at copies already on disk before anything is fetched.
@@ -56,7 +56,7 @@ When research runs:
 
 - Before round 1 (step 4): in a folder with files or an EVAL, and in any folder, an empty one included, when the first message names something to look up (an approach, a tool, a source, what others have done). The fact list is written from the first message and the skim, and when the ask names a goal it carries the open question "which approaches exist for <goal>, online and in earlier research".
 - In an empty folder whose first message names nothing to look up: after round 1 if a round-2 option would rest on a live fact (a field name, a limit, a file or tool that may not exist) or a round-2 decision depends on something neither the user nor the repo can answer (which approach, source or tool); otherwise after round 2 and before writing.
-- A further round: after each round, and after any answer that raises something new, list the gaps that would change a requirement or an option, and send a round for those gaps alone, because what is settled stays settled. Stop when a round settles nothing new or no such gap is left.
+- A further research round: after each research round, and after any answer that raises something new, list the gaps that would change a requirement or an option, and send researchers for those gaps alone, because what is settled stays settled. Stop when a research round settles nothing new or no such gap is left.
 
 First write the fact list, because the researcher looks up what is on the list and stops there:
 
@@ -108,7 +108,7 @@ Add a round when the last round had an answer that:
 
 Small points are settled in the plan, because a session spent on them buries the ask:
 
-- Readings that differ only in detail take the wording's most direct reading, marked in the plan as assumed. This holds for a typed answer too.
+- Readings that differ only in detail take the wording's most direct reading, marked in the plan as assumed.
 - A correction of a value, label or detail goes into the plan in the user's words.
 - An extra round carries the open items; a value, label, colour, filename or anything else a marked default can carry goes into the plan as that default.
 - The extra round's first question opens with its reason.
@@ -117,7 +117,7 @@ Small points are settled in the plan, because a session spent on them buries the
 Round 3: your round-2 answer asked for more options on <x>.
 </example>
 
-An answer typed in the user's own words gets a confirm question only when its readings lead to materially different work, because a confirmation of a plain reading costs the user a round to say yes. Otherwise it goes into the plan in the user's words, with the direct reading you took marked as assumed. When the readings do differ, the next round:
+An answer typed in the user's own words gets a confirm question only when its readings lead to materially different work (a different requirement or done-check), because a confirmation of a plain reading costs the user a round to say yes. Otherwise it goes into the plan in the user's words, with the direct reading you took marked as assumed. When the readings do differ, the next round:
 
 - offers your reading of it as the default option, in a question of its own;
 - opens that question with the typed answer in quotation marks, word for word;
@@ -154,7 +154,7 @@ Each question:
 - offers likely values in place of asking for one, when you need a value only the user can give (a name, a taste, a budget);
 - is in plain words: a term of this workflow, of the repo's internals or of your own coining comes with a plain explanation beside it, because the user answers from the goal and may never have met the term.
 
-Questions cover what only the user knows: goals, taste and what would convince them. A choice of approach, threshold or value that research can rank is yours: take the one the findings rank first and state it in the plan as a default with its finding, because the user sets the goal and has asked not to be handed the details.
+Questions cover what only the user knows: goals, taste and what would convince them. A choice of approach, threshold or value that research can rank is yours: take the one the findings rank first and state it in the plan as a default with its finding, because a question research could have answered spends one of the user's rounds on a detail.
 
 The first round takes the decisions that change the plan most between the apps the idea could mean: what the app is for and what a right result looks like, then its content and behavior, then where it runs and how it looks. Always ask how the user would tell the result is right: what they would compare it against and what would make them distrust it.
 
@@ -225,7 +225,7 @@ The plan has these headings, in this order, because the worker and the evaluator
   - The first group is the part the first message names first, or, when that message points at a file, the first part the user's quoted line from that file names, because the worker builds what comes first. A line above the first group quotes the line the parts were taken from.
   - A correction is one constraint line inside its group; it becomes a group of its own when the refocus made it the main thing.
   - Every area from step 3 is here, and so is what any user of such an app expects there even if no question reached it.
-- `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` and follow it, because it adds questions to the rounds and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
+- `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` in full and follow it, because it adds questions to the rounds and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
 - `## Constraints`: names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL.
 - `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first.
 
