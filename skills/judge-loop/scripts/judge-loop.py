@@ -18,7 +18,10 @@ exits 2 with `refused: plans/PLAN.md has no "## Judged loop" section`.
 The section's lines: `Mode:` judge or number; `Wanted:` the description a judge is given; `Capture:` a command that
 writes the files to be judged into "$LOOP_OUT"; `Guard:` a command that must exit 0 for a candidate to be kept;
 `Time limit:` (2h, 90m); optional `References:` (paths, comma separated); for number mode `Metric:` (a command whose
-last printed number is the score), `Direction:` lower or higher, `Target:`.
+last printed number is the score), `Direction:` lower or higher, `Target:`. Judge mode also takes any number of
+`Rejected: <path> | <words>` and `Accepted: <path> | <words>` lines: what a person judged, with their words. `check`
+copies each path that is no reference into plans/loop/anchors/ as wrong-person-<n> or ref-person-<n> (n is the
+line's place among these lines), and every judge's first turn lists the items with the words.
 
 Judge mode: a set of captured files goes to three fresh headless judges, two at once, each in a neutral folder
 (~/.cache/judge-loop/j<k>) so no project file, path or commit message reaches it. A judge is given the description,
@@ -53,6 +56,18 @@ IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gi
 COLS = ["round", "cand", "commit", "score", "verdict", "cost", "time", "prompt", "filter", "fault", "change", "dir"]
 HERE = os.path.dirname(os.path.abspath(os.path.realpath(__file__)))
 TEMPLATES = os.path.join(os.path.dirname(HERE), "prompts")
+PERSON = {"Rejected": ("wrong", "rejected"), "Accepted": ("ref", "accepted")}  # line name: anchor kind, word
+# What a first turn says above the person's items when the project's prompt copy has no `=== PERSON` section.
+# One text per prompt, each equal to that template's section word for word (a test compares them).
+_PERSON_HEAD = ("The owner has looked at the examples below and judged each one; the owner's own words about it are "
+                "given with it.\nAn example the owner rejected shows what is not wanted, and an example the owner "
+                "accepted shows what is wanted.\n")
+PERSON_TEXT = {
+    "judge": _PERSON_HEAD + "Report a difference where the work itself shows it, because the examples explain the "
+                            "description and are not the work being judged.",
+    "filter": _PERSON_HEAD + "Confirm a claim where the work itself shows what the claim says, because the examples "
+                             "explain the description and are not the work being checked.",
+}
 
 
 class Stop(Exception):
@@ -84,10 +99,18 @@ def read_section(root):
     if not at:
         print(f'refused: plans/PLAN.md has no "{HEADING}" section', file=sys.stderr)
         sys.exit(2)
-    sec, cur = {}, None
+    sec, cur, person = {}, None, []
     for line in lines[at[-1] + 1:]:
         if re.match(r"#{1,2} ", line):
             break
+        m = re.match(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(Rejected|Accepted)`?(?:\*\*)?:`?\s*(.*)$", line)
+        if m:
+            cur = None
+            path, bar, words = m.group(2).partition("|")
+            if not bar or not path.strip().strip("`").strip() or not words.strip():
+                refuse(f'a "{m.group(1)}:" line is "{m.group(1)}: <path> | <words>"')
+            person.append((m.group(1), path.strip().strip("`").strip(), words.strip()))
+            continue
         m = re.match(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(" + "|".join(KEYS) + r")`?(?:\*\*)?:\s*(.*)$", line)
         if m:
             cur = m.group(1).lower()
@@ -117,13 +140,25 @@ def read_section(root):
             sec["goal"] = float(sec["target"]) * (-1 if sec["direction"] == "higher" else 1)
         except ValueError:
             refuse(f'"Target: {sec["target"]}" is not a number')
-    sec["refs"] = []
+    sec["refs"], listed = [], []
     for i, p in enumerate(x.strip().strip("`") for x in re.split(r"[,\n]", sec.get("references", "")) if x.strip()):
         full = p if os.path.isabs(p) else os.path.join(root, p)
         if not os.path.exists(full):
             refuse(f'"References:" names {p}, which is not there')
+        listed.append(os.path.realpath(full))
         sec["refs"] += [f for _, files in items_of(full) for _, f in files]
     sec["refs"] = [(f"reference {i}", f) for i, f in enumerate(sec["refs"], 1)]
+    # what a person judged: a path listed under References stays a reference, any other becomes an anchor at check
+    sec["person"] = []
+    for n, (name, p, words) in enumerate(person if mode == "judge" else [], 1):
+        full = os.path.realpath(p if os.path.isabs(p) else os.path.join(root, p))
+        kind, word = PERSON[name]
+        sec["person"].append({"n": n, "kind": kind, "word": word, "path": p, "full": full, "words": words,
+                              "listed": full in listed,
+                              "refs": [label for label, f in sec["refs"]
+                                       if os.path.realpath(f) == full
+                                       or os.path.realpath(f).startswith(full + os.sep)] if full in listed else []})
+    sec["person_hash"] = text_hash("\n".join("\t".join(x) for x in person)) if sec["person"] else None
     return sec
 
 
@@ -244,14 +279,21 @@ class Loop:
     def hashes(self):
         if self.mode == "number":
             return {"prompt": "-", "filter": "-"}
-        return {"prompt": file_hash(self.prompt), "filter": file_hash(self.filter)}
+        h = {"prompt": file_hash(self.prompt), "filter": file_hash(self.filter)}
+        if self.sec["person_hash"]:  # absent without such lines, so a loop started before them reads as unchanged
+            h["person"] = self.sec["person_hash"]
+        return h
 
     def need_check(self, who):
         c = load(self.checked)
         if not c or c.get("mode") != self.mode:
             raise Stop(f"{who}: run check first (plans/loop/ has no clean check)")
-        if self.mode == "judge" and {k: c.get(k) for k in ("prompt", "filter")} != self.hashes():
+        h = self.hashes()
+        if self.mode == "judge" and {k: c.get(k) for k in ("prompt", "filter")} != {k: h[k] for k in ("prompt", "filter")}:
             raise Stop(f"{who}: the prompts changed since the clean check: run check first, then baseline")
+        if self.mode == "judge" and c.get("person") != h.get("person"):
+            raise Stop(f"{who}: the Rejected: and Accepted: lines changed since the clean check: run check first, "
+                       "then baseline")
 
     def state(self, who):
         st = load(self.state_path)
@@ -286,6 +328,11 @@ def one_line(text):
 def file_hash(path):
     import hashlib
     return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+
+
+def text_hash(text):
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def unreadable(path):
@@ -512,31 +559,65 @@ def launch(who, cwd, turns, retry, jd):
     return rec
 
 
-def opening(texts, wanted, refs):
-    """What every conversation starts with: the description, then the references or the line that there are none."""
+def opening(texts, wanted, refs, people=()):
+    """What every conversation starts with: the description, then the references or the line that there are none,
+    then what the person judged (`people`, from person_blocks)."""
     out = [text_block(texts["INTRO"].replace("{WANTED}", wanted))]
     if refs:
-        return out + [text_block(texts["REFERENCES"])] + file_blocks(refs)
-    return out + [text_block(texts["NO REFERENCES"])]
+        return out + [text_block(texts["REFERENCES"])] + file_blocks(refs) + list(people)
+    return out + [text_block(texts["NO REFERENCES"])] + list(people)
+
+
+def person_anchor(loop, p):
+    """The copy of a person's item under plans/loop/anchors/ (a file or a folder), or None."""
+    want = f"{p['kind']}-person-{p['n']}"
+    if os.path.isdir(loop.anchors_dir):
+        for n in sorted(os.listdir(loop.anchors_dir)):
+            if n == want or os.path.splitext(n)[0] == want:
+                return os.path.join(loop.anchors_dir, n)
+    return None
+
+
+def person_blocks(loop, texts, own=None):
+    """The `Rejected:` and `Accepted:` items for a first turn: each with its label, its files and the person's
+    words, word for word. `own` is the number of the item being judged itself, which is left out, because a judge
+    told the verdict on the set in front of it only repeats it."""
+    out = []
+    for p in loop.sec["person"]:
+        if p["n"] == own and not p["listed"]:
+            continue
+        label = f"{p['word']} example {p['n']}"
+        head = f"{label.capitalize()}. The owner's words about it: \"{p['words']}\""
+        if p["listed"]:
+            out.append(text_block(f"{head}\nIts files are in the reference material above: {', '.join(p['refs'])}."))
+            continue
+        at = person_anchor(loop, p)
+        files = [(f"{label}{named(name)}: {f}", path) for name, fs in (items_of(at) if at else []) for f, path in fs]
+        if at and os.path.isfile(at):  # a file keeps the name the person knew it by, not the anchor's
+            files = [(f"{label}: {os.path.basename(p['full'])}", at)]
+        out.append(text_block(f"{head}\nIts files follow." if files else head))
+        out += file_blocks(files)
+    own_text = PERSON_TEXT["filter" if "CLAIMS" in texts else "judge"]  # the second pass's prompt has CLAIMS
+    return [text_block(texts.get("PERSON") or own_text)] + out if out else []
 
 
 def named(name):
     return f", {name}" if name else ""
 
 
-def judge(j, items, refs, wanted, texts, jd):
+def judge(j, items, refs, wanted, texts, jd, people=()):
     """Judge j: one turn per piece of the set."""
     turns = []
     for i, (name, files) in enumerate(items, 1):
         text = texts["ITEM"].replace("{I}", str(i)).replace("{K}", str(len(items))).replace("{NAME}", named(name))
-        content = (opening(texts, wanted, refs) if i == 1 else []) + [text_block(text)] + file_blocks(files)
+        content = (opening(texts, wanted, refs, people) if i == 1 else []) + [text_block(text)] + file_blocks(files)
         turns.append((f"piece-{i}", content, parse_item))
     rec = launch(f"judge {j}", os.path.join(JUDGE_HOME, f"j{j}"), turns, texts["RETRY"], jd)
     rec["judge"] = j
     return rec
 
 
-def second_pass(recs, items, refs, wanted, texts, out, rng):
+def second_pass(recs, items, refs, wanted, texts, out, rng, people=()):
     """One fresh conversation sees every claimed major of the set beside the files and answers CONFIRM or
     REJECT; sets `confirmed` on each major. Returns its record."""
     turns, slots = [], []
@@ -549,7 +630,7 @@ def second_pass(recs, items, refs, wanted, texts, out, rng):
         lines = "\n".join(f"{n}. {one_line(f['part'])}: {one_line(f['wanted'])} / {one_line(f['shown'])}"
                           for n, f in enumerate(claims, 1))
         text = texts["CLAIMS"].replace("{NAME}", named(name)).replace("{CLAIMS}", lines)
-        content = ([] if turns else opening(texts, wanted, refs)) + [text_block(text)] + file_blocks(files)
+        content = ([] if turns else opening(texts, wanted, refs, people)) + [text_block(text)] + file_blocks(files)
         turns.append((f"piece-{i}", content, lambda r, n=len(claims): parse_claims(r, n)))
         slots.append(claims)
     if not turns:
@@ -569,9 +650,11 @@ def confirmed(rec):
             for f in t["faults"] if f["sev"] == "major" and f.get("confirmed")]
 
 
-def judge_sets(loop, sets):
+def judge_sets(loop, sets, own=None):
     """Three fresh judges and one second pass on each set [(items, out folder)], all from one pool of AT_ONCE.
-    Returns one result per set and writes each as result.json; a set judged without error earlier is read back."""
+    Returns one result per set and writes each as result.json; a set judged without error earlier is read back.
+    `own` maps a set's place to the number of the person's item that set is (see person_blocks)."""
+    own = own or {}
     import random
     from concurrent.futures import ThreadPoolExecutor
     texts, ftexts = sections(loop.prompt), sections(loop.filter)
@@ -585,13 +668,15 @@ def judge_sets(loop, sets):
     tasks = [(si, j) for si in range(len(sets)) if si not in done for j in range(1, JUDGES + 1)]
     with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
         recs = list(pool.map(lambda t: judge(t[1], sets[t[0]][0], refs, wanted, texts,
-                                             os.path.join(sets[t[0]][1], f"judge-{t[1]}")), tasks))
+                                             os.path.join(sets[t[0]][1], f"judge-{t[1]}"),
+                                             person_blocks(loop, texts, own.get(t[0]))), tasks))
         by_set = {si: [r for t, r in zip(tasks, recs) if t[0] == si] for si in range(len(sets)) if si not in done}
 
         def filt(si):
             if any(r["error"] or not r["turns"] for r in by_set[si]):
                 return {"launches": 0, "cost": 0.0, "turns": [], "error": None}
-            return second_pass(by_set[si], sets[si][0], refs, wanted, ftexts, sets[si][1], rng)
+            return second_pass(by_set[si], sets[si][0], refs, wanted, ftexts, sets[si][1], rng,
+                               person_blocks(loop, ftexts, own.get(si)))
         filters = dict(zip(by_set, pool.map(filt, by_set)))
     res = []
     for si, (items, out) in enumerate(sets):
@@ -641,6 +726,34 @@ def anchors(loop):
     return out
 
 
+def own_items(found, shift=0):
+    """{place of the set: number of the person's item} for the anchors that are a person's (judge_sets' `own`)."""
+    return {i + shift: int(m.group(1)) for i, (name, _, _) in enumerate(found)
+            if (m := re.match(r"(?:wrong|ref)-person-(\d+)$", name))}
+
+
+def copy_person(loop):
+    """Put every `Rejected:` and `Accepted:` path that is no reference into plans/loop/anchors/ as
+    wrong-person-<n> or ref-person-<n>, and take away such copies of lines that are gone."""
+    for p in loop.sec["person"]:
+        if not os.path.exists(p["full"]):
+            raise Stop(f"check: missing: {p['path']}", 2)
+    if os.path.isdir(loop.anchors_dir):
+        for n in os.listdir(loop.anchors_dir):
+            if re.match(r"(wrong|ref)-person-\d+(\.[^.]*)?$", n):
+                full = os.path.join(loop.anchors_dir, n)
+                shutil.rmtree(full) if os.path.isdir(full) else os.remove(full)
+    for p in loop.sec["person"]:
+        if p["listed"]:
+            continue
+        os.makedirs(loop.anchors_dir, exist_ok=True)
+        dst = os.path.join(loop.anchors_dir, f"{p['kind']}-person-{p['n']}")
+        if os.path.isdir(p["full"]):
+            shutil.copytree(p["full"], dst)
+        else:
+            shutil.copyfile(p["full"], dst + os.path.splitext(p["full"])[1])
+
+
 def anchor_misses(found, results):
     """Why the judges cannot be trusted on these anchors: one text per anchor judged wrongly."""
     misses = []
@@ -677,6 +790,7 @@ def cmd_check(loop):
     for src, dst in (("judge.txt", loop.prompt), ("filter.txt", loop.filter)):
         if not os.path.exists(dst):
             shutil.copyfile(os.path.join(TEMPLATES, src), dst)
+    copy_person(loop)
     found = anchors(loop)
     wrong = [a for a in found if a[1] == "wrong"]
     refs = [a for a in found if a[1] == "ref"]
@@ -689,7 +803,8 @@ def cmd_check(loop):
                 if bad:
                     raise Stop(f"check: anchor {name}: {bad}")
     k = next_run(os.path.join(loop.dir, "check"), "run")
-    results = judge_sets(loop, [(items, os.path.join(loop.dir, "check", f"run-{k}", name)) for name, _, items in found])
+    results = judge_sets(loop, [(items, os.path.join(loop.dir, "check", f"run-{k}", name)) for name, _, items in found],
+                         own_items(found))
     cost = sum(d["cost"] for d in results)
     misses = anchor_misses(found, results)
     with open(os.path.join(loop.dir, "check.tsv"), "a", encoding="utf-8") as f:
@@ -748,7 +863,7 @@ def confirm_pass(loop, st):
     base = os.path.join(loop.dir, "confirm", f"run-{k}")
     kept_items = items_of(loop.path(st["kept"]["out"]))
     sets = [(kept_items, os.path.join(base, "kept"))] + [(items, os.path.join(base, name)) for name, _, items in found]
-    results = judge_sets(loop, sets)
+    results = judge_sets(loop, sets, own_items(found, 1))
     kd, ads = results[0], results[1:]
     st["extra_cost"] = round(st.get("extra_cost", 0) + sum(d["cost"] for d in results), 4)
     if kd["error"]:
@@ -1003,8 +1118,11 @@ def cmd_status(loop):
     else:
         what = "running"
     built = ", ".join(f"{k} {c['sha']}" for k, c in sorted(st["cands"].items())) or "none"
+    mine = [p for p in loop.sec["person"] if not p["listed"]]
     return (f"round {st['round']}, {what}; kept best {st['kept']['sha']} score {num(st['kept']['score'])}; "
-            f"started {st['start_et']}, {used:.2f} h used of {limit:.2f} h; candidates built: {built}")
+            f"started {st['start_et']}, {used:.2f} h used of {limit:.2f} h; candidates built: {built}"
+            f"; person anchors: {sum(1 for p in mine if p['kind'] == 'wrong')} rejected, "
+            f"{sum(1 for p in mine if p['kind'] == 'ref')} accepted")
 
 
 # ---- the page --------------------------------------------------------------------------------------------------

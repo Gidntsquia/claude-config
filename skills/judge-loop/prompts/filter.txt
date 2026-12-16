@@ -15,6 +15,11 @@ Where the description and the reference material differ, the description decides
 === NO REFERENCES
 There is no reference material, so the description alone says what is wanted.
 
+=== PERSON
+The owner has looked at the examples below and judged each one; the owner's own words about it are given with it.
+An example the owner rejected shows what is not wanted, and an example the owner accepted shows what is wanted.
+Confirm a claim where the work itself shows what the claim says, because the examples explain the description and are not the work being checked.
+
 === CLAIMS
 A piece of the work{NAME}: its files follow this text.
 

@@ -20,7 +20,8 @@ claude --agent planner     # only when EVAL.md says replan (big changes)
 
 One subagent of the planner:
 
-researcher                 # settles the planner's fact list (at most three at once); findings in plans/research/
+researcher                 # settles the planner's fact list: one per part of the ask, side by side, and another
+                           # round while findings leave gaps; findings in plans/research/
 
 One agent outside the plan loop:
 
@@ -28,8 +29,11 @@ claude --agent assistant   # runs your tmux sessions: status, launch, send, clos
                            # lives in assistant/ (not agents/): starts only in a project whose
                            # .claude/agents/assistant.md links to <clone>/assistant/assistant.md
 
-A judged loop inside the plan loop: when the result is judged by eye or by one number, the planner asks for a time
-limit (its menu gives the cost per round) and writes a "## Judged loop" section into plans/PLAN.md. The worker then
+A judged loop inside the plan loop: when the result is judged by eye or by one number, the planner reads
+~/.claude/skills/judge-loop-setup/SKILL.md (a hidden skill no other session loads), asks for a time limit (its menu
+gives the cost per round) and writes a "## Judged loop" section into plans/PLAN.md. Judged by eye, the first plan is
+a pilot (~/.claude/skills/judge-loop-pilot/SKILL.md): one attempt, your words on it in the eval, then the section
+with those words as its Rejected: and Accepted: lines. The worker then
 runs ~/.claude/skills/judge-loop/scripts/judge-loop.py (check | baseline | cand | round | history | status | page):
 3 candidates a round, fresh judges or the metric score them, the lowest is kept only when it beats the kept best,
 and only a pass or the time limit ends the loop. Its files are in plans/loop/; page.html shows every round.

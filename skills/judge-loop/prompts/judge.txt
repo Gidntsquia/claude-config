@@ -13,6 +13,11 @@ Where the description and the reference material differ, the description decides
 === NO REFERENCES
 There is no reference material, so the description alone says what is wanted.
 
+=== PERSON
+The owner has looked at the examples below and judged each one; the owner's own words about it are given with it.
+An example the owner rejected shows what is not wanted, and an example the owner accepted shows what is wanted.
+Report a difference where the work itself shows it, because the examples explain the description and are not the work being judged.
+
 === ITEM
 Piece {I} of {K} of the work{NAME}: its files follow this text.
 
@@ -28,6 +33,7 @@ What counts as a difference:
 - A difference is something in the work that does not match what the description asks for.
 - The medium is not a difference: what the format the work is made in cannot show or do is left out, because it cannot be changed.
 - Something the description is silent on is a difference only when it works against what the description asks for.
+- When the owner rejected an example, a fault the owner's words name in it is a difference when the work shows that fault.
 
 Reply with these lines:
 

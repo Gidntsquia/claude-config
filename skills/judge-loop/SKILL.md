@@ -21,6 +21,8 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
 | `Guard:` | A command that must exit 0 on a candidate before it is kept, such as the project's tests. |
 | `Time limit:` | How long the loop may run from `baseline`, such as `2h` or `90m`. |
 | `References:` | Optional, judge mode: paths, comma separated, of what the result is compared with. |
+| `Rejected:` | Optional, judge mode, any number of lines: `Rejected: <path> | <words>`, a file or folder the user rejected and the user's words about it. |
+| `Accepted:` | Optional, judge mode, any number of lines: `Accepted: <path> | <words>`, a file or folder the user accepted and the user's words about it. |
 | `Metric:` | Number mode: a command whose last printed number is the score. |
 | `Direction:` | Number mode: `lower` (the default) or `higher`; with `higher` the score is the number negated, so lower is always better. |
 | `Target:` | Number mode: the number at which the loop passes. |
@@ -31,8 +33,9 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
    - `wrong-<name>`: one is the first attempt deliberately damaged, and one is an item off the subject;
    - `ref-<name>`: one of the references, when the plan has references and a reference is the same kind of thing as the result (a photo for a photo); leave it out when it is not, and `check` says `no reference anchor`.
    An anchor is a file, or a folder laid out like `$LOOP_OUT`.
+   The plan's `Rejected:` and `Accepted:` lines are the user's anchors, and `check` makes them: it copies each path that is not listed under `References:` to `wrong-person-<n>` (rejected) or `ref-person-<n>` (accepted), n being the line's place among those lines. Leave the lines and the copies as they are, because they are the user's judgement; a change to one comes from the user, through the plan. A path that is not there ends `check` with `check: missing: <path>` (exit 2).
 2. Run `judge-loop.py check`.
-   - Judge mode: it passes when every judge fails each `wrong-*` anchor and no major is confirmed on a `ref-*` anchor. On a miss it names the anchor; tighten `plans/loop/judge_prompt.txt` (or `filter_prompt.txt`) and run `check` again. A clean check freezes both prompts: their hashes go on every results row, and a prompt changed later stops the loop until `check` is clean again and `baseline` has scored the kept best under it.
+   - Judge mode: it passes when every judge fails each `wrong-*` anchor and no major is confirmed on a `ref-*` anchor. On a miss it names the anchor; tighten `plans/loop/judge_prompt.txt` (or `filter_prompt.txt`) and run `check` again. A clean check freezes both prompts: their hashes go on every results row, and a prompt changed later stops the loop until `check` is clean again and `baseline` has scored the kept best under it. The `Rejected:` and `Accepted:` lines are frozen with them, and a changed line stops the loop the same way.
    - Number mode: it runs `Metric:` and `Guard:` once and says what they gave.
 3. Commit the first attempt and run `judge-loop.py baseline`, which scores it as the kept best. The time limit counts from here.
 4. Repeat rounds until `round` prints `PASS`, `passed:` or `stopped: time limit`:
@@ -41,7 +44,7 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
    3. Run `judge-loop.py round`. It scores the three, and the lowest is kept only when its score is below the kept best's and `Guard:` exits 0 on it; otherwise all three are discarded and git stays on the kept best.
 5. Run `judge-loop.py page` after a round, when the loop ends, and whenever the user asks how it is going; it writes `plans/loop/page.html` for a person to read, with every picture built in, so the page alone can be copied or sent.
 
-`judge-loop.py status` prints the round, the kept best and the time used.
+`judge-loop.py status` prints the round, the kept best and the time used, and ends with the user's anchors as `person anchors: <r> rejected, <a> accepted`.
 
 ## What the lines mean
 
@@ -49,6 +52,7 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
 - Judge mode's score is the number of major faults, over 3 fresh judges, that a second fresh session confirmed against the files. 0 is a pass only after the same files and the anchors were judged once more: `PASS` is printed when the result scores 0 again and the anchors hold. `pass not confirmed` names what failed, and the loop goes on from there.
 - `stopped: time limit, kept best <commit> score <n>` ends the loop: `cand` and `round` do nothing after it.
 - A line that says `not judged` or `run round again` means a judge session failed; run the same subcommand again, and sets already judged are not judged twice.
+- After the references, a judge's first turn lists every `Rejected:` and `Accepted:` path with its label, its files and the user's words, word for word (the `=== PERSON` section of each prompt is the text above them). When the set being judged is one of those anchors and is not also listed under `References:`, its own entry is left out.
 - A judge is given the description, the references and one candidate's files, in a neutral folder. Keep it that way when a prompt is tightened: a prompt names no candidate, round, score or earlier version, because a judge that knows a set is a revision judges the change instead of the result.
 
 A judge is a headless session on Opus at medium effort with no tools, capped at 6 dollars and 40 turns, two at a time; a round of 3 candidates starts 12 sessions.

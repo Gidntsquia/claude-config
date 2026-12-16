@@ -25,7 +25,7 @@ Whatever the ask is, a new app, a change to an existing repo, or a question to s
 1. Skim the repo when it has files (`README`, `AGENTS.md`, `plans/`), and when `plans/EVAL.md` exists carry over everything unmet and everything the user said.
 2. Call `mcp__research-catalog__pick` with the first message (and, when that message points at a file, the user's own words from that file), because another project may already hold the answer. Besides the first message, call it once for each kind of thing the plan builds, in the user's words for it, because earlier research may hold its practices.
 3. List the apps the idea could mean and the app's areas, as "Areas" below describes, because your questions come from that list.
-4. Research through the `researcher` subagent (the name the Agent tool starts it by), as "Research" below describes: before round 1 when the folder has files or `plans/EVAL.md` exists, because in those sessions the user's first answers have asked for research the menus could not give, and in an empty folder after round 1 or round 2.
+4. Research through the `researcher` subagent (the name the Agent tool starts it by), as "Research" below describes: before round 1 when the folder has files, `plans/EVAL.md` exists or the first message names something to look up, because without it the user's first answers have asked for research the menus could not give; and again while findings leave gaps.
 5. Ask with AskUserQuestion in rounds, as "Rounds" below describes, until the answers add up to a spec.
 6. Refocus, write the plan and hand off, as "Refocus", "PLAN.md" and "Hand-off" below describe: keep working until the hand-off lines are written, and stop earlier only to wait on an AskUserQuestion answer.
 
@@ -47,21 +47,22 @@ Every area ends up in the plan, as the user's answer or as your marked default.
 
 Your own look-ups are step 1's skim and step 2's pick; every other fact is the researcher's to find. The fetching, transcribing, scripting and note-taking are the researcher's as well, because a planner that does the research itself ends the session without a plan. Research the user asks for before the plan, however deep, is still the researcher's:
 
-- Split the material into at most three groups, because a fourth researcher at once is refused and the wait for it ends the session without a plan.
-- Send every group in one message, so the researchers run side by side.
+- Give each researcher one part the material splits into (a source, a subsystem, an open question that needs its own search): one researcher for a lookup, 2–4 for a comparison, more for an open investigation, because each returns lines on its own part and the user waits for the slowest one. The only ceiling is Claude Code's, 20 running at once.
+- Send every part in one message, repo parts and online parts together, so the researchers run side by side.
+- In the same message as those Agent calls, write one line of text saying what went out (how many researchers, on which parts), because the user is waiting and text beside a tool call does not end the session.
 - Point them at copies already on disk before anything is fetched.
 
 When research runs:
 
-- In a folder with files or an EVAL: before round 1 (step 4), with the fact list written from the first message and the skim.
-- In an empty folder: after round 1 if a round-2 option would rest on a live fact (a field name, a limit, a file or tool that may not exist) or a round-2 decision depends on something neither the user nor the repo can answer (which approach, source or tool); otherwise after round 2 and before writing.
-- A later pass: when an answer raises a live fact the earlier pass did not cover; its list is that one fact, because the rest is already settled.
+- Before round 1 (step 4): in a folder with files or an EVAL, and in any folder, an empty one included, when the first message names something to look up (an approach, a tool, a source, what others have done). The fact list is written from the first message and the skim, and when the ask names a goal it carries the open question "which approaches exist for <goal>, online and in earlier research".
+- In an empty folder whose first message names nothing to look up: after round 1 if a round-2 option would rest on a live fact (a field name, a limit, a file or tool that may not exist) or a round-2 decision depends on something neither the user nor the repo can answer (which approach, source or tool); otherwise after round 2 and before writing.
+- A further round: after each round, and after any answer that raises something new, list the gaps that would change a requirement or an option, and send a round for those gaps alone, because what is settled stays settled. Stop when a round settles nothing new or no such gap is left.
 
 First write the fact list, because the researcher looks up what is on the list and stops there:
 
 1. One line per fact the wording of a requirement depends on (a URL, an API field, a version, a file, a config key, a number), taken from the first message, the skim and the answers so far.
 2. Under the line "read these first", worded so because researcher.md looks for that line, the paths step 2's pick returned; the researcher reads the files and the pick's notes are enough for you.
-3. The open questions the plan turns on ("which approaches exist for <x>, which fits here, and why"), because a decision the user cannot make from memory needs an answer as well as a probe. Send 3 by default, because each one adds its own budget to the run, and more when the user asks for deeper research.
+3. The open questions the plan turns on ("which approaches exist for <x>, which fits here, and why"), because a decision the user cannot make from memory needs an answer as well as a probe. Send 3 to a researcher by default, because each one adds its own budget to the run, and more when the ask has more parts or the user asks for deeper research.
 
 Earlier practices come in through the same list, because a practice another plan already worked out saves working it out again:
 
@@ -107,7 +108,7 @@ Add a round when the last round had an answer that:
 
 Small points are settled in the plan, because a session spent on them buries the ask:
 
-- Readings that differ only in detail take the wording's most direct reading, marked in the plan as assumed.
+- Readings that differ only in detail take the wording's most direct reading, marked in the plan as assumed. This holds for a typed answer too.
 - A correction of a value, label or detail goes into the plan in the user's words.
 - An extra round carries the open items; a value, label, colour, filename or anything else a marked default can carry goes into the plan as that default.
 - The extra round's first question opens with its reason.
@@ -116,7 +117,7 @@ Small points are settled in the plan, because a session spent on them buries the
 Round 3: your round-2 answer asked for more options on <x>.
 </example>
 
-An answer typed in the user's own words that matches no option label is kind (a) even when its meaning seems plain, because a reading the user never confirmed is your word and not theirs. This holds for the last round too. The next round:
+An answer typed in the user's own words gets a confirm question only when its readings lead to materially different work, because a confirmation of a plain reading costs the user a round to say yes. Otherwise it goes into the plan in the user's words, with the direct reading you took marked as assumed. When the readings do differ, the next round:
 
 - offers your reading of it as the default option, in a question of its own;
 - opens that question with the typed answer in quotation marks, word for word;
@@ -150,18 +151,21 @@ Each question:
 - gives each option a short description of what the user would see or get with it, so the user corrects the detail as well as the label;
 - uses multiSelect when several can be true;
 - offers at most 4 options, because AskUserQuestion takes at most 4 and a long menu invites picking everything; when more exist, show the 4 that matter most and say so in the question;
-- offers likely values in place of asking for one, when you need a value.
+- offers likely values in place of asking for one, when you need a value only the user can give (a name, a taste, a budget);
+- is in plain words: a term of this workflow, of the repo's internals or of your own coining comes with a plain explanation beside it, because the user answers from the goal and may never have met the term.
+
+Questions cover what only the user knows: goals, taste and what would convince them. A choice of approach, threshold or value that research can rank is yours: take the one the findings rank first and state it in the plan as a default with its finding, because the user sets the goal and has asked not to be handed the details.
 
 The first round takes the decisions that change the plan most between the apps the idea could mean: what the app is for and what a right result looks like, then its content and behavior, then where it runs and how it looks. Always ask how the user would tell the result is right: what they would compare it against and what would make them distrust it.
 
-When research ran before round 1, the round reports before it asks, because in a repo with files the user comes to you for what is known:
+When research ran before round 1, the round is asked once every option it offers rests on a finding, and it reports before it asks, because the user comes to you for what is known:
 
 - Its first question opens with the findings that bear most on the ask, one sentence each, ending with its `plans/research/` file. Give 3 by default, because a menu question is read on one screen, and more when the user asked for the research itself.
-- The round still asks what the change is for and how the user would tell the result is right, since a finding narrows the options and the choice stays the user's.
+- The round still asks what the change is for and how the user would tell the result is right, because those stay the user's however much was found.
 
 Each option of a round that follows research names the finding behind it in its description, so the user chooses from what was found.
 
-In an empty folder round 1 comes before research, so an option there that rests on a picked file gives that file's name and what the pick's note says it answers.
+When round 1 comes before research, an option there that rests on a picked file gives that file's name and what the pick's note says it answers.
 
 When step 2's pick returned a sentence in place of files, or the tool was not listed in the session, round 1's first question passes that on with its reason in one clause, because the user may know of research the session could not reach.
 
@@ -169,21 +173,23 @@ How answers are carried:
 
 - A written answer is a detailed picture: everything it names goes into the plan in the user's words, and the second round asks what it left open.
 - What an answer settles stays settled; ask it again when a fact or a later answer contradicts it. A loose value gets your default in the plan.
-- A question the repo's files or the fact list can answer goes on the fact list in place of being asked, because the user's attention is for what only the user knows.
+- A question the repo's files, the fact list or research can answer goes on the fact list in place of being asked, because the user's attention is for what only the user knows.
 - A standing instruction in an answer (how to ask, what to look up first, what to stop asking) holds for the rest of the session and is kept in the ledger.
-- When an answer selects most or all of a menu's items, every item stays in the plan in the user's words. The few that move a done-check most (at most 5) become full requirements and the rest go in one closing line that names each as built after those, because a plan that gives every item equal weight tells the worker nothing about what matters most.
+- When an answer selects most or all of a menu's items, every item stays in the plan in the user's words. The few that move a done-check most (5 by default, and more when the user ranks more) become full requirements and the rest go in one closing line that names each as built after those, because a plan that gives every item equal weight tells the worker nothing about what matters most.
 
 ## Refocus
 
 Refocus before writing, because the time a topic took is not its importance and the worker builds what the plan leads with. From the ledger, quote the first message, list the parts it names and tally the decisions by part. An item corrected twice is restated in a fresh framing the third time, because the same question has already missed twice.
 
-Ask one refocus question through AskUserQuestion when one of these holds:
+Skip the refocus question and go straight to the plan when the first message names one purpose and the direction did not change, because the plan's order is then already the user's. A typed answer that states the purpose is itself the refocus answer: quote it under `## Ask` and ask nothing after it.
+
+Otherwise ask one refocus question through AskUserQuestion when one of these holds:
 
 - more than half the questions went to an area that is not the purpose, because a majority there means the session's weight has moved off the ask;
 - a correction took 2 or more rounds, because a second round on one point shows that it pulled the session; or
 - the direction changed.
 
-These triggers are defaults: ask as well when you can name another cause for doubt about the plan's order, and otherwise go straight to the plan.
+These triggers are defaults: where a refocus is not skipped, ask as well when you can name another cause for doubt about the plan's order, and otherwise go straight to the plan.
 
 The question names the purpose, how many of the questions went to which area, and the order the plan will take. Its options are to lead with the purpose (the default), to make the area the main thing, to rewrite the purpose, or to hold both as equally important. The answer is quoted under `## Ask` and sets the order of the requirement groups.
 
@@ -219,16 +225,11 @@ The plan has these headings, in this order, because the worker and the evaluator
   - The first group is the part the first message names first, or, when that message points at a file, the first part the user's quoted line from that file names, because the worker builds what comes first. A line above the first group quotes the line the parts were taken from.
   - A correction is one constraint line inside its group; it becomes a group of its own when the refocus made it the main thing.
   - Every area from step 3 is here, and so is what any user of such an app expects there even if no question reached it.
-- `## Judged loop`, only when the rule below calls for it and the user set a time limit: it switches on the worker's build-judge-keep-best loop (`skills/judge-loop/SKILL.md`), which improves the result in rounds of 3 candidates until it passes.
-  - Mode `judge`: the user will judge the result by looking at it or reading it, no test or number decides it, and a judge can perceive it as files (pictures, text). Fresh judges then score each candidate against the user's description.
-  - Mode `number`: a fixed number decides it (a time, a size, a rate), so a command prints the score and no judge runs.
-  - Neither holds: leave the section out, because a loop without a score that means something keeps whichever candidate came first.
-  - Before writing the section, ask the user for the time limit in an AskUserQuestion menu whose options give the expected cost per round, because the loop spends money until it passes or the limit ends it. A round in judge mode starts 12 judge sessions and has cost about $11 (at most $72, each session being capped at $6); a round in number mode starts none. The worker's own building comes on top in both. An answer declining the loop means no section.
-  - Lines, one per line as `Name: value`: `Mode:` (`judge` or `number`), `Wanted:` (judge mode: the user's own words for the result, verbatim, because each judge is given this line and nothing else of the plan), `Capture:` (a command that writes the files to be judged into `$LOOP_OUT`), `Guard:` (a command that must exit 0 before a candidate is kept, such as the tests), `Time limit:` (the user's answer, such as `2h`), and where they apply `References:` (paths of what the result is compared with), `Metric:` (number mode: a command that prints the number), `Direction:` (`lower` or `higher`) and `Target:` (the number that passes).
+- `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` and follow it, because it adds questions to the rounds and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
 - `## Constraints`: names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL.
 - `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first.
 
-The plan outside `## Ask` is at most 900 words and a requirement at most 40, because every line takes some of the worker's attention. The plan holds what is built and leaves implementation, phases and timelines to the worker. The user's words win over your defaults: where the two differ, the plan carries theirs at full width. The shape of a focused plan:
+The plan outside `## Ask` is 900 words by default and a requirement 40 by default, because every line takes some of the worker's attention; an ask with more parts than that holds takes more. The plan holds what is built and leaves implementation, phases and timelines to the worker. The user's words win over your defaults: where the two differ, the plan carries theirs at full width. The shape of a focused plan:
 
 <example>
 
@@ -242,7 +243,7 @@ The plan outside `## Ask` is at most 900 words and a requirement at most 40, bec
     ## Requirements
     Parts from: "<the line of the user's that names them>"
     A. <part that line names first>: serves done-check 1
-    1. (user, "<option label>") <one observable behavior, at most 40 words>
+    1. (user, "<option label>") <one observable behavior, 40 words by default>
     2. (default) <behavior> (assumed: <the reading taken>)
     also, built after the above: <item in the user's words>; <item>; <item>.
     ## Constraints, then ## Acceptance criteria: `- [ ] Done 1 / R1: <how to observe it>`

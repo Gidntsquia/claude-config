@@ -83,17 +83,48 @@ setup() { jl_setup; }
   grep -qiE 'only a pass or the time limit ends' "$f"
 }
 
-@test "the planner has the rule for the section, the time-limit question with a cost per round, and the lines' names" {
-  local f="$REPO/agents/planner.md" c
+@test "the setup skill has the rule for the section, the time-limit question with a cost per round, and the lines' names" {
+  local f="$REPO/skills/judge-loop-setup/SKILL.md" c
   for c in '## Judged loop' 'Mode:' 'Wanted:' 'Capture:' 'Guard:' 'Time limit:' 'References:' 'Metric:' \
-           'Direction:' 'Target:' 'judge' 'number' 'cost per round' 'AskUserQuestion'; do
-    grep -qF -- "$c" "$f" || fail "planner.md does not name $c"
+           'Direction:' 'Target:' 'judge' 'number' 'cost per round' 'AskUserQuestion' \
+           '/.claude/skills/judge-loop-pilot/SKILL.md' '/.claude/skills/judge-loop/SKILL.md'; do
+    grep -qF -- "$c" "$f" || fail "judge-loop-setup/SKILL.md does not name $c"
   done
   grep -qiE 'verbatim|own words' "$f"
 }
 
+@test "the two planner skills are hidden from the model and say that only the planner reads them" {
+  local s f
+  for s in judge-loop-setup judge-loop-pilot; do
+    f="$REPO/skills/$s/SKILL.md"
+    run sed -n '1,/^---$/p;2,/^---$/p' "$f"
+    assert_output --partial "name: $s"
+    assert_output --partial "disable-model-invocation: true"
+    grep -E '^description: ' "$f" | grep -qF 'Only the planner reads' || fail "$s: the description does not say who reads it"
+    # a path read gets no ${CLAUDE_SKILL_DIR}, so the files name each other by full path
+    run grep -nE '(^|[^/~])skills/judge-loop' "$f"
+    assert_failure
+  done
+}
+
+@test "the planner keeps one judged-loop bullet that names the setup skill by path, and none of the moved rules" {
+  local f="$REPO/agents/planner.md" part c
+  part="$(awk '/^- `## Judged loop`/{on=1} /^- `## Constraints`/{on=0} on' "$f")"
+  assert_equal "$(grep -c . <<<"$part")" 1
+  assert_equal "$(grep -c 'Judged loop' "$f")" 1
+  for c in '/.claude/skills/judge-loop-setup/SKILL.md' 'after a compaction' 'looking at it or reading it' \
+           'a fixed number' 'Neither holds: no section'; do
+    grep -qF -- "$c" <<<"$part" || fail "the Judged loop bullet does not hold $c"
+  done
+  run grep -nE 'pilot|cost per round|Capture:|Time limit:|This is it|Rejected:|Accepted:|judge-loop-pilot' "$f"
+  assert_failure
+  assert_equal "$(grep -c '^## ' "$f")" 6
+}
+
 @test "the loop's installed files name none of the projects it was first run on" {
   run grep -rIliE 'terminal-pet|capybara|slowpoke|capy' "$REPO/skills/judge-loop"
+  assert_output ""
+  run grep -rIliE 'terminal-pet|capybara|slowpoke|capy' "$REPO/skills/judge-loop-setup" "$REPO/skills/judge-loop-pilot"
   assert_output ""
   run grep -iE 'capybara|slowpoke|capy_' "$REPO/agents/worker.md" "$REPO/agents/planner.md"
   assert_output ""
