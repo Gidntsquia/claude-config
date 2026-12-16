@@ -8,7 +8,7 @@
 Seven tools, all prefixed `assistant_`: panes, projects, launch, send, layout, schedule, jobs. tmux through stdlib subprocess;
 scheduling through the production run-agent scripts (imported, never copied). Never writes to stdout (that is the
 JSON-RPC channel); logs go to stderr. Env overrides used by tests/fake-env.sh: ASSISTANT_CLAUDE_JSON (~/.claude.json),
-ASSISTANT_FILES (~/files), ASSISTANT_LOG (launches.tsv), ASSISTANT_HOME (the pet's `cd ~`), ASSISTANT_PRETRUST=0.
+ASSISTANT_FILES (else `projects` in ~/.claude/claude-config.json, else ~/files), ASSISTANT_LOG (launches.tsv), ASSISTANT_HOME (the pet's `cd ~`), ASSISTANT_PRETRUST=0.
 """
 import datetime
 import json
@@ -38,7 +38,24 @@ import jobs as ra_jobs  # noqa: E402  (list/cancel on RUN_AGENT_HOME)
 
 HOME = os.path.expanduser("~")
 PET_HOME = os.environ.get("ASSISTANT_HOME") or HOME
-FILES = os.environ.get("ASSISTANT_FILES") or os.path.join(HOME, "files")
+
+
+def _files_root() -> str:
+    """the projects root: $ASSISTANT_FILES, else `projects` in ~/.claude/claude-config.json (written by install.sh),
+    else ~/files"""
+    if os.environ.get("ASSISTANT_FILES"):
+        return os.environ["ASSISTANT_FILES"]
+    try:
+        with open(os.path.join(HOME, ".claude", "claude-config.json"), encoding="utf-8") as f:
+            p = json.load(f).get("projects")
+        if isinstance(p, str) and p.strip() and os.path.isdir(os.path.expanduser(p.strip())):
+            return os.path.expanduser(p.strip())
+    except (OSError, ValueError, AttributeError):
+        pass
+    return os.path.join(HOME, "files")
+
+
+FILES = _files_root()
 CLAUDE_JSON = (os.environ.get("ASSISTANT_CLAUDE_JSON")
                or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or HOME, ".claude.json"))
 LOG_TSV = os.environ.get("ASSISTANT_LOG") or os.path.join(HOME, ".cache", "assistant-agent", "launches.tsv")
@@ -1278,8 +1295,8 @@ class ProjectsResult(BaseModel):
 
 @mcp.tool(name="assistant_projects", annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                                                                  openWorldHint=False, idempotentHint=True))
-def assistant_projects(response_format: Literal["concise", "detailed"] = Field(default="concise", description="concise: only repos with a plans/ folder or an open pane; detailed: every git repo under ~/files")) -> ProjectsResult:
-    """Every git repo under ~/files with its plan title, worker criteria (met/unmet from plans/WORKER_NOTES.md),
+def assistant_projects(response_format: Literal["concise", "detailed"] = Field(default="concise", description="concise: only repos with a plans/ folder or an open pane; detailed: every git repo under the projects root")) -> ProjectsResult:
+    """Every git repo under the projects root ($ASSISTANT_FILES, else `projects` in ~/.claude/claude-config.json, else ~/files) with its plan title, worker criteria (met/unmet from plans/WORKER_NOTES.md),
     EVAL.md verdict, stage and the panes whose cwd is that repo. Call it with assistant_panes on every 'status'.
     `stage`: no-plan (nothing in plans/), planned (PLAN.md newest: ready for a worker), worked (WORKER_NOTES newer:
     ready for the evaluator), evaluated (EVAL.md newest: fix or replan). `step`, `next_agent`, `waits_on`, `sent_back`,
