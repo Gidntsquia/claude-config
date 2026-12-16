@@ -171,7 +171,13 @@ MOVED_FROM = {
     "worker-building": ["replay/video-editor-replay", "replay/claude-config-replay"],
     "evaluator-building": ["replay/deadlock-r14-replay", "replay/worker-building-evalreplay"],
     # Planning folders for a claude-config change (plans only; the code lands in claude-config).
-    "claude-config": ["config-updater"],
+    "claude-config": ["config-updater",
+                      # Test apps for the unattended (autopilot) workflow, and their autopilot worktrees.
+                      "mcps-assignment-creator", "mcps-assignment-creator-2", "mcps-assignment-creator-3",
+                      str(Path.home() / ".claude" / "autopilot-wt" / "mcps-assignment-creator"),
+                      str(Path.home() / ".claude" / "autopilot-wt" / "wordstat")],
+    # The helper's GitHub wiki checkout.
+    "deadlock-street-brawl-helper": ["dsbh-wiki"],
     # token-user's unattended review pipeline: digest.py, study.py and groups.py run each step
     # in a mkdtemp folder (digest-*, grade-*, kinds-*).
     "token-user": [f"{TMP_DIR}/digest", f"{TMP_DIR}/grade", f"{TMP_DIR}/kinds"],
