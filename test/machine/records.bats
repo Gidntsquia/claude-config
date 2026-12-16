@@ -92,3 +92,17 @@ status_line_of() {
   assert_line "records: TESTING.md has 81 lines, at most 80: it is the one page about the tests"
   assert_line "FAILED records: TESTING.md has 81 lines, at most 80: it is the one page about the tests"
 }
+
+@test "bin/release/trust-report all: runs every tier, records this system's result and rewrites the README status line" {
+  case "$(uname -s)" in Darwin|MINGW*|MSYS*) ;; Linux) grep -qx 'ID=ubuntu' /etc/os-release || skip "status line names Ubuntu only" ;; esac
+  printf '<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"
+  printf '# title\n\n[Last full run: never](TESTING.md)\n\nrest\n' >"$R/README.md"
+  TOOL=bin/release/trust-report suite all
+  assert_success
+  assert_line "PASS 1 tests"
+  run cat "$R/README.md"
+  assert_a_line_matches '^\[Last full run: 20[0-9-]+, .*all 1 tests passed.*\]\(TESTING\.md\)$'
+  assert_line "rest"
+  refute_output --partial "never"
+  assert_a_line_matches '^# title$'
+}

@@ -29,6 +29,7 @@ list() {
 }
 
 # A clean environment, so the inner bats does not read the outer run's BATS_* variables.
+# In CI the inner run uses bats too (TEST_ENGINE=bats), as the outer one does; a case sets TEST_ENGINE= to get the default.
 # suite [NAME=value ... --] [test/run arguments]
 # tool <faults|repeat|trust-report> [NAME=value ... --] [arguments]: the same for a release tool
 suite() {
@@ -40,7 +41,7 @@ suite() {
   # git and python3 are outside /usr/bin on Windows Git Bash (and python3 on some Macs)
   local t d tools=""
   for t in git python3; do d="$(command -v "$t")" && tools="$tools:$(dirname "$d")"; done
-  run env -i PATH="$(dirname "$bats"):/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
+  run env -i PATH="$(dirname "$bats"):/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} ${CI:+TEST_ENGINE=bats} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
 }
 tool() { local TOOL="bin/release/$1"; shift; suite "$@"; }
 
@@ -82,3 +83,7 @@ fault() {
   g diff -- "$f" >"$R/test/faults/x/$1.patch"
   g checkout -q -- "$f"
 }
+
+# The verdicts of test/fixtures/test-engine/cases.bats, in order, as bats gives them (test/machine/test-engine.bats).
+ENGINE_CASES="ok not ok ok ok not ok not ok ok ok not ok not ok not ok ok ok ok "
+verdicts() { printf '%s\n' "$1" | grep -E '^(not )?ok ' | sed -E 's/ in [0-9]+ms//'; }

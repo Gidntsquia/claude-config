@@ -123,3 +123,18 @@ run_step() {
   assert_equal "$(g status --porcelain)$(g rev-parse HEAD)" "$before"
   assert_file_not_exist "$R/test/results/faults.txt"
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run machine: pytest runs while the bats files do, and its result is printed after them" {
+  mkdir -p "$R/skills/s/tests" "$BATS_TEST_TMPDIR/py/pytest" "$R/test/machine"
+  printf '# feature:%s\ndef test_one():\n    pass\n' x >"$R/skills/s/tests/test_s.py"
+  : >"$BATS_TEST_TMPDIR/py/pytest/__init__.py"
+  printf 'import os\nopen(os.environ["MARK"], "w").close()\nprint("1 passed in 0.01s")\n' >"$BATS_TEST_TMPDIR/py/pytest/__main__.py"
+  # the bats test passes only once pytest has started
+  put a.bats "python3 -c 'import os, threading, time; end = time.time() + 20; [threading.Event().wait(0.1) for _ in iter(lambda: os.path.exists(os.environ[\"MARK\"]) or time.time() > end, True)]; assert os.path.exists(os.environ[\"MARK\"])'"
+  mv "$R/test/quick/a.bats" "$R/test/machine/a.bats"
+  suite PYTHONPATH="$BATS_TEST_TMPDIR/py" MARK="$BATS_TEST_TMPDIR/mark" -- machine --release
+  assert_success
+  assert_equal "$(last_line)" "PASS 2 tests"
+  assert_equal "$(printf '%s\n' "$output" | grep -n -e '^ok 1 case' -e '^== pytest' | sed 's/^[0-9]*://' | tr '\n' ',')" "ok 1 case,== pytest,"
+}

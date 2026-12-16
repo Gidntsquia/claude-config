@@ -482,3 +482,21 @@ What was tried and gave nothing: fewer process starts per finished file (28 fewe
 the Windows folders (0.8 s of 24 one at a time, none 4 at a time), 3, 6 or 8 files at once. What the seconds are:
 bats takes 0.2 s to start a file and 63 ms a test with an empty body, and a stand-in session is a python start
 (45 ms; a judge-loop `check` starts 8). Four files at once finish in their sum divided by about 2.4.
+
+## 2026-12-16, later: one file at a time
+
+The user's rule: a run on every core takes the whole machine, so a run is one file at a time and has to be fast
+that way. `TEST_JOBS` now defaults to 1. Measured one file at a time on this machine:
+
+| What | bats | `test/lib/fastbats` |
+|---|---|---|
+| A file of 40 empty tests | 1.9 s | 0.35 s |
+| The whole quick tier (35 files, 261 tests, same verdicts) | 60.6 s | 33.9 s |
+| A change touching three features (17 files) | 25 s | 10.2 to 10.6 s |
+| The same after the cuts below | | 8.4 to 9.1 s, four runs |
+
+The cuts after fastbats: the runner waits 0.01 s, not 0.05, for a file that has just started (an inner run in the
+runner's own tests went from 0.33 s to 0.11 s with both); fastbats makes every test's folder in one `mkdir`;
+`temp_home` reads `OSTYPE` instead of starting `uname`; and two quick tests that ran the machine tier (pytest beside
+bats, `trust-report all`; 0.75 s) moved to `test/machine/`. What is left is the tests' own commands: no test of the
+change run takes over 0.4 s, and the runner with fastbats takes under 1 s of the 8.5.

@@ -71,20 +71,6 @@ status_line_of() {
   assert_output "Last full run: 2026-01-02, macOS 27.0: all 9 tests passed (3 skipped); Ubuntu 24.04: 2 of 9 tests failed on 2026-01-01; Windows: not run"
 }
 
-@test "bin/release/trust-report all: runs every tier, records this system's result and rewrites the README status line" {
-  case "$(uname -s)" in Darwin|MINGW*|MSYS*) ;; Linux) grep -qx 'ID=ubuntu' /etc/os-release || skip "status line names Ubuntu only" ;; esac
-  printf '<!-- trust-report:start -->\n<!-- trust-report:end -->\n' >"$R/TESTING.md"
-  printf '# title\n\n[Last full run: never](TESTING.md)\n\nrest\n' >"$R/README.md"
-  TOOL=bin/release/trust-report suite all
-  assert_success
-  assert_line "PASS 1 tests"
-  run cat "$R/README.md"
-  assert_a_line_matches '^\[Last full run: 20[0-9-]+, .*all 1 tests passed.*\]\(TESTING\.md\)$'
-  assert_line "rest"
-  refute_output --partial "never"
-  assert_a_line_matches '^# title$'
-}
-
 @test "bin/release/trust-report: any argument but all is refused" {
   TOOL=bin/release/trust-report suite quick
   assert_failure 2

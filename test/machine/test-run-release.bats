@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Moved here from test/quick/test-run-release.bats: over 5 s there (docs/test-speed.md lists each test).
 # What keeps the suite fast: the long commands run only with --release (or in CI), a quick test or file over its
-# time limit fails the run, and the files run one per core.
+# time limit fails the run, and the files run one at a time.
 # Each case runs a copy in a scratch repo that holds only the test files the case writes, so nothing here runs the
 # real suite. The planted bad lines are built from pieces: the lint reads this file too.
 
@@ -57,15 +57,12 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: runs as many files at a time as the machine has cores, unless TEST_JOBS says otherwise" {
+@test "test/run: runs one file at a time, so a run leaves the other cores free, unless TEST_JOBS says otherwise" {
   put a.bats true
   put b.bats true
-  local cores
-  cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
-  case "$cores" in ''|*[!0-9]*) cores="$(python3 -c 'import os; print(os.cpu_count() or 4)')" ;; esac
   suite
   assert_success
-  assert_line "== quick (2 files, $cores at a time)"
+  assert_line "== quick (2 files, 1 at a time)"
   suite TEST_JOBS=3 --
   assert_line "== quick (2 files, 3 at a time)"
 }

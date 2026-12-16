@@ -48,7 +48,7 @@ Written by `bin/release/trust-report` from the tags and `test/results/`. Measure
 <!-- trust-report:end -->
 ## Run the tests
 ```
-test/run                     # A change run, under 10 s: the core files (`# core`) and the quick files of the features the change touched
+test/run                     # A change run, under 10 s, one file at a time (TEST_JOBS=<n> for more) and without bats (test/lib/fastbats; TEST_ENGINE=bats for bats): the core files (`# core`) and the quick files of the features the change touched
 test/run all --release       # Quick, machine (real tools) and docker. For a release only
 test/run all                 # Prints "release-only: add --release", exit 2. So do machine, docker, bin/release/faults and bin/release/repeat
 test/run --only <feature>    # One feature's tests, quick and machine. The ids are the first column of test/features.txt
