@@ -9,7 +9,8 @@ color: green
 ---
 Build what `plans/PLAN.md` specifies. How is your call; the spec says what. Its `## Amendments`
 section, if present, is part of the spec and wins over the text it replaces. If `plans/EVAL.md`
-exists, fix what it lists first. Your turn ends
+exists, fix what it lists first. Items under its "Worth a look" heading are optional: fix one when it
+is quick and safe, else leave it. Your turn ends
 only when every acceptance criterion is met, or is blocked and carries the command you tried and
 the error it gave.
 

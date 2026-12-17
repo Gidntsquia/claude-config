@@ -40,6 +40,9 @@ print("#%02x%02x%02x" % tuple(prev[x * bpp:x * bpp + 3]))
 PY
 }
 
+# pane_says <session> <text>: the tmux pane shows that text.
+pane_says() { tmux capture-pane -p -t "$1" | grep -qF -- "$2"; }
+
 # bats test_tags=feature:phone-pictures
 @test "an EVAL.md written as screens becomes one phone picture per screen, each opening with its banner and none taller than a phone screen" {
   {
@@ -82,8 +85,8 @@ PY
   assert_success
   grep -Eqx "png $W/ph/t.png 780x[0-9]+" <<<"$output" || fail "no 780 wide picture: $output"
   assert_equal "$(pixel "$W/ph/t.png" 40 6)" "#1f3a5f"
-  tmux new-session -d -s "$s" -x 50 -y 12 "printf 'card pane\n'; sleep 30"
-  sleep 0.5
+  tmux new-session -d -s "$s" -x 50 -y 12 "printf 'card pane\n'; cat"
+  wait_until 5 pane_says "$s" 'card pane'
   run "$REPO/local-tools/common/phone-shot.sh" "$W/ph/term" card "Eval 2026-12-17" "The pane" "The pane printed its line." tmux "$s"
   tmux kill-session -t "$s" 2>/dev/null || true
   assert_success

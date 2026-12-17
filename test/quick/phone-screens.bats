@@ -193,3 +193,19 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot
   [ "$status" -eq 2 ] || fail "exit $status"; assert_output "phone-shot.sh: unknown card content 'gif' (png|html|md|tmux)"
   [ ! -e "$W/ph/bad.html" ] || fail "a page was made"
 }
+
+# bats test_tags=feature:phone-pictures
+@test "a set page holds the named pictures in order under a title no other window has, and a missing picture is refused" {
+  local w="$BATS_TEST_TMPDIR" page title
+  mkdir -p "$w/ph"; : > "$w/ph/01-a.png"; : > "$w/ph/02-b.png"
+  run "$REPO/local-tools/common/phone-shot.sh" "$w/ph/set" set "Eval 2026-12-17" "$w/ph/01-a.png" "$w/ph/02-b.png"
+  assert_success
+  grep -Eqx "page: $w/ph/set\.html\|Eval 2026-12-17 cs-[a-z0-9]{6}" <<<"$output" || fail "no page line: $output"
+  page="${output#page: }"; title="${page#*|}"
+  grep -qF "<title>$title</title>" "$w/ph/set.html"
+  # in order, and by a path relative to the page: a browser on another system cannot follow this one's absolute paths
+  grep -q 'src="01-a.png".*src="02-b.png"' "$w/ph/set.html"
+  run "$REPO/local-tools/common/phone-shot.sh" "$w/ph/set" set "Eval" "$w/ph/none.png"
+  assert_failure 1
+  assert_output "not a set: no picture file $w/ph/none.png"
+}

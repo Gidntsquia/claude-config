@@ -10,8 +10,8 @@ its own relaunch.
 
 claude --agent planner     # "I want X." Answers a few questions.      → plans/PLAN.md (a spec)
 claude --agent worker      # builds the spec; does what you tell it     → plans/WORKER_NOTES.md
-claude --agent evaluator "."      # runs checks once, shows you the app, asks  → plans/EVAL.md
-claude --agent evaluator "phone"  # same, but on your phone: each item comes as a picture in the chat
+claude --agent evaluator "."      # runs checks once, shows cards, asks what next → plans/EVAL.md
+claude --agent evaluator "phone"  # same, but on your phone: each card comes as a picture in the chat
 claude --agent worker      # fixes what EVAL.md lists                   (repeat)
 claude --agent planner     # only when EVAL.md says replan (big changes)
 
@@ -84,8 +84,8 @@ claude --agent report-checker  # Second set of eyes: answers the question cold f
 - PLAN.md is a spec in the style of ~/files/token-experiment/SPEC.md: ask, what to build,
   verified facts, requirements, constraints, acceptance criteria. No implementation.
 - The worker decides how to build it. Your messages to it outrank the plan.
-- The evaluator is interactive: it launches the app and asks you whether it works. Your
-  answer is the verdict. It never edits code.
+- The evaluator is interactive: it shows cards of what was built, then asks what happens
+  next. Your answer is the verdict. On "ship" it commits and pushes. It never edits code.
 - Small changes you ask the evaluator for (a colour, a label, a bug) go into PLAN.md under
   `## Amendments` and straight to the worker. Big ones (redesign, new feature) get verdict
   replan with your words recorded and nothing else; the planner does that planning once.

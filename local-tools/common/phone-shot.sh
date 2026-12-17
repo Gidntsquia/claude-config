@@ -14,6 +14,10 @@
 #                                                       created; none = the Answer alone). Content too tall for one phone
 #                                                       screen goes on in further cards with the same banner. K/N = this
 #                                                       card's place in a set, shown in the banner. `not a card: <why>`, exit 1.
+#   phone-shot.sh <out-base> set <label> <png>...       no picture: writes <out-base>.html, one page holding those pictures in
+#                                                       order at phone width, for a desk window; prints
+#                                                       `page: <html path>|<title>` (title = <label> cs-<6 random characters>,
+#                                                       the page's <title>, so one window matches it). `not a set: <why>`, exit 1.
 #   phone-shot.sh <out-base> text <file> [A-B]          plain text / log / source with line numbers (optional line range)
 #   phone-shot.sh <out-base> tmux <session> [--no-ansi] a tmux pane you created: capture-pane -e, ANSI colours kept
 # Output: <out-base>.png, as tall as the content (or <out-base>-pN.png parts, each at most one phone screen, 780x1688,
@@ -25,9 +29,27 @@
 # parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
-[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,21p "$0"; exit 2; }
+[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,25p "$0"; exit 2; }
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 mkdir -p "$(dirname "$base")"
+if [ "$kind" = set ]; then
+  shift 3
+  [ $# -gt 0 ] || { echo "not a set: no pictures named"; exit 1; }
+  for f in "$@"; do [ -f "$f" ] || { echo "not a set: no picture file $f"; exit 1; }; done
+  title="$src cs-$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6)))')"
+  python3 - "$base.html" "$title" "$@" <<'PY'
+import html, os, sys
+out, title, pics = sys.argv[1], sys.argv[2], sys.argv[3:]
+# 390 px wide: the width the pictures were drawn for, so text on them is the size it has on a phone; paths relative to
+# the page, because a browser on another system (Windows Firefox under WSL) cannot follow this system's absolute paths
+imgs = "".join('<img src="%s" alt="card %d of %d">' % (html.escape(os.path.relpath(p, os.path.dirname(os.path.abspath(out))), quote=True), i, len(pics)) for i, p in enumerate(pics, 1))
+open(out, "w", encoding="utf-8").write(
+    '<!doctype html><meta charset="utf-8"><title>%s</title><style>body{margin:0;background:#888}'
+    'img{display:block;width:390px;margin:12px auto;box-shadow:0 0 6px #333}</style>%s\n' % (html.escape(title), imgs))
+PY
+  echo "page: $(cd "$(dirname "$base")" && pwd)/$(basename "$base").html|$title"
+  exit 0
+fi
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 esc() { python3 -c 'import html,sys; sys.stdout.write(html.escape(sys.stdin.read()))'; }
 wrap() {  # wrap <title> <body-html-file> -> $tmp/page.html
@@ -131,7 +153,7 @@ if open_: out.append("</span>")
 sys.stdout.write('<pre class="term">' + "".join(out).rstrip("\n") + "</pre>")
 PY
     wrap "tmux $src" "$tmp/body.html"; url="file://$tmp/page.html" ;;
-  *) echo "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|card|text|tmux)"; exit 2 ;;
+  *) echo "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|card|set|text|tmux)"; exit 2 ;;
   esac
 }
 if [ "$kind" = card ]; then

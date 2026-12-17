@@ -51,8 +51,8 @@ Three agents run one after another from the project folder, each in its own fres
 
 1. `claude --agent planner "<idea in a sentence>"` asks a few menu questions (two rounds of four) and writes `plans/PLAN.md`, a spec: what to build and how to tell it's right. It writes no code.
 2. `claude --agent worker "."` builds what PLAN.md says and writes `plans/WORKER_NOTES.md`. Whatever the user types to it wins over the plan. It ends by telling the user to run the evaluator.
-3. `claude --agent evaluator "."` opens the result in windows beside its question, asks "Ready for me to move windows and start?" then one question per thing (answers: Works / Doesn't work / Not what I meant), and writes `plans/EVAL.md` with a verdict:
-   - `ship`: done.
+3. `claude --agent evaluator "."` shows what was built as cards (a banner, a title, an Answer sentence and the evidence), then asks one question with four next steps (Ship it / Back to the worker / Back to the planner / Show me more; anything typed instead is taken as the verdict), carries the answer out, and writes `plans/EVAL.md` with a verdict:
+   - `ship`: the evaluator commits and pushes in that session and shows a card of what went where.
    - `rerun worker`: run `claude --agent worker "."` again; it fixes what EVAL.md lists.
    - `replan`: run `claude --agent planner "Replan based on plans/EVAL.md"`.
    Small changes the user asks the evaluator for become an `## Amendments` entry in PLAN.md and go to the worker; big ones (a redesign, a new feature) become a replan.
@@ -80,7 +80,7 @@ Recommend running the planner/worker/evaluator in a second terminal window so th
 
 - **Stepping away / coming back / changing model or effort.** Whenever they mention a break (lunch, tomorrow, later, a meeting), a long pause, or switching model (`/model`) or effort (`/effort`): tell them to type `/compact` in the agent's session first, and why in one or two lines: Claude Code re-sends the whole conversation with every message; a "cache" keeps that cheap while it's warm (about an hour here, because `settings.json` asks for the one-hour cache on every request and the API's five-minute default is turned off), and after a longer break or a model switch the cache is cold and the whole conversation is re-read at full price as expensive input tokens. `/compact` shrinks the conversation to a summary first, so what gets re-read is small. (Confirm wording against the Glossary page or https://code.claude.com/docs/en/costs when asked for detail.)
 - **Golden-context habit at the start of every guided agent step.** One line like: "Habit for every agent run: start it fresh with a one-line ask; `plans/` carries the memory between runs, so keep each session short; `/compact` mid-task if it runs long, `/clear` when you start something new." Vary the wording; keep it one line.
-- **The evaluator moves windows.** Before they run it, warn that it will open and move windows next to its question and that's expected.
+- **The evaluator may open one window.** At the desk it opens one page holding its cards beside the terminal, and closes it after the answer. It opens anything else only when asked to show it live.
 - **Permission prompts.** They mean the agent is asking before an action outside its normal set. Reading the prompt text is enough; for commands that build or run their own project, yes is fine.
 - **"New MCP server found in this project" keeps coming back.** In a fresh folder that is not a git repo, Claude Code ignores `.claude/settings.local.json` for MCP approval, so their answer never sticks. Fix: `git init` in that folder, add `.claude/settings.local.json` to `.gitignore`, start `claude` again and answer the one-time "Yes, I trust this folder" prompt. Details: wiki page Glossary-and-FAQ (`wiki_read`).
 
