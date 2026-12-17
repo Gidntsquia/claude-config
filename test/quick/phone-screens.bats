@@ -130,3 +130,66 @@ shoot() { (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$1" scre
   python3 "$W/cap/md2screens.py" "$W/plans/EVAL.md" > "$W/page.html"
   ! grep -q $'\r' "$W/page.html" || fail "the page has CR line ends"
 }
+
+# png <file> <width> <height>: a white picture of that size
+png() {
+  python3 - "$@" <<'PY'
+import struct, sys, zlib
+path, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h)
+open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
+PY
+}
+
+# card <name> <args...>: the page phone-shot.sh hands its picture taker for one card, kept as $W/ph/<name>.html
+card() { local n="$1"; shift; (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$n" card "$@"); }
+
+# bats test_tags=feature:phone-pictures,standin:phone-bidi
+@test "a card is a screen in the same look: banner with its place in the set, title, Answer, then the picture; a tall picture goes on in cards with the same banner" {
+  png "$W/shot.png" 780 600
+  run card one "Eval 2026-12-17" "The settings page" "The page shows its heading." png "$W/shot.png" 2/5
+  assert_success
+  run cat "$W/ph/one.html"
+  [ "$(grep -o '<section data-part' <<<"$output" | wc -l)" -eq 1 ] || fail "not one card: $output"
+  assert_output --partial '<div class="bar">Eval 2026-12-17 - 2 of 5</div><h1>The settings page</h1><p class="ans"><b>Answer:</b> The page shows its heading.</p><div class="win" style="height:300px">'
+  assert_output --partial "shot.png\" style=\"width:390px;height:300px\">"
+  # no picture: the Answer alone, numbered within the call
+  run card none "Eval 2026-12-17" "The chart" "The chart could not be drawn, because the page gave an error."
+  assert_success
+  run cat "$W/ph/none.html"
+  assert_output --partial '<div class="bar">Eval 2026-12-17 - 1 of 1</div><h1>The chart</h1><p class="ans"><b>Answer:</b> The chart could not be drawn, because the page gave an error.</p></section>'
+  # a picture a little taller than the room is drawn smaller, whole; a much taller one is cut into cards of one banner
+  png "$W/some.png" 780 1500
+  run card some "Eval" "A page" "It is whole." png "$W/some.png"
+  assert_success
+  [ "$(grep -o '<section data-part' "$W/ph/some.html" | wc -l)" -eq 1 ] || fail "a 750 px tall picture was cut"
+  png "$W/tall.png" 780 4000
+  run card tall "Eval" "A long page" "It goes on." png "$W/tall.png" 3/4
+  assert_success
+  run cat "$W/ph/tall.html"
+  local n; n=$(( $(grep -o '<section data-part' <<<"$output" | wc -l) ))
+  [ "$n" -ge 3 ] || fail "a 2000 px tall picture fits on $n cards"
+  [ "$(grep -o '<div class="bar">Eval - 3 of 4</div>' <<<"$output" | wc -l)" -eq "$n" ] || fail "a card lost the banner"
+  assert_output --partial '<h1>A long page (2)</h1><p class="ans"><b>Answer:</b> It goes on.</p>'
+  # every window is at most the room under the Answer: no card is taller than a phone screen
+  local h; for h in $(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://'); do
+    python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) <= 700 else 1)" "$h" || fail "a window $h px tall"
+  done
+}
+
+# bats test_tags=feature:phone-pictures,standin:phone-bidi
+@test "a card that cannot be drawn gets no picture and one line saying why" {
+  local -a want
+  run card bad "Eval" "T" "not a sentence"
+  assert_failure; assert_output 'not a card: the Answer is not one full sentence: "not a sentence"'
+  run card bad "Eval" "T" "It works." png "$W/none.png"
+  assert_failure; assert_output "not a card: no picture file $W/none.png"
+  run card bad "Eval" "T" "It works." 9/5
+  assert_failure; assert_output 'not a card: the place in the set is "9/5", not K/N as in 2/5'
+  run card bad "Eval" "Check c2" "It works."
+  assert_failure; assert_output 'not a card: the card shows c2, an id the reader cannot know'
+  run card bad "Eval" "T" "It works." gif "$W/x"
+  [ "$status" -eq 2 ] || fail "exit $status"; assert_output "phone-shot.sh: unknown card content 'gif' (png|html|md|tmux)"
+  [ ! -e "$W/ph/bad.html" ] || fail "a page was made"
+}
