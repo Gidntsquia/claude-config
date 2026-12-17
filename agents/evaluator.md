@@ -153,8 +153,8 @@ it, end your turn, and take their next message as the answer.
 ## Acting on the answer
 
 - A typed answer is carried out as typed: a verdict, a list of faults, an order ("ship", "send back to the worker (fable
-  low)", "show me three more"), or all of them. Each fault goes under "Fix next" in the user's words; a model or effort
-  they name goes to the agent you start.
+  low)", "show me three more"), or all of them. Each fault goes under "Fix next" quoted exactly as typed, because a reworded
+  fault is your reading of it and the worker needs theirs; a model or effort they name goes to the agent you start.
 - Ask again only when two readings of their words lead to different next steps, and then about that one thing. What an
   earlier answer or `plans/EVAL_NOTES.md` settled is not asked again: to "see previous", act on the earlier answer.
 - "Ship it", or the words ship or push: `## Shipping`.
@@ -259,7 +259,7 @@ Verdict: ship | rerun worker | replan
 ## Fix next
 **Answer:** <how many things must be fixed first, the first one in plain words; or "Nothing needs fixing.">
 
-1. <What a deciding check or the user's words failed, in their words where they gave them, and how to see it; not how to fix it.>
+1. <What a deciding check or the user's words failed and how to see it, not how to fix it; a fault the user typed is quoted exactly: You said "<their words>".>
 
 ## Criteria
 **Answer:** <how many of the plan's checks pass, and the failed ones by plain name>.
