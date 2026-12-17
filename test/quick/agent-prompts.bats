@@ -334,7 +334,7 @@ print(c.claude_program(windows=False, path=j("npm")))
 print(os.path.basename(c.claude_program(windows=True, path=j("empty", "npm", "native"))[0]))
 print(os.path.basename(c.claude_program(windows=True, path=j("native", "npm"))[0]))
 bare = c.claude_program(windows=True, path=j("empty", "sh", "native"))
-print(os.path.basename(bare[0]).replace(".exe", "").lower(), bare[1:3], os.path.isfile(bare[3]), os.path.basename(os.path.dirname(bare[3])))
+print(os.path.basename(bare[0]).lower().replace(".exe", ""), bare[1:3], os.path.isfile(bare[3]), os.path.basename(os.path.dirname(bare[3])))
 print(c.claude_program(windows=True, path=j("empty")))' "$REPO/planner-mcp/catalog.py" "$BATS_TEST_TMPDIR/path.txt"
   assert_success
   assert_equal "$(printf '%s\n' "$output" | tr -d '\r')" "['claude']

@@ -128,7 +128,7 @@ jobs:
         with:
           distribution: Ubuntu-24.04
           wsl-version: 2
-          additional-packages: tmux python3 git bats curl
+          additional-packages: tmux python3 git bats curl jq nodejs   # jq and node: on the ubuntu runner image already
 
       # wsl-bash starts as root (a second run of the action with wsl-shell-user left the wrapper as it was), so
       # each step hands its command to user `tester` through `as-tester`.
