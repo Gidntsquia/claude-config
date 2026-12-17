@@ -97,6 +97,8 @@ jobs:
         env:
           # One file at a time took over 20 min on macOS. macOS: 3 (its cores; more made run-agent waits time out).
           TEST_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+          # macOS: the `time:` lines, for the slowest tests (a wait that nearly runs out shows there first).
+          TEST_TIMING: ${{ runner.os == 'macOS' && '1' || '' }}
         run: test/run machine
 
   docker:
