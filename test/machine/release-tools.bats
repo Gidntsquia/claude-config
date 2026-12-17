@@ -60,7 +60,7 @@ run_step() {
 @test "weekly repeat job: passes at 300 passing runs on each system, fails when 300 failed the same way or a system is missing" {
   local i result os
   for result in "PASS 4 tests" "FAIL 1 of 4 [x]"; do
-    for os in ubuntu-latest macos-15-intel; do
+    for os in ubuntu-latest macos-latest; do
       mkdir -p "$R/shards/repeat-$os-0"
       i=0
       : >"$R/shards/repeat-$os-0/repeat.txt"
@@ -68,12 +68,12 @@ run_step() {
     done
     run_step "bin/release/repeat 300 (add up each system's shards)"
     assert_line "ubuntu-latest: agreed 300 of 300"
-    assert_line "macos-15-intel: agreed 300 of 300"
+    assert_line "macos-latest: agreed 300 of 300"
     case "$result" in PASS*) assert_success ;; *) assert_failure ;; esac
   done
   i=0
   while [ "$i" -lt 300 ]; do i=$((i + 1)); echo "run $i seed $i: PASS 4 tests"; done >"$R/shards/repeat-ubuntu-latest-0/repeat.txt"
-  rm -r "$R/shards/repeat-macos-15-intel-0"
+  rm -r "$R/shards/repeat-macos-latest-0"
   run_step "bin/release/repeat 300 (add up each system's shards)"
   assert_failure
   assert_line "ubuntu-latest: agreed 300 of 300"
