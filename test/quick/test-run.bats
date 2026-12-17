@@ -6,17 +6,28 @@
 load ../helpers/common
 load ../helpers/test-run
 
-# bats test_tags=feature:test-runner
-@test "test/run: an unknown tier, the old modes and any extra argument print the usage and exit 2" {
+# usage_for <arguments>...: test/run with each refuses with its usage line
+usage_for() {
   put a.bats true
   local args
-  for args in "bogus" "--faults" "--faults x" "--report" "all --report" "quick --repeat 2" "--agree f" "quick --seed 1" "--only" "--only x y" "quick machine"; do
+  for args in "$@"; do
     echo "case: $args"
     # shellcheck disable=SC2086
     suite $args
     assert_failure 2
     assert_output --partial "usage: test/run "
   done
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: an unknown tier and the old modes print the usage and exit 2" {
+  usage_for "bogus" "--faults" "--faults x" "--report" "all --report" "--agree f"
+}
+
+# The two halves were one test: its 11 starts of test/run took 11.1 s of 15 s on Windows (run 50100928546).
+# bats test_tags=feature:test-runner
+@test "test/run: any extra argument prints the usage and exits 2" {
+  usage_for "quick --repeat 2" "quick --seed 1" "--only" "--only x y" "quick machine"
 }
 
 # bats test_tags=feature:test-runner
