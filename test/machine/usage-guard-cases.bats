@@ -28,11 +28,30 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
 }
 
 # bats test_tags=feature:usage-guard
-@test "usage-guard: the cases of its own suite pass" {
+@test "usage-guard: the cases of its own suite pass, now and at 11:50 PM ET" {
   [ "$(uname -s)" = Linux ] || skip "hooks/usage-guard/test.sh needs bash 4 and GNU date: it runs on Linux"
   # The account's own home, as in a terminal: under any other HOME five of its "refuses inside a Claude session"
   # cases fail. The suite makes its own scratch folders.
   run env -i PATH="$PATH" HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases
+  assert_success
+  assert_a_line_matches '^[0-9]+ passed, 0 failed$'
+
+  # And at 11:50 PM ET. The suite once took "now" from the clock and added minutes: from 11:40 PM its resent
+  # commands fell on the next day, whose count is another file (70 of 300 weekly runs failed on it).
+  echo "case: at 11:50 PM ET"
+  # The stand-in clock is a zone: a scratch zone folder in which America/New_York is a fixed offset that makes this
+  # moment 11:50 PM. `date` (TZDIR), the guard's python (PYTHONTZPATH) and the status line (STATUSLINE_GUARD_TZ) read
+  # it, and file times stay true.
+  local z="$BATS_TEST_TMPDIR/zone" off sign=""
+  # the offset from UTC that makes now 11:50 PM of today's ET date (the status line names the day by its own rule)
+  off=$(( $(date -u -d "$(TZ=America/New_York date +%F) 23:50" +%s) - $(date +%s) ))
+  [ "$off" -ge 0 ] || { off=$((-off)); sign=-; }
+  mkdir -p "$z"
+  printf 'Zone America/New_York %s%d:%02d:%02d - EST\n' "$sign" $((off / 3600)) $((off % 3600 / 60)) $((off % 60)) > "$z/src"
+  zic -d "$z" "$z/src"
+  assert_equal "$(TZDIR="$z" TZ=America/New_York date +%H:%M)" "23:50"
+  assert_equal "$(PYTHONTZPATH="$z" python3 -c 'import datetime, zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York")).strftime("%H:%M"))')" "23:50"
+  run env -i PATH="$PATH" TZDIR="$z" PYTHONTZPATH="$z" STATUSLINE_GUARD_TZ=America/New_York HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases
   assert_success
   assert_a_line_matches '^[0-9]+ passed, 0 failed$'
 }
