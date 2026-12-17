@@ -121,8 +121,7 @@ jobs:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       CI: 'true'
       TEST_JOBS: '4'
-      AS: env HOME=/home/tester USER=tester LOGNAME=tester PATH=/home/tester/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0
-      WSLENV: SHA:REPO_URL:CI:TEST_JOBS:AS
+      WSLENV: SHA:REPO_URL:CI:TEST_JOBS
     steps:
       - uses: Vampire/setup-wsl@v7
         timeout-minutes: 10
@@ -132,39 +131,48 @@ jobs:
           additional-packages: tmux python3 git bats curl
 
       # wsl-bash starts as root (a second run of the action with wsl-shell-user left the wrapper as it was), so
-      # each step hands its command to user `tester` through AS.
+      # each step hands its command to user `tester` through `as-tester`.
       - name: A user that is not root
         shell: wsl-bash {0}
         run: |
           useradd -m -s /bin/bash tester
-          runuser -u tester -- $AS bash -c '[ "$(id -un)" = tester ] && [ "$HOME" = /home/tester ]'
+          cat > /usr/local/bin/as-tester <<'SH'
+          #!/bin/bash
+          # as-tester '<commands>': bash -euc as user tester, with that user's home and PATH; other variables pass
+          h="$(getent passwd tester | cut -d: -f6)"
+          exec runuser -u tester -- env HOME="$h" USER=tester LOGNAME=tester \
+            PATH="$h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0" \
+            bash -euc "$1"
+          SH
+          chmod +x /usr/local/bin/as-tester
+          as-tester '[ "$(id -un)" = tester ] && [ -d "$HOME" ] && [ "$HOME" != /root ] && [ -w "$HOME" ]'
 
       - name: Clone the commit into the WSL home
         shell: wsl-bash {0}
         run: |
           # every tag and commit: the oldtag scenarios install from older ones
-          runuser -u tester -- $AS bash -euc 'cd ~ && git clone --recurse-submodules "$REPO_URL" claude-config && cd claude-config &&
+          as-tester 'cd ~ && git clone --recurse-submodules "$REPO_URL" claude-config && cd claude-config &&
             git fetch origin "$SHA" && git checkout --detach "$SHA" && git submodule update --init --recursive'
 
       - name: Install uv and Claude Code
         shell: wsl-bash {0}
         run: |
-          runuser -u tester -- $AS bash -euc 'cd ~ && curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://claude.ai/install.sh | bash'
+          as-tester 'cd ~ && curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://claude.ai/install.sh | bash'
 
       - name: test/run quick
         shell: wsl-bash {0}
-        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run quick'
+        run: as-tester 'cd ~/claude-config && test/run quick'
 
       - name: test/run machine
         if: ${{ !cancelled() }}
         timeout-minutes: 20
         shell: wsl-bash {0}
-        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run machine'
+        run: as-tester 'cd ~/claude-config && test/run machine'
 
       - name: test/run wsl --release
         if: ${{ !cancelled() }}
         shell: wsl-bash {0}
-        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run wsl --release'
+        run: as-tester 'cd ~/claude-config && test/run wsl --release'
 
   # Weekly (and on demand): the quick tier 300 times on Ubuntu and 300 times on macOS with the file order shuffled,
   # 30 runs on each of 10 runners per system (one runner would pass GitHub's 6 h limit). `repeat` then adds each
