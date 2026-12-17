@@ -74,3 +74,27 @@ c() { echo "case: ${*:3}"; ra_check "$@"; }
   run ra --resolve "$TILDE_DIR_MISSING"
   assert_output "$TEST_HOME/no-such-run-agent-dir-$$	missing"
 }
+
+# A reader that sees `failed` in jobs.log (--jobs, a test, a person) looks for done/<id>.json next: when finish()
+# logged first, the job was still pending for a moment (1 of 300 weekly runs).
+@test "a finished run's done file is written, and its job file gone, before its line is in jobs.log" {
+  mkdir -p "$RUN_AGENT_HOME/jobs" "$RUN_AGENT_HOME/done"
+  printf '{"id": 7, "shown": "claude --agent worker"}\n' > "$RUN_AGENT_HOME/jobs/7.json"
+  run python3 -c '
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import jobs
+write = jobs.log
+def log(jid, outcome, note=""):
+    # the moment the line appears: what a reader of the log would find
+    done = os.path.join(jobs.DONE, "%s.json" % jid)
+    print("done file:", json.load(open(done))["outcome"] if os.path.exists(done) else "missing")
+    print("job file:", "still there" if os.path.exists(jobs.path(jid)) else "gone")
+    return write(jid, outcome, note)
+jobs.log = log
+print(jobs.finish(7, "failed: claude did not start", "claude: no such model zork").split("  ", 1)[1])' "$RA_SRC"
+  assert_success
+  assert_line "done file: failed: claude did not start"
+  assert_line "job file: gone"
+  assert_line "#7  failed: claude did not start  claude --agent worker  (claude: no such model zork)"
+}

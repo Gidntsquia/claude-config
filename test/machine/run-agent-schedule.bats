@@ -43,6 +43,7 @@ sched_id() { grep -o '^scheduled #[0-9]*' <<<"$1" | tr -dc 0-9; }
 # reset (run_at + 18000); the runner must not ask, wait or skip.
 window_run_fires_at_its_time() {  # <seconds from run_at to "until">
   local u="$1" R fired
+  rm -f "$T/sched.out"   # the second case must wait for its own id, not read the first case's
   R=$(( $(date +%s) + 7 )); usage_at "$R"
   keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $(( R + u )) -- --model fable > '$T/sched.out' 2>&1"
   ra_id "$T/sched.out"
