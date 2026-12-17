@@ -100,3 +100,27 @@ print(a.FILES)' "$REPO/assistant/mcp/server.py"
   printf '{"projects": "%s"}\n' "$TEST_HOME/missing" > "$TEST_HOME/.claude/claude-config.json"
   run root; assert_success; assert_output "$TEST_HOME/files"
 }
+
+# bats test_tags=feature:assistant
+@test "assistant server: a folder written in Git Bash form on Windows is opened through cygpath" {
+  # Windows Python cannot open /c/... or /tmp/...; the path is read from a file, because Git Bash rewrites
+  # such a path when it is an argument. Off Windows a stand-in cygpath answers; on Windows the real one does.
+  local real="$TEST_HOME/real"
+  mkdir -p "$real"
+  printf '#!/bin/sh\n[ "$1" = -m ] && [ "$2" = /gitbash/files ] && echo "%s"\n' "$real" > "$TEST_HOME/bin/cygpath"
+  chmod +x "$TEST_HOME/bin/cygpath"
+  opens() {
+    printf '%s' "$1" > "$BATS_TEST_TMPDIR/path.txt"
+    PATH="$TEST_HOME/bin:$PATH" python3 -c '
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+p = m.native(open(sys.argv[2], encoding="utf-8").read(), windows=(sys.argv[3] == "windows"))
+print(p if sys.argv[4:] else os.path.isdir(p))' "$REPO/assistant/mcp/server.py" "$BATS_TEST_TMPDIR/path.txt" "${@:2}"
+  }
+  run opens "$real" windows; assert_success; assert_output True
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  run opens /gitbash/files windows; assert_success; assert_output True
+  run opens /gitbash/files windows show; assert_success; assert_output "$real"
+  # off Windows a path stays as written
+  run opens /gitbash/files linux show; assert_success; assert_output /gitbash/files
+}

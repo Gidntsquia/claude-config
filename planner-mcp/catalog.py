@@ -92,14 +92,37 @@ class NoCatalog(Exception):
 
 # ---- the catalog ------------------------------------------------------------------------------------------------
 
+def native(path, windows=os.name == "nt"):
+    """a path a Windows program can open: on Windows a `/c/...` or `/tmp/...` value (the form Git Bash writes) that is
+    no folder as it stands goes through `cygpath -m` when cygpath is on PATH; anything else comes back unchanged"""
+    if windows and path.startswith("/") and not os.path.isdir(path) and shutil.which("cygpath"):
+        try:
+            out = subprocess.run(["cygpath", "-m", path], capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        return out or path
+    return path
+
+
+class Root(type(Path())):
+    """the projects root as a path this program can open; `written` is the value as the config file holds it, which
+    is the form the picked paths are printed in (forward slashes, the same text the user or install.sh wrote)"""
+    written = ""
+
+    def shown(self, rel):
+        return self.written.rstrip("/\\") + "/" + str(rel).replace("\\", "/")
+
+
 def projects_root():
     try:
-        root = json.loads(CONFIG.read_text()).get("projects")
+        root = json.loads(CONFIG.read_text(encoding="utf-8")).get("projects")
     except (OSError, ValueError) as e:
         raise NoCatalog(f"the config file {CONFIG} could not be read ({e}).")
-    if not root or not Path(root).is_dir():
+    if not root or not isinstance(root, str) or not Path(native(root)).is_dir():
         raise NoCatalog(f"`projects` in {CONFIG} names no folder (it holds {root!r}).")
-    return Path(root)
+    out = Root(native(root))
+    out.written = root
+    return out
 
 
 def research_files(root):
@@ -337,7 +360,10 @@ def pick_text(request):
             continue
         paths = []
         for p in answer_paths(text):
-            p = p[len(str(root)) + 1:] if p.startswith(str(root) + "/") else p
+            for lead in (root.shown(""), str(root) + "/", str(root) + os.sep):
+                if p.startswith(lead):
+                    p = p[len(lead):]
+                    break
             if p in by_path and (root / p).is_file():   # a path the model made up, or a file gone since the build, is left out
                 paths.append(p)
         if paths:
@@ -346,7 +372,7 @@ def pick_text(request):
             reasons.append("an answer named no file of the catalog")
     if not lists:
         return False, NO_PICK + sentence(f"none of the {len(SEEDS)} picking calls answered; the first said: {reasons[0]}")
-    lines = [f"{root / p}\t{by_path[p]['note']}" for p in fuse(lists)[:PICKS]]
+    lines = [f"{root.shown(p)}\t{by_path[p]['note']}" for p in fuse(lists)[:PICKS]]
     lines.append(f"({len(rs)} catalog lines, {len(lists)} of {len(SEEDS)} calls answered, {time.monotonic() - t0:.1f} s)")
     return True, "\n".join(lines)
 

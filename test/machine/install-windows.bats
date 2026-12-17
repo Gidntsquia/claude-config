@@ -45,6 +45,12 @@ teardown_file() { install_teardown_file; }
 }
 
 # bats test_tags=feature:windows-install
+@test "windows: projects and repo are saved in claude-config.json as drive-letter paths, which Windows programs can open" {
+  passed "windows: projects and repo in claude-config.json start with a drive letter"
+  passed "windows: --check knows the clone by its drive-letter path"
+}
+
+# bats test_tags=feature:windows-install
 @test "windows: the whole scenario ran to its end with no failed check" {
   ran_clean
 }

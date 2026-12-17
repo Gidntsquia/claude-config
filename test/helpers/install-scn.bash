@@ -521,4 +521,14 @@ scn_windows() {
   expect "windows: it says it kept your agent" has "$out" "kept yours: $L/.claude/agents/planner.md"
   expect "windows: your own setting stays" python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["model"] != "my-model")' "$L/.claude/settings.json"
   expect "windows: the agents you did not have are installed beside yours" cmp -s "$L/.claude/agents/evaluator.md" "$K/agents/evaluator.md"
+  # the saved paths are read by Windows programs (python, node), which cannot resolve the form Git Bash gives a path.
+  # Off Windows a stand-in cygpath answers C:<path>; on the Windows runner the real one does.
+  local D="$H/drive"
+  mkdir -p "$D/bin"
+  if ! on_win_host; then printf '#!/bin/sh\n[ "$1" = -m ] && shift\nprintf "C:%%s\\n" "$1"\n' > "$D/bin/cygpath"; chmod +x "$D/bin/cygpath"; fi
+  out="$(cd "$K" && HOME="$D" PATH="$D/bin:$PATH" CLAUDE_CONFIG_INSTALL_OS=windows ./install.sh --projects "$H/files" --no-terminal --settings merge 2>&1)"; rc=$?; echo "$out" | sed 's/^/     /'
+  out="$("$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["projects"], d["repo"])' "$D/.claude/claude-config.json" 2>&1)"
+  expect "windows: projects and repo in claude-config.json start with a drive letter and a colon (exit $rc, got $out)" sh -c '[ "$1" = 0 ] && printf "%s\n" "$2" | grep -Eq "^[A-Za-z]:[^ ]* [A-Za-z]:[^ ]*$"' _ "$rc" "$out"
+  out="$(cd "$K" && HOME="$D" PATH="$D/bin:$PATH" CLAUDE_CONFIG_INSTALL_OS=windows ./install.sh --check 2>&1)"; rc=$?; echo "$out" | sed 's/^/     /'
+  expect "windows: --check knows the clone by its drive-letter path (got $rc)" has "$out" '^PASS .*claude-config.json names this clone'
 }

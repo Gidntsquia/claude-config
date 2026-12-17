@@ -293,3 +293,27 @@ FAKE
   run grep -nE '^[^#]*(git init|info/exclude)' "$REPO/skills/run-agent/scripts/run-agent.sh"
   assert_failure
 }
+
+# bats test_tags=feature:agent-prompts
+@test "the catalog opens a projects folder written in Git Bash form on Windows, through cygpath" {
+  # Windows Python cannot open /c/... or /tmp/...; the path is read from a file, because Git Bash rewrites
+  # such a path when it is an argument. Off Windows a stand-in cygpath answers; on Windows the real one does.
+  local bin="$BATS_TEST_TMPDIR/bin" real="$BATS_TEST_TMPDIR/real"
+  mkdir -p "$bin" "$real"
+  printf '#!/bin/sh\n[ "$1" = -m ] && [ "$2" = /gitbash/files ] && echo "%s"\n' "$real" > "$bin/cygpath"
+  chmod +x "$bin/cygpath"
+  opens() {
+    printf '%s' "$1" > "$BATS_TEST_TMPDIR/path.txt"
+    PATH="$bin:$PATH" python3 -c '
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+p = m.native(open(sys.argv[2], encoding="utf-8").read(), windows=(sys.argv[3] == "windows"))
+print(p if sys.argv[4:] else os.path.isdir(p))' "$REPO/planner-mcp/catalog.py" "$BATS_TEST_TMPDIR/path.txt" "${@:2}"
+  }
+  run opens "$real" windows; assert_success; assert_output True
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  run opens /gitbash/files windows; assert_success; assert_output True
+  run opens /gitbash/files windows show; assert_success; assert_output "$real"
+  # off Windows a path stays as written
+  run opens /gitbash/files linux show; assert_success; assert_output /gitbash/files
+}
