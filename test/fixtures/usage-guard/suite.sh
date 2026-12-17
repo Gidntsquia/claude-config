@@ -8,8 +8,6 @@
 # says which. --cases leaves out two things that test/machine/usage-guard.bats, which runs the file whole and
 # unchanged, keeps: the file's last step, the replay of this machine's real session logs (most of its time), and the
 # verdict on "hook call under 200 ms", a wall-clock measure that fails when every core is busy with other test files.
-# One more swap, in both forms: the R11 cases take their "now" from noon of the day, not the clock, and a case is added
-# where a confirmation crosses midnight (the guard's folder is edited by the user only, so the fix is made in the copy).
 set -u
 FIX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_DIR="$(cd "$FIX/../../../hooks/usage-guard" && pwd)" || exit 2
@@ -36,20 +34,6 @@ awk -v replay="$replay" -v here="$GUARD_DIR" -v driver="$FIX/hook_driver.py" '
     print "}"
   }
   /^t0=\$\(date \+%s%N\); for i in .*; do bash_as worker / && !t { t = sub(/; do bash_as worker /, "; do HOOK_PROC=1 bash_as worker ") }
-  # the clock: N0 was `date +%s`, and its resends 11 and 20 minutes on fell on the next day from 11:40 PM ET. Noon of
-  # $DAY instead, and one more case, a confirmation that does cross midnight. Skipped once test.sh has its own fix.
-  /^setcount 12; N0=\$\(date \+%s\)$/ && !n { n = 1; print "setcount 12; N0=$(TZ=America/New_York date -d \"$DAY 12:00\" +%s)"; next }
-  n && /a different big command is asked on its own \(R11\)/ && !x {
-    x = 1; print
-    print "NEXT=$(TZ=America/New_York date -d \"$DAY +1 day\" +%F); N1=$(TZ=America/New_York date -d \"$DAY 23:55\" +%s)"
-    print "setcount 12; echo 12 > \"$S/assistant-agent/$NEXT.count\""
-    print "bash_as worker \"$big\" -- --now \"$N1\"; blocks \"asked at 11:55 PM (R11)\" \"this takes 11 of your 18 left today\""
-    print "bash_as worker \"$big\" -- --now $((N1 + 540)); allows \"sent again at 12:04 AM, the next day: runs (R11)\""
-    print "is \"its 11 are counted on the new day\" \"$(cat \"$S/assistant-agent/$NEXT.count\")\" 23"
-    print "is \"and the day before keeps its count\" \"$(count)\" 12"
-    print "rm -f \"$S/assistant-agent/$NEXT.count\""
-    next
-  }
   /^AA=\$\(ls -d / && !r { r = 1; if (!replay) { print "AA=\"\""; next } }
   /^\[ "\$ms" -lt 200 \] / && !m { m = 1; if (!replay) next }
   { print }

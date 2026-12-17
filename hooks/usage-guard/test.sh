@@ -365,7 +365,7 @@ for at in evaluator planner -; do
 done
 
 # ---- R11: a big bite of what is left is turned back once -----------------------------------------------------------
-setcount 12; N0=$(date +%s)
+setcount 12; N0=$(TZ=America/New_York date -d "$DAY 12:00" +%s)
 big="$FL bash tests/agent-replay/run.sh -j 2 ${SC[*]:0:11}"
 bash_as worker "$big" -- --now "$N0"
 blocks "11 of 18 left: turned back (R11)" "this takes 11 of your 18 left today. Pick fewer scenes, or send the same command again to confirm."
@@ -376,6 +376,13 @@ note "the confirmed run returns the count" "usage-guard: 23/30 used, 7 left toda
 setcount 12
 bash_as worker "$big" -- --now "$N0"
 bash_as worker "$FL bash tests/agent-replay/run.sh -j 2 ${SC[*]:1:11}" -- --now $((N0 + 5)); blocks "a different big command is asked on its own (R11)" "this takes 11 of your 18 left"
+NEXT=$(TZ=America/New_York date -d "$DAY +1 day" +%F); N1=$(TZ=America/New_York date -d "$DAY 23:55" +%s)
+setcount 12; echo 12 > "$S/assistant-agent/$NEXT.count"
+bash_as worker "$big" -- --now "$N1"; blocks "asked at 11:55 PM (R11)" "this takes 11 of your 18 left today"
+bash_as worker "$big" -- --now $((N1 + 540)); allows "sent again at 12:04 AM, the next day: runs (R11)"
+is "its 11 are counted on the new day" "$(cat "$S/assistant-agent/$NEXT.count")" 23
+is "and the day before keeps its count" "$(count)" 12
+rm -f "$S/assistant-agent/$NEXT.count"
 setcount 12
 bash_as worker "$FL bash tests/agent-replay/run.sh -j 2 ${SC[*]:0:9}"; allows "9 of 18 left is exactly half: runs (R11)"
 setcount 26
