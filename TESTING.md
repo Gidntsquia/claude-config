@@ -3,7 +3,7 @@
 | Piece | Why it is kept | Today |
 |---|---|---|
 | Lint, before any test | a fixed wait, the network, your real home or a fixed port made tests flaky or unsafe | refused by rule: the run fails |
-| Tiers | quick must run anywhere in minutes; real tools and Docker are slower and not on every system | quick, machine, docker |
+| Tiers | quick must run anywhere in minutes; real tools and Docker are slower and not on every system | quick, machine, docker, wsl |
 | Feature tags | a failure names the feature, and a feature whose last test is deleted fails the run | 26 of 26 features |
 | Planted faults (`bin/release/faults`) | a test that stays green when its feature is broken proves nothing | 78 of 78 planted faults caught |
 | Old bugs replayed (`bin/release/redgreen.sh`) | a past error's test must fail again when its fix is taken out | 12 of 12 went red with the fix removed (12 have a test) |
@@ -73,8 +73,8 @@ git mv test/quick/<file>.bats test/machine/             # A test that starts tmu
 A new case or test for an existing feature edits no other file, and a bug that reached a real machine adds `,escape:<bug>` to the tag line.
 ## What a pass means
 ```
-test/run all --release            # CI runs quick on Linux, macOS and Windows, machine on Linux and macOS, docker on Linux
+test/run all --release            # CI runs quick on Linux, macOS and Windows, machine on Linux and macOS, docker on Linux; quick, machine and `test/run wsl --release` (real WSL only, not in all) inside WSL2
 EVSHOW_LIVE=1 test/run machine    # Opens real Firefox windows on a Mac. Without it only CI does
 bin/release/rehearsal.sh          # Covers what only a signed-in session shows (the usage API's success answer, Claude Code's hooks, mods, permissions)
 ```
-A pass says every feature in `test/features.txt` behaved as its tests assert on the system that ran them, which leaves out WSL's Windows side, your own PATH, shell files and `~/.claude`, and any skipped machine test.
+A pass says every feature in `test/features.txt` behaved as its tests assert on the system that ran them, which leaves out WSL's Windows side beyond `test/wsl/` (Windows Terminal, the scheduled task, Firefox), your own PATH, shell files and `~/.claude`, and any skipped machine test.
