@@ -22,7 +22,16 @@ teardown() { rm -rf "$W"; }
   PATH="$W/bin:$PATH" run "$W/cap/phone-shot.sh" "$W/ph/01" md run/REPORT.md
   assert_success
   run cat "$W/ph/01.html"
-  assert_output --partial "<base href=\"file://$(cd "$W/run" && pwd -P)/\">"
+  # the picture's address, worked out from the page's <base href> as a browser does, is a file that exists
+  : > "$W/run/report/01.png"
+  python3 -c '
+import os, re, sys, urllib.parse, urllib.request
+page = open(sys.argv[1], encoding="utf-8").read()
+base = re.search(r"<base href=\"([^\"]*)\">", page).group(1)
+src = re.search(r"<img [^>]*src=\"([^\"]*)\"", page).group(1)
+url = urllib.parse.urlsplit(urllib.parse.urljoin(base, src))
+path = urllib.request.url2pathname(url.path)
+sys.exit(0 if url.scheme == "file" and os.path.isfile(path) else "the picture resolves to %s, which is no file" % path)' "$W/ph/01.html"
   assert_output --partial '<img alt="screen 1" src="report/01.png">'
 }
 
