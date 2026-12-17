@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS is the Intel image: jobs for the arm64 one (macos-latest) wait on a pool GitHub says is short of
+        # machines ("capacity constraints"), and one was cancelled after 15 min with no runner and no step run.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -182,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15-intel]
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
@@ -233,7 +235,7 @@ jobs:
       - name: bin/release/repeat 300 (add up each system's shards)
         run: |
           rc=0
-          for os in ubuntu-latest macos-latest; do
+          for os in ubuntu-latest macos-15-intel; do
             # 300 runs that all failed the same way also "agree": repeat's exit status says so
             if out="$(bin/release/repeat 300 shards/repeat-$os-*/repeat.txt)" && [ "$out" = 'agreed 300 of 300' ]; then :; else rc=1; fi
             echo "$os: $out"

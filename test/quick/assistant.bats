@@ -7,6 +7,7 @@ load ../helpers/common
 
 setup() {
   temp_home
+  native_home
   mkdir -p "$TEST_HOME/.claude/skills" "$TEST_HOME/bin"
   ln -s "$REPO/skills/run-agent" "$TEST_HOME/.claude/skills/run-agent"
   # no claude here: `claude agents --json` fails and the server reads the screen
@@ -90,17 +91,15 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
 print(a.FILES)' "$REPO/assistant/mcp/server.py"
   }
-  # the same folder, however it is spelled: on Windows the server prints C:\..., the form its Python can open
-  is_folder() { [ "$output" -ef "$1" ] || fail "the root is $output, not $1"; }
   unset ASSISTANT_FILES
-  run root; assert_success; is_folder "$TEST_HOME/files"
+  run root; assert_success; assert_output "$TEST_HOME/files"
   printf '{"projects": "%s"}\n' "$TEST_HOME/cfg-root" > "$TEST_HOME/.claude/claude-config.json"
-  run root; assert_success; is_folder "$TEST_HOME/cfg-root"
+  run root; assert_success; assert_output "$TEST_HOME/cfg-root"
   export ASSISTANT_FILES="$TEST_HOME/env-root"
-  run root; assert_success; is_folder "$TEST_HOME/env-root"
+  run root; assert_success; assert_output "$TEST_HOME/env-root"
   unset ASSISTANT_FILES
   printf '{"projects": "%s"}\n' "$TEST_HOME/missing" > "$TEST_HOME/.claude/claude-config.json"
-  run root; assert_success; is_folder "$TEST_HOME/files"
+  run root; assert_success; assert_output "$TEST_HOME/files"
 }
 
 # bats test_tags=feature:assistant
@@ -125,4 +124,16 @@ print(p if sys.argv[4:] else os.path.isdir(p))' "$REPO/assistant/mcp/server.py" 
   run opens /gitbash/files windows show; assert_success; assert_output "$real"
   # off Windows a path stays as written
   run opens /gitbash/files linux show; assert_success; assert_output /gitbash/files
+}
+
+# bats test_tags=feature:assistant
+@test "assistant server: on Windows the projects root is spelled with forward slashes, as install.sh writes it" {
+  spelled() {
+    python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("m", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(m.slashed(sys.argv[2] + chr(92) + "files", windows=(sys.argv[3] == "windows")))' "$REPO/assistant/mcp/server.py" "$@"
+  }
+  run spelled "C:/a/b" windows; assert_success; assert_output "C:/a/b/files"
+  run spelled "name" linux; assert_success; assert_output 'name\files'
 }
