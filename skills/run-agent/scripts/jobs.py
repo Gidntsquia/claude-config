@@ -168,17 +168,21 @@ def log(jid, outcome, note=""):
 
 
 def finish(jid, outcome, note=""):
-    line = log(jid, outcome, note)
+    # the done file first, the log line last: whoever reads `failed` in jobs.log finds the run finished, not pending
+    ensure()
     try:
         job = load(jid)
         job["outcome"] = outcome
         job["note"] = note
         job["finished"] = int(now_ts())
-        with open(os.path.join(DONE, f"{jid}.json"), "w", encoding="utf-8") as f:
+        tmp = os.path.join(DONE, f"{jid}.json.{os.getpid()}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(job, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, os.path.join(DONE, f"{jid}.json"))
         os.remove(path(jid))
     except FileNotFoundError:
         pass
+    line = log(jid, outcome, note)
     for ext in (".log", ".exit"):
         try:
             os.remove(os.path.join(LOGS, f"{jid}{ext}"))

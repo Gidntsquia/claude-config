@@ -505,7 +505,7 @@ out+="$(esc "${prev_fg}")${SEP}$(rst)"
 guard_root=$(git -C "${project_dir:-$cwd}" rev-parse --show-toplevel 2>/dev/null) || guard_root="${project_dir:-$cwd}"
 guard_dir="$HOME/.cache/claude-guard/$(basename "$guard_root")"
 # US Eastern spelled out: Git Bash on Windows has no zone files, and there America/New_York silently reads as UTC
-guard_tz="EST5EDT,M3.2.0,M11.1.0"
+guard_tz="${STATUSLINE_GUARD_TZ:-EST5EDT,M3.2.0,M11.1.0}"   # the variable: a test's stand-in zone
 guard_day=$(TZ="$guard_tz" date +%F)
 guard_count=$(cat "$guard_dir/$guard_day.count" 2>/dev/null)
 if [ "${guard_count:-0}" -gt 0 ] 2>/dev/null; then

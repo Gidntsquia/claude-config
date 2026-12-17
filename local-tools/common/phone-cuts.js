@@ -44,6 +44,15 @@
     }
     return out;
   };
+  // how far down something is painted without being text or a picture: a box with a background or a border
+  let painted = 0;
+  for (const el of body.querySelectorAll('*')) {
+    const cs = getComputedStyle(el);
+    const bg = cs.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(cs.backgroundColor);
+    if (!bg && !(parseFloat(cs.borderBottomWidth) > 0)) continue;
+    const r = shown(el, el.getBoundingClientRect());
+    if (r.width >= 0.5 && r.height >= 0.5) painted = Math.max(painted, r.bottom + sy);
+  }
   const loose = merge(atoms);
   const glue = [];
   for (const h of body.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
@@ -89,7 +98,8 @@
     parts.push([y0, c]);
     y0 = c;
   }
-  // a tail with nothing in it is left out; a page of marked parts ends under its last thing, not under the page's margin
-  if (!parts.length || low > y0 + 1 || !atoms.length) parts.push([y0, marks.length && low > y0 + 1 ? Math.min(height, Math.ceil(low)) : height]);
+  // a tail with nothing in it (no text, no picture, nothing painted) is left out; a page of marked parts ends under its
+  // last thing, not under the page's margin
+  if (!parts.length || low > y0 + 1 || painted > y0 + 1 || !atoms.length) parts.push([y0, marks.length && low > y0 + 1 ? Math.min(height, Math.ceil(low)) : height]);
   return JSON.stringify({ height, cuts: cuts.filter((c) => c < height), parts });
 })()

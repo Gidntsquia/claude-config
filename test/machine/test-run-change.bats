@@ -136,3 +136,24 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
   assert_line "== pytest"
   assert_equal "$(last_line)" "PASS 1 tests"
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: the run limit is for a change run; a run of every quick file over TEST_MAX_RUN_S passes" {
+  change_repo
+  mfile slow.bats feature:gamma "python3 -c 'import threading; threading.Event().wait(2.2)'"
+  g add -A; g commit -qm slow
+  echo "case: a change run over the limit"
+  suite TEST_MAX_RUN_S=1
+  assert_failure
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED time: run took [0-9]+ s \(limit 1 s\)$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED')" 1
+  local how
+  for how in "CI=true --" "-- quick --release"; do
+    echo "case: every quick file, $how"
+    # shellcheck disable=SC2086
+    suite TEST_MAX_RUN_S=1 $how
+    assert_success
+    assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED time: run')" 0
+    assert_equal "$(last_line)" "PASS 4 tests"
+  done
+}

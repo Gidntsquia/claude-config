@@ -46,3 +46,21 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   assert_success
   assert_equal "$(last_line)" "agreed 1 of 1"
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run wsl: release-only like docker, runs test/wsl with --release, and is no part of all" {
+  mkdir -p "$R/test/wsl"
+  put a.bats true
+  printf '# bats file_%s=feature:x\n@%s "in wsl" {\n  touch "$BATS_TEST_DIRNAME/../../ran"\n}\n' tags test >"$R/test/wsl/real.bats"
+  suite wsl
+  assert_failure 2
+  assert_output "release-only: add --release"
+  suite all --release
+  assert_success
+  assert_file_not_exist "$R/ran"
+  suite wsl --release
+  assert_success
+  assert_line "== wsl (1 files, 1 at a time)"
+  assert_equal "$(last_line)" "PASS 1 tests"
+  assert_file_exist "$R/ran"
+}

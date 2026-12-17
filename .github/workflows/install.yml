@@ -72,8 +72,8 @@ jobs:
           # The quick tier's time limits (5 s a test, 60 s a file), three times as long on the slower runners.
           TEST_MAX_TEST_S: ${{ runner.os == 'Linux' && '5' || '15' }}
           TEST_MAX_FILE_S: ${{ runner.os == 'Linux' && '60' || '180' }}
-          # The run limit (10 s for a change run): 30 s for every quick file on the slower runners. Linux sets none.
-          TEST_MAX_RUN_S: ${{ runner.os == 'Linux' && '' || '30' }}
+          # Windows: a `time: <step> <ms>` line per step and file, because nobody can time a run there by hand.
+          TEST_TIMING: ${{ runner.os == 'Windows' && '1' || '' }}
         run: test/run quick
 
       # The Windows install scenarios moved to the machine tier; Windows has no machine step, so run them here.
@@ -90,6 +90,9 @@ jobs:
       - name: test/run machine
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         timeout-minutes: 20
+        env:
+          # One file at a time took over 20 min on macOS. macOS: 3 (its cores; more made run-agent waits time out).
+          TEST_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
         run: test/run machine
 
   docker:
@@ -105,6 +108,71 @@ jobs:
         run: '[ -f test/vendor/bats-core/bin/bats ] || { sudo apt-get update && sudo apt-get install -y bats; }'
       - name: test/run docker
         run: test/run docker
+
+  # The same tests inside real WSL2 (Ubuntu 24.04 on the Windows runner), then test/wsl/: what only a real WSL shows.
+  # The clone lives in WSL's own filesystem and every step after the setup runs as a user that is not root.
+  # $GITHUB_ENV and $GITHUB_PATH do not reach a wsl-bash step; `env:` does (through WSLENV).
+  wsl:
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      CI: 'true'
+      TEST_JOBS: '4'
+      WSLENV: SHA:REPO_URL:CI:TEST_JOBS
+    steps:
+      - uses: Vampire/setup-wsl@v7
+        timeout-minutes: 10
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+          additional-packages: tmux python3 git bats curl jq nodejs   # jq and node: on the ubuntu runner image already
+
+      # wsl-bash starts as root (a second run of the action with wsl-shell-user left the wrapper as it was), so
+      # each step hands its command to user `tester` through `as-tester`.
+      - name: A user that is not root
+        shell: wsl-bash {0}
+        run: |
+          useradd -m -s /bin/bash tester
+          cat > /usr/local/bin/as-tester <<'SH'
+          #!/bin/bash
+          # as-tester '<commands>': bash -euc as user tester, with that user's home and PATH; other variables pass
+          h="$(getent passwd tester | cut -d: -f6)"
+          exec runuser -u tester -- env HOME="$h" USER=tester LOGNAME=tester \
+            PATH="$h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0" \
+            bash -euc "$1"
+          SH
+          chmod +x /usr/local/bin/as-tester
+          as-tester '[ "$(id -un)" = tester ] && [ -d "$HOME" ] && [ "$HOME" != /root ] && [ -w "$HOME" ]'
+
+      - name: Clone the commit into the WSL home
+        shell: wsl-bash {0}
+        run: |
+          # every tag and commit: the oldtag scenarios install from older ones
+          as-tester 'cd ~ && git clone --recurse-submodules "$REPO_URL" claude-config && cd claude-config &&
+            git fetch origin "$SHA" && git checkout --detach "$SHA" && git submodule update --init --recursive'
+
+      - name: Install uv and Claude Code
+        shell: wsl-bash {0}
+        run: |
+          as-tester 'cd ~ && curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://claude.ai/install.sh | bash'
+
+      - name: test/run quick
+        shell: wsl-bash {0}
+        run: as-tester 'cd ~/claude-config && test/run quick'
+
+      - name: test/run machine
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        shell: wsl-bash {0}
+        run: as-tester 'cd ~/claude-config && test/run machine'
+
+      - name: test/run wsl --release
+        if: ${{ !cancelled() }}
+        shell: wsl-bash {0}
+        run: as-tester 'cd ~/claude-config && test/run wsl --release'
 
   # Weekly (and on demand): the quick tier 300 times on Ubuntu and 300 times on macOS with the file order shuffled,
   # 30 runs on each of 10 runners per system (one runner would pass GitHub's 6 h limit). `repeat` then adds each

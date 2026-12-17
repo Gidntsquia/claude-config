@@ -21,8 +21,14 @@ const projectsDir = (() => {
   try { return JSON.parse(readFileSync(`${process.env.CLAUDE_CONFIG_DIR || `${process.env.HOME}/.claude`}/claude-config.json`, 'utf8')).projects; }
   catch { return null; }
 })();
-const inProjects = projectsDir && existsSync(projectsDir)
-  ? readdirSync(projectsDir).map((d) => `${projectsDir}/${d}/node_modules/playwright`) : [];
+// On Windows a value in the form Git Bash writes (/c/...) is no folder to node: cygpath -m gives the C:/ form.
+const native = (p) => {
+  if (process.platform !== 'win32' || typeof p !== 'string' || !p.startsWith('/') || existsSync(p)) return p;
+  try { return execSync(`cygpath -m "${p}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || p; } catch { return p; }
+};
+const projectsRoot = native(projectsDir);
+const inProjects = projectsRoot && existsSync(projectsRoot)
+  ? readdirSync(projectsRoot).map((d) => `${projectsRoot}/${d}/node_modules/playwright`) : [];
 const npmRoot = (() => { try { return execSync('npm root -g', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })();
 const candidates = [process.env.PLAYWRIGHT_DIR, resolve(process.cwd(), 'node_modules/playwright'), ...inProjects,
   npmRoot && `${npmRoot}/playwright`].filter(Boolean);

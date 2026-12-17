@@ -88,7 +88,7 @@ shoot() { (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$1" scre
   assert_success
   run cat "$W/ph/long.html"
   local n
-  n=$(grep -o '<section data-part' <<<"$output" | wc -l)
+  n=$(( $(grep -o '<section data-part' <<<"$output" | wc -l) ))   # BSD wc pads its number
   [ "$n" -ge 3 ] || fail "12 long criteria fit on $n screens"
   assert_output --partial "<div class=\"bar\">Eval 2026-12-09 - 2 of $n</div><h1>Criteria</h1><p class=\"ans\"><b>Answer:</b> All 12 criteria pass.</p>"
   assert_output --partial "<div class=\"bar\">Eval 2026-12-09 - 3 of $n</div><h1>Criteria (2)</h1><p class=\"ans\"><b>Answer:</b> All 12 criteria pass.</p>"

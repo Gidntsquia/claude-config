@@ -94,11 +94,12 @@ skip() {
   exit 0
 }
 
-# The failed command and its line in the test file (the innermost frame that is in the file).
+# The failed command and its line in the test file (the innermost frame that is in the file). Under bash 3.2 the line of
+# a command in the test's own body is the third argument (see the DEBUG trap).
 __fb_err() {
   local st="$1" i=1 line=""
   while [ "$i" -lt "${#BASH_SOURCE[@]}" ]; do
-    if [ "${BASH_SOURCE[$i]}" = "$__fb_src" ]; then line="${BASH_LINENO[$((i - 1))]}"; break; fi
+    if [ "${BASH_SOURCE[$i]}" = "$__fb_src" ]; then line="${BASH_LINENO[$((i - 1))]}"; [ "$i" -gt 1 ] || line="${3:-$line}"; break; fi
     i=$((i + 1))
   done
   printf '%s\t%s\t%s\n' "$line" "$st" "$2" >"$__fb_m.err"
@@ -125,7 +126,7 @@ run() {
   # shellcheck disable=SC2034
   IFS=$'\n' read -d '' -r -a lines <<<"$output" || true
   set "-$__fb_flags"
-  trap '__fb_err "$?" "$BASH_COMMAND"' ERR
+  trap '__fb_err "$?" "$BASH_COMMAND" "${__fb_lp:-}"' ERR
   if [ "$__fb_want" = -1 ]; then
     [ "$status" -ne 0 ] || { [ -z "$output" ] || printf '%s\n' "$output"; echo "run !: expected a nonzero exit code" >&2; return 1; }
   elif [ -n "$__fb_want" ]; then
@@ -178,7 +179,7 @@ __fb_file_broken=""
 if declare -F setup_file >/dev/null; then
   __fb_m="$__fb_d/setup_file"
   (
-    trap '__fb_err "$?" "$BASH_COMMAND"' ERR
+    trap '__fb_err "$?" "$BASH_COMMAND" "${__fb_lp:-}"' ERR
     set -eE
     setup_file
     export -p >"$__fb_d/sf.env"
@@ -213,7 +214,10 @@ while [ "$__fb_i" -lt "$__fb_count" ]; do
   __fb_ms; __fb_t0=$__fb_now
   (
     trap '__fb_exit' EXIT
-    trap '__fb_err "$?" "$BASH_COMMAND"' ERR
+    # bash 3.2 (a stock Mac) gives an ERR trap the line the function starts on: a DEBUG trap keeps the line of the
+    # test file's last command (the one before the newest, since it fires for the ERR trap's own command too)
+    if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then set -T; trap '[ "${BASH_SOURCE[0]}" != "$__fb_src" ] || { __fb_lp=${__fb_ln:-}; __fb_ln=$LINENO; }' DEBUG; fi
+    trap '__fb_err "$?" "$BASH_COMMAND" "${__fb_lp:-}"' ERR
     set -eE
     if declare -F setup >/dev/null; then setup; fi
     "__fb_t$__fb_n"

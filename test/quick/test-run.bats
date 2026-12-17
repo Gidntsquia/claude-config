@@ -18,3 +18,19 @@ load ../helpers/test-run
     assert_output --partial "usage: test/run "
   done
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: TEST_TIMING=1 prints the milliseconds of each step and each file; without it no time line" {
+  put a.bats true
+  put b.bats true
+  suite TEST_TIMING=1 CI=true
+  assert_success
+  local s
+  for s in lint features records picking test/quick/a.bats test/quick/b.bats; do
+    echo "case: $s"
+    assert_equal "$(printf '%s\n' "$output" | grep -c -E "^time: $s [0-9]+$")" 1
+  done
+  suite CI=true
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -c "^time: " | cat)" 0
+}

@@ -112,6 +112,8 @@ old_copy() { [ "$OS" = windows ] && [ ! -L "$1" ] && [ -e "$1" ] && copies unedi
 # replaceable <path> <repo path>: this installer put it there and you have not changed it
 replaceable() { in_clone "$1" "$2" || old_copy "$1"; }
 expand() { case "$1" in "~") echo "$HOME" ;; "~/"*) echo "$HOME/${1#\~/}" ;; *) echo "$1" ;; esac; }
+# native <path>: on Windows the C:/... form, which Windows programs (python, node) can open; elsewhere unchanged
+native() { if [ "$OS" = windows ] && command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 saved() { [ -f "$CFG" ] && "$PY" -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else (str(v).lower() if isinstance(v,bool) else v))' "$CFG" "$1" 2>/dev/null || true; }
 
 # ---- flags ------------------------------------------------------------------------------------------------------
@@ -260,7 +262,7 @@ if [ -n "$CHECK" ]; then
     elif [ -e "$1" ] && [ ! -L "$1" ]; then skip "$2: $1 is yours (kept; repo's not installed)"
     else fail "$2: $1 is not a link into $R"; fi
   }
-  if [ -f "$CFG" ] && [ "$(saved repo)" = "$R" ]; then pass "$CFG names this clone ($R)"
+  if [ -f "$CFG" ] && { [ "$(saved repo)" = "$(native "$R")" ] || [ "$(saved repo)" = "$R" ]; }; then pass "$CFG names this clone ($R)"
   else fail "$CFG missing or names another clone (run ./install.sh)"; fi
   if agents_whole; then linked "$C/agents" "agents" "$R/agents"
   else
@@ -703,9 +705,9 @@ fi
 #     profile from before --default-profile (older versions kept it in claude-config.iterm-default.pre-link).
 "$PY" - "$CFG" "$ITERM_OLD" <<EOF
 import json, sys
-d = {"projects": """$PROJECTS""", "terminal": $([ "$TERMINAL" = true ] && echo True || echo False),
+d = {"projects": """$(native "$PROJECTS")""", "terminal": $([ "$TERMINAL" = true ] && echo True || echo False),
      "defaultProfile": $([ "$DEFPROF" = true ] && echo True || echo False), "statusline": "$STATUSLINE",
-     "settings": "$SETTINGS", "agentClash": "$CLASH", "repo": """$R""", "version": "$VERSION"}
+     "settings": "$SETTINGS", "agentClash": "$CLASH", "repo": """$(native "$R")""", "version": "$VERSION"}
 if sys.argv[2]:
     d["itermDefault"] = sys.argv[2]
 json.dump(d, open(sys.argv[1], "w"), indent=2)

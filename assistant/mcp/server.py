@@ -30,13 +30,33 @@ from pydantic import BaseModel, Field
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="assistant: %(message)s")
 log = logging.getLogger("assistant")
 
-RA_SCRIPTS = os.path.expanduser("~/.claude/skills/run-agent/scripts")
+
+def native(path: str, windows: bool = os.name == "nt") -> str:
+    """a path a Windows program can open: on Windows a `/c/...` or `/tmp/...` value (the form Git Bash writes) that is
+    no folder as it stands goes through `cygpath -m` when cygpath is on PATH; anything else comes back unchanged"""
+    if windows and path.startswith("/") and not os.path.isdir(path) and shutil.which("cygpath"):
+        try:
+            out = subprocess.run(["cygpath", "-m", path], capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        return out or path
+    return path
+
+
+def _home() -> str:
+    """the home folder: $HOME when it is set and a folder (Git Bash and the tests set it; Windows Python's `~` is
+    USERPROFILE, which is another folder there), else `~`"""
+    h = native(os.environ.get("HOME") or "")
+    return h if h and os.path.isdir(h) else os.path.expanduser("~")
+
+
+HOME = _home()
+RA_SCRIPTS = os.path.join(HOME, ".claude", "skills", "run-agent", "scripts")
 sys.path.insert(0, RA_SCRIPTS)
 import launch as ra_launch  # noqa: E402  (production run-agent: parse/run_args/S_REAL)
 import parse as ra_parse  # noqa: E402  (fmt_et, now_ts)
 import jobs as ra_jobs  # noqa: E402  (list/cancel on RUN_AGENT_HOME)
 
-HOME = os.path.expanduser("~")
 PET_HOME = os.environ.get("ASSISTANT_HOME") or HOME
 
 
@@ -48,8 +68,10 @@ def _files_root() -> str:
     try:
         with open(os.path.join(HOME, ".claude", "claude-config.json"), encoding="utf-8") as f:
             p = json.load(f).get("projects")
-        if isinstance(p, str) and p.strip() and os.path.isdir(os.path.expanduser(p.strip())):
-            return os.path.expanduser(p.strip())
+        if isinstance(p, str) and p.strip():
+            p = native(os.path.expanduser(p.strip()) if not p.strip().startswith("~") else HOME + p.strip()[1:])
+            if os.path.isdir(p):
+                return p
     except (OSError, ValueError, AttributeError):
         pass
     return os.path.join(HOME, "files")

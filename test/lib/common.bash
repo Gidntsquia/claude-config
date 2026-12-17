@@ -21,10 +21,10 @@ has_tag() { grep -qE "^[[:space:]]*#[[:space:]]*(bats[[:space:]]+(file|test)_tag
 # the ids of test/features.txt
 feature_ids() { sed -n 's/^[[:space:]]*\([a-z0-9-][a-z0-9-]*\)[[:space:]]*|.*/\1/p' "$HERE/features.txt"; }
 
-# every test file: the .bats files of the three tiers and the pytest files (a name starting with `_` is not a test)
+# every test file: the .bats files of the tiers and the pytest files (a name starting with `_` is not a test)
 test_files() {
   local f
-  for f in "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats \
+  for f in "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats "$HERE"/wsl/*.bats \
            "$REPO"/skills/*/tests/test_*.py "$REPO"/hooks/*/tests/test_*.py "$REPO"/helper-mcp/tests/test_*.py "$REPO"/assistant/tests/test_*.py; do
     [ -f "$f" ] || continue
     case "${f##*/}" in _*) continue ;; esac
@@ -34,7 +34,7 @@ test_files() {
 
 # tags_of <kind>: the distinct `<kind>:<id>` tags on the bats files (escape, standin)
 tags_of() {
-  grep -hE '^[[:space:]]*#[[:space:]]*bats[[:space:]]+(file|test)_tags=' "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats /dev/null 2>/dev/null |
+  grep -hE '^[[:space:]]*#[[:space:]]*bats[[:space:]]+(file|test)_tags=' "$HERE"/quick/*.bats "$HERE"/machine/*.bats "$HERE"/docker/*.bats "$HERE"/wsl/*.bats /dev/null 2>/dev/null |
     grep -oE "$1:[A-Za-z0-9_-]+" | sort -u
 }
 

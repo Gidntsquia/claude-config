@@ -93,3 +93,15 @@ PY
   run python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print("tall" if m["height"] > 320 else "fits", len(m["parts"]))' "$d/clip.cuts.json"
   assert_output "fits 1"
 }
+
+@test "a coloured box three screens tall with one line of text at its top is three pictures: its painted tail is kept" {
+  printf '<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0}div{height:2300px;background:linear-gradient(#fff,#36c)}</style><div>three screens</div>' > "$W/three.html"
+  printf '<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0}div{height:2300px}</style><div>three screens</div>' > "$W/bare.html"
+  run "$SHOT" "$W/three" html "$W/three.html"
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | sed 's/.* //' | tr '\n' ' ')" "780x1688 780x1688 780x1224 "
+  # the same box with nothing painted in it: the tail holds nothing and is left out
+  run "$SHOT" "$W/bare" html "$W/bare.html"
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | sed 's/.* //' | tr '\n' ' ')" "780x1688 780x1688 "
+}
