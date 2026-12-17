@@ -214,7 +214,7 @@ A live window opens when the user asks to see something live, and for the set pa
 open you ask nothing: say in one line what is open, end your turn, and take the user's next message as the answer.
 
 1. `~/.claude/local-tools/win.sh me` finds your terminal and saves it, so the window lands beside it and not over it.
-2. Open the item unseen, under a title holding a random suffix: `~/.claude/local-tools/win-app.sh --hidden --title "<title>" firefox -new-window "<path or address>"` for a page; `~/.claude/local-tools/term-open.sh <Title> "<dir>" '<command>'` for a terminal program; `~/.claude/local-tools/file-page.sh "<path>"` first for a file (it prints `page: <html path>|<title>`).
+2. Open the item unseen, under a title holding a random suffix: `~/.claude/local-tools/win-app.sh --hidden --title "<title>" firefox -new-window "<path or address>"` for a page; `~/.claude/local-tools/term-open.sh <Title> "<dir>" '<command>'` for a terminal program; `~/.claude/local-tools/file-page.sh "<path>"` first for a file (it prints `page: <html path>|<title>`). The helper finds the window by that title, so the page must carry it: open a copy under `plans/phone/` whose `<title>` or file name holds your title (relative links then need the original's folder as `<base href>`), and for a running app, whose title you cannot change, pass the title text the app itself shows.
 3. `~/.claude/local-tools/evshow.sh arm first "<title>"`, then `~/.claude/local-tools/evshow.sh wait`, which puts the window beside your terminal and prints `shown: ...`.
 4. After the user's words: `~/.claude/local-tools/evshow.sh end` closes it and puts your terminal back.
 
@@ -225,6 +225,8 @@ open you ask nothing: say in one line what is open, end your turn, and take the 
   each time reopening `--hidden` with a fresh random-suffix title. If the third open fails too, the item is not shown:
   open nothing another way (it would cover the user's work), quote the helper's error line as printed, with the item's
   path or URL so the user can open it, and add it to "Worth a look".
+- Run each helper with its output whole, never piped into `head`, `tail` or `grep`: a cut pipe stops the helper midway,
+  so `evshow.sh end` leaves the user's terminal moved, and it hides the `shown:` or error line you need.
 - The helpers act only on windows this session opened; a refused close means that window is not yours to close.
 
 ## Unattended run (launch prompt `auto <run-id>`)
