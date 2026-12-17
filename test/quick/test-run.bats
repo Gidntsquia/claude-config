@@ -34,3 +34,13 @@ load ../helpers/test-run
   assert_success
   assert_equal "$(printf '%s\n' "$output" | grep -c "^time: " | cat)" 0
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: TEST_TIMING=1 names the slowest tests with their seconds, slowest first" {
+  put a.bats true
+  put b.bats "python3 -c 'import threading; threading.Event().wait(1.2)'"
+  suite TEST_TIMING=1 CI=true
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -c -E '^time: slowest [0-9.]+ test/quick/[ab]\.bats: case$')" 2
+  assert_equal "$(printf '%s\n' "$output" | grep -m1 '^time: slowest ' | sed -E 's/^time: slowest [0-9.]+ //')" "test/quick/b.bats: case"
+}

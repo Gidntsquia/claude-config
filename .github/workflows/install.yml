@@ -186,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15]
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
@@ -237,7 +237,7 @@ jobs:
       - name: bin/release/repeat 300 (add up each system's shards)
         run: |
           rc=0
-          for os in ubuntu-latest macos-latest; do
+          for os in ubuntu-latest macos-15; do
             # 300 runs that all failed the same way also "agree": repeat's exit status says so
             if out="$(bin/release/repeat 300 shards/repeat-$os-*/repeat.txt)" && [ "$out" = 'agreed 300 of 300' ]; then :; else rc=1; fi
             echo "$os: $out"
