@@ -22,6 +22,7 @@ agent-prompts | agent definitions name tools, options and agents that exist | ag
 terminal-setup | iTerm2 and tmux terminal setup | bin/tmux-quad iterm2/ wsl/
 phone-pictures | phone-sized screenshots for the evaluator | local-tools/common/phone-shot.sh local-tools/common/md2screens.py local-tools/common/md2html.py local-tools/macos/phone-bidi.py
 wsl-tools | WSL window and terminal tools | local-tools/wsl/ wsl/
+wsl-real | inside real WSL: install.sh finds WSL, /mnt/c, wslpath and powershell.exe answer | test/wsl/
 helper | helper agent and its wiki MCP server | helper-mcp/ agents/helper.md
 assistant | assistant agent, its MCP server and guard hook | assistant/
 doc-skills | write-readme, write-report and review-skill instructions | skills/write-readme/ skills/write-report/ skills/review-skill/
