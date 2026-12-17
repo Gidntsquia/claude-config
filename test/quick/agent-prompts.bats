@@ -317,3 +317,29 @@ print(p if sys.argv[4:] else os.path.isdir(p))' "$REPO/planner-mcp/catalog.py" "
   # off Windows a path stays as written
   run opens /gitbash/files linux show; assert_success; assert_output /gitbash/files
 }
+
+# bats test_tags=feature:agent-prompts
+@test "the catalog starts the claude Git Bash would start on Windows: .exe or .cmd as it is, a bare script through sh" {
+  local d="$BATS_TEST_TMPDIR/p"
+  mkdir -p "$d/empty" "$d/npm" "$d/native" "$d/sh"
+  : > "$d/npm/claude"; : > "$d/npm/claude.cmd"; : > "$d/native/claude.exe"; : > "$d/sh/claude"
+  printf '#!/bin/sh\n' > "$d/sh/sh"; chmod +x "$d/sh/sh"
+  printf '%s\n' "$d" > "$BATS_TEST_TMPDIR/path.txt"
+  PATH="$d/sh:$PATH" run python3 -c '
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("c", sys.argv[1]); c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+d = c.native(open(sys.argv[2], encoding="utf-8").read().strip())
+j = lambda *names: os.pathsep.join(os.path.join(d, n) for n in names)
+print(c.claude_program(windows=False, path=j("npm")))
+print(os.path.basename(c.claude_program(windows=True, path=j("empty", "npm", "native"))[0]))
+print(os.path.basename(c.claude_program(windows=True, path=j("native", "npm"))[0]))
+bare = c.claude_program(windows=True, path=j("empty", "sh", "native"))
+print(os.path.basename(bare[0]).replace(".exe", "").lower(), bare[1:3], os.path.isfile(bare[3]), os.path.basename(os.path.dirname(bare[3])))
+print(c.claude_program(windows=True, path=j("empty")))' "$REPO/planner-mcp/catalog.py" "$BATS_TEST_TMPDIR/path.txt"
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | tr -d '\r')" "['claude']
+claude.cmd
+claude.exe
+sh ['-c', 'exec \"\$0\" \"\$@\"'] True sh
+['claude']"
+}

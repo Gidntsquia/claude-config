@@ -121,7 +121,8 @@ jobs:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       CI: 'true'
       TEST_JOBS: '4'
-      WSLENV: SHA:REPO_URL:CI:TEST_JOBS
+      AS: env HOME=/home/tester USER=tester LOGNAME=tester PATH=/home/tester/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0
+      WSLENV: SHA:REPO_URL:CI:TEST_JOBS:AS
     steps:
       - uses: Vampire/setup-wsl@v7
         timeout-minutes: 10
@@ -130,53 +131,40 @@ jobs:
           wsl-version: 2
           additional-packages: tmux python3 git bats curl
 
+      # wsl-bash starts as root (a second run of the action with wsl-shell-user left the wrapper as it was), so
+      # each step hands its command to user `tester` through AS.
       - name: A user that is not root
         shell: wsl-bash {0}
-        run: useradd -m -s /bin/bash tester
-
-      # the same action again only rewrites the wsl-bash wrapper, so the steps below run as that user
-      - uses: Vampire/setup-wsl@v7
-        timeout-minutes: 10
-        with:
-          distribution: Ubuntu-24.04
-          wsl-version: 2
-          wsl-shell-user: tester
+        run: |
+          useradd -m -s /bin/bash tester
+          runuser -u tester -- $AS bash -c '[ "$(id -un)" = tester ] && [ "$HOME" = /home/tester ]'
 
       - name: Clone the commit into the WSL home
         shell: wsl-bash {0}
         run: |
-          [ "$(id -un)" = tester ] || { echo "running as $(id -un), not tester"; exit 1; }
-          cd "$HOME"
-          git clone --recurse-submodules "$REPO_URL" claude-config   # every tag and commit: the oldtag scenarios
-          cd claude-config
-          git fetch origin "$SHA" && git checkout --detach "$SHA" && git submodule update --init --recursive
+          # every tag and commit: the oldtag scenarios install from older ones
+          runuser -u tester -- $AS bash -euc 'cd ~ && git clone --recurse-submodules "$REPO_URL" claude-config && cd claude-config &&
+            git fetch origin "$SHA" && git checkout --detach "$SHA" && git submodule update --init --recursive'
 
       - name: Install uv and Claude Code
         shell: wsl-bash {0}
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          curl -fsSL https://claude.ai/install.sh | bash
+          runuser -u tester -- $AS bash -euc 'cd ~ && curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://claude.ai/install.sh | bash'
 
       - name: test/run quick
         shell: wsl-bash {0}
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          cd "$HOME/claude-config" && test/run quick
+        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run quick'
 
       - name: test/run machine
         if: ${{ !cancelled() }}
         timeout-minutes: 20
         shell: wsl-bash {0}
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          cd "$HOME/claude-config" && test/run machine
+        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run machine'
 
       - name: test/run wsl --release
         if: ${{ !cancelled() }}
         shell: wsl-bash {0}
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          cd "$HOME/claude-config" && test/run wsl --release
+        run: runuser -u tester -- $AS bash -c 'cd ~/claude-config && test/run wsl --release'
 
   # Weekly (and on demand): the quick tier 300 times on Ubuntu and 300 times on macOS with the file order shuffled,
   # 30 runs on each of 10 runners per system (one runner would pass GitHub's 6 h limit). `repeat` then adds each

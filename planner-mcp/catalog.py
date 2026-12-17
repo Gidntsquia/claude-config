@@ -233,8 +233,27 @@ def build(root):
 
 # ---- one headless call --------------------------------------------------------------------------------------------
 
+def claude_program(windows=os.name == "nt", path=None):
+    """the words that start `claude`. On Windows the first PATH folder holding one decides, as in Git Bash:
+    claude.exe, claude.cmd or claude.bat as it is; a `claude` script with no extension (npm writes one, for sh) is
+    started through sh, because Windows itself starts only the first three and finds only claude.exe by name"""
+    if not windows:
+        return ["claude"]
+    sh = shutil.which("sh")
+    for d in (os.environ.get("PATH", "") if path is None else path).split(os.pathsep):
+        if not d:
+            continue
+        for name in ("claude.exe", "claude.cmd", "claude.bat"):
+            if os.path.isfile(os.path.join(d, name)):
+                return [os.path.join(d, name)]
+        bare = os.path.join(d, "claude")
+        if sh and os.path.isfile(bare):
+            return [sh, "-c", 'exec "$0" "$@"', bare.replace("\\", "/")]
+    return ["claude"]
+
+
 def claude_cmd():
-    return ["claude", "-p", "--model", MODEL, "--tools", "", "--output-format", "json",
+    return claude_program() + ["-p", "--model", MODEL, "--tools", "", "--output-format", "json",
             "--max-turns", "1", "--max-budget-usd", MAX_BUDGET_USD, "--no-session-persistence"]
 
 

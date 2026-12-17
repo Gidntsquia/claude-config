@@ -90,15 +90,17 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("a", sys.argv[1]); a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
 print(a.FILES)' "$REPO/assistant/mcp/server.py"
   }
+  # the same folder, however it is spelled: on Windows the server prints C:\..., the form its Python can open
+  is_folder() { [ "$output" -ef "$1" ] || fail "the root is $output, not $1"; }
   unset ASSISTANT_FILES
-  run root; assert_success; assert_output "$TEST_HOME/files"
+  run root; assert_success; is_folder "$TEST_HOME/files"
   printf '{"projects": "%s"}\n' "$TEST_HOME/cfg-root" > "$TEST_HOME/.claude/claude-config.json"
-  run root; assert_success; assert_output "$TEST_HOME/cfg-root"
+  run root; assert_success; is_folder "$TEST_HOME/cfg-root"
   export ASSISTANT_FILES="$TEST_HOME/env-root"
-  run root; assert_success; assert_output "$TEST_HOME/env-root"
+  run root; assert_success; is_folder "$TEST_HOME/env-root"
   unset ASSISTANT_FILES
   printf '{"projects": "%s"}\n' "$TEST_HOME/missing" > "$TEST_HOME/.claude/claude-config.json"
-  run root; assert_success; assert_output "$TEST_HOME/files"
+  run root; assert_success; is_folder "$TEST_HOME/files"
 }
 
 # bats test_tags=feature:assistant

@@ -30,10 +30,13 @@ list() {
 
 # A clean environment, so the inner bats does not read the outer run's BATS_* variables.
 # In CI the inner run uses bats too (TEST_ENGINE=bats), as the outer one does; a case sets TEST_ENGINE= to get the default.
+# Not on Windows: bats there took 6 to 8 s to start a file of two tests (an inner run of two files took 18 s), so
+# the inner runs use fastbats; the outer run stays bats, and test-engine.bats holds the two to the same verdicts.
 # suite [NAME=value ... --] [test/run arguments]
 # tool <faults|repeat|trust-report> [NAME=value ... --] [arguments]: the same for a release tool
 suite() {
-  local bats vars=()
+  local bats vars=() engine=bats
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) engine=fast ;; esac
   while [ $# -gt 0 ]; do case "$1" in *=*) vars[${#vars[@]}]="$1"; shift ;; --) shift; break ;; *) break ;; esac; done
   bats="$REPO/test/vendor/bats-core/bin/bats"
   [ -f "$bats" ] || bats="$(PATH="${PATH#"$BATS_LIBEXEC:"}" command -v bats)"
@@ -41,7 +44,7 @@ suite() {
   # git and python3 are outside /usr/bin on Windows Git Bash (and python3 on some Macs)
   local t d tools=""
   for t in git python3; do d="$(command -v "$t")" && tools="$tools:$(dirname "$d")"; done
-  run env -i PATH="$(dirname "$bats"):/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} ${CI:+TEST_ENGINE=bats} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
+  run env -i PATH="$(dirname "$bats"):/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} ${CI:+TEST_ENGINE=$engine} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
 }
 tool() { local TOOL="bin/release/$1"; shift; suite "$@"; }
 

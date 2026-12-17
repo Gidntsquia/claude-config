@@ -174,7 +174,7 @@ full() { handoff 'Done: x\nIn progress: y\nNext: z\n' worker "." -- --model haik
   # the files are still on disk, untracked, and the note names every one
   assert_file_exist "$H/src/App/bin/Release/App.dll"
   assert_file_exist "$H/dist/App.exe"
-  assert_equal "$(git -C "$H" status --porcelain | sort)" "$(printf '?? dist/\n?? src/App/New.cs\n?? src/App/bin/\n?? src/App/obj/')"
+  assert_equal "$(git -C "$H" status --porcelain | LC_ALL=C sort)" "$(printf '?? dist/\n?? src/App/New.cs\n?? src/App/bin/\n?? src/App/obj/')"
   fhas "$H/plans/WORKER_NOTES.md" '^Left uncommitted (new files): dist/, src/App/New.cs, src/App/bin/, src/App/obj/$'
   if grep -q 'node_modules\|plans/' "$H/.git/info/exclude" 2>/dev/null; then echo "the handoff wrote .git/info/exclude"; return 1; fi
 }
