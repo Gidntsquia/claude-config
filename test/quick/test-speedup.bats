@@ -17,11 +17,12 @@ setup() {
 measure() { bash "$M" "$@"; }
 rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH"; }
 
+# Two tests of six cases, each case in a folder of its own, all made by one mkdir: the twelve in one test took 15.1 s
+# of its 15 s on the slowest Windows runners (runs 50361759669 and 50371905383).
 # bats test_tags=feature:test-speedup
-@test "detect names the runner from the project's files, pytest and gradle from any one of theirs" {
-  # each case in a folder of its own, all made by one mkdir: a program start is 0.1 s on Windows
+@test "detect names go, rust, vitest, jest, rspec and maven from the project's files" {
   local n=0
-  mkdir "$PROJ"/{1..12}
+  mkdir "$PROJ"/{1..6}
   for case in "go.mod::go" "Cargo.toml::rust" 'package.json:{"devDependencies":{"vitest":"1"}}:vitest' \
       'package.json:{"devDependencies":{"jest":"29"}}:jest' 'Gemfile:gem "rspec":rspec' "pom.xml::maven"; do
     echo "case: $case"
@@ -32,6 +33,12 @@ rspec_project() { echo 'gem "rspec"' > Gemfile; export PATH="$FX/rspec-bin:$PATH
     assert_success
     assert_output "$want"
   done
+}
+
+# bats test_tags=feature:test-speedup
+@test "detect names the runner from the project's files, pytest and gradle from any one of theirs" {
+  local n=0
+  mkdir "$PROJ"/{1..6}
   for case in pyproject.toml:pytest pytest.ini:pytest setup.cfg:pytest tox.ini:pytest build.gradle:gradle build.gradle.kts:gradle; do
     echo "case: $case"
     n=$((n + 1)); cd "$PROJ/$n"

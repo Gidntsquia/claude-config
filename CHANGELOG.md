@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: CI's Windows job runs 4 quick files at once (was 6, on 4 cores) and the 12-case `detect` test is two tests: the slowest runners took it past its 15 s twice. No limit changed.
 - `measure.sh detect` (test-speedup skill) starts no `grep` without a `package.json` and no `rm` with nothing to remove; its 12-case test took 15.1 s of its 15 s on a slow Windows runner.
 - Tests: the shared Python of a test file (`test/fixtures/pyhost/server.py`) ends what still runs through it when the file ends. A stand-in left waiting for its answer made bats wait for ever (`restore-sessions.bats` killed at 900 s on ubuntu and wsl, run 50355400977); that file's own fixture server is now a process of its own.
 - Tests: `test/run` asks `uname` once a run, not once a file, and `phone-keep.bats` runs the picture tool from one long-lived Python (1.3 to 0.8 s): an edit of `phone-bidi.py` takes 1.5 s here (was 2.0), of `phone-shot.sh` 1.9 (was 2.0).

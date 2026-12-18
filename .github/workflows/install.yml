@@ -85,9 +85,10 @@ jobs:
       - name: test/run quick
         env:
           MSYS: winsymlinks:nativestrict   # Git Bash: real symlinks, as install.sh makes them
-          # Windows: 6 files at a time. macOS: 5 (3 cores, and most of the long files wait on a clock; 6 made
+          # One file a core on Linux and Windows: at 6 on Windows' 4 cores every test ran slower, and on the slowest
+          # runners one passed its 15 s. macOS: 5 (3 cores, and most of the long files wait on a clock; 6 made
           # four run-agent tests miss their 20 s waits).
-          TEST_JOBS: ${{ runner.os == 'Windows' && '6' || runner.os == 'macOS' && '5' || '4' }}
+          TEST_JOBS: ${{ runner.os == 'macOS' && '5' || '4' }}
           # The quick tier's time limits (5 s a test, 60 s a file), three times as long on the slower runners.
           TEST_MAX_TEST_S: ${{ runner.os == 'Linux' && '5' || '15' }}
           TEST_MAX_FILE_S: ${{ runner.os == 'Linux' && '60' || '180' }}
