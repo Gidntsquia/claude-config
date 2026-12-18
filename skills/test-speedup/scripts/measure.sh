@@ -38,7 +38,7 @@ RESULT_FILE="${RESULT_FILE:-}"
 # `git status` and commits per step, so run state must not dirty the repo.
 LOCKDIR="${TMPDIR:-/tmp}/test-speedup.lock"
 
-cleanup() { rm -f "$OUT" "$OUT.json"; [ "${HELD_LOCK:-0}" = 1 ] && rm -rf "$LOCKDIR"; return 0; }
+cleanup() { if [ -e "$OUT" ] || [ -e "$OUT.json" ]; then rm -f "$OUT" "$OUT.json"; fi; [ "${HELD_LOCK:-0}" = 1 ] && rm -rf "$LOCKDIR"; return 0; }
 trap cleanup EXIT
 
 # mkdir is atomic, so this is a real mutex rather than a check-then-write race.
@@ -70,7 +70,7 @@ cap() {
 }
 
 need_jq() { command -v jq >/dev/null 2>&1 || { echo "measure.sh: jq not installed; falling back" >&2; return 1; }; }
-has_dep() { grep -qE "$1" package.json 2>/dev/null; }
+has_dep() { [ -f package.json ] && grep -qE "$1" package.json 2>/dev/null; }
 
 # any_file <name>...: one of them exists (`ls a b` fails unless all do)
 any_file() { local f; for f in "$@"; do [ -f "$f" ] && return 0; done; return 1; }
