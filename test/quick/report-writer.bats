@@ -3,12 +3,22 @@ load ../helpers/pyhost
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
 setup_file() {
+  # node reads cards.mjs (40 ms) beside the first tests; the file's last test waits for what it says
+  { local rc=0
+    node --check "$REPO/agents/report-writer/cards.mjs" >"$BATS_FILE_TMPDIR/node.said" 2>&1 || rc=$?
+    echo "$rc" >"$BATS_FILE_TMPDIR/node.rc.new"
+    mv "$BATS_FILE_TMPDIR/node.rc.new" "$BATS_FILE_TMPDIR/node.rc"; } 3>&- &
+  # the interpreter itself (a start of 20 ms), asked beside them too
+  { python3 -I -c 'import sys; print(sys.executable)' >"$BATS_FILE_TMPDIR/py.new"
+    mv "$BATS_FILE_TMPDIR/py.new" "$BATS_FILE_TMPDIR/py"; } 3>&- &
   pyhost_start
   # every test's copy of the small study: its folders made here by one mkdir, its files written by `setup` in bash
   # (a `cp` a test was 50 ms of this file)
   local i dirs=()
   for i in {1..40}; do dirs+=("$BATS_FILE_TMPDIR/$i/"{study/{data,report},agents/report-writer,agents/evals/report-writer,empty}); done
-  mkdir -p "${dirs[@]}"
+  mkdir -p "${dirs[@]}" "$BATS_FILE_TMPDIR/cases"
+  # the stored reports check_case reads, by one cp
+  cp -R "$REPO/agents/evals/report-writer/golden/r5/B" "$REPO/agents/report-writer/cases/"{focus,slips} "$BATS_FILE_TMPDIR/cases/"
 }
 teardown_file() { pyhost_stop; }
 
@@ -34,6 +44,17 @@ need_script_node() {
 
 build() { python3 -I "$RW/build.py" "$OUT" --data "$WORK/data" "$@"; }
 
+# built: the small study's report as `build --no-cards` makes it: built by the first test that asks, copied for the others
+built() {
+  local kept="$BATS_FILE_TMPDIR/cases/built"
+  if [ ! -f "$kept.html" ]; then
+    build --no-cards
+    copy "$OUT/numbers.json" "$kept.json"; copy "$OUT/report.html" "$kept.html"
+    return 0
+  fi
+  copy "$kept.json" "$OUT/numbers.json"; copy "$kept.html" "$OUT/report.html"
+}
+
 # py <code> [args]: run a short Python snippet
 py() { python3 -I -c "import json,sys,os,io
 sys.stdout.reconfigure(encoding='utf-8', newline='\n')  # Windows Python prints CRLF otherwise
@@ -53,25 +74,19 @@ replace() {
   printf '%s' "$before$3${s:${#before}+${#2}}" > "$1"
 }
 
-# check_case <report dir>: check.py over a copy of a stored report, with no study data
+# check_case <B|focus|slips>: check.py over the file's copy of a stored report, with no study data
 check_case() {
-  cp -R "$1" "$BATS_TEST_TMPDIR/case"
-  run python3 -I "$CHECK" "$BATS_TEST_TMPDIR/case" --data "$BATS_TEST_TMPDIR/no-data" --mode phone --prose
+  run python3 -I "$CHECK" "$BATS_FILE_TMPDIR/cases/$1" --data "$BATS_TEST_TMPDIR/no-data" --mode phone --prose
 }
 
-# these two start no python3 of the file's (the second asks for the interpreter itself): first, while the shared Python loads
-
-# bats test_tags=feature:report-writer
-@test "the card renderer is JavaScript node can parse" {
-  run node --check "$RW/cards.mjs"
-  assert_success
-}
+# starts no python3 of the file's (it asks for the interpreter itself): first, while the shared Python loads
 
 # bats test_tags=feature:report-writer
 @test "preflight asks for Node.js when node is not on PATH" {
   preflight_home
   local PY
-  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # the interpreter itself, which starts with an empty PATH
+  wait_until 20 test -f "$BATS_FILE_TMPDIR/py"
+  PY="$(<"$BATS_FILE_TMPDIR/py")"   # the interpreter itself, which starts with an empty PATH
   PATH="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/empty" run "$PY" -I "$RW/preflight.py"
   assert_failure 1
   assert_output "blocked: install Node.js so \`node\` is on PATH (the cards are drawn by cards.mjs)"
@@ -249,7 +264,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "check passes the figure checks on a freshly built report" {
-  build --no-cards
+  built
   run python3 -I "$CHECK" "$OUT" --data "$WORK/data" --mode phone --prose
   assert_output --partial "PASS numbers_match_sources: 5 figures match their sources"
   assert_output --partial "PASS numbers_on_page: 7 number spans, 0 loose numbers"
@@ -264,7 +279,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "check fails a report whose figure no longer matches the study file" {
-  build --no-cards
+  built
   replace "$WORK/data/runs.json" '"seconds": 12.5' '"seconds": 20'
   run python3 -I "$CHECK" "$OUT" --data "$WORK/data" --mode phone --prose
   assert_failure 1
@@ -274,7 +289,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "check fails a number typed straight into the page or the prose" {
-  build --no-cards
+  built
   replace "$OUT/report.html" "The saving is " "The saving of 4321 is "
   replace "$OUT/report.md" "The saving is " "The saving of 4321 is "
   run python3 -I "$CHECK" "$OUT" --data "$WORK/data" --mode phone --prose
@@ -286,7 +301,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "check compares the deciding figures and state words with an expected file" {
-  build --no-cards
+  built
   printf '{"figures": [{"key": "saved", "value": 2, "tol": 0.01}], "state_words": ["saving"]}\n' >"$WORK/expected.json"
   run python3 -I "$CHECK" "$OUT" --data "$WORK/data" --mode phone --prose --expected "$WORK/expected.json"
   assert_output --partial "PASS expected: 1 figures within tolerance"
@@ -312,7 +327,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "check fails a report that copies sentences from the golden report" {
-  check_case "$REPO/agents/evals/report-writer/golden/r5/B"
+  check_case B
   assert_failure 1
   assert_output --partial "FAIL style: shared: "
   assert_output --partial "copied from golden r5/B"
@@ -320,7 +335,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "the focus case is caught for its section that has no outline row" {
-  check_case "$RW/cases/focus"
+  check_case focus
   assert_failure 1
   assert_output --partial "FAIL outline_match: section 7: report.md has '🧭 How did the certain feed do on its own?'"
   assert_output --partial "FAIL unasked_once: 'certain feed' in 3 sentences"
@@ -329,7 +344,7 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # bats test_tags=feature:report-writer
 @test "the slips case is caught for its four writing slips" {
-  check_case "$RW/cases/slips"
+  check_case slips
   assert_failure 1
   assert_output --partial "FAIL doubled_unit: "
   assert_output --partial "{a_unused_n} (unit 'listings') is followed by 'listings'"
@@ -351,11 +366,12 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
   assert_output --partial "FAIL checker_rows: 1 high finding(s) open: 'A_measured'"
 }
 
-# preflight_home: a report-writer folder with the files preflight looks for
+# preflight_home [bare]: a report-writer folder with the files preflight looks for; bare: cards.mjs alone
 preflight_home() {
   export REPORT_WRITER_HOME="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/agents/report-writer"
-  : >"$REPORT_WRITER_HOME/build.py"
   : >"$REPORT_WRITER_HOME/cards.mjs"
+  [ "${1:-}" != bare ] || return 0
+  : >"$REPORT_WRITER_HOME/build.py"
   : >"$REPORT_WRITER_HOME/../evals/report-writer/check.py"
 }
 
@@ -369,8 +385,7 @@ preflight_home() {
 
 # bats test_tags=feature:report-writer
 @test "preflight names the missing files and how to restore them" {
-  preflight_home
-  rm "$REPORT_WRITER_HOME/build.py" "$REPORT_WRITER_HOME/../evals/report-writer/check.py"
+  preflight_home bare
   run python3 -I "$RW/preflight.py"
   assert_failure 1
   assert_output --partial "blocked: rerun claude-config's install.sh; missing "
@@ -434,4 +449,11 @@ os.utime(old, (t, t))' "$CLAUDE_CONFIG_DIR"
   run python3 -I "$RW/checker_usage.py"
   assert_failure 1
   assert_output --partial "checker_usage.py <since ISO-8601 UTC"
+}
+
+# bats test_tags=feature:report-writer
+@test "the card renderer is JavaScript node can parse" {
+  wait_until 20 test -f "$BATS_FILE_TMPDIR/node.rc"
+  status="$(<"$BATS_FILE_TMPDIR/node.rc")"; output="$(<"$BATS_FILE_TMPDIR/node.said")"
+  assert_success
 }

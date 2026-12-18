@@ -6,7 +6,7 @@
 # does not take. Off Linux (no /proc) it changes nothing, and the tests start python3 as before.
 pyhost_start() {
   [ -r /proc/self/cmdline ] && [ -x /bin/sh ] || return 0
-  local real dir
+  local real dir text
   real="$(command -v python3)" || return 0
   dir="$BATS_FILE_TMPDIR/pyhost"
   mkdir -p "$dir/bin"
@@ -15,7 +15,7 @@ pyhost_start() {
     echo '#!/bin/sh'
     echo "d='$dir'"
     echo "real='$real'"
-    cat <<'SH'
+    IFS= read -r -d '' text <<'SH' || printf '%s' "$text"   # no `cat` started
 [ -f "$d/ready" ] || exec "$real" "$@"
 echo $$ >"$d/req"
 n=0

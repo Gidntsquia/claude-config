@@ -423,7 +423,9 @@ applied() {
   assert_output --partial "PASS 0:1.1 pet dog: pane runs terminal-pet"
   assert_output --partial "PASS 0:1.2 claude aaaaaaaa: prompt shown; agent worker; mode auto; model Sonnet 5.5"
   refute_output --partial "FAIL"
-  assert_equal "$(grep -c 'PASS ' "$OUT/report.md" | tr -d ' ')" "2"
+  shows "$OUT/report.md"
+  local pass="${output//PASS /}"
+  assert_equal "$(((${#output} - ${#pass}) / 5))" "2"
 }
 
 # bats test_tags=feature:restore-sessions
@@ -453,7 +455,7 @@ screen() { printf '──────── worker ──\n%s\n  %s\n' "$1" "$2"
 # bats test_tags=feature:restore-sessions
 @test "verify fails a pet pane that is not running the pet" {
   applied worker
-  sed 's/terminal-pet/bash/' "$FAKE_TMUX_DIR/panes" > "$FAKE_TMUX_DIR/panes.new"
-  mv "$FAKE_TMUX_DIR/panes.new" "$FAKE_TMUX_DIR/panes"
+  local panes; panes="$(<"$FAKE_TMUX_DIR/panes")"
+  printf '%s\n' "${panes/terminal-pet/bash}" > "$FAKE_TMUX_DIR/panes"
   verify_says 0:1.1 "pane runs bash"
 }
