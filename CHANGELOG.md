@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: `test/run` asks `uname` once a run, not once a file, and `phone-keep.bats` runs the picture tool from one long-lived Python (1.3 to 0.8 s): an edit of `phone-bidi.py` takes 1.5 s here (was 2.0), of `phone-shot.sh` 1.9 (was 2.0).
 - Tests: `test/run` after a one-line edit ends in under 2 s here for every file measured (`test/run` itself 14.4 to 1.7 s, `phone-shot.sh` 7.0 to 1.9, `win.sh` 6.0 to 1.7, the run-agent skill 4.4 to 1.8, restore-sessions, report-writer and the assistant 3.2 to 1.3-1.6), one file at a time, with the tests' names and assertions kept. Fewer program starts in the tests and in `phone-shot.sh`, `run-agent.sh`, the restore-sessions scripts and `measure.sh`; fixtures built once a file; two core files where there were eight; features split so an edit runs only its own files (`wsl-profile`, `phone-mac-tool`, `release-tools`, `pyhost`, `records`, `rerun-mac`). Three of the runner's own test files carry `# heavy: <why>`: a plain run names them on `left out` and CI runs them. A file's last six passes are remembered. Table: `docs/test-speed.md`.
 - `phone-bidi.py` looks for its Firefox's port every 0.04 s.
 - The restore-sessions plan starts `git` for a session's folder only when it or a folder above it holds a `.git`; `helper-mcp/stamp-wiki` starts one `sha256sum` for its four files.
