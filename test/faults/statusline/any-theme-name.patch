@@ -1,9 +1,9 @@
 --- a/statusline.sh
 +++ b/statusline.sh
-@@ -393,7 +393,7 @@
+@@ -394,7 +394,7 @@
      "")    preview squid plane ;;
-     squid) preview squid ;;
-     plane) preview plane ;;
+     [Ss][Qq][Uu][Ii][Dd]) preview squid ;;
+     [Pp][Ll][Aa][Nn][Ee]) preview plane ;;
 -    *)     echo "usage: statusline.sh --preview [squid|plane]" >&2; exit 1 ;;
 +    *)     preview squid ;;
    esac

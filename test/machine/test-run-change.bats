@@ -349,3 +349,19 @@ cached() { printf '%s\n' "$output" | sed -n 's/^cached: \([0-9]*\) files$/\1/p';
   suite -- quick --touched "$base"
   assert_failure 2
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: a quick file that never ends is killed at the time limit and fails, and the files after it still run" {
+  change_repo
+  printf '# bats test_%s=feature:alpha\n@%s "stuck" {\n  echo "$$" >"%s/stuck.pid"; tail -f /dev/null\n}\n' tags test "$R" >"$R/test/quick/a.bats"
+  g add -A; g commit -qm stuck
+  echo two >"$R/src/alpha/a.sh"
+  local start=$SECONDS
+  suite TEST_FILE_TIMEOUT=1
+  assert_failure
+  assert_output --partial "FAILED alpha: test/quick/a.bats: took longer than 1 s and was killed"
+  assert_equal "$(ran)" "test/quick/a.bats test/quick/core.bats "
+  [ $((SECONDS - start)) -lt 30 ] || fail "the run waited for the stuck file"
+  run kill -0 "$(cat "$R/stuck.pid")"
+  assert_failure
+}

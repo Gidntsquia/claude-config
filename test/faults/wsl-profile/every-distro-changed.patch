@@ -1,0 +1,12 @@
+wt-profile.py points every WSL distro's profile at tmux-quad.
+--- a/wsl/wt-profile.py
++++ b/wsl/wt-profile.py
+@@ -24,7 +24,7 @@ except json.JSONDecodeError:
+     sys.exit(f"{path} has comments or is not plain JSON; add \"commandline\": \"{cmd}\" to the {distro} profile by hand")
+ 
+ hits = [p for p in s.get("profiles", {}).get("list", [])
+-        if p.get("source") == "Microsoft.WSL" and p.get("name") == distro]
++        if p.get("source") == "Microsoft.WSL"]
+ if check:
+     ok = any(p.get("commandline") == cmd for p in hits)
+     print(f"Windows Terminal {distro} profile {'runs' if ok else 'does not run'} tmux-quad")
