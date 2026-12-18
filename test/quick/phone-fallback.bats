@@ -36,7 +36,7 @@ profile_of() { awk -v n="$1" '$0 == "--" { k++; next } k == n - 1 && p { print; 
 
 # bats test_tags=feature:phone-pictures
 @test "a fallback Firefox that never ends is ended after PHONE_FF_WAIT seconds and the run says it has no picture" {
-  export FF_HANG=1 PHONE_FF_WAIT=0.2
+  export FF_HANG=1 PHONE_FF_WAIT=0.1
   run shot c
   assert_failure
   assert_output "phone-shot.sh: firefox fallback produced no file"

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: the never-ending Firefox of `phone-fallback.bats` is waited for 0.1 s, not 0.2 s, so an edit to `phone-shot.sh` has more room under its 2 s.
 - Tests: CI's WSL job tries its clone, fetch and submodule downloads five times; one refused connection to github.com had failed the job before any test ran.
 - Tests: CI's Windows job runs 4 quick files at once (was 6, on 4 cores) and the 12-case `detect` test is two tests: the slowest runners took it past its 15 s twice. No limit changed.
 - `measure.sh detect` (test-speedup skill) starts no `grep` without a `package.json` and no `rm` with nothing to remove; its 12-case test took 15.1 s of its 15 s on a slow Windows runner.
