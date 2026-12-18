@@ -317,8 +317,11 @@ def work(folder, pid, plan, code, base_env, base_path):
                 code = compiled(value)                # no such file, or a syntax error: said as python3 says it
         else:
             sys.argv = ["-c" if kind == "code" else "-"] + rest
-            code = kept(value if kind == "code" else sys.stdin.read(),
-                         "<string>" if kind == "code" else "<stdin>", KEEP[0] or folder)
+            text, name = (value, "<string>") if kind == "code" else (sys.stdin.read(), "<stdin>")
+            if kind == "code" and sys.version_info >= (3, 13):    # from 3.13 on an error in a -c program shows its lines
+                import linecache
+                linecache.cache[name] = (len(text), None, text.splitlines(True), name)
+            code = kept(text, name, KEEP[0] or folder)
         exec(code, main.__dict__)
     except SystemExit as e:
         if e.code is None:

@@ -48,6 +48,11 @@ both() {
   both missing.py
   PYTHONIOENCODING=cp1252 both -c 'import sys; print("é", sys.stdout.encoding, sys.stdout.errors, sys.stderr.encoding)'
   PYTHONIOENCODING=cp1252 both -c 'print("✓")'
+  both -c $'def f():\n    return 1 / 0\nf()'
+  echo 'print(1 / 0)' >in.py
+  "$REAL_PY" - <in.py 2>want.err || true
+  python3 - <in.py 2>got.err || true
+  assert_equal "$(cat got.err)" "$(cat want.err)"
 }
 
 @test "pyhost: a program on standard input, piped input and a here-document are read" {
