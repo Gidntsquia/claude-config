@@ -80,9 +80,22 @@ shoot() {
   out="$base.png"
   # Its own profile and no hand-over to a Firefox that is open: two fallbacks at once on the default profile left one
   # waiting for ever (a CI run, 900 s). It is also ended after PHONE_FF_WAIT seconds (60).
-  local prof="$tmp/ffprofile" limit=()
-  mkdir -p "$prof"
-  [ "${FF#/mnt/c}" != "$FF" ] && prof="$(wslpath -w "$prof")"
+  # A Windows Firefox gets its profile in the Windows temp folder: files it writes into a WSL folder can belong to
+  # another user there, and then the scratch folder cannot be removed (seen in CI: `rm: ... Permission denied`).
+  local prof="$tmp/ffprofile" wtemp="" limit=()
+  if [ "${FF#/mnt/}" != "$FF" ]; then
+    local cmd; cmd="$(command -v cmd.exe || echo /mnt/c/Windows/System32/cmd.exe)"
+    wtemp="$(cd /mnt/c 2>/dev/null && "$cmd" /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')" || wtemp=""
+    [ -z "$wtemp" ] || wtemp="$(wslpath "$wtemp" 2>/dev/null)" || wtemp=""
+    if [ -n "$wtemp" ] && [ -d "$wtemp" ] && ffwin="$(mktemp -d "$wtemp/phone-ff-XXXXXX" 2>/dev/null)"; then
+      trap 'rm -rf "$tmp" "$ffwin" 2>/dev/null || true' EXIT
+      prof="$(wslpath -w "$ffwin")"
+    else
+      mkdir -p "$prof"; prof="$(wslpath -w "$prof")"
+    fi
+  else
+    mkdir -p "$prof"
+  fi
   ! command -v timeout >/dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
   if [ "${url#file://}" != "$url" ] && [ "${FF#/mnt/c}" != "$FF" ]; then url="file:///$(wslpath -w "${url#file://}" | sed 's#\\#/#g')"; fi
   "${limit[@]}" "$FF" --headless --no-remote --profile "$prof" --screenshot "$( [ "${FF#/mnt/c}" != "$FF" ] && wslpath -w "$out" || echo "$out" )" --window-size=390,"${PHONE_FF_HEIGHT:-844}" "$url" >/dev/null 2>&1 || true
