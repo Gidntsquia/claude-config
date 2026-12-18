@@ -3,6 +3,10 @@
 # An EVAL.md written as screens, pictured by the real phone-shot.sh (a real browser, headless): one picture per screen.
 
 load ../helpers/common
+load ../helpers/phone-keep
+
+setup_file() { phone_keep_start; }
+teardown_file() { phone_keep_stop; }
 
 setup() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks";; esac

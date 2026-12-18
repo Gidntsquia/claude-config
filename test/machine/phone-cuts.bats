@@ -3,6 +3,10 @@
 # picture is as tall as its content. A real browser, headless (Chromium through node, or Firefox on macOS).
 # bats file_tags=feature:phone-pictures
 load ../helpers/common
+load ../helpers/phone-keep
+
+setup_file() { phone_keep_start; }
+teardown_file() { phone_keep_stop; }
 
 setup() {
   W="$(cd "$BATS_TEST_TMPDIR" && pwd -P)"

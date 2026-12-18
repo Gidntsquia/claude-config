@@ -115,5 +115,6 @@ PY
   assert_line "| abcdef12 | 25.6 | 2.0 | 5.0 | 0.0 | 0.1 | 1.5 | 1.0 | 16.0 |"
   run "$REPO/bin/release/session-waits" "$BATS_TEST_TMPDIR/none.jsonl"
   assert_failure 2
-  assert_output "session-waits: no such log: $BATS_TEST_TMPDIR/none.jsonl"
+  # Git Bash hands Windows Python the path as C:/..., so only its last part is compared
+  [[ "$output" == "session-waits: no such log: "*"/none.jsonl" ]] || { echo "$output"; false; }
 }

@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""A stand-in Firefox for phone-bidi.py: listens on --remote-debugging-port and answers the BiDi commands the tool sends,
+one connection at a time, one session at a time (a second session.new is an error, as in Firefox).
+BIDI_FF_LOG=<file> gets a line per event: `start <pid>`, `session`, `tab <id>`, `closed <id>`, `end`.
+A picture is a PNG header saying 780 x twice the clip's height; the page is 100 css px tall."""
+import base64, hashlib, json, os, socket, struct, sys
+
+port = next(int(a.split('=', 1)[1]) for a in sys.argv if a.startswith('--remote-debugging-port='))
+LOG = os.environ.get('BIDI_FF_LOG')
+
+
+def log(line):
+    if LOG:
+        with open(LOG, 'a') as f: f.write(line + '\n')
+
+
+def read(c, n):
+    b = b''
+    while len(b) < n:
+        d = c.recv(n - len(b))
+        if not d: raise EOFError
+        b += d
+    return b
+
+
+def recv(c):
+    b0, b1 = read(c, 2); n = b1 & 0x7f
+    if n == 126: n = struct.unpack('!H', read(c, 2))[0]
+    elif n == 127: n = struct.unpack('!Q', read(c, 8))[0]
+    mask = read(c, 4); data = read(c, n)
+    if b0 & 0x0f == 8: raise EOFError
+    return bytes(x ^ mask[i & 3] for i, x in enumerate(data)).decode()
+
+
+def send(c, text):
+    d = text.encode(); n = len(d)
+    h = struct.pack('!BB', 0x81, n) if n < 126 else struct.pack('!BBH', 0x81, 126, n) if n < 65536 else struct.pack('!BBQ', 0x81, 127, n)
+    c.sendall(h + d)
+
+
+def png(w, h):
+    return base64.b64encode(b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', w, h) + b'\x08\x02\x00\x00\x00').decode()
+
+
+srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(('127.0.0.1', port)); srv.listen(4)
+log('start %d' % os.getpid())
+session = False; tabs = 0
+while True:
+    c, _ = srv.accept()
+    try:
+        head = b''
+        while b'\r\n\r\n' not in head: head += c.recv(4096) or (_ for _ in ()).throw(EOFError)
+        key = [l.split(b':', 1)[1].strip() for l in head.split(b'\r\n') if l.lower().startswith(b'sec-websocket-key')][0]
+        acc = base64.b64encode(hashlib.sha1(key + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest()).decode()
+        c.sendall(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n' % acc).encode())
+        while True:
+            m = json.loads(recv(c)); meth, p = m['method'], m.get('params') or {}
+            res, err = {}, None
+            if meth == 'session.new':
+                if session: err = 'session not created'
+                else: session = True; log('session')
+            elif not session: err = 'invalid session id'
+            elif meth == 'session.end': session = False; log('end')
+            elif meth == 'browsingContext.create': tabs += 1; res = {'context': 't%d' % tabs}; log('tab t%d' % tabs)
+            elif meth == 'browsingContext.close': log('closed %s' % p.get('context'))
+            elif meth == 'browsingContext.navigate' and 'refused' in p.get('url', ''): err = 'unknown error'
+            elif meth == 'script.evaluate':
+                v = json.dumps({'height': 100, 'parts': [[0, 100]], 'cuts': []}) if 'parts' in p.get('expression', '') else 0
+                res = {'result': {'type': 'string', 'value': v}}
+            elif meth == 'browsingContext.captureScreenshot': res = {'data': png(780, int(p['clip']['height'] * 2))}
+            send(c, json.dumps({'id': m['id'], 'type': 'error', 'error': err, 'message': 'stand-in'} if err else {'id': m['id'], 'type': 'success', 'result': res}))
+    except (EOFError, OSError, IndexError):
+        pass
+    finally:
+        c.close()
+        if session: session = False; log('end')   # a closed connection ends its session, as in Firefox

@@ -10,7 +10,11 @@ Firefox missing, the port silent for 20 s, or BiDi answering with an error: prin
 "phone-shot.sh: no picture: <reason>", exit 1, and leaves no file. The Firefox it started is killed before it exits.
 PHONE_FIREFOX_APP=<Firefox.app> moves the lookup, PHONE_PORT_WAIT=<s> the 20 s, PHONE_SETTLE_MS the 500 ms after load,
 PHONE_OVERLAY_SCROLLBARS=0 gives the page classic scroll bars (the test of the 375 px case).
-PHONE_STARTS_LOG=<file> gets one line per run, `<ms from starting Firefox to its session> <test file name>`.
+PHONE_STARTS_LOG=<file> gets one line per Firefox start, `<ms from starting Firefox to its session> <test file name>`.
+PHONE_KEEP=<folder> keeps the Firefox it started for the next run with the same folder (a test file's pictures: one
+start, about 6 s on a CI Mac, in place of one per picture): its profile is in <folder>, pid and port in <folder>/firefox.json, one run
+at a time holds <folder>/lock, each run opens its own tab and session and closes both. A kept Firefox that is gone,
+silent or refuses a session is killed and a new one started. `phone-bidi.py --stop <folder>` kills it.
 """
 import base64, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
@@ -111,7 +115,49 @@ def cuts_js():
     raise Fail('phone-cuts.js is not installed (run ./install.sh)')
 
 
+def kill_group(pid):
+    """the Firefox this tool started (its own process group, by start_new_session), nobody else's"""
+    for sig, wait in ((signal.SIGTERM, 3), (signal.SIGKILL, 3)):
+        try: os.killpg(pid, sig)
+        except OSError: return
+        end = time.time() + wait
+        while time.time() < end:
+            try: os.waitpid(pid, os.WNOHANG)   # ours: reap it; another run's: not our child
+            except OSError: pass
+            try: os.killpg(pid, 0)
+            except OSError: return
+            time.sleep(0.05)
+
+
+def kept_read(keep):
+    try:
+        with open(os.path.join(keep, 'firefox.json'), encoding='utf-8') as f: k = json.load(f)
+        return k if isinstance(k.get('pid'), int) and isinstance(k.get('port'), int) and isinstance(k.get('prof'), str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def kept_drop(keep, k):
+    """kill a kept Firefox and forget it; only a profile this tool made is removed"""
+    if k:
+        kill_group(k['pid'])
+        if os.path.basename(k['prof']).startswith('phone-ff-'): shutil.rmtree(k['prof'], ignore_errors=True)
+    try: os.remove(os.path.join(keep, 'firefox.json'))
+    except OSError: pass
+
+
+def keep_lock(keep):
+    import fcntl
+    os.makedirs(keep, exist_ok=True)
+    f = open(os.path.join(keep, 'lock'), 'w')
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--stop':
+        lock = keep_lock(sys.argv[2]); kept_drop(sys.argv[2], kept_read(sys.argv[2])); lock.close()
+        return 0
     if len(sys.argv) != 3:
         sys.stderr.write('usage: phone-bidi.py <out-base> <url>\n'); return 2
     base, url = sys.argv[1], sys.argv[2]
@@ -121,40 +167,61 @@ def main():
     settle = float(os.environ.get('PHONE_SETTLE_MS') or 500) / 1000
     proc = prof = None
     tmps, outs = [], []
+    keep = os.environ.get('PHONE_KEEP') or None
+    overlay = os.environ.get('PHONE_OVERLAY_SCROLLBARS') or '1'
+    lock = kept = b = ctx = None   # kept: the Firefox of an earlier run that this one draws with
+    pid = None                     # the Firefox this run uses, started here or kept
 
     def stop(*_):
         raise KeyboardInterrupt
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT): signal.signal(sig, stop)
     try:
         if not os.access(ff, os.X_OK): raise Fail('%s is not installed' % app)
-        prof = tempfile.mkdtemp(prefix='phone-ff-')
-        with open(os.path.join(prof, 'user.js'), 'w') as f:
-            f.write(''.join('user_pref("%s", %s);\n' % kv for kv in (
-                ('browser.shell.checkDefaultBrowser', 'false'), ('app.update.auto', 'false'), ('app.update.enabled', 'false'),
-                ('datareporting.policy.dataSubmissionEnabled', 'false'), ('toolkit.telemetry.reportingpolicy.firstRun', 'false'),
-                ('browser.aboutwelcome.enabled', 'false'), ('remote.active-protocols', '1'),
-                ('ui.useOverlayScrollbars', os.environ.get('PHONE_OVERLAY_SCROLLBARS') or '1'))))
-        port = free_port()
-        proc = subprocess.Popen([ff, '--headless', '--remote-debugging-port=%d' % port, '-new-instance', '-profile', prof],
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        ws = None; t0 = time.time(); last = 'nothing listens'
-        while time.time() - t0 < port_wait:
-            if proc.poll() is not None: raise Fail('Firefox exited with code %d before its port %d answered' % (proc.returncode, port))
-            try:
-                ws = WS(port, '/session', 60); break
-            except Fail as e:
-                last = str(e); time.sleep(0.2)
-            except OSError as e:
-                last = e.strerror or str(e); time.sleep(0.2)
-        if ws is None: raise Fail('port %d did not answer in %g s (%s)' % (port, port_wait, last))
-        b = Bidi(ws)
-        b.cmd('session.new', capabilities={})
-        starts = os.environ.get('PHONE_STARTS_LOG')   # a test run's log: how long Firefox took to start, per test file
-        if starts:
-            try:
-                with open(starts, 'a', encoding='utf-8') as f:
-                    f.write('%d %s\n' % ((time.time() - t0) * 1000, os.path.basename(os.environ.get('BATS_TEST_FILENAME') or '-')))
-            except OSError: pass
+        if keep:
+            lock = keep_lock(keep)
+            k = kept_read(keep)
+            if k and k.get('app') == app and k.get('overlay') == overlay:
+                try:
+                    os.kill(k['pid'], 0)
+                    b = Bidi(WS(k['port'], '/session', 60))
+                    b.cmd('session.new', capabilities={})
+                    kept, pid, prof = k, k['pid'], k['prof']
+                except (Fail, OSError):
+                    b = None
+            if kept is None: kept_drop(keep, k)
+        if kept is None:
+            prof = tempfile.mkdtemp(prefix='phone-ff-', dir=keep)   # a kept Firefox's profile outlives this run's TMPDIR
+            with open(os.path.join(prof, 'user.js'), 'w') as f:
+                f.write(''.join('user_pref("%s", %s);\n' % kv for kv in (
+                    ('browser.shell.checkDefaultBrowser', 'false'), ('app.update.auto', 'false'), ('app.update.enabled', 'false'),
+                    ('datareporting.policy.dataSubmissionEnabled', 'false'), ('toolkit.telemetry.reportingpolicy.firstRun', 'false'),
+                    ('browser.aboutwelcome.enabled', 'false'), ('remote.active-protocols', '1'),
+                    ('ui.useOverlayScrollbars', overlay))))
+            port = free_port()
+            proc = subprocess.Popen([ff, '--headless', '--remote-debugging-port=%d' % port, '-new-instance', '-profile', prof],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            pid = proc.pid
+            ws = None; t0 = time.time(); last = 'nothing listens'
+            while time.time() - t0 < port_wait:
+                if proc.poll() is not None: raise Fail('Firefox exited with code %d before its port %d answered' % (proc.returncode, port))
+                try:
+                    ws = WS(port, '/session', 60); break
+                except Fail as e:
+                    last = str(e); time.sleep(0.2)
+                except OSError as e:
+                    last = e.strerror or str(e); time.sleep(0.2)
+            if ws is None: raise Fail('port %d did not answer in %g s (%s)' % (port, port_wait, last))
+            b = Bidi(ws)
+            b.cmd('session.new', capabilities={})
+            starts = os.environ.get('PHONE_STARTS_LOG')   # a test run's log: how long Firefox took to start, per test file
+            if starts:
+                try:
+                    with open(starts, 'a', encoding='utf-8') as f:
+                        f.write('%d %s\n' % ((time.time() - t0) * 1000, os.path.basename(os.environ.get('BATS_TEST_FILENAME') or '-')))
+                except OSError: pass
+            if keep:
+                with open(os.path.join(keep, 'firefox.json'), 'w', encoding='utf-8') as f:
+                    json.dump({'pid': pid, 'port': port, 'prof': prof, 'app': app, 'overlay': overlay}, f)
         ctx = b.cmd('browsingContext.create', type='tab')['context']   # the first context of getTree refuses setViewport
         b.cmd('browsingContext.setViewport', context=ctx, viewport={'width': W, 'height': SCREEN}, devicePixelRatio=SCALE)
         b.cmd('browsingContext.navigate', context=ctx, url=url, wait='complete')
@@ -202,13 +269,25 @@ def main():
         for t in tmps:
             try: os.remove(t)
             except OSError: pass
-        if proc is not None and proc.poll() is None:   # its own pid (and the children in its process group), nobody else's
-            for sig, wait in ((signal.SIGTERM, 3), (signal.SIGKILL, 3)):
-                try: os.killpg(proc.pid, sig)
-                except OSError: break
-                try: proc.wait(wait); break
-                except subprocess.TimeoutExpired: pass
-        if prof: shutil.rmtree(prof, ignore_errors=True)
+        left = False   # with PHONE_KEEP: the tab and the session are closed and Firefox stays for the next run
+        if keep and pid is not None and b is not None and kept_read(keep):
+            try:
+                b.ws.s.settimeout(10)
+                if ctx: b.cmd('browsingContext.close', context=ctx)
+                b.cmd('session.end')
+                left = True
+            except (Fail, OSError, KeyboardInterrupt):
+                pass
+            try: b.ws.s.close()
+            except OSError: pass
+        if left:
+            pass
+        elif keep and lock is not None:
+            kept_drop(keep, {'pid': pid, 'prof': prof} if pid is not None else None)
+        else:
+            if proc is not None and proc.poll() is None: kill_group(proc.pid)
+            if prof: shutil.rmtree(prof, ignore_errors=True)
+        if lock is not None: lock.close()
 
 
 if __name__ == '__main__':

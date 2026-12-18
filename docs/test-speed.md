@@ -500,3 +500,27 @@ runner's own tests went from 0.33 s to 0.11 s with both); fastbats makes every t
 `temp_home` reads `OSTYPE` instead of starting `uname`; and two quick tests that ran the machine tier (pytest beside
 bats, `trust-report all`; 0.75 s) moved to `test/machine/`. What is left is the tests' own commands: no test of the
 change run takes over 0.4 s, and the runner with fastbats takes under 1 s of the 8.5.
+
+## 2026-12-17: no time failure, a cache, one test by name, and the CI verdict
+
+Which command when: `test/run --test "<words>"` while fixing one thing, plain `test/run` before a commit, each
+changed `test/machine/*.bats` alone before a push; the features on a `left out` line are CI's to run.
+
+| What | Before | After |
+|---|---|---|
+| Plain `test/run` on a clean tree, the second time (`cached: 8 files`) | 2 s | 0.19 s |
+| `test/run --test "<one test's name>"` | none | 0.18 s |
+| Plain `test/run` after a one-line edit under `helper-mcp/` (its quick file runs again) | | 1.3 s |
+| A change run over its time | `FAILED time: run took <n> s (limit 10 s)` | a `time:` line, and `slow:` lines |
+| `bash test/lib/fastbats test/quick/helper.bats` (12 tests) | 1.7 s | 0.8 to 0.9 s |
+| `... report-writer.bats` (27 tests) | 4.1 s | 1.3 to 1.4 s |
+| `... restore-sessions.bats` (25 tests) | 4.8 s | 2.2 to 2.5 s |
+| `test/machine/autopilot-report.bats` alone | 93 s | 66 s |
+| `test/machine/autopilot-run.bats` alone | 64 s | 55 s |
+
+The three quick files start one long-lived Python each (`pyhost`), which takes a call in about 3 ms where a
+`python3` start takes 13 to 30. Two of them stay over 1 s: what is left is the scripts' own bash and the starts of
+`cat`, `mkdir`, `date` and `grep` (2.5 ms each here, about 930 in `restore-sessions.bats`), not Python.
+The run-agent tests cut the runner's two waits for a started `claude` (`RUN_AGENT_POLL_S` 1 s to 0.1,
+`RUN_AGENT_CONFIRM_S` 2 s to 0.2). In CI a pull request's machine tier runs as `machine: touched` and then
+`machine: rest`, after the quick step has passed, and five autopilot files run on Linux only.

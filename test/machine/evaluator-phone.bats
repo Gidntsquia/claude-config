@@ -3,6 +3,7 @@
 
 load ../helpers/common
 load ../helpers/evaluator-tools
+load ../helpers/phone-keep
 
 setup() {
   [ "$(uname -s)" = Darwin ] || skip "macOS only: elsewhere phone-shot.sh takes its picture with Node, not Firefox"
@@ -17,6 +18,7 @@ teardown() { evt_cleanup; }
 
 # one tmux server for the file: session evt-phone, which has printed a green word. The two terminal tests read it.
 setup_file() {
+  phone_keep_start   # one Firefox for the file's pictures; the tests of a start and of other scroll bars take their own
   [ "$(uname -s)" = Darwin ] && [ -x /Applications/Firefox.app/Contents/MacOS/firefox ] || return 0
   command -v tmux >/dev/null 2>&1 || return 0
   export PHONE_TMUX_DIR="$(mktemp -d /tmp/evt.XXXXXX)"
@@ -27,9 +29,11 @@ setup_file() {
   )
 }
 teardown_file() {
-  [ -n "${PHONE_TMUX_DIR:-}" ] || return 0
-  TMUX_TMPDIR="$PHONE_TMUX_DIR" tmux kill-server >/dev/null 2>&1
-  rm -rf "$PHONE_TMUX_DIR"
+  if [ -n "${PHONE_TMUX_DIR:-}" ]; then
+    TMUX_TMPDIR="$PHONE_TMUX_DIR" tmux kill-server >/dev/null 2>&1
+    rm -rf "$PHONE_TMUX_DIR"
+  fi
+  phone_keep_stop
 }
 
 none_running() { ! pgrep -f -- "$(evt_re "$W/tmp/phone-ff-")" >/dev/null; }
@@ -66,6 +70,7 @@ png $PH/01-three-p3.png 780x1224"
 @test "pictures stay 780 wide where the Mac always shows scroll bars" {
   three_screens
   export PHONE_OVERLAY_SCROLLBARS=0
+  unset PHONE_KEEP
   shoot 01b-bars html "$PH/three.html"
   has "$out" "png $PH/01b-bars-p3.png 780x1224"
 }
@@ -161,6 +166,7 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
 # bats test_tags=feature:phone-pictures
 @test "PHONE_STARTS_LOG gets one line per picture: the milliseconds Firefox took to start, and this test file's name" {
   three_screens
+  unset PHONE_KEEP   # its own Firefox: the start is what is logged, and shoot sees that Firefox gone afterwards
   export PHONE_STARTS_LOG="$PH/starts"
   shoot 09-log html "$PH/three.html"
   run cat "$PH/starts"

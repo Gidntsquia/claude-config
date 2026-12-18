@@ -4,6 +4,10 @@
 # The run report taken with the real phone-shot.sh (a real browser, headless): every screen is at most one phone screen.
 load ../helpers/common
 load ../helpers/autopilot
+load ../helpers/phone-keep
+
+setup_file() { phone_keep_start; }
+teardown_file() { phone_keep_stop; }
 
 setup() {
   ap_setup
