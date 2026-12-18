@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `phone-shot.sh`: the headless Firefox it falls back to (Linux and WSL without Playwright) runs on a scratch profile with `--no-remote` and is ended after `PHONE_FF_WAIT` seconds (60). On the default profile two at once, or one beside an open Firefox, never ended.
 - `phone-bidi.py` with no arguments names `--stop <folder>` in its usage line.
 - `phone-bidi.py` with `PHONE_KEEP=<folder>` keeps its Firefox for the next picture (`--stop <folder>` ends it); the four picture test files on macOS use one Firefox each (`test/helpers/phone-keep.bash`). `test/budget.txt` holds 120 s for the quick files in CI's ubuntu step.
 - Tests, the run-agent waits: `runner.sh` reads `RUN_AGENT_POLL_S` (1 s, how often it looks for the started `claude`) and `RUN_AGENT_CONFIRM_S` (2 s, how long that process must stay alive to count as started); the run-agent tests set 0.1 and 0.2. `autopilot-report.bats` and `autopilot-run.bats` build one finished run in `setup_file` and five tests start from a copy of it (`ap_file_run`, `from_file_run`): 93 to 66 s and 64 to 55 s here.
