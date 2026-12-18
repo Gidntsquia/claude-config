@@ -111,3 +111,19 @@ PY
   run env PATH="$dir/pyhost/bin:$PATH" python3 -I -c 'print("still here")'
   assert_output "still here"
 }
+
+@test "pyhost: a program still running when the file ends is ended with its stand-in, so nothing waits for an answer" {
+  local dir="$BATS_TEST_TMPDIR/own" standin fork
+  mkdir -p "$dir"
+  ( BATS_FILE_TMPDIR="$dir"; pyhost_start )
+  wait_until 5 test -f "$dir/pyhost/ready"
+  without_bats_fds "$dir/pyhost/bin/python3" -I -c 'import os, signal
+open("fork", "w").write("%d\n" % os.getpid()); signal.pause()' </dev/null >/dev/null 2>&1 &
+  wait_until 5 test -s fork
+  fork="$(cat fork)"
+  standin="$(pgrep -f "^/bin/sh $dir/pyhost/bin/python3")"
+  [ -n "$standin" ] || fail "no stand-in is waiting"
+  ( PYHOST_DIR="$dir/pyhost"; pyhost_stop )
+  wait_until 3 bash -c "! kill -0 $standin 2>/dev/null" || { kill "$standin" "$fork"; fail "the stand-in still waits"; }
+  wait_until 3 bash -c "! kill -0 $fork 2>/dev/null" || { kill "$fork"; fail "the program still runs"; }
+}

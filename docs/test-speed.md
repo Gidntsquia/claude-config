@@ -538,14 +538,14 @@ the first of two runs at main fcc515d; "after" is the slower of two, with the st
 | Edited file | Before, s | After, s |
 |---|---|---|
 | `test/run` | 14.4 | 1.5 |
-| `local-tools/common/phone-shot.sh` | 7.0 | 1.95 |
+| `local-tools/common/phone-shot.sh` | 7.0 | 1.9 |
 | `local-tools/wsl/win.sh` | 6.0 | 1.9 |
 | `skills/run-agent/SKILL.md` | 4.4 | 1.9 |
 | `skills/restore-sessions/SKILL.md` | 3.2 | 1.5 |
 | `agents/report-writer/build.py` | 3.2 | 1.6 |
 | `assistant/mcp/server.py` | 3.2 | 1.3 |
 | `agents/planner.md` (and `agents/worker.md`, 3.1 before, which now picks the same files) | | 1.2 |
-| `local-tools/macos/phone-bidi.py` | | 2.0 |
+| `local-tools/macos/phone-bidi.py` | | 1.5 |
 | `agents/evaluator.md` | | 1.6 |
 | `statusline.sh`, `helper-mcp/server.py`, `skills/judge-loop/SKILL.md` | 1.3 to 1.9 | 1.3 to 1.4 |
 | `skills/autopilot/scripts/autopilot.py`, `README.md` | | 0.9 |
@@ -564,5 +564,8 @@ Where the time went: program starts (2 to 3 ms each here, 13 to 30 for Python), 
   `mkdir`, `grep` and `date` gave way to bash where a test or script called them many times.
 - The scripts themselves start less: `statusline.sh`, `phone-shot.sh`, `run-agent.sh`, the restore-sessions scripts.
 
-Tried and left out, no gain: a child forked ahead of each call, answering inside the shared Python, the shared Python
-for `phone-keep.bats`, and Python's garbage collector off.
+- `phone-keep.bats` calls the shared Python by its path, only for the tool itself: put first on PATH it also took the
+  stand-in Firefox, which the tests kill by its pid, and they failed. The file went from 1.3 to 0.8 s.
+
+Tried and left out, no gain: a child forked ahead of each call, answering inside the shared Python, and Python's
+garbage collector off.

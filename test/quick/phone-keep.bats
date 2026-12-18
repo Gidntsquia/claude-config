@@ -4,6 +4,16 @@
 # answers the tool's BiDi commands (test/fixtures/phone/BidiFirefox.app) and logs its starts, sessions and tabs.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# One Python for the file's runs of the tool (test/helpers/pyhost.bash), called by its path: the stand-in Firefox, which
+# PATH finds a python3 for, is killed by its pid and so must be a process of its own.
+setup_file() {
+  local path="$PATH"
+  pyhost_start
+  PATH="$path"; export PY="${PYHOST_DIR:+$PYHOST_DIR/bin/}python3"
+}
+teardown_file() { pyhost_stop; }
 
 setup() {
   case "$(uname -s)" in MINGW*|MSYS*) skip "the Mac picture tool locks its folder with fcntl";; esac
@@ -17,11 +27,11 @@ setup() {
 
 teardown() {
   [ -n "${W:-}" ] || return 0
-  [ ! -e "$W/keep/firefox.json" ] || python3 "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
+  [ ! -e "$W/keep/firefox.json" ] || "$PY" "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
   local p; for p in $(sed -n 's/^start //p' "$BIDI_FF_LOG" 2>/dev/null); do kill -9 "$p" 2>/dev/null || true; done
 }
 
-shot() { without_bats_fds python3 "$BIDI" "$W/out/$1" "http://127.0.0.1:9/$1"; }
+shot() { without_bats_fds "$PY" "$BIDI" "$W/out/$1" "http://127.0.0.1:9/$1"; }
 count() { grep -c "^$1" "$BIDI_FF_LOG" || true; }
 alive() { kill -0 "$1" 2>/dev/null; }
 dead() { ! alive "$1"; }
@@ -44,7 +54,7 @@ gone() { wait_until 3 dead "$1"; }
   alive "$pid"
   prof="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["prof"])' "$W/keep/firefox.json")"
   [ -d "$prof" ] && [ "$(dirname "$prof")" = "$W/keep" ]
-  run python3 "$BIDI" --stop "$W/keep"
+  run "$PY" "$BIDI" --stop "$W/keep"
   assert_success
   gone "$pid"
   [ ! -e "$prof" ] && [ ! -e "$W/keep/firefox.json" ]
@@ -77,7 +87,7 @@ gone() { wait_until 3 dead "$1"; }
   assert_output --partial "phone-shot.sh: no picture: BiDi browsingContext.navigate"
   run shot b; assert_success
   assert_equal "$(count start)" 1
-  python3 "$BIDI" --stop "$W/keep"
+  "$PY" "$BIDI" --stop "$W/keep"
   unset PHONE_KEEP
   run shot d
   assert_success
@@ -88,7 +98,7 @@ gone() { wait_until 3 dead "$1"; }
 
 # bats test_tags=feature:phone-mac-tool
 @test "PHONE_KEEP: the tool run with no arguments names both of its forms, the picture and --stop" {
-  run python3 "$BIDI"
+  run "$PY" "$BIDI"
   assert_equal "$status" 2
   assert_output "usage: phone-bidi.py <out-base> <url> | phone-bidi.py --stop <folder>"
 }

@@ -5,7 +5,7 @@ A refused second run removes the first run's lock on exit.
  # `git status` and commits per step, so run state must not dirty the repo.
  LOCKDIR="${TMPDIR:-/tmp}/test-speedup.lock"
  
--cleanup() { rm -f "$OUT" "$OUT.json"; [ "${HELD_LOCK:-0}" = 1 ] && rm -rf "$LOCKDIR"; return 0; }
+-cleanup() { if [ -e "$OUT" ] || [ -e "$OUT.json" ]; then rm -f "$OUT" "$OUT.json"; fi; [ "${HELD_LOCK:-0}" = 1 ] && rm -rf "$LOCKDIR"; return 0; }
 +cleanup() { rm -rf "$OUT" "$OUT.json" "$LOCKDIR"; return 0; }
  trap cleanup EXIT
  
