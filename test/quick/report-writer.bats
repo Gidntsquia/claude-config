@@ -3,8 +3,6 @@ load ../helpers/pyhost
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
 setup_file() {
-  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # asked before the shared Python stands in
-  export PY
   pyhost_start
   # every test's copy of the small study: its folders made here by one mkdir, its files written by `setup` in bash
   # (a `cp` a test was 50 ms of this file)
@@ -59,6 +57,24 @@ replace() {
 check_case() {
   cp -R "$1" "$BATS_TEST_TMPDIR/case"
   run python3 -I "$CHECK" "$BATS_TEST_TMPDIR/case" --data "$BATS_TEST_TMPDIR/no-data" --mode phone --prose
+}
+
+# these two start no python3 of the file's (the second asks for the interpreter itself): first, while the shared Python loads
+
+# bats test_tags=feature:report-writer
+@test "the card renderer is JavaScript node can parse" {
+  run node --check "$RW/cards.mjs"
+  assert_success
+}
+
+# bats test_tags=feature:report-writer
+@test "preflight asks for Node.js when node is not on PATH" {
+  preflight_home
+  local PY
+  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # the interpreter itself, which starts with an empty PATH
+  PATH="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/empty" run "$PY" -I "$RW/preflight.py"
+  assert_failure 1
+  assert_output "blocked: install Node.js so \`node\` is on PATH (the cards are drawn by cards.mjs)"
 }
 
 # bats test_tags=feature:report-writer
@@ -232,12 +248,6 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 }
 
 # bats test_tags=feature:report-writer
-@test "the card renderer is JavaScript node can parse" {
-  run node --check "$RW/cards.mjs"
-  assert_success
-}
-
-# bats test_tags=feature:report-writer
 @test "check passes the figure checks on a freshly built report" {
   build --no-cards
   run python3 -I "$CHECK" "$OUT" --data "$WORK/data" --mode phone --prose
@@ -367,14 +377,6 @@ preflight_home() {
   assert_output --partial "build.py, "
   assert_output --partial "check.py"
   refute_output --partial "cards.mjs"
-}
-
-# bats test_tags=feature:report-writer
-@test "preflight asks for Node.js when node is not on PATH" {
-  preflight_home
-  PATH="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/empty" run "$PY" -I "$RW/preflight.py"
-  assert_failure 1
-  assert_output "blocked: install Node.js so \`node\` is on PATH (the cards are drawn by cards.mjs)"
 }
 
 # bats test_tags=feature:report-writer

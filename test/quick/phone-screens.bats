@@ -48,14 +48,14 @@ EOF
 }
 teardown_file() { pyhost_stop; }
 
-# pngs <file> <width> <height>...: white pictures of those sizes, one Python for all
+# pngs <file> <width> <height>...: white pictures of those sizes (one bit a pixel), one Python for all
 pngs() {
   python3 - "$@" <<'PY'
 import struct, sys, zlib
 ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
 for path, w, h in zip(sys.argv[1::3], map(int, sys.argv[2::3]), map(int, sys.argv[3::3])):
-    raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h, 1)
-    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
+    raw = zlib.compress((b"\0" + b"\xff" * ((w + 7) // 8)) * h, 1)
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 1, 0, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
 PY
 }
 
@@ -177,7 +177,8 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.
   # a picture a little taller than the room is drawn smaller, whole; a much taller one is cut into cards of one banner
   run card some "Eval" "A page" "It is whole." png "$W/some.png"
   assert_success
-  [ "$(grep -o '<section data-part' "$W/ph/some.html" | wc -l)" -eq 1 ] || fail "a 750 px tall picture was cut"
+  shows "$W/ph/some.html"
+  [ "$(count '<section data-part')" -eq 1 ] || fail "a 750 px tall picture was cut"
   run card tall "Eval" "A long page" "It goes on." png "$W/tall.png" 3/4
   assert_success
   shows "$W/ph/tall.html"
@@ -186,10 +187,9 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.
   [ "$(count '<div class="bar">Eval - 3 of 4</div>')" -eq "$n" ] || fail "a card lost the banner"
   assert_output --partial '<h1>A long page (2)</h1><p class="ans"><b>Answer:</b> It goes on.</p>'
   # every window is at most the room under the Answer: no card is taller than a phone screen
-  local hs; hs="$(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://')"
+  local h hs; hs="$(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://')"
   [ -n "$hs" ] || fail "no window in the page"
-  # shellcheck disable=SC2086
-  python3 -c "import sys; sys.exit(1 if [print('a window', h, 'px tall') for h in sys.argv[1:] if float(h) > 700] else 0)" $hs
+  for h in $hs; do [ "${h%%.*}" -lt 700 ] || [ "$h" = 700 ] || fail "a window $h px tall"; done
 }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi

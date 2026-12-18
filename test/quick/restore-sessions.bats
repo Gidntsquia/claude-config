@@ -104,6 +104,41 @@ eval_copy() {
   bash "$BATS_TEST_TMPDIR/eval/setup.sh"
 }
 
+# these start no python3: first, while the shared Python loads
+
+# bats test_tags=feature:restore-sessions
+@test "stop-time formats a time the user gives and refuses one it cannot read" {
+  run bash "$S/stop-time.sh" "2026-10-15 04:56:11"
+  assert_success
+  assert_output "$(printf 'stop\tThu 2026-10-15 04:56:11 EDT')"
+  run bash "$S/stop-time.sh" "whenever"
+  assert_failure 1
+  assert_output --partial "no stop time: cannot read 'whenever'"
+}
+
+# bats test_tags=feature:restore-sessions
+@test "stop-time reads the stop, this boot and the previous boot from the journal" {
+  {
+    echo "IDX BOOT ID FIRST ENTRY LAST ENTRY"
+    echo " -1 1111 Wed 2026-10-14 09:00:00 EDT Thu 2026-10-15 04:56:11 EDT"
+    echo "  0 2222 Thu 2026-10-15 08:30:00 EDT Thu 2026-10-15 09:00:00 EDT"
+  } > "$FAKE_BOOTS"
+  run bash "$S/stop-time.sh"
+  assert_success
+  assert_output "$(printf 'stop\tThu 2026-10-15 04:56:11 EDT\nboot\tThu 2026-10-15 08:30:00 EDT\nprev\tWed 2026-10-14 09:00:00 EDT')"
+}
+
+# bats test_tags=feature:restore-sessions
+@test "stop-time says why when the journal fails or holds no previous boot" {
+  run bash "$S/stop-time.sh"
+  assert_failure 1
+  assert_output --partial "no stop time: journalctl --list-boots failed"
+  echo "  0 2222 Thu 2026-10-15 08:30:00 EDT Thu 2026-10-15 09:00:00 EDT" > "$FAKE_BOOTS"
+  run bash "$S/stop-time.sh"
+  assert_failure 1
+  assert_output --partial "no stop time: no previous boot (-1)"
+}
+
 # bats test_tags=feature:restore-sessions
 @test "find-sessions lists exactly the sessions the shutdown eval expects, oldest first" {
   eval_copy shutdown-2026-10-15
@@ -209,39 +244,6 @@ eval_copy() {
   run find_sessions "$STOP" "$BATS_TEST_TMPDIR/nowhere"
   assert_failure 2
   assert_output --partial "find-sessions: no such projects dir"
-}
-
-# bats test_tags=feature:restore-sessions
-@test "stop-time formats a time the user gives and refuses one it cannot read" {
-  run bash "$S/stop-time.sh" "2026-10-15 04:56:11"
-  assert_success
-  assert_output "$(printf 'stop\tThu 2026-10-15 04:56:11 EDT')"
-  run bash "$S/stop-time.sh" "whenever"
-  assert_failure 1
-  assert_output --partial "no stop time: cannot read 'whenever'"
-}
-
-# bats test_tags=feature:restore-sessions
-@test "stop-time reads the stop, this boot and the previous boot from the journal" {
-  {
-    echo "IDX BOOT ID FIRST ENTRY LAST ENTRY"
-    echo " -1 1111 Wed 2026-10-14 09:00:00 EDT Thu 2026-10-15 04:56:11 EDT"
-    echo "  0 2222 Thu 2026-10-15 08:30:00 EDT Thu 2026-10-15 09:00:00 EDT"
-  } > "$FAKE_BOOTS"
-  run bash "$S/stop-time.sh"
-  assert_success
-  assert_output "$(printf 'stop\tThu 2026-10-15 04:56:11 EDT\nboot\tThu 2026-10-15 08:30:00 EDT\nprev\tWed 2026-10-14 09:00:00 EDT')"
-}
-
-# bats test_tags=feature:restore-sessions
-@test "stop-time says why when the journal fails or holds no previous boot" {
-  run bash "$S/stop-time.sh"
-  assert_failure 1
-  assert_output --partial "no stop time: journalctl --list-boots failed"
-  echo "  0 2222 Thu 2026-10-15 08:30:00 EDT Thu 2026-10-15 09:00:00 EDT" > "$FAKE_BOOTS"
-  run bash "$S/stop-time.sh"
-  assert_failure 1
-  assert_output --partial "no stop time: no previous boot (-1)"
 }
 
 # bats test_tags=feature:restore-sessions

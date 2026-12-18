@@ -6,14 +6,21 @@ load ../helpers/common
 load ../helpers/pyhost
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
-setup_file() { pyhost_start; }
+setup_file() {
+  pyhost_start
+  # every test's clone: its folders made by one mkdir, its files written by `setup` in bash (4 ms of starts a test)
+  local i dirs=()
+  for i in {1..20}; do dirs+=("$BATS_FILE_TMPDIR/$i/clone/"{helper-mcp,wiki,agents}); done
+  mkdir -p "${dirs[@]}"
+}
 teardown_file() { pyhost_stop; }
 
 setup() {
   temp_home
-  C="$BATS_TEST_TMPDIR/clone"
-  mkdir -p "$C/helper-mcp" "$C/wiki" "$C/agents"
-  cp "$REPO/helper-mcp/server.py" "$C/helper-mcp/"
+  C="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/clone"
+  local server=""
+  IFS= read -r -d '' server <"$REPO/helper-mcp/server.py" || true
+  printf '%s' "$server" >"$C/helper-mcp/server.py"
   for a in planner worker evaluator; do echo "I am the $a" > "$C/agents/$a.md"; done
   echo "usage text" > "$C/agents/USAGE.txt"
   printf '# Start\nInstall with ./install.sh\n' > "$C/wiki/Getting-Started.md"
@@ -22,7 +29,7 @@ setup() {
 
 # call <python expression using the server module as s>
 call() {
-  run env PYTHONPATH="$REPO/test/fixtures/mcp-stub" PYTHONDONTWRITEBYTECODE=1 python3 -c '
+  PYTHONPATH="$REPO/test/fixtures/mcp-stub" PYTHONDONTWRITEBYTECODE=1 run python3 -c '
 import importlib.util, sys
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # Windows Python prints CRLF otherwise
 spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
@@ -33,6 +40,23 @@ print(eval(sys.argv[2]))' "$C/helper-mcp/server.py" "$1"
 stamp() {
   call '",".join(n + "=" + i["hash"] for n, i in s.agent_hashes().items())'
   printf '<!-- Last synced: 2026-11-01 | %s -->\n' "$output" >> "$C/wiki/Workflow.md"
+}
+
+# bats test_tags=feature:helper
+@test "stamp-wiki writes a stamp the server reads as in step, and replaces an old one" {
+  cp "$REPO/helper-mcp/stamp-wiki" "$C/helper-mcp/"
+  run bash "$C/helper-mcp/stamp-wiki"
+  assert_success
+  call '(s.status()["stale"], s.status()["differing"])'
+  assert_output "(False, [])"
+  echo "new rule" >> "$C/agents/worker.md"
+  run bash "$C/helper-mcp/stamp-wiki"
+  assert_success
+  call '(s.status()["stale"], s.status()["differing"])'
+  assert_output "(False, [])"
+  assert_equal "$(grep -c '^<!-- Last synced:' "$C/wiki/Workflow.md" | tr -d ' ')" "1"
+  run grep -x 'The planner writes the plan.' "$C/wiki/Workflow.md"
+  assert_success
 }
 
 # bats test_tags=feature:helper
@@ -130,19 +154,3 @@ stamp() {
   assert_output "True ['worker']"
 }
 
-# bats test_tags=feature:helper
-@test "stamp-wiki writes a stamp the server reads as in step, and replaces an old one" {
-  cp "$REPO/helper-mcp/stamp-wiki" "$C/helper-mcp/"
-  run bash "$C/helper-mcp/stamp-wiki"
-  assert_success
-  call '(s.status()["stale"], s.status()["differing"])'
-  assert_output "(False, [])"
-  echo "new rule" >> "$C/agents/worker.md"
-  run bash "$C/helper-mcp/stamp-wiki"
-  assert_success
-  call '(s.status()["stale"], s.status()["differing"])'
-  assert_output "(False, [])"
-  assert_equal "$(grep -c '^<!-- Last synced:' "$C/wiki/Workflow.md" | tr -d ' ')" "1"
-  run grep -x 'The planner writes the plan.' "$C/wiki/Workflow.md"
-  assert_success
-}

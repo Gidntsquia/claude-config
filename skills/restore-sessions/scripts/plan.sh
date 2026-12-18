@@ -128,6 +128,11 @@ def project(cwd):
     if cwd not in tops: tops[cwd] = toplevel(cwd)
     return tops[cwd]
 def toplevel(cwd):
+    d = os.path.realpath(cwd)                        # no .git in it or above it: no repo, so git is not started
+    while not os.path.lexists(os.path.join(d, ".git")):
+        up = os.path.dirname(d)
+        if up == d: return cwd
+        d = up
     try:
         top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
