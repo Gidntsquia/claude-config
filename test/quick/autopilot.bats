@@ -7,10 +7,11 @@
 load ../helpers/common
 load ../helpers/autopilot
 
-setup() { ap_setup; }
+# only the test that runs the script sets up a project (ap_setup); the others read the agent files
 teardown() { ap_teardown; }
 
 @test "init refuses a project with uncommitted changes" {
+  ap_setup
   echo more >> README
   run ap init
   assert_failure
