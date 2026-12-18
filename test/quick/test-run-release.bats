@@ -81,3 +81,39 @@ wsl_repo() {
   assert_equal "$(last_line)" "PASS 1 tests"
   assert_file_exist "$R/ran"
 }
+
+# bats test_tags=feature:test-runner
+@test "session-waits: a log's minutes go to local tests, CI, a background watch, the model, the user and a stop, and add up to the wall time" {
+  local log="$BATS_TEST_TMPDIR/abcdef12-3456.jsonl"
+  python3 - "$log" <<'PY'
+import json, sys
+t = [0]
+def line(kind, content, **more):
+    d = {"type": kind, "timestamp": "2026-12-17T12:%02d:%02dZ" % divmod(t[0], 60), "message": {"content": content}}
+    d.update(more); return json.dumps(d) + "\n"
+def use(i, cmd, bg=False): return [{"type": "tool_use", "id": i, "name": "Bash", "input": {"command": cmd, "run_in_background": bg}}]
+def res(i): return [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]
+out = []
+def at(s, *a, **k): t[0] = s; out.append(line(*a, **k))
+at(0, "user", ".")
+at(60, "assistant", use("a", "test/run --only x"))          # 1 min of model time
+at(180, "user", res("a"))                                    # 2 min of local tests
+at(180, "assistant", use("b", "gh run watch 5", bg=True))
+at(181, "user", res("b"))                                    # started in the background: 1 s of model time
+at(182, "assistant", use("c", "gh run view 5 --json jobs"))
+at(242, "user", res("c"))                                    # 1 min of CI in the foreground
+at(482, "user", "<task-notification><tool-use-id>b</tool-use-id></task-notification>")   # 4 min of CI watch
+at(542, "user", "go on")                                     # 1 min the user took
+at(1502, "assistant", [{"type": "text", "text": "back"}])   # a 16 min stop
+at(1532, "assistant", use("d", "ls"))
+at(1538, "user", res("d"))                                   # 6 s of another call
+open(sys.argv[1], "w").write("".join(out) + "not json\n")
+PY
+  run "$REPO/bin/release/session-waits" "$log"
+  assert_success
+  assert_line "| Session | Wall | Local tests | GitHub CI | Sleeps | Other calls | Model | User idle | Gaps over 10 min |"
+  assert_line "| abcdef12 | 25.6 | 2.0 | 5.0 | 0.0 | 0.1 | 1.5 | 1.0 | 16.0 |"
+  run "$REPO/bin/release/session-waits" "$BATS_TEST_TMPDIR/none.jsonl"
+  assert_failure 2
+  assert_output "session-waits: no such log: $BATS_TEST_TMPDIR/none.jsonl"
+}

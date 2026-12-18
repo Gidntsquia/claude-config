@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
+# linux only: its tests drive autopilot.py with stand-ins, and no line of it differs by system (autopilot-directions.bats and autopilot.bats still run on a Mac)
 # bats file_tags=feature:autopilot
 # The checkers and the rounds of a phase: notes are findings, findings go back to the builders and are marked by the
 # next checker, the checker's own tests run on later builds, protected check files, the best build that seeds a

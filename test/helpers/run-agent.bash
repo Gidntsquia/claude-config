@@ -23,6 +23,8 @@ ra_setup() {
   SOCK="run-agent-test-$$-$BATS_TEST_NUMBER"
   export RUN_AGENT_TEST=1 RUN_AGENT_TEST_DIR="$T" RUN_AGENT_HOME="$T/home" TMUX_TMPDIR="$T"
   export RUN_AGENT_HUMAN=1 SHELL=/bin/sh TERM=xterm-256color
+  # the runner's waits for claude to show (1 s between looks, 2 s once seen), cut for the tests
+  export RUN_AGENT_POLL_S=0.1 RUN_AGENT_CONFIRM_S=0.2
   # no __pycache__ in the scripts folder: on macOS temp_home sends compiled modules to a cache of the test file's
   if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then export PYTHONDONTWRITEBYTECODE=1; fi
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid

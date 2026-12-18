@@ -954,6 +954,23 @@ if [ -n "$TIMING" ] && [ -n "$TEST_TIMES" ]; then
   printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 | head -n 15 | sed 's/^/time: slowest /'
 fi
 
+# TEST_TIMES_OF="<file name> ...": every test of those files, `time: test <seconds> <file>: <test name>` (CI's macOS
+# machine step names the four files that take real pictures).
+# TEST_STARTS=<log>: a tool the tests start (phone-bidi.py, through PHONE_STARTS_LOG) writes `<ms> <test file name>`
+# there per start of its browser; each file with such lines gets `time: starts <file> <s> s in <n> starts of <file's
+# seconds> s`, so a file whose time is mostly starts shows.
+if [ -n "${TEST_TIMES_OF:-}" ] && [ -n "$TEST_TIMES" ]; then
+  for of in $TEST_TIMES_OF; do
+    printf '%s' "$TEST_TIMES" | grep -F "/$of: " | sed 's/^/time: test /'
+  done
+fi
+if [ -n "${TEST_STARTS:-}" ] && [ -s "$TEST_STARTS" ] && [ -n "$TIMES" ]; then
+  printf '%s' "$TIMES" | awk -v log_file="$TEST_STARTS" '
+    BEGIN { while ((getline l < log_file) > 0) { split(l, a, " "); if (a[1] ~ /^[0-9]+$/ && a[2] != "") { ms[a[2]] += a[1]; n[a[2]]++ } } }
+    { name = $2; sub(/.*\//, "", name)
+      if (name in n) printf "time: starts %s %.1f s in %d starts of %s s\n", $2, ms[name] / 1000, n[name], $1 }' 2>/dev/null || true
+fi
+
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
   printf '%s' "$TIMES" | sort -k1,1nr -k2 > "$HERE/results/times.txt"
   printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 > "$HERE/results/test-times.txt"

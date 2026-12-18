@@ -94,6 +94,46 @@ kept() {
 # finished: kept and the gallery captured; the status line then reads `next: report`. Nothing is merged.
 finished() { kept && ap gallery >/dev/null && until_status 'next: report'; }
 
+# One finished run for a whole test file. `ap_file_run [start flags]` in setup_file builds it (settled, finished) and
+# keeps a copy; a test that begins from that state calls `from_file_run` in place of `settled ...; finished`. The
+# copy goes back to the path it was built at, because worktrees and state.json hold whole paths, and the times in
+# state.json move forward by the copy's age, so the run still ended "now". Every such test gets the run untouched by
+# the tests before it, and the file builds it once.
+ap_file_run() {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  AP_LIVE="$BATS_FILE_TMPDIR/live"
+  local BATS_TEST_TMPDIR="$AP_LIVE"
+  mkdir -p "$AP_LIVE"
+  ap_setup && settled "$@" && finished || { echo "ap_file_run: the shared run was not built: $(ap status 2>&1)" >&2; return 1; }
+  AP_RUN_ID="$(basename "$D")"
+  ap_teardown
+  cp -Rp "$AP_LIVE" "$BATS_FILE_TMPDIR/snap" || return 1
+  date +%s > "$BATS_FILE_TMPDIR/snap.at"
+  export AP_LIVE AP_RUN_ID
+}
+
+from_file_run() {
+  [ -n "${AP_LIVE:-}" ] && [ -d "$BATS_FILE_TMPDIR/snap" ] || { echo "from_file_run: setup_file did not call ap_file_run"; return 1; }
+  ap_teardown
+  rm -rf "$AP_LIVE"
+  cp -Rp "$BATS_FILE_TMPDIR/snap" "$AP_LIVE" || return 1
+  T="$(cd "$AP_LIVE" && pwd -P)"
+  P="$T/proj"; D="$P/plans/auto/$AP_RUN_ID"; TEST_HOME="$T/home"
+  export TEST_HOME HOME="$TEST_HOME" AUTOPILOT_HOME="$T/ah" FAKE_CTL="$T/ctl"
+  python3 -c '
+import json, sys, time
+p, age = sys.argv[1], time.time() - float(sys.argv[2])
+def shift(v):
+    if isinstance(v, dict): return {k: shift(x) for k, x in v.items()}
+    if isinstance(v, list): return [shift(x) for x in v]
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 1e9: return v + age
+    return v
+d = shift(json.load(open(p)))
+json.dump(d, open(p, "w"))' "$D/state.json" "$(cat "$BATS_FILE_TMPDIR/snap.at")" || return 1
+  NEXT_CHECK="next: check 1"
+  cd "$P" || return 1
+}
+
 # again: the next round or phase, launched and checked.
 again() {
   ap launch all >/dev/null && until_status "$NEXT_CHECK" || return 1

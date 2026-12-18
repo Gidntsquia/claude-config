@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Moved here from test/quick/autopilot.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
+# linux only: its tests drive autopilot.py with stand-ins, and no line of it differs by system (autopilot-directions.bats and autopilot.bats still run on a Mac)
 # bats file_tags=feature:autopilot
 # The unattended workflow's script (skills/autopilot/scripts/autopilot.sh) driven the way the orchestrator drives
 # it, with a stand-in claude and a stand-in phone-shot (test/fixtures/autopilot/), and its five agent files.

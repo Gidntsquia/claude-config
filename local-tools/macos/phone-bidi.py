@@ -10,6 +10,7 @@ Firefox missing, the port silent for 20 s, or BiDi answering with an error: prin
 "phone-shot.sh: no picture: <reason>", exit 1, and leaves no file. The Firefox it started is killed before it exits.
 PHONE_FIREFOX_APP=<Firefox.app> moves the lookup, PHONE_PORT_WAIT=<s> the 20 s, PHONE_SETTLE_MS the 500 ms after load,
 PHONE_OVERLAY_SCROLLBARS=0 gives the page classic scroll bars (the test of the 375 px case).
+PHONE_STARTS_LOG=<file> gets one line per run, `<ms from starting Firefox to its session> <test file name>`.
 """
 import base64, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
@@ -148,6 +149,12 @@ def main():
         if ws is None: raise Fail('port %d did not answer in %g s (%s)' % (port, port_wait, last))
         b = Bidi(ws)
         b.cmd('session.new', capabilities={})
+        starts = os.environ.get('PHONE_STARTS_LOG')   # a test run's log: how long Firefox took to start, per test file
+        if starts:
+            try:
+                with open(starts, 'a', encoding='utf-8') as f:
+                    f.write('%d %s\n' % ((time.time() - t0) * 1000, os.path.basename(os.environ.get('BATS_TEST_FILENAME') or '-')))
+            except OSError: pass
         ctx = b.cmd('browsingContext.create', type='tab')['context']   # the first context of getTree refuses setViewport
         b.cmd('browsingContext.setViewport', context=ctx, viewport={'width': W, 'height': SCREEN}, devicePixelRatio=SCALE)
         b.cmd('browsingContext.navigate', context=ctx, url=url, wait='complete')

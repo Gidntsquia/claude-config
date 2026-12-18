@@ -20,10 +20,12 @@ Hand-off rules: `agents/USAGE.txt`.
 
 ## Every change
 
-Plain `test/run` is the one command a change runs (never `all`, `faults` or `repeat`: those are for a release); a
-change is done when it ends `PASS <n> tests`. It fails over 10 s and holds the core files (`# core`) and the quick
-files of the features the change touched (path prefixes in `test/features.txt`); when it prints `left out: ... test/run
---only <feature>`, run that too. Add the test first, as
+While fixing one thing, run `test/run --test "<words of the test's name>"` (under a second). Before a commit run
+plain `test/run` (never `all`, `faults` or `repeat`: those are for a release); the change is done when it ends
+`PASS <n> tests`. It holds the core files (`# core`) and the quick files of the features the change touched (path
+prefixes in `test/features.txt`), skips a file that passed before with the same inputs (`cached: <n> files`) and
+never fails on time: it prints `time: <s> s; slowest: ...`. Before a push, run each `test/machine/*.bats` you
+changed alone (`bats <file>`). The features on a `left out: ...` line are CI's to run. Add the test first, as
 `TESTING.md` says, and see it fail. Features are listed in `test/features.txt`. A new part, folder or decision goes
 into `ARCHITECTURE.md`; add a `CHANGELOG.md` line under `## Unreleased`.
 

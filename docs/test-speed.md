@@ -2,7 +2,7 @@
 
 ## Verdict
 - A change run takes 2 s quiet, 3 to 4 s with every core busy.
-- Before it took 80 s. Over 10 s it fails, naming its seconds.
+- Before it took 80 s. No local run fails on time (2026-12-17).
 - Touching skills/run-agent/ costs 9 s loaded; install.sh 6 s.
 - 66 tests were deleted; each one's faults have a faster test.
 - Heavy starts: 32 tmux servers before, 15 after.
@@ -15,7 +15,7 @@
 - Every core busy, three runs: 3.7, 3.3 and 4.0 s.
 - Deadlock open, runs made then: 7.7, 7.2, 7.0 and 7.5 s.
 - skills/run-agent/ edit, loaded: 9.0 s. install.sh: 5.7 s.
-- The limit is 10 s (TEST_MAX_RUN_S).
+- No run limit since 2026-12-17: a `time:` line instead.
 - The Deadlock runs came before 8 files left core: slower.
 
 ## Tests deleted
@@ -464,7 +464,7 @@ Rule R4: among tests that fail for exactly the same non-empty set of planted fau
 - `hooks/usage-guard/test.sh` itself still fails 4 cases between 11:40 PM and midnight ET when run by hand: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only, so the fix (the clock of those cases starts at noon ET) is swapped into the scratch copy `test/fixtures/usage-guard/suite.sh` runs, which is what `test/run` runs.
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
 - On Linux `bin/release/faults --release` prints `mac-only <feature>/<fault>` for a fault caught only by tests that skip off macOS and leaves it out of `caught <n> of <m>`: `phone-pictures` two (`range-line-numbers-restart`, `terminal-colours-lost`), `terminal-setup/iterm-old-default-lost` and `usage-api` two. A Mac run catches them. `phone-pictures/short-page-blank-tail` was a third until 2026-12-09; it is now planted in `phone-cuts.js` and caught on Linux too.
-- The run limit is wall-clock seconds: a machine busier than the loaded runs below can push a change run over 10 s; the fix is to wait, not to raise the limit.
+- Until 2026-12-17 a change run failed over 10 wall-clock seconds, and a busy machine pushed it over; since then no local run fails on time (see "2026-12-17" below).
 
 ## 2026-12-16: a change run on 4 CPUs
 

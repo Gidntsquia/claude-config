@@ -157,3 +157,12 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
   assert_output ""
   wait_until 10 none_running
 }
+
+# bats test_tags=feature:phone-pictures
+@test "PHONE_STARTS_LOG gets one line per picture: the milliseconds Firefox took to start, and this test file's name" {
+  three_screens
+  export PHONE_STARTS_LOG="$PH/starts"
+  shoot 09-log html "$PH/three.html"
+  run cat "$PH/starts"
+  assert_output --regexp '^[0-9]+ evaluator-phone\.bats$'
+}

@@ -1,12 +1,15 @@
 #!/usr/bin/env bats
 # Moved here from test/quick/autopilot.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
+# linux only: its tests drive autopilot.py with stand-ins, and no line of it differs by system (autopilot-directions.bats and autopilot.bats still run on a Mac)
 # bats file_tags=feature:autopilot
 # The unattended workflow's script (skills/autopilot/scripts/autopilot.sh) driven the way the orchestrator drives
 # it, with a stand-in claude and a stand-in phone-shot (test/fixtures/autopilot/), and its five agent files.
 load ../helpers/common
 load ../helpers/autopilot
 
+# One single-builder run, finished, built once for the test that begins there (from_file_run).
+setup_file() { ap_file_run --builders 1; }
 setup() { ap_setup; }
 teardown() { ap_teardown; }
 
@@ -255,8 +258,7 @@ J
 }
 
 @test "checks that fail on main after the yes undo the merge, the report says so, and merge --restart tries again" {
-  settled --builders 1
-  finished
+  from_file_run
   ap report
   touch block
   git add block

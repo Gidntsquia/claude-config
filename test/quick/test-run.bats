@@ -95,3 +95,18 @@ usage_for() {
   refute_output --partial "left to Linux"
   assert_equal "$(last_line)" "PASS 2 tests"
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: TEST_TIMES_OF prints every test of the named files with its seconds, and TEST_STARTS adds up a tool's start log per file" {
+  put a.bats true
+  put b.bats true
+  printf '1500 b.bats\n500 b.bats\n250 other.bats\n' > "$R/starts"
+  suite TEST_TIMES_OF="b.bats none.bats" TEST_STARTS="$R/starts"
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -c -E '^time: test [0-9.]+ test/quick/b\.bats: case$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^time: test .*a\.bats')" 0
+  assert_equal "$(printf '%s\n' "$output" | grep '^time: starts ' | sed -E 's/of [0-9.]+ s$/of N s/')" "time: starts test/quick/b.bats 2.0 s in 2 starts of N s"
+  suite
+  refute_output --partial "time: test "
+  refute_output --partial "time: starts "
+}

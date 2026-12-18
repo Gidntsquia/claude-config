@@ -38,12 +38,27 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y tmux
 
+      # The bottles brew downloads for tmux and bats-core (and what they need), kept between runs; with no
+      # `brew update` first, the formulas are the runner image's own, so the kept files are the ones asked for.
+      - name: Keep Homebrew's downloads (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew/downloads
+          key: brew-tmux-bats-${{ runner.os }}-${{ runner.arch }}-${{ matrix.os }}-1
+
       - name: Install tmux (macOS)
         if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: brew install tmux
 
       # Only while test/vendor/bats-core is not in the repo: test/run then takes a bats from PATH.
       - name: bats from a package when the submodule is absent
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           [ -f test/vendor/bats-core/bin/bats ] && exit 0
           case "$RUNNER_OS" in
@@ -78,6 +93,9 @@ jobs:
           TEST_MAX_FILE_S: ${{ runner.os == 'Linux' && '60' || '180' }}
           # Windows: a `time: <step> <ms>` line per step and file, because nobody can time a run there by hand.
           TEST_TIMING: ${{ runner.os == 'Windows' && '1' || '' }}
+          # Linux: the quick files' seconds, added up, may not pass the number in test/budget.txt (twice what they
+          # took when it was set), so the tier cannot grow slow unseen. `budget:` line in the log.
+          TEST_BUDGET: ${{ runner.os == 'Linux' && '1' || '' }}
         run: test/run quick
 
       # The Windows install scenarios moved to the machine tier; Windows has no machine step, so run them here.
@@ -90,15 +108,46 @@ jobs:
 
       # The real tools: the keychain, the usage API over TLS, iTerm2. Last on macOS, because the iTerm2 test
       # changes the runner account's real iTerm2 preferences and ~/.claude. Not beside the quick tier: on the
-      # 3-core macOS runner that made a scheduled run wake 21 s late.
-      - name: test/run machine
-        if: ${{ !cancelled() && runner.os != 'Windows' }}
+      # 3-core macOS runner that made a scheduled run wake 21 s late. Only when the quick step passed: a failure
+      # there is the first thing to fix, and the machine tier would hold its verdict back 10 min or more.
+      # A pull request runs the tier as two steps: first the files of the features its change touches (the ones a
+      # failure is likeliest in, so it shows within minutes), then the rest. A push to main runs it as one.
+      - name: "machine: touched"
+        if: ${{ runner.os != 'Windows' && github.event_name == 'pull_request' }}
         timeout-minutes: 20
         env:
           # One file at a time took over 20 min on macOS. macOS: 3 (its cores; more made run-agent waits time out).
           TEST_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
-          # macOS: the `time:` lines, for the slowest tests (a wait that nearly runs out shows there first).
+          # macOS: the `time:` lines, for the slowest tests (a wait that nearly runs out shows there first), every
+          # test of the four files that take real pictures, and how much of each was Firefox starting.
           TEST_TIMING: ${{ runner.os == 'macOS' && '1' || '' }}
+          TEST_TIMES_OF: ${{ runner.os == 'macOS' && 'autopilot.bats evaluator-phone.bats phone-screens.bats phone-cuts.bats' || '' }}
+          TEST_STARTS: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
+          PHONE_STARTS_LOG: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
+        run: test/run machine --touched "origin/$GITHUB_BASE_REF"
+
+      - name: "machine: rest"
+        if: ${{ runner.os != 'Windows' && github.event_name == 'pull_request' }}
+        timeout-minutes: 20
+        env:   # as in "machine: touched"
+          TEST_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+          TEST_TIMING: ${{ runner.os == 'macOS' && '1' || '' }}
+          TEST_TIMES_OF: ${{ runner.os == 'macOS' && 'autopilot.bats evaluator-phone.bats phone-screens.bats phone-cuts.bats' || '' }}
+          TEST_STARTS: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
+          PHONE_STARTS_LOG: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
+        run: |
+          : > "${TEST_STARTS:-/dev/null}"
+          test/run machine --untouched "origin/$GITHUB_BASE_REF"
+
+      - name: test/run machine
+        if: ${{ runner.os != 'Windows' && github.event_name != 'pull_request' }}
+        timeout-minutes: 20
+        env:   # as in "machine: touched"
+          TEST_JOBS: ${{ runner.os == 'macOS' && '3' || '4' }}
+          TEST_TIMING: ${{ runner.os == 'macOS' && '1' || '' }}
+          TEST_TIMES_OF: ${{ runner.os == 'macOS' && 'autopilot.bats evaluator-phone.bats phone-screens.bats phone-cuts.bats' || '' }}
+          TEST_STARTS: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
+          PHONE_STARTS_LOG: ${{ runner.os == 'macOS' && format('{0}/firefox-starts.txt', runner.temp) || '' }}
         run: test/run machine
 
   docker:
@@ -127,7 +176,8 @@ jobs:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       CI: 'true'
       TEST_JOBS: '4'
-      WSLENV: SHA:REPO_URL:CI:TEST_JOBS
+      BASE_REF: ${{ github.base_ref }}
+      WSLENV: SHA:REPO_URL:CI:TEST_JOBS:BASE_REF
     steps:
       - uses: Vampire/setup-wsl@v7
         timeout-minutes: 10
@@ -169,8 +219,21 @@ jobs:
         shell: wsl-bash {0}
         run: as-tester 'cd ~/claude-config && test/run quick'
 
+      # Only when the quick step passed. A pull request: the touched features' files first, then the rest.
+      - name: "machine: touched"
+        if: ${{ github.event_name == 'pull_request' }}
+        timeout-minutes: 20
+        shell: wsl-bash {0}
+        run: as-tester 'cd ~/claude-config && test/run machine --touched "origin/$BASE_REF"'
+
+      - name: "machine: rest"
+        if: ${{ github.event_name == 'pull_request' }}
+        timeout-minutes: 20
+        shell: wsl-bash {0}
+        run: as-tester 'cd ~/claude-config && test/run machine --untouched "origin/$BASE_REF"'
+
       - name: test/run machine
-        if: ${{ !cancelled() }}
+        if: ${{ github.event_name != 'pull_request' }}
         timeout-minutes: 20
         shell: wsl-bash {0}
         run: as-tester 'cd ~/claude-config && test/run machine'

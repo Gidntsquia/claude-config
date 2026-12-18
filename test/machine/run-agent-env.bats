@@ -35,7 +35,7 @@ stripped_job() {  # <seconds from now>
 # Schedule a run whose claude exits 127, and wait until the runner has reported it. Sets ID.
 broken_claude_job() {
   mkdir -p "$T/bin127"; cp "$RA_FIX/claude-127" "$T/bin127/claude"
-  keys "PATH='$T/bin127:$PATH' '$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched127.out' 2>&1"
+  keys "PATH='$T/bin127:$PATH' RUN_AGENT_CONFIRM_S=2 '$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched127.out' 2>&1"
   ra_id "$T/sched127.out"
   assert_equal "$(jget "$ID" claude_bin)" "$T/bin127/claude"
   logged 45 "  #$ID  failed: claude did not start  "
@@ -52,11 +52,21 @@ broken_claude_job() {
 # The runner can see the claude process before it has failed: seen on Ubuntu CI, 2 of 300 runs logged `fired`.
 @test "a claude that is seen running and exits 127 a moment later is logged as failed, never as fired" {
   mkdir -p "$T/bin127"; printf '#!/usr/bin/env bash\necho "claude: no such model zork" >&2\nsleep 0.6\nexit 127\n' > "$T/bin127/claude"; chmod +x "$T/bin127/claude"
-  keys "PATH='$T/bin127:$PATH' '$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched127.out' 2>&1"
+  keys "PATH='$T/bin127:$PATH' RUN_AGENT_CONFIRM_S=2 '$S' worker '.' --at $(( $(date +%s) + 4 )) --at-text 'in 4s' > '$T/sched127.out' 2>&1"
   ra_id "$T/sched127.out"
   logged 45 "  #$ID  f"
   fhas "$LOG" "  #$ID  failed: claude did not start  .*  (claude: no such model zork)\$"
   no grep -q -- "  #$ID  fired  " "$LOG"
+}
+
+# The two waits are RUN_AGENT_POLL_S and RUN_AGENT_CONFIRM_S (1 s and 2 s unless set); the tests' helper sets 0.1 and 0.2.
+@test "the runner's confirm wait is RUN_AGENT_CONFIRM_S: at 0.2 s a claude that dies after 1.5 s has already counted as fired" {
+  # #!/bin/bash, not env: Linux then names the process claude, which is what the runner looks for
+  mkdir -p "$T/bin127"; printf '#!/bin/bash\nsleep 1.5\nexit 127\n' > "$T/bin127/claude"; chmod +x "$T/bin127/claude"
+  keys "PATH='$T/bin127:$PATH' RUN_AGENT_POLL_S=0.1 RUN_AGENT_CONFIRM_S=0.2 '$S' worker '.' --at $(( $(date +%s) + 3 )) --at-text 'in 3s' > '$T/sched127.out' 2>&1"
+  ra_id "$T/sched127.out"
+  logged 45 "  #$ID  f"
+  fhas "$LOG" "  #$ID  fired  "
 }
 
 # old: failures: the next human --jobs prints the failed run with time and reason | failures: printed once, then marked seen
