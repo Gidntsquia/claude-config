@@ -22,7 +22,7 @@ setup() {
 }
 
 need_script_node() {
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "the stand-in node is a script with a shebang, which Windows Python cannot start" ;; esac
+  case "${OSTYPE:-}" in msys*|cygwin*|win32*) skip "the stand-in node is a script with a shebang, which Windows Python cannot start" ;; esac
 }
 
 build() { python3 -I "$RW/build.py" "$OUT" --data "$WORK/data" "$@"; }
@@ -36,12 +36,13 @@ values() {
   py 'for k, e in json.load(open(sys.argv[1])).items(): print("%s=%s" % (k, e.get("value")))' "$OUT/numbers.json"
 }
 
-# replace <file> <old> <new>: replace one exact text, failing when it is not there
+# replace <file> <old> <new>: replace one exact text, failing when it is not there (in bash: a python start each,
+# 12 of them, was 70 ms of this file)
 replace() {
-  py 'p, old, new = sys.argv[1:4]
-s = io.open(p, encoding="utf-8").read()
-assert old in s, "not in " + p + ": " + old
-io.open(p, "w", encoding="utf-8").write(s.replace(old, new, 1))' "$@"
+  local s=""
+  IFS= read -r -d '' s < "$1" || true      # the whole file, its last line end included
+  case "$s" in *"$2"*) ;; *) echo "not in $1: $2"; return 1 ;; esac
+  printf '%s' "${s%%"$2"*}$3${s#*"$2"}" > "$1"
 }
 
 # check_case <report dir>: check.py over a copy of a stored report, with no study data

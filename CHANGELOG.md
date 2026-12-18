@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `test/quick/report-writer.bats`: `replace` is a bash function, not a Python start (the file took about 1.3 s alone, now about 1.2 s).
 - `phone-shot.sh`: the headless Firefox it falls back to (Linux and WSL without Playwright) runs on a scratch profile with `--no-remote` and is ended after `PHONE_FF_WAIT` seconds (60). On the default profile two at once, or one beside an open Firefox, never ended.
 - `phone-bidi.py` with no arguments names `--stop <folder>` in its usage line.
 - `phone-bidi.py` with `PHONE_KEEP=<folder>` keeps its Firefox for the next picture (`--stop <folder>` ends it); the four picture test files on macOS use one Firefox each (`test/helpers/phone-keep.bash`). `test/budget.txt` holds 120 s for the quick files in CI's ubuntu step.
