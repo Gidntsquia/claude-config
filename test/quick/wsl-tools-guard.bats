@@ -6,6 +6,8 @@
 load ../helpers/common
 load ../helpers/wsl-tools
 
+setup_file() { wsl_file_setup; }
+
 # bats test_tags=feature:wsl-tools
 @test "winenv prints the Windows user folders in Windows and WSL form" {
   as_wsl
