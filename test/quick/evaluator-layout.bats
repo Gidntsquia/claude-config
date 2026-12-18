@@ -108,7 +108,7 @@ code_lines() {
 
 # bats test_tags=feature:evaluator-tools
 @test "every evaluator Python tool parses" {
-  run python3 -c 'import ast,sys
+  run python3 -I -S -c 'import ast,sys
 for p in sys.argv[1:]: ast.parse(open(p, encoding="utf-8").read(), p)
 print(len(sys.argv) - 1)' "$LT"/common/*.py "$LT"/macos/*.py
   assert_success

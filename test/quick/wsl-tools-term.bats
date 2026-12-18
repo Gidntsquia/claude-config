@@ -6,9 +6,11 @@
 load ../helpers/common
 load ../helpers/wsl-tools
 
+setup_file() { wsl_file_setup; }
+
 # bats test_tags=feature:wsl-tools
 @test "screen-capture prints no path when PowerShell fails" {
-  as_wsl
+  as_wsl; winenv_known
   export STUB_PS_EXIT=1
   run /bin/bash "$T/screen-capture.sh" shot
   assert_failure 1

@@ -6,6 +6,8 @@
 load ../helpers/common
 load ../helpers/wsl-tools
 
+setup_file() { wsl_file_setup; }
+
 # bats test_tags=feature:wsl-tools
 @test "win.sh hands the window request to PowerShell and returns its answer" {
   as_wsl
@@ -49,7 +51,7 @@ load ../helpers/wsl-tools
 
 # bats test_tags=feature:wsl-tools
 @test "win-app says VS Code is retired and rejects an unknown app" {
-  as_wsl
+  as_wsl; winenv_known
   run /bin/bash "$T/win-app.sh" code notes.md
   assert_failure 2
   assert_output 'not opened: VS Code is retired; use file-page.sh "<path>"'

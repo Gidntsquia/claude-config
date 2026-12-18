@@ -9,14 +9,15 @@ load ../helpers/common
 # bats test_tags=feature:installed-text
 @test "no installed file names the author's projects or says to push the config repo" {
   cd "$REPO"
-  run grep -rn -e 'push changes there' -e 'descent-of-essence' -e 'Wordbound' CLAUDE.md settings.json agents skills hooks bin
+  # git's own grep reads the same files (--no-index: ignored ones too) on all cores: 11 ms for 50
+  run git grep --no-index -n -e 'push changes there' -e 'descent-of-essence' -e 'Wordbound' -- CLAUDE.md settings.json agents skills hooks bin
   assert_output ""
   assert_failure 1
 }
 
 # bats test_tags=feature:installed-text
 @test "settings.json is valid JSON" {
-  run python3 -m json.tool "$REPO/settings.json"
+  run python3 -I -S -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$REPO/settings.json"
   assert_success
 }
 

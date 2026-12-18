@@ -3,13 +3,27 @@
 # the first, in one python process: parse.py is imported once and its main() answers each case, where a process per
 # case started bash, python and the checker for each. Prints `case: <typed>` before a case and, for the first one
 # that differs, what pcheck.py prints; exit 1 then. The first list of a file still sends its first case through run-agent.sh.
-import contextlib, datetime, io, json, shlex, sys, zoneinfo
+# What parse.py asks other programs (the agents there are, the git root: 10 of a case's 14 ms) is asked once per list:
+# the cases only read, so nothing they ask about changes between them.
+import contextlib, datetime, io, json, shlex, subprocess, sys, zoneinfo
 sys.path.insert(0, sys.argv[1])
 import parse
 
 BASE = {"agent":"worker","agent_ok":True,"prompt":".","dir":"","dir_state":"","flags":"","confirm":0,"at":"","at_text":"",
         "at_shown":"","until":"","until_shown":"","reset":"","reset_shown":"","corrections":[],"unsure":[],"dry":0,
         "dir_typed":"","command":"claude --agent worker \".\" --name \"worker: repo (sonnet)\"","run":"S worker ."}
+
+RUN, ASKED = subprocess.run, {}
+
+
+def ask(args, **how):
+    key = (tuple(args), tuple(sorted((k, repr(v)) for k, v in how.items())))
+    if key not in ASKED:
+        ASKED[key] = RUN(args, **how)
+    return ASKED[key]
+
+
+subprocess.run = ask
 
 
 def answer(typed):

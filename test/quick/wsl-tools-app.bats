@@ -6,6 +6,8 @@
 load ../helpers/common
 load ../helpers/wsl-tools
 
+setup_file() { wsl_file_setup; }
+
 # bats test_tags=feature:wsl-tools
 @test "win-app finds Firefox under the Windows Program Files folder" {
   as_wsl
@@ -17,7 +19,7 @@ load ../helpers/wsl-tools
 
 # bats test_tags=feature:wsl-tools
 @test "win-app gives Firefox a file URL for a Linux path, with the safe mode key disabled" {
-  as_wsl
+  as_wsl; winenv_known
   fake_firefox
   page="$BATS_TEST_TMPDIR/my page.html"
   : > "$page"
@@ -33,7 +35,7 @@ MOZ_DISABLE_SAFE_MODE_KEY=1"
 
 # bats test_tags=feature:wsl-tools
 @test "win-app --hidden asks for a hidden window by title and records its handle" {
-  as_wsl
+  as_wsl; winenv_known
   fake_firefox
   export EVSHOW_STATE="$BATS_TEST_TMPDIR/state" STUB_PS_OUT="hidden: 4242 stub window"
   mkdir "$EVSHOW_STATE"
@@ -52,7 +54,7 @@ MOZ_DISABLE_SAFE_MODE_KEY=1"
 
 # bats test_tags=feature:wsl-tools
 @test "win-app opens nothing while a game is running and logs the request" {
-  as_wsl
+  as_wsl; winenv_known
   fake_firefox
   export STUB_GAME=deadlock GAME_GUARD=refuse
   run /bin/bash "$T/win-app.sh" firefox https://example.invalid/
@@ -66,7 +68,7 @@ MOZ_DISABLE_SAFE_MODE_KEY=1"
 
 # bats test_tags=feature:wsl-tools
 @test "win-app opens Firefox while a game is running" {
-  as_wsl
+  as_wsl; winenv_known
   fake_firefox
   export STUB_GAME=deadlock
   run /bin/bash "$T/win-app.sh" firefox https://example.invalid/

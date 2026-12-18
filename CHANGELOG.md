@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: four more places start fewer programs. The run-agent word lists ask for the agents and the git root once a list (`run-agent-times.bats` 0.69 to 0.44 s), the `wsl-tools` files make their test homes in one go, and `installed-text.bats`, which every plain `test/run` holds, takes 0.12 s (was 0.19).
 - Tests: the never-ending Firefox of `phone-fallback.bats` is waited for 0.1 s, not 0.2 s, so an edit to `phone-shot.sh` has more room under its 2 s.
 - Tests: CI's WSL job tries its clone, fetch and submodule downloads five times; one refused connection to github.com had failed the job before any test ran.
 - Tests: CI's Windows job runs 4 quick files at once (was 6, on 4 cores) and the 12-case `detect` test is two tests: the slowest runners took it past its 15 s twice. No limit changed.
