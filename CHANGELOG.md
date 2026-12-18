@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: `report-writer.bats` and `restore-sessions.bats` take 6 and 12% less time (1.07 to 1.01 s and 1.12 to 0.99 s, medians of five runs taken in turn on a busy machine): the report four tests check is built once, `node --check` runs beside the other tests, and `verify.sh` asks tmux about every pane in one call. `check.py` parses a report's outline and sections once.
 - Tests: four more places start fewer programs. The run-agent word lists ask for the agents and the git root once a list (`run-agent-times.bats` 0.69 to 0.44 s), the `wsl-tools` files make their test homes in one go, and `installed-text.bats`, which every plain `test/run` holds, takes 0.12 s (was 0.19).
 - Tests: the never-ending Firefox of `phone-fallback.bats` is waited for 0.1 s, not 0.2 s, so an edit to `phone-shot.sh` has more room under its 2 s.
 - Tests: CI's WSL job tries its clone, fetch and submodule downloads five times; one refused connection to github.com had failed the job before any test ran.

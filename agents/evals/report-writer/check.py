@@ -1098,7 +1098,7 @@ def check_ai_tells(page, N=None):
         if t.startswith("📚") or t.startswith("Sources") or t.startswith("checker:"):
             continue
         for s in sentences(t):
-            words = [w for w in re.findall(r"[\w'’.%−+-]+", s) if re.search(r"\w", w)]
+            words = [w for w in re.findall(r"[\w'’.%−+-]+", s) if WORD_RE.search(w)]
             if len(words) < 4 and not re.match(r"^\(chart:", s):
                 probs.append(f"fragment {s!r}")
             if len(words) > 45:
@@ -1882,6 +1882,7 @@ def check_opening_ledger(outdir):
 
 # ---------- focus: outline.md and the checker's per-section focus findings (2026-11-06) ----------------------------------
 FOCUS_KINDS = ("advances", "restates", "tours", "mechanism", "data-shape")
+WORD_RE = re.compile(r"\w")
 LENGTH_CAP = {"short": 600, "long": 1100}
 
 
@@ -1895,10 +1896,11 @@ def prose_words(body):
             continue
         s = re.sub(r"\{[A-Za-z0-9_]+@?\}", "N", s)
         s = re.sub(r"\[\[(.+?)\]\]", r"\1", s)
-        n += len([w for w in s.split() if re.search(r"\w", w)])
+        n += len([w for w in s.split() if WORD_RE.search(w)])
     return n
 
 
+@once
 def report_sections(src):
     """report.md → [(heading, body)]: the # title with everything up to the first ## (the opening card), then every ## section"""
     parts = re.split(r"^## ", src, flags=re.M)
@@ -1919,6 +1921,7 @@ def _cell(c):
     return c.strip().strip("`").strip().strip('"“”').strip()
 
 
+@once
 def parse_outline(outdir):
     """outline.md → {"recap", "rows": [{n, heading, clause, keys, words}], "left_out": [(name, reason)], "raw"} or None"""
     p = os.path.join(outdir, "outline.md")

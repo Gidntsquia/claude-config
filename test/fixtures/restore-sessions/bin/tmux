@@ -25,7 +25,10 @@ alt=""
 case "${1:-}" in
   list-panes)
     opt -F "$@" || exit 1
-    while IFS=$'\t' read -r s w p id cmd pid; do [ -z "$s" ] || fill "$OPT"; done <"$d/panes" ;;
+    while IFS=$'\t' read -r s w p id cmd pid; do
+      alt=0; [ ! -e "$d/cap-shell/$id" ] || alt=1
+      [ -z "$s" ] || fill "$OPT"
+    done <"$d/panes" ;;
   show) echo 1 ;;
   capture-pane|display)
     opt -t "$@" || exit 1

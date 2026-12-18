@@ -26,17 +26,25 @@ planned_id() {
     line="${line#*$'\t'}"; id="${line%%$'\t'*}"; return 0
   done < "$dir/plan.tsv"
 }
+# Every pane, asked once: for the window x pane table, and what each resumed pane runs. `state` is "<1 when Claude's
+# alternate screen is up> <command>", "0 gone" for a pane that is no longer there.
+tmux -u "${L[@]}" list-panes -a -F '#{session_name}:#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}	#{alternate_on}' > "$dir/after.tsv" 2>/dev/null
+pane_state() {
+  local w p id cmd pid alt
+  state="0 gone"
+  while IFS=$'\t' read -r w p id cmd pid alt; do [ "$id" != "$1" ] || { state="$alt $cmd"; return 0; }; done < "$dir/after.tsv"
+}
 while IFS=$'\t' read -r k p now planned; do
   cap="$dir/capture-${p#%}.txt"
   tmux "${L[@]}" capture-pane -p -J -S -300 -t "$p" > "$cap" 2>/dev/null || echo "(pane gone)" > "$cap"
   # Claude draws on the alternate screen; the shell line that started it is on the saved normal screen (-a).
   # A resize after the resume (Windows Terminal attaching) can cut that saved line; apply.sh kept a copy taken right
   # after the line was typed (sent-<pane>.txt), used when the live one lost the full id.
-  state=$(tmux "${L[@]}" display -p -t "$p" '#{alternate_on} #{pane_current_command}' 2>/dev/null || echo "0 gone")
+  pane_state "$p"
   if [ "${state%% *}" = 1 ]; then
     tmux "${L[@]}" capture-pane -a -p -J -t "$p" > "${cap%.txt}-shell.txt" 2>/dev/null
   else
-    cp "$cap" "${cap%.txt}-shell.txt"
+    printf '%s\n' "$(<"$cap")" > "${cap%.txt}-shell.txt"
   fi
   sent="$dir/sent-${p#%}.txt"; planned_id "$k"
   if [ -n "$id" ] && [ -f "$sent" ] && ! grep -qF "claude --resume $id" "${cap%.txt}-shell.txt"; then
@@ -45,9 +53,7 @@ while IFS=$'\t' read -r k p now planned; do
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$p" "$now" "${state#* }" "$cap" >> "$dir/check.tsv"
 done < "$dir/panes-final.tsv"
-# Every pane of the touched windows, for the window x pane table.
-tmux -u "${L[@]}" list-panes -a -F '#{session_name}:#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}' > "$dir/after.tsv" 2>/dev/null
-while IFS=$'\t' read -r w p id cmd pid; do printf '%s.%s %s %s\n' "$w" "$p" "$cmd" "$pid"; done < "$dir/after.tsv" > "$dir/after.txt"
+while IFS=$'\t' read -r w p id cmd pid _; do printf '%s.%s %s %s\n' "$w" "$p" "$cmd" "$pid"; done < "$dir/after.tsv" > "$dir/after.txt"
 
 png=""
 if [ "$shot" = 1 ] && [ -x "$HOME/.claude/local-tools/screen-capture.sh" ]; then
