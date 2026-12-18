@@ -529,3 +529,40 @@ The run-agent tests cut the runner's two waits for a started `claude` (`RUN_AGEN
 `machine: rest`, after the quick step has passed, and five autopilot files run on Linux only.
 On macOS each picture test file keeps one headless Firefox (`PHONE_KEEP`): a start took about 6 s on the CI Mac
 and the starts were over half of each file's time.
+
+## 2026-12-18: a one-line edit under 2 s
+
+One line added to one file on a clean clone, plain `test/run`, one test file at a time, no game open. "Before" is
+the first of two runs at main fcc515d; "after" is the slower of two, with the stored results deleted before each.
+
+| Edited file | Before, s | After, s |
+|---|---|---|
+| `test/run` | 14.4 | 1.5 |
+| `local-tools/common/phone-shot.sh` | 7.0 | 1.95 |
+| `local-tools/wsl/win.sh` | 6.0 | 1.9 |
+| `skills/run-agent/SKILL.md` | 4.4 | 1.9 |
+| `skills/restore-sessions/SKILL.md` | 3.2 | 1.5 |
+| `agents/report-writer/build.py` | 3.2 | 1.6 |
+| `assistant/mcp/server.py` | 3.2 | 1.3 |
+| `agents/planner.md` (and `agents/worker.md`, 3.1 before, which now picks the same files) | | 1.2 |
+| `local-tools/macos/phone-bidi.py` | | 2.0 |
+| `agents/evaluator.md` | | 1.6 |
+| `statusline.sh`, `helper-mcp/server.py`, `skills/judge-loop/SKILL.md` | 1.3 to 1.9 | 1.3 to 1.4 |
+| `skills/autopilot/scripts/autopilot.py`, `README.md` | | 0.9 |
+| `install.sh` | 0.6 | 0.5 |
+
+Each of the three files named in the plan alone (`bash test/lib/fastbats <file>`), five runs: `helper.bats` 0.76 to
+0.80 s (12 tests), `report-writer.bats` 0.93 to 0.98 s (27), `restore-sessions.bats` 0.92 to 0.98 s (25).
+
+Where the time went: program starts (2 to 3 ms each here, 13 to 30 for Python), not the tests' own work.
+
+- Core files went from eight to two: a file that belongs to one feature runs with that feature.
+- Features were split, so an edit to one script stops running its neighbours' files.
+- The runner's three slow test files are `# heavy`: a plain run counts them on `left out`, CI runs them, and an edit
+  to one of them runs that one. This is most of the gain for `test/run` itself.
+- Fixtures are made once a file, tests that need no Python go first while the shared Python loads, and `cat`, `cut`,
+  `mkdir`, `grep` and `date` gave way to bash where a test or script called them many times.
+- The scripts themselves start less: `statusline.sh`, `phone-shot.sh`, `run-agent.sh`, the restore-sessions scripts.
+
+Tried and left out, no gain: a child forked ahead of each call, answering inside the shared Python, the shared Python
+for `phone-keep.bats`, and Python's garbage collector off.
