@@ -26,7 +26,7 @@ to this repo. `test/run` checks that every path named here exists.
 | Test trust | `test/features.txt`, `test/review.md` (tests per feature before and after the merges, faults caught), `test/faults/`, `test/results/` (`test/results/times.txt`: seconds per test file of the last run, slowest first; `test/results/file-ms.txt`: the last milliseconds of every test file, the order the next run starts them in), `test/lib/`; `bin/release/faults`, `bin/release/repeat`, `bin/release/trust-report`, `bin/release/redgreen.sh` (old bugs replayed) | a feature row or a fault patch beside the others |
 | Release tools | `bin/release/` (moved here from `test/`: rehearsal, red runs, replay page, faults, repeat, trust-report) | run by hand before a release |
 | Repo checks and project files | `bin/find-personal-paths.sh`, `pyproject.toml`, `uv.lock`, `LICENSE` | a repo-wide check goes in `bin/` with a test that runs it |
-| CI | `.github/workflows/install.yml` | calls only `test/run` (the weekly repeat jobs: `bin/release/repeat`) |
+| CI | `.github/workflows/install.yml`, `.github/workflows/rerun-mac.yml` | calls only `test/run` (the weekly repeat jobs: `bin/release/repeat`); `rerun-mac` reruns a macOS job that got no runner (`.github/scripts/rerun-mac.sh`) |
 | Records | `ARCHITECTURE.md`, `TESTING.md`, `CHANGELOG.md`, `AGENTS.md`, `.claude/CLAUDE.md`, `README.md` | rewrite a stale line in place |
 | Writing guides | `docs/` | a guide the agents read: `docs/<name>.md` |
 | Sample project | `examples/first-project/` | the wiki's walkthrough project; change it with the wiki page |
