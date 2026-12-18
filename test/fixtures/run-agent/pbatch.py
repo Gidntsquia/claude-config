@@ -2,7 +2,7 @@
 # (a line break inside <typed> is written `\n`). The cases of pcases and tcases (test/helpers/run-agent.bash) after
 # the first, in one python process: parse.py is imported once and its main() answers each case, where a process per
 # case started bash, python and the checker for each. Prints `case: <typed>` before a case and, for the first one
-# that differs, what pcheck.py prints; exit 1 then. The first case of every list still goes through run-agent.sh.
+# that differs, what pcheck.py prints; exit 1 then. The first list of a file still sends its first case through run-agent.sh.
 import contextlib, datetime, io, json, shlex, sys, zoneinfo
 sys.path.insert(0, sys.argv[1])
 import parse

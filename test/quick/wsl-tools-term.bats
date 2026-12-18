@@ -22,7 +22,7 @@ load ../helpers/wsl-tools
   run /bin/bash "$T/term-open.sh" demo-1 "$BATS_TEST_TMPDIR" echo hello world
   assert_success
   assert_output "opened demo-1 HWND=4242 (hidden: 4242 10 10 stub-title (create 5 12))"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "tmux new-session -d -s demo-1 -c $BATS_TEST_TMPDIR -x 200 -y 50"
   assert_output --partial "win-app.sh --hidden --title demo-1 wt -w new -p Ubuntu --title demo-1 --suppressApplicationTitle wsl.exe -d Ubuntu -- tmux attach -t demo-1"
   assert_output --partial "tmux send-keys -t demo-1 C-u
@@ -38,7 +38,7 @@ tmux send-keys -t demo-1 Enter"
   run /bin/bash "$T/term-open.sh" demo-2 "$BATS_TEST_TMPDIR" echo hello
   assert_failure 1
   assert_output "not hidden: title not loaded"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "tmux kill-session -t demo-2"
   refute_output --partial "send-keys"
 }
@@ -51,7 +51,7 @@ tmux send-keys -t demo-1 Enter"
   run /bin/bash "$T/term-open.sh" demo-3 "$BATS_TEST_TMPDIR" echo hello
   assert_failure 3
   assert_output --partial "not opened: a full-screen game is running (game-guard.sh)"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   refute_output --partial "tmux"
   refute_output --partial "win-app.sh --hidden"
 }
@@ -63,7 +63,7 @@ tmux send-keys -t demo-1 Enter"
   export STUB_GAME=deadlock
   run /bin/bash "$T/term-open.sh" demo-3 "$BATS_TEST_TMPDIR" echo hello
   refute_output --partial "a full-screen game is running"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "win-app.sh --hidden"
 }
 
@@ -74,7 +74,7 @@ tmux send-keys -t demo-1 Enter"
   export STUB_WIN_EXIT=5
   run /bin/bash "$T/term-close.sh" demo-4 4242
   assert_failure 5
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output "win.sh close 4242
 tmux kill-session -t demo-4"
 }

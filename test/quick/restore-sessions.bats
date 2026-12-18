@@ -4,6 +4,7 @@
 
 load ../helpers/common
 load ../helpers/pyhost
+load ../helpers/proc
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
 setup_file() {
@@ -11,24 +12,44 @@ setup_file() {
   if command date -d @0 +%s >/dev/null 2>&1; then RS_GNU_DATE=yes; else RS_GNU_DATE=no; fi
   export RS_GNU_DATE
   pyhost_start
+  # the folders every test needs, made by one mkdir (a start is 3.5 ms) in the file's folder, one tree per test
+  local i dirs=()
+  for i in {1..30}; do dirs+=("$BATS_FILE_TMPDIR/$i/projects" "$BATS_FILE_TMPDIR/$i/tmux/"{kids,cap,cap-shell} "$BATS_FILE_TMPDIR/$i/"{out,sessions}); done
+  mkdir -p "${dirs[@]}" "$BATS_FILE_TMPDIR/memo"
+  # what `date` makes of the stop time, asked once: the scripts ask it in 20 tests, at 4 ms a start
+  if [ "$RS_GNU_DATE" = yes ]; then
+    printf '#!/bin/sh\n[ "$*" != "-d 2026-10-15 04:56:11 +%%s" ] || { echo %s; exit 0; }\nexec %s "$@"\n' \
+      "$(TZ="EST5EDT,M3.2.0,M11.1.0" date -d "2026-10-15 04:56:11" +%s)" "$(command -v date)" >"$BATS_FILE_TMPDIR/memo/date"
+    chmod +x "$BATS_FILE_TMPDIR/memo/date"
+  fi
+  # one mksession.py for the file too: a call is 1 ms of writing, where a start was 8
+  export MKS="$BATS_FILE_TMPDIR/mks"
+  mkfifo "$MKS.req" "$MKS.ans"
+  TZ="EST5EDT,M3.2.0,M11.1.0" without_bats_fds python3 "$REPO/test/fixtures/restore-sessions/mksession.py" \
+    --serve "$MKS.req" "$MKS.ans" </dev/null >"$MKS.log" 2>&1 &
+  export MKS_PID=$!
 }
-teardown_file() { pyhost_stop; }
+teardown_file() {
+  ! kill -0 "${MKS_PID:-none}" 2>/dev/null || printf 'stop\0' >"$MKS.req"
+  pyhost_stop
+}
 
 setup() {
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "restore-sessions is for WSL and drives tmux, which Git Bash lacks" ;; esac
+  case "${OSTYPE:-}" in msys*|cygwin*|win32*) skip "restore-sessions is for WSL and drives tmux, which Git Bash lacks" ;; esac
   temp_home
   export TZ="EST5EDT,M3.2.0,M11.1.0"
   unset RS_PROJECTS RS_SESSIONS RS_TMUX_L RS_SEED
   SKILL="$REPO/skills/restore-sessions"
   S="$SKILL/scripts"
   FX="$REPO/test/fixtures/restore-sessions"
-  P="$BATS_TEST_TMPDIR/projects"
-  OUT="$BATS_TEST_TMPDIR/out"
+  P="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/projects"
+  OUT="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/out"
+  OPEN="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/sessions"
   WORK="$TEST_HOME/work"
-  T="$(printf '\176')"   # the tilde the scripts print for the home folder
-  export FAKE_TMUX_DIR="$BATS_TEST_TMPDIR/tmux" FAKE_PROCS="$BATS_TEST_TMPDIR/procs" FAKE_BOOTS="$BATS_TEST_TMPDIR/boots"
-  mkdir -p "$P" "$WORK" "$FAKE_TMUX_DIR/kids" "$FAKE_TMUX_DIR/cap" "$FAKE_TMUX_DIR/cap-shell"
-  PATH="$FX/bin:$PATH"
+  T=$'\176'   # the tilde the scripts print for the home folder
+  export FAKE_TMUX_DIR="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/tmux" FAKE_PROCS="$BATS_TEST_TMPDIR/procs" FAKE_BOOTS="$BATS_TEST_TMPDIR/boots"
+  [ -d "$P" ] || mkdir -p "$P" "$OUT" "$OPEN" "$FAKE_TMUX_DIR/kids" "$FAKE_TMUX_DIR/cap" "$FAKE_TMUX_DIR/cap-shell"
+  PATH="$BATS_FILE_TMPDIR/memo:$FX/bin:$PATH"
   # GNU date and touch are what the scripts and eval setups are written for; fill in where they are missing.
   [ "$RS_GNU_DATE" = yes ] || PATH="$FX/gnu:$PATH"
   export PATH
@@ -41,11 +62,38 @@ setup() {
   F=ffffffff-0000-4000-8000-000000000006
 }
 
-# session <id> <folder name> <hh:mm:ss on the 15th> [key=value ...]
+# session <id> <folder name> <hh:mm:ss on the 15th> [key=value ...] [+ <id> <folder name> ...]
 session() {
-  local id="$1" name="$2" at="$3"; shift 3
-  python3 "$FX/mksession.py" "$P" "$id" "$WORK/$name" "2026-10-15 $at" "$@"   # makes the folder too
+  local a n=0 all=()
+  for a in "$@"; do
+    n=$((n + 1))
+    case "$n:$a" in
+      *:+) n=0 ;;
+      2:*) a="$WORK/$a" ;;
+      3:*) a="2026-10-15 $a" ;;
+    esac
+    all[${#all[@]}]="$a"
+  done
+  mks "$P" "${all[@]}"   # makes the folders too
 }
+# mks <arguments of mksession.py>: the file's one mksession.py does it
+mks() {
+  local said="it is gone: $(<"$MKS.log")"
+  if kill -0 "$MKS_PID" 2>/dev/null; then printf '%s\0' "$@" >"$MKS.req"; read -r -t 20 said <>"$MKS.ans" || said="no answer in 20 s"; fi
+  [ "$said" = ok ] || { echo "mksession.py: $said"; return 1; }
+}
+# cols <n>[,<n>...]: those tab-separated columns of each line of $output, read in bash (a `cut` is a start of 3.5 ms)
+cols() {
+  local line n i f row
+  while IFS= read -r line; do
+    n=0; f=(); line="$line"$'\t'
+    while [ -n "$line" ]; do n=$((n + 1)); f[n]="${line%%$'\t'*}"; line="${line#*$'\t'}"; done
+    row=""; for i in ${1//,/ }; do row="$row"$'\t'"${f[i]:-}"; done
+    printf '%s\n' "${row#?}"
+  done <<<"$output"
+}
+# resumed <n>: that column of the `resume` lines of ops.tsv
+resumed() { local output line keep=""; while IFS= read -r line; do case "$line" in resume*) keep="$keep$line"$'\n' ;; esac; done <"$OUT/ops.tsv"; output="${keep%$'\n'}"; cols "$1"; }
 find_sessions() { bash "$S/find-sessions.sh" "$@"; }
 candidates() { find_sessions "$STOP" "$P" > "$BATS_TEST_TMPDIR/cand.tsv"; }
 plan() { bash "$S/plan.sh" --candidates "$BATS_TEST_TMPDIR/cand.tsv" --out "$OUT" --projects "$P" "$@"; }
@@ -61,9 +109,9 @@ eval_copy() {
   eval_copy shutdown-2026-10-15
   run find_sessions "$STOP" "$BATS_TEST_TMPDIR/eval"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1)" "$(cat "$SKILL/evals/shutdown-2026-10-15/expected.txt")"
-  line="$(printf '%s\n' "$output" | grep '^f720125e')"
-  assert_equal "$(printf '%s' "$line" | cut -f2,3,5,7,9)" \
+  assert_equal "$(cols 1)" "$(<"$SKILL/evals/shutdown-2026-10-15/expected.txt")"
+  output="f720125e${output#*f720125e}"; output="${output%%$'\n'*}"
+  assert_equal "$(cols 2,3,5,7,9)" \
     "$(printf '/srv/demo/files/terminal-pet\tworker\tauto\t2026-10-15 04:56:01 EDT\trecent')"
 }
 
@@ -72,85 +120,82 @@ eval_copy() {
   eval_copy mid-task-2026-10-15
   run find_sessions '2026-10-15 01:20:00' "$BATS_TEST_TMPDIR/eval"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1,6)" "$(cat "$SKILL/evals/mid-task-2026-10-15/expected.txt")"
+  assert_equal "$(cols 1,6)" "$(<"$SKILL/evals/mid-task-2026-10-15/expected.txt")"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions takes the hour before the stop and five seconds after, nothing outside" {
-  session "$A" early 03:56:10
-  session "$B" first 03:56:11
-  session "$C" last 04:56:16
-  session "$D" late 04:56:17
+  session "$A" early 03:56:10 \
+    + "$B" first 03:56:11 \
+    + "$C" last 04:56:16 \
+    + "$D" late 04:56:17
   mkdir -p "$P/memory" "$P/proj/$E/subagents"
   cp "$P"/*-first/"$B.jsonl" "$P/memory/$E.jsonl"
   cp "$P"/*-first/"$B.jsonl" "$P/proj/$E/subagents/agent-1.jsonl"
-  touch -d '2026-10-15T04:00:00-04:00' "$P/memory/$E.jsonl" "$P/proj/$E/subagents/agent-1.jsonl"
+  mks touch '2026-10-15 04:00:00' "$P/memory/$E.jsonl" "$P/proj/$E/subagents/agent-1.jsonl"
   run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1)" "$(printf '%s\n%s' "$B" "$C")"
+  assert_equal "$(cols 1)" "$(printf '%s\n%s' "$B" "$C")"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions leaves out a session closed with /exit but keeps one resumed after it" {
-  session "$A" closed 04:50:00 end=exit
-  session "$B" again 04:51:00 end=resumed
+  session "$A" closed 04:50:00 end=exit \
+    + "$B" again 04:51:00 end=resumed
   run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1)" "$B"
+  assert_equal "$(cols 1)" "$B"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions says mid-task for an unfinished tool call, tool result, thinking or API error only" {
-  session "$A" a 04:50:01 end=tool_use
-  session "$B" b 04:50:02 end=tool_result
-  session "$C" c 04:50:03 end=thinking
-  session "$D" d 04:50:04 end=api_error
-  session "$E" e 04:50:05 end=text
+  session "$A" a 04:50:01 end=tool_use \
+    + "$B" b 04:50:02 end=tool_result \
+    + "$C" c 04:50:03 end=thinking \
+    + "$D" d 04:50:04 end=api_error \
+    + "$E" e 04:50:05 end=text
   run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f6 | tr '\n' ' ')" "yes yes yes yes no "
+  assert_equal "$(cols 6)" $'yes\nyes\nyes\nyes\nno'
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions adds an idle session whose process file survived the stop" {
-  session "$A" idle 01:00:00
-  session "$B" before 01:00:00
-  mkdir -p "$BATS_TEST_TMPDIR/sessions"
-  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$BATS_TEST_TMPDIR/sessions/1.json"
-  printf '{"pid":999999002,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$B" > "$BATS_TEST_TMPDIR/sessions/2.json"
-  touch -d '2026-10-15T01:00:00-04:00' "$BATS_TEST_TMPDIR/sessions/1.json"
-  touch -d '2026-10-13T01:00:00-04:00' "$BATS_TEST_TMPDIR/sessions/2.json"
-  RS_SESSIONS="$BATS_TEST_TMPDIR/sessions" run find_sessions "$STOP" "$P"
+  session "$A" idle 01:00:00 \
+    + "$B" before 01:00:00
+  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$OPEN/1.json"
+  printf '{"pid":999999002,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$B" > "$OPEN/2.json"
+  mks touch '2026-10-15 01:00:00' "$OPEN/1.json"
+  mks touch '2026-10-13 01:00:00' "$OPEN/2.json"
+  RS_SESSIONS="$OPEN" run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1,9)" "$(printf '%s\topen at stop' "$A")"
+  assert_equal "$(cols 1,9)" "$(printf '%s\topen at stop' "$A")"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions leaves out a headless session's surviving process file" {
-  session "$A" idle 01:00:00
-  session "$B" robot 01:00:00
-  mkdir -p "$BATS_TEST_TMPDIR/sessions"
-  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$BATS_TEST_TMPDIR/sessions/1.json"
-  printf '{"pid":999999002,"sessionId":"%s","kind":"headless","procStart":"1"}' "$B" > "$BATS_TEST_TMPDIR/sessions/2.json"
-  touch -d '2026-10-15T01:00:00-04:00' "$BATS_TEST_TMPDIR/sessions/1.json" "$BATS_TEST_TMPDIR/sessions/2.json"
-  RS_SESSIONS="$BATS_TEST_TMPDIR/sessions" run find_sessions "$STOP" "$P"
+  session "$A" idle 01:00:00 \
+    + "$B" robot 01:00:00
+  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$OPEN/1.json"
+  printf '{"pid":999999002,"sessionId":"%s","kind":"headless","procStart":"1"}' "$B" > "$OPEN/2.json"
+  mks touch '2026-10-15 01:00:00' "$OPEN/1.json" "$OPEN/2.json"
+  RS_SESSIONS="$OPEN" run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1)" "$A"
+  assert_equal "$(cols 1)" "$A"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "find-sessions leaves out a process file whose process is still alive" {
   [ -r /proc/self/stat ] || skip "this system has no /proc, which is how a live process is recognised"
-  session "$A" idle 01:00:00
-  session "$B" open 01:00:00
-  mkdir -p "$BATS_TEST_TMPDIR/sessions"
-  started="$(python3 -c 'import sys; print(open("/proc/%s/stat" % sys.argv[1]).read().rsplit(")", 1)[1].split()[19])' "$$")"
-  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$BATS_TEST_TMPDIR/sessions/1.json"
-  printf '{"pid":%s,"sessionId":"%s","kind":"interactive","procStart":"%s"}' "$$" "$B" "$started" > "$BATS_TEST_TMPDIR/sessions/2.json"
-  touch -d '2026-10-15T01:00:00-04:00' "$BATS_TEST_TMPDIR/sessions/1.json" "$BATS_TEST_TMPDIR/sessions/2.json"
-  RS_SESSIONS="$BATS_TEST_TMPDIR/sessions" run find_sessions "$STOP" "$P"
+  session "$A" idle 01:00:00 \
+    + "$B" open 01:00:00
+  local stat; read -r stat <"/proc/$$/stat"; read -ra stat <<<"${stat##*)}"; started="${stat[19]}"
+  printf '{"pid":999999001,"sessionId":"%s","kind":"interactive","procStart":"1"}' "$A" > "$OPEN/1.json"
+  printf '{"pid":%s,"sessionId":"%s","kind":"interactive","procStart":"%s"}' "$$" "$B" "$started" > "$OPEN/2.json"
+  mks touch '2026-10-15 01:00:00' "$OPEN/1.json" "$OPEN/2.json"
+  RS_SESSIONS="$OPEN" run find_sessions "$STOP" "$P"
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | cut -f1)" "$A"
+  assert_equal "$(cols 1)" "$A"
 }
 
 # bats test_tags=feature:restore-sessions
@@ -201,8 +246,8 @@ eval_copy() {
 
 # bats test_tags=feature:restore-sessions
 @test "plan with no tmux server opens new session 0 with a pet top-left and the sessions beside it" {
-  session "$A" alpha 04:50:00 end=tool_use
-  session "$B" beta 04:51:00 agent=planner mode=plan
+  session "$A" alpha 04:50:00 end=tool_use \
+    + "$B" beta 04:51:00 agent=planner mode=plan
   candidates
   RS_SEED=1 run plan --stop "$STOP"
   assert_success
@@ -210,11 +255,11 @@ eval_copy() {
   assert_output --partial "| 0:1.3 | $B | ${T}/work/beta | planner | sonnet-5-5 | plan | no |"
   assert_output --regexp "\| 0:1\.1 \| pet: (squid|dog|cat) \(new pane\)"
   assert_output --partial "New tmux sessions (each gets a new Windows Terminal window): 0"
-  assert_equal "$(cat "$OUT/before.txt")" "(no tmux server running)"
-  assert_equal "$(cut -f1 "$OUT/ops.tsv" | tr '\n' ' ')" \
-    "new-session first-pane split split layout pet resume resume wt show "
-  assert_equal "$(grep '^resume' "$OUT/ops.tsv" | cut -f4,5,6 | head -1)" \
-    "$(printf '%s\t%s\tclaude-sonnet-5-5' "$WORK/alpha" "$A")"
+  assert_equal "$(<"$OUT/before.txt")" "(no tmux server running)"
+  local first; first="$(resumed 4,5,6)"
+  assert_equal "${first%%$'\n'*}" "$(printf '%s\t%s\tclaude-sonnet-5-5' "$WORK/alpha" "$A")"
+  output="$(<"$OUT/ops.tsv")"; output="$(cols 1)"
+  assert_equal "${output//$'\n'/ }" "new-session first-pane split split layout pet resume resume wt show"
 }
 
 # bats test_tags=feature:restore-sessions
@@ -229,7 +274,7 @@ eval_copy() {
   assert_output --partial "| 0:1.1 | pet: squid (existing pet)"
   assert_output --partial "| 0:1.3 | $A |"
   assert_output --partial "Idle shell panes reused (nothing running in them now): 0:1.3"
-  assert_equal "$(grep '^resume' "$OUT/ops.tsv" | cut -f3)" "%3"
+  assert_equal "$(resumed 3)" "%3"
   run grep -Ev '^(list-panes|show) ' "$FAKE_TMUX_DIR/calls.log"
   assert_output ""
 }
@@ -246,15 +291,15 @@ eval_copy() {
   assert_success
   assert_output --partial "| 0:1.3 | $A |"
   assert_output --partial "Idle shell panes reused (nothing running in them now): 0:1.3"
-  assert_equal "$(grep '^resume' "$OUT/ops.tsv" | cut -f3)" "%3"
+  assert_equal "$(resumed 3)" "%3"
 }
 
 # bats test_tags=feature:restore-sessions
 @test "plan opens a second window once the first holds a pet and three sessions" {
-  session "$A" a 04:50:01
-  session "$B" b 04:50:02
-  session "$C" c 04:50:03
-  session "$D" d 04:50:04
+  session "$A" a 04:50:01 \
+    + "$B" b 04:50:02 \
+    + "$C" c 04:50:03 \
+    + "$D" d 04:50:04
   pane 0 1 1 %1 terminal-pet 999999001
   pane 1 1 1 %5 terminal-pet 999999005
   pane 1 1 2 %6 vim 999999006
@@ -270,15 +315,15 @@ eval_copy() {
 
 # bats test_tags=feature:restore-sessions
 @test "plan leaves out headless, empty, temporary, older, vanished and already running sessions and says why" {
-  session "$A" app 04:50:01
-  session "$B" app 04:50:02
-  session "$C" robot 04:50:03 entry=sdk-cli
-  session "$D" blank 04:50:04 replies=0
-  session "$E" evals/one 04:50:05
-  session "$F" redo 04:50:06 first=/restore-sessions
-  session 11111111-0000-4000-8000-000000000007 gone 04:50:07
-  session 22222222-0000-4000-8000-000000000008 busy 04:50:08
-  session 33333333-0000-4000-8000-000000000009 old 01:00:00
+  session "$A" app 04:50:01 \
+    + "$B" app 04:50:02 \
+    + "$C" robot 04:50:03 entry=sdk-cli \
+    + "$D" blank 04:50:04 replies=0 \
+    + "$E" evals/one 04:50:05 \
+    + "$F" redo 04:50:06 first=/restore-sessions \
+    + 11111111-0000-4000-8000-000000000007 gone 04:50:07 \
+    + 22222222-0000-4000-8000-000000000008 busy 04:50:08 \
+    + 33333333-0000-4000-8000-000000000009 old 01:00:00
   rm -r "$WORK/gone"
   echo "4242 claude --resume 22222222-0000-4000-8000-000000000008" > "$FAKE_PROCS"
   candidates
@@ -292,7 +337,7 @@ eval_copy() {
   assert_output --partial "- 11111111 ${T}/work/gone: cwd no longer exists"
   assert_output --partial "- 22222222 ${T}/work/busy: already running: claude --resume 22222222"
   assert_output --partial "- 33333333 ${T}/work/old: ended earlier: last write 2026-10-15 01:00:00 EDT"
-  assert_equal "$(grep '^resume' "$OUT/ops.tsv" | cut -f5)" "$B"
+  assert_equal "$(resumed 5)" "$B"
 }
 
 # bats test_tags=feature:restore-sessions
@@ -307,9 +352,9 @@ eval_copy() {
 
 # bats test_tags=feature:restore-sessions
 @test "plan applies the user's corrections: drop, keep and move" {
-  session "$A" alpha 04:50:01
-  session "$B" beta 04:50:02
-  session "$C" robot 04:50:03 entry=sdk-cli
+  session "$A" alpha 04:50:01 \
+    + "$B" beta 04:50:02 \
+    + "$C" robot 04:50:03 entry=sdk-cli
   pane 1 1 1 %1 terminal-pet 999999001
   pane 1 1 2 %2 bash 999999002
   pane 1 1 3 %3 bash 999999003
@@ -354,7 +399,6 @@ eval_copy() {
 
 # a finished apply.sh run, as verify.sh reads it: one pet pane and one resumed pane showing agent $1
 applied() {
-  mkdir -p "$OUT"
   export RS_TMUX_L=fake LC_ALL=en_US.UTF-8
   pane 0 1 1 %1 terminal-pet 999999001
   pane 0 1 2 %2 claude 999999002

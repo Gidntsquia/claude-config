@@ -7,7 +7,7 @@
 load ../helpers/common
 load ../helpers/test-run
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:test-runner,feature:release-tools
 @test "bin/release/repeat: passing runs agree, each under its own seed, and the result is recorded" {
   put a.bats true
   list
@@ -56,7 +56,7 @@ run_step() {
   run bash -c 'cd "$1" && PATH=/usr/bin:/bin bash -e "$2"' _ "$R" "$BATS_TEST_TMPDIR/step.sh"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:test-runner,feature:release-tools
 @test "weekly repeat job: passes at 300 passing runs on each system, fails when 300 failed the same way or a system is missing" {
   local i result os
   for result in "PASS 4 tests" "FAIL 1 of 4 [x]"; do
@@ -107,7 +107,7 @@ run_step() {
   refute_output --partial "5000 test/quick/a.bats"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:test-runner,feature:release-tools
 @test "bin/release/faults: counts the faults the tests catch, names the missed one and leaves the repo as it was" {
   fault_repo
   fault wrong-total "total 3" "total 4"

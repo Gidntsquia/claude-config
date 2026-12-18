@@ -15,9 +15,13 @@ fi
 command -v journalctl >/dev/null || { echo "no stop time: journalctl not found"; exit 1; }
 out=$(journalctl --list-boots --no-pager 2>&1) || { echo "no stop time: journalctl --list-boots failed: $out"; exit 1; }
 # Columns: IDX BOOT-ID FIRST-ENTRY(4 fields: Day Date Time TZ) LAST-ENTRY(4 fields). Header lines are skipped.
-prev=$(awk '$1 == "-1" && NF >= 10 { print $7, $8, $9, $10 }' <<<"$out")
-prevstart=$(awk '$1 == "-1" && NF >= 6 { print $3, $4, $5, $6 }' <<<"$out")
-cur=$(awk '$1 == "0" && NF >= 6 { print $3, $4, $5, $6 }' <<<"$out")
+prev="" prevstart="" cur=""
+while read -r idx _ d1 d2 d3 d4 e1 e2 e3 e4 _; do
+  case "$idx" in
+    -1) [ -z "$e4" ] || prev="$e1 $e2 $e3 $e4"; [ -z "$d4" ] || prevstart="$d1 $d2 $d3 $d4" ;;
+    0) [ -z "$d4" ] || cur="$d1 $d2 $d3 $d4" ;;
+  esac
+done <<<"$out"
 [ -n "$prev" ] || { echo "no stop time: no previous boot (-1) with an end time in journalctl --list-boots"; exit 1; }
 date -d "$prev" +%s >/dev/null 2>&1 || { echo "no stop time: cannot read '$prev'"; exit 1; }
 printf 'stop\t%s\n' "$prev"

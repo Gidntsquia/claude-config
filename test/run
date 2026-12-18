@@ -28,7 +28,8 @@
 # features the change touched, and nothing else. A feature is touched when a path of `git status --porcelain`
 # starts with one of the path prefixes in its third column of test/features.txt; a changed quick file runs itself;
 # a path no feature claims adds nothing. For a touched feature with machine-tier tests the run prints
-# `left out: <n> heavy tests of <feature>: test/run --only <feature>`. `CI=true test/run` and `test/run quick
+# `left out: <n> heavy tests of <feature>: test/run --only <feature>`. A quick file with a `# heavy: <why>` line is
+# left out and counted the same way, unless it changed itself. `CI=true test/run` and `test/run quick
 # --release` run every quick file.
 # No run on your machine fails on time. Every run prints `time: <n.n> s; slowest: <file> <s>, <file> <s>, <file> <s>`
 # above its last lines. In the quick tier a passing test over TEST_MAX_TEST_S seconds (5) or a file over
@@ -40,7 +41,8 @@
 # (their tests are in the total). The inputs: the test file, test/run, test/lib/, test/helpers/, test/fixtures/,
 # test/vendor/, test/features.txt and every file under the path prefixes of the file's features (every file of the
 # repo for a feature whose prefixes are `-`), each as git sees it (the index, and the working copy of what
-# `git status` lists). The passes are kept in test/results/cache.txt. TEST_CACHE=0, CI=true, --release and
+# `git status` lists). The last six passes of each file are kept in test/results/cache.txt, so
+# an edit put back does not run its files again. TEST_CACHE=0, CI=true, --release and
 # TEST_SEED never use it. A change run starts the changed test files first, then the touched features' files
 # fastest first, then the core files.
 # `--test "<words>"` runs the tests whose name holds the words (quick and machine files) and nothing else: no lint,
@@ -291,6 +293,7 @@ touched_features() {
 # The core files and the files of the touched features are found once, in two greps over the quick tier (PICKS, one
 # path per line): three greps per file cost 0.2 s of every change run.
 PICKS=""; PICKS_SET=0
+HEAVY=""         # the quick files with a `# heavy: <why>` line: CI's, --release's and --only's to run
 TOUCH_PICKS=""   # the files of the touched features (a change run starts them before the core files)
 picks() {
   local ids
@@ -299,6 +302,7 @@ picks() {
   [ -n "$TOUCHED" ] || return 0
   ids="$(printf '%s' "$TOUCHED" | tr -s ' \n' '||')"; ids="${ids#|}"; ids="${ids%|}"
   TOUCH_PICKS="$(grep -lE "^[[:space:]]*#[[:space:]]*(bats[[:space:]]+(file|test)_tags=(.*,)?[[:space:]]*)?feature:($ids)([[:space:],]|\$)" "$HERE"/quick/*.bats 2>/dev/null)"
+  [ -z "$HEAVY" ] || TOUCH_PICKS="$(printf '%s\n' "$TOUCH_PICKS" | grep -vxF "$HEAVY")"
   PICKS="$PICKS
 $TOUCH_PICKS"
 }
@@ -327,6 +331,15 @@ change_plan() {
     # one pass over every machine file: "<feature> <count>" for each feature that has a test there
     for f in "$HERE"/machine/*.bats; do
       case "${f##*/}" in _*) ;; *) [ -f "$f" ] && ids="$ids $f" ;; esac
+    done
+    # and over the quick files that say they are heavy; one that changed itself runs, so it is not counted
+    HEAVY="$(grep -l '^# heavy: ' "$HERE"/quick/*.bats 2>/dev/null)"
+    for f in $HEAVY; do
+      case "
+$CHANGED
+" in *"
+${f#$REPO/}
+"*) ;; *) ids="$ids $f" ;; esac
     done
     # shellcheck disable=SC2086
     [ -z "$ids" ] || counts="$(test_features_many $ids </dev/null | cut -f1 | sort | uniq -c)"
@@ -987,20 +1000,17 @@ $FILE_MS" in *" $rel
   fi
   printf '%s' "$kept" | sort -k1,1nr -k2 > "$HERE/results/file-ms.txt"
 fi
-# the passes of this run, and the last pass of every other file that still exists
+# the passes of this run, then the kept ones of every file that still exists: the last 6 of each, so a file put back
+# as it was an edit or two ago is not run again
 if [ -n "$CACHE_NEW" ] && mkdir -p "$HERE/results" 2>/dev/null; then
   kept="$CACHE_NEW"
   if [ -f "$CACHE_FILE" ]; then
     while IFS= read -r line; do
-      rel="${line%%	*}"
-      case "
-$CACHE_NEW" in *"
-$rel	"*) continue ;; esac
-      [ -f "$REPO/$rel" ] && kept="$kept$line
+      [ -f "$REPO/${line%%	*}" ] && kept="$kept$line
 "
     done < "$CACHE_FILE"
   fi
-  printf '%s' "$kept" > "$CACHE_FILE"
+  printf '%s' "$kept" | awk -F'\t' '!(($1, $2) in seen) && n[$1] < 6 { seen[$1, $2] = 1; n[$1]++; print }' > "$CACHE_FILE"
 fi
 # time: <n.n> s; slowest: <file> <s>, <file> <s>, <file> <s>
 now_ms; run_ms=$((NOW_MS - START_MS))

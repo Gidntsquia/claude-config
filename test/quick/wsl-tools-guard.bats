@@ -28,7 +28,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   run /bin/bash -c '. "$1"; printf "%s|%s\n" "$WIN_HOME_W" "$WIN_PROGRAMFILES"' _ "$T/winenv.sh"
   assert_success
   assert_output "C:\\Users\\Test User|$STUB_MNT/Program Files"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output ""
 }
 
@@ -50,7 +50,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   assert_success
   assert_output --partial "game: deadlock"
   assert_output --partial "deferred: deadlock is running; not touching any window."
-  run cat "$DEFERRED"
+  shows "$DEFERRED"
   assert_a_line_matches '^[0-9-]+ [0-9:]+ ET  game=deadlock  refused: win\.sh show Demo$'
 }
 
@@ -62,7 +62,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   assert_failure 1
   assert_output ""
   assert_file_not_exist "$DEFERRED"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "Get-Process -Name ('deadlock','project8')"
 }
 
@@ -85,7 +85,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   export GAME_GUARD_PROCS="alpha beta gamma"
   run /bin/bash "$T/game-guard.sh"
   assert_failure 1
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "Get-Process -Name ('alpha','beta','gamma')"
 }
 
@@ -98,7 +98,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
     run env STUB_GAME=deadlock "$c" /bin/bash "$T/game-guard.sh" win.sh show Demo
     assert_failure 1
     assert_output ""
-    run cat "$STUB_LOG"
+    shows "$STUB_LOG"
     assert_output ""
   done
 }
@@ -112,6 +112,6 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
     assert_failure 1
     assert_output --partial "$tool: WSL only (this is "
   done
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output ""
 }

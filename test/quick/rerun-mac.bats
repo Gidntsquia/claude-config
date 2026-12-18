@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # .github/scripts/rerun-mac.sh, the script of the rerun-mac workflow: which `install` runs get a rerun.
 # gh is a stand-in that answers from files and records a rerun.
-# bats file_tags=feature:test-runner
+# bats file_tags=feature:rerun-mac
 
 load ../helpers/common
 

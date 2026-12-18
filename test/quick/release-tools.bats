@@ -6,7 +6,7 @@
 load ../helpers/common
 load ../helpers/test-run
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/faults: fewer than three faults, a patch that edits tests and one that does not apply all fail" {
   fault_repo
   fault edits-test "case a.bats" "case b" test/quick/a.bats
@@ -19,7 +19,7 @@ load ../helpers/test-run
   assert_equal "$(last_line)" "caught 0 of 2"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/repeat: with no TEST_SEED it picks a seed and prints it" {
   put a.bats true
   list
@@ -28,7 +28,7 @@ load ../helpers/test-run
   assert_a_line_matches '^seed [0-9]+ \(1 runs; rerun the same orders with TEST_SEED=[0-9]+\)$'
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/repeat: no number, or a word for one, prints its usage and exits 2" {
   tool repeat
   assert_failure 2
@@ -37,7 +37,7 @@ load ../helpers/test-run
   assert_output --partial "usage: bin/release/repeat "
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/repeat <n> <files>: adds up the runs of several result files against the planned number" {
   printf '# shard\nrun 1 seed 1: PASS 4 tests\nrun 2 seed 2: PASS 4 tests\nagreed 2 of 2\n' >"$BATS_TEST_TMPDIR/one"
   printf 'run 1 seed 3: PASS 4 tests\n' >"$BATS_TEST_TMPDIR/two"
@@ -53,7 +53,7 @@ load ../helpers/test-run
   assert_equal "$(last_line)" "agreed 2 of 3"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: writes the five numbers between the marks and keeps the rest of TESTING.md" {
   mkdir -p "$R/test/results" "$R/test/machine"
   put a.bats true
@@ -78,7 +78,7 @@ load ../helpers/test-run
   assert_output --partial ". Measured: faults 11-27 on Test, commit abc; old bugs 11-27 on Test, commit abc; repeat 11-27 on Test, commit abc."
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: names each replayed bug with its test, and gives each feature its counts before and now" {
   mkdir -p "$R/test/results"
   put a.bats true
@@ -94,7 +94,7 @@ load ../helpers/test-run
   assert_line "| y | in x | 0 | 0 | | | | |"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/repeat <n> <files> with REPEAT_RECORD keeps each system's sum, and the trust report gives each system a row with its commit" {
   put a.bats true
   list
@@ -114,7 +114,7 @@ load ../helpers/test-run
   assert_output --partial "repeat on macOS CI run 7, 11-27, commit abc"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: repeated runs that all failed the same way are shown as failed" {
   put a.bats true
   list
@@ -126,7 +126,7 @@ load ../helpers/test-run
   assert_output --partial "| 2 of 2 shuffled runs agreed (2 of the runs failed) |"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: the three tables come first and the line saying when each was measured comes last" {
   mkdir -p "$R/test/results"
   put a.bats true
@@ -141,7 +141,7 @@ load ../helpers/test-run
   assert_equal "$(sed -n 3p "$R/TESTING.md")" "| Piece | Why it is kept | Today |"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: one line gives the tests per 1,000 lines of code beside six bats projects" {
   put a.bats true
   put b.bats true
@@ -174,7 +174,7 @@ run_step() {
   run bash -c 'cd "$1" && PATH=/usr/bin:/bin bash -e "$2"' _ "$R" "$BATS_TEST_TMPDIR/step.sh"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "weekly repeat job: a shard that dies before finishing leaves no old result to upload" {
   mkdir -p "$R/test/results"
   echo "run 1 seed 1: PASS 4 tests" >"$R/test/results/repeat.txt"
@@ -185,7 +185,7 @@ run_step() {
   assert_file_not_exist "$R/test/results/repeat.txt"
 }
 
-# bats test_tags=feature:test-runner
+# bats test_tags=feature:release-tools
 @test "bin/release/trust-report: a TESTING.md without the marks is left alone and exits 2" {
   list
   echo "mine" >"$R/TESTING.md"

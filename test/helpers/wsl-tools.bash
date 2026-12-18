@@ -4,7 +4,8 @@ U=Users  # the Windows folder name, apart from its slashes: the personal-path ch
 FX="$REPO/test/fixtures/wsl-tools"
 FONT="Test Nerd Font"
 
-setup() {
+setup() { wsl_setup; }
+wsl_setup() {
   temp_home
   unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_GUARD_CMD GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
   unset WSLENV WIN_HOME WIN_HOME_W WIN_LOCALAPPDATA WIN_PROGRAMFILES TMUX TMUX_PANE EVSHOW_TERMHWND CLAUDE_CODE_SESSION_ID
@@ -13,19 +14,18 @@ setup() {
   T="$TEST_HOME/.claude/local-tools"
   DEFERRED="$TEST_HOME/.cache/claude-config/game-deferred.log"
   WT="$BATS_TEST_TMPDIR/windows-terminal.json"
-  cp "$FX/windows-terminal.json" "$WT"
 }
 
 # Put the stand-ins on PATH and act as a WSL machine, with the real tools linked where an install puts them.
 as_wsl() {
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "stand-in .exe scripts cannot run on Windows Git Bash" ;; esac
+  case "$OSTYPE" in msys*|cygwin*) skip "stand-in .exe scripts cannot run on Windows Git Bash" ;; esac
   # without the Windows folders WSL puts on PATH: a lookup of a missing firefox.exe in them took 0.1 s, and a real one
   # must never be found here
   local d path=""
   local IFS=:
   for d in $PATH; do case "$d" in /mnt/?/*) ;; *) path="$path:$d" ;; esac; done
   export PATH="$FX/bin$path" STUB_WSL=1 STUB_MNT="$BATS_TEST_TMPDIR/mnt/c"
-  mkdir -p "$T"
+  mkdir -p "$T" "$STUB_MNT/Program Files/Mozilla Firefox"
   ln -s "$REPO"/local-tools/wsl/* "$REPO/local-tools/common/evsession.sh" "$T/"
 }
 
@@ -34,7 +34,6 @@ stand_in() { rm -f "$T/$1"; cp "$FX/$1" "$T/$1"; }
 
 fake_firefox() {
   FIREFOX="$STUB_MNT/Program Files/Mozilla Firefox/firefox.exe"
-  mkdir -p "$(dirname "$FIREFOX")"
   cp "$FX/app.exe" "$FIREFOX"
   export WIN_PROGRAMFILES="$STUB_MNT/Program Files"
 }

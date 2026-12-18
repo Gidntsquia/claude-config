@@ -16,12 +16,9 @@ import os
 import re
 import math
 import shlex
-import ssl
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -134,6 +131,7 @@ def oauth_token():
 def fetch_reset():
     """Return (epoch, None) from the usage API, or (None, reason). 429 is retried twice (1 s, 3 s).
     TLS is verified against /etc/ssl/cert.pem when that file exists (else python's default store)."""
+    import urllib.error      # here and below, not at the top: they take 15 ms, and most calls never reach the API
     path = os.environ.get("RUN_AGENT_USAGE_FILE")
     err = None
     for attempt in range(3):
@@ -148,6 +146,8 @@ def fetch_reset():
                 tok = oauth_token()
                 if not tok:
                     return None, "no OAuth token (credentials file and Keychain)"
+                import ssl
+                import urllib.request
                 ctx = ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
                 req = urllib.request.Request(
                     "https://api.anthropic.com/api/oauth/usage",

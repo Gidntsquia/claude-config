@@ -5,10 +5,10 @@
 # Run it directly to print the values.
 _wc="${XDG_CACHE_HOME:-$HOME/.cache}/claude-config/winenv"
 if [ ! -s "$_wc" ]; then
-  _we() { cmd.exe /C "echo %$1%" 2>/dev/null | tr -d '\r'; }
+  _we() { local v; v="$(cmd.exe /C "echo %$1%" 2>/dev/null)"; printf '%s' "${v//$'\r'/}"; }
   _wh="$(_we USERPROFILE)"; _wl="$(_we LOCALAPPDATA)"; _wp="$(_we ProgramFiles)"
   if [ -n "$_wh" ] && [ "${_wh#%}" = "$_wh" ]; then
-    mkdir -p "$(dirname "$_wc")"
+    mkdir -p "${_wc%/*}"
     printf 'WIN_HOME_W=%q\nWIN_HOME=%q\nWIN_LOCALAPPDATA=%q\nWIN_PROGRAMFILES=%q\n' \
       "$_wh" "$(wslpath "$_wh")" "$(wslpath "$_wl")" "$(wslpath "$_wp")" > "$_wc"
   fi

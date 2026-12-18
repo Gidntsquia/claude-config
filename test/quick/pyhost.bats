@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# bats file_tags=feature:test-runner
+# bats file_tags=feature:pyhost
 # test/fixtures/pyhost/server.py, the one long-lived Python a slow test file starts (test/helpers/pyhost.bash): a
 # `python3` call that goes through it gives what the real python3 gives.
 # not on Windows: the Python server forks and reads /proc

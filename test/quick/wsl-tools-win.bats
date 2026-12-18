@@ -13,7 +13,7 @@ load ../helpers/wsl-tools
   run /bin/bash "$T/win.sh" close 123 -4 "two words"
   assert_failure 7
   assert_output --partial "closed 123"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "winctl.ps1"
   assert_output --partial "WINCTL_LINE=close|123|-4|two words"
 }
@@ -29,9 +29,9 @@ load ../helpers/wsl-tools
     run /bin/bash "$T/win.sh" $c
     assert_failure 3
     assert_output --partial "not shown: a full-screen game is running (game-guard.sh)"
-    run cat "$STUB_LOG"
+    shows "$STUB_LOG"
     refute_output --partial "winctl.ps1"
-    run cat "$DEFERRED"
+    shows "$DEFERRED"
     assert_output --partial "refused: win.sh $c"
   done
 }
@@ -42,7 +42,7 @@ load ../helpers/wsl-tools
   export EVSHOW_STATE="$BATS_TEST_TMPDIR/state" STUB_GAME=deadlock
   run /bin/bash "$T/win.sh" show Demo 0 0 800 600
   refute_output --partial "a full-screen game is running"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial "winctl.ps1"
   assert_file_not_exist "$DEFERRED"
 }
@@ -64,6 +64,18 @@ load ../helpers/wsl-tools
   run /bin/bash "$T/screen-capture.sh" shot
   assert_success
   assert_output "$STUB_MNT/$U/Test User/shot.png"
-  run cat "$STUB_LOG"
+  shows "$STUB_LOG"
   assert_output --partial 'screen-capture.ps1 C:\Users\Test User\shot.png'
+}
+
+# bats test_tags=feature:wsl-tools
+@test "every WSL shell script parses under /bin/bash" {
+  count=0
+  for f in "$REPO"/local-tools/wsl/*.sh; do
+    run /bin/bash -n "$f"
+    assert_success
+    assert_output ""
+    count=$((count + 1))
+  done
+  test "$count" -ge 9
 }

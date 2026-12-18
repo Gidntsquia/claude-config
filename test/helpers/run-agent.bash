@@ -4,6 +4,8 @@
 # the job store, a git repo, sibling folders, fake agents and every tmux socket (TMUX_TMPDIR). The caller's
 # claude, tmux and run-agent variables are removed, so a test run from inside an agent session behaves like one
 # run from a plain shell, and no tmux command can reach the server of the person running the suite.
+RA_NL='
+'
 RA_SRC="$REPO/skills/run-agent/scripts"
 RA_FIX="$REPO/test/fixtures/run-agent"
 
@@ -17,8 +19,11 @@ ra_setup() {
   temp_home
   # the config every start marks its folder trusted in (trust.py); without one each start says `trust not saved`
   printf '{}\n' > "$TEST_HOME/.claude.json"
-  T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
-  T="$(cd "$T" && pwd -P)" || return 1
+  if [ -n "${RA_FILE_ROOT:-}" ]; then T="$RA_FILE_ROOT/$BATS_TEST_NUMBER"
+  else
+    T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
+    T="$(cd "$T" && pwd -P)" || return 1
+  fi
   S="$RA_SRC/run-agent.sh"
   SOCK="run-agent-test-$$-$BATS_TEST_NUMBER"
   export RUN_AGENT_TEST=1 RUN_AGENT_TEST_DIR="$T" RUN_AGENT_HOME="$T/home" TMUX_TMPDIR="$T"
@@ -28,24 +33,44 @@ ra_setup() {
   # no __pycache__ in the scripts folder: on macOS temp_home sends compiled modules to a cache of the test file's
   if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then export PYTHONDONTWRITEBYTECODE=1; fi
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+  if [ -n "${RA_FILE_ROOT:-}" ]; then cp -R "$RA_FILE_ROOT/template" "$T" || return 1; else ra_tree "$T" || return 1; fi
+  export RUN_AGENT_AGENTS_DIR="$T/agents"
+  case "${OSTYPE:-}" in darwin*)
+    # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux.
+    v="$(command -v tmux)" && ln -s "$v" "$T/path/tmux"
+    export PATH="$T/path:/usr/bin:/bin:/usr/sbin:/sbin" LANG=en_US.UTF-8
+    unset LC_ALL ;;
+  *) export PATH="$T/path:$PATH" LC_ALL=C.UTF-8 ;;
+  esac
+  cd "$T/repo" || return 1   # the git root: a call from a subfolder starts here anyway (startdir.py)
+}
+
+# ra_tree <folder>: the folders, agents, claude stub and git repo a test works in
+ra_tree() {
+  local T="$1" a
   mkdir -p "$T/repo/sub" "$T/sibling" "$T/my project" "$T/bin" "$T/agents" "$T/path"
   for a in worker:sonnet planner:fable evaluator:opus helper:opus; do
     printf -- '---\nmodel: %s\n---\n' "${a#*:}" > "$T/agents/${a%:*}.md"
   done
-  export RUN_AGENT_AGENTS_DIR="$T/agents"
   # No test reaches a real claude: this one fails loudly. A test that needs a fake puts its own in "$T/bin".
   printf '#!/bin/sh\necho "stub claude was run: $*" >&2\nexit 99\n' > "$T/path/claude"
   chmod +x "$T/path/claude"
-  if [ "$(uname -s)" = Darwin ]; then
-    # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux.
-    v="$(command -v tmux)" && ln -s "$v" "$T/path/tmux"
-    export PATH="$T/path:/usr/bin:/bin:/usr/sbin:/sbin" LANG=en_US.UTF-8
-    unset LC_ALL
-  else
-    export PATH="$T/path:$PATH" LC_ALL=C.UTF-8
-  fi
-  git -C "$T/repo" init -q || return 1
-  cd "$T/repo" || return 1   # the git root: a call from a subfolder starts here anyway (startdir.py)
+  git -C "$T/repo" init -q
+}
+
+# ra_file_root (setup_file) and ra_file_root_stop (teardown_file), for a file whose tests schedule and start nothing:
+# each test's folder is a copy of one tree, all under one root, and what a test may have left running is looked for
+# once, at the end of the file. Such a file has no `teardown` (a test's own setup and end were 65 of its 100 ms).
+ra_file_root() {
+  if ra_on_windows; then return 0; fi
+  RA_FILE_ROOT="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
+  RA_FILE_ROOT="$(cd "$RA_FILE_ROOT" && pwd -P)" || return 1
+  export RA_FILE_ROOT
+  ra_tree "$RA_FILE_ROOT/template"
+}
+ra_file_root_stop() {
+  local T="${RA_FILE_ROOT:-}"
+  ra_teardown
 }
 
 # Kill everything this test started: the runners named in any job store under "$T" (each leads its own process
@@ -88,7 +113,7 @@ ra_inside() {
 }
 
 ra_runner_pids() {
-  cat "$T/runners" 2>/dev/null
+  cat "$T/runners" "$T"/*/runners 2>/dev/null
   local files
   files="$(find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f 2>/dev/null)"
   [ -n "$files" ] || return 0
@@ -134,7 +159,7 @@ ra_check() {
   local want_rc="$1" want="$2"; shift 2
   run ra "$@"
   assert_equal "$status" "$want_rc"
-  assert_equal "$(printf '%s\n' "$output" | tail -n 1)" "$want"
+  assert_equal "${output##*"$RA_NL"}" "$want"
 }
 
 # ---- clock, usage API, parse ----------------------------------------------------------------------------------
@@ -194,7 +219,8 @@ ra_tcase() {
 ra_trim() { local v="$1"; v="${v#"${v%%[! ]*}"}"; printf '%s' "${v%"${v##*[! ]}"}"; }
 # ra_cases <check>: the list is read whole first, so nothing a case runs can eat the rest of it. The first case goes
 # through run-agent.sh as typed, a process of its own (pcheck, tcheck); the rest are answered by parse.py's main() in
-# one python process (test/fixtures/run-agent/pbatch.py): a process per case was most of these tests' time.
+# one python process (test/fixtures/run-agent/pbatch.py): a process per case was most of these tests' time. Later lists
+# of the same file go to that process whole: how run-agent.sh hands --parse on does not depend on the list.
 ra_cases() {
   local l list=() n=0 nl='
 ' kind=p TAB="$(printf '\t')"
@@ -205,11 +231,15 @@ ra_cases() {
     list[${#list[@]}]="$l"
   done
   [ "${#list[@]}" -gt 0 ] || { echo "an empty case list"; return 1; }
-  l="${list[0]}"
-  echo "case: ${l%% => *}"
-  "$1" "$(ra_typed "${l%% => *}" "$nl")" "${l#* => }" || return 1
-  [ "${#list[@]}" -gt 1 ] || return 0
-  for l in "${list[@]:1}"; do printf '%s\n' "${l%% => *}$TAB${l#* => }"; done | ra_nofds python3 "$RA_FIX/pbatch.py" "$RA_SRC" "$kind" "{$RESET}" 2>&1
+  if [ ! -f "$BATS_FILE_TMPDIR/ra-typed-$kind" ]; then
+    l="${list[0]}"
+    echo "case: ${l%% => *}"
+    "$1" "$(ra_typed "${l%% => *}" "$nl")" "${l#* => }" || return 1
+    : >"$BATS_FILE_TMPDIR/ra-typed-$kind"
+    [ "${#list[@]}" -gt 1 ] || return 0
+    list=("${list[@]:1}")
+  fi
+  for l in "${list[@]}"; do printf '%s\n' "${l%% => *}$TAB${l#* => }"; done | ra_nofds python3 "$RA_FIX/pbatch.py" "$RA_SRC" "$kind" "{$RESET}" 2>&1
 }
 ra_typed() { local v="$1"; printf '%s' "${v//\\n/$2}"; }
 
@@ -218,7 +248,7 @@ need_tmux() {
   if ra_on_windows; then skip "run-agent needs tmux, which Windows Git Bash lacks"; fi
   command -v tmux >/dev/null 2>&1 || { echo "tmux is missing" >&2; return 1; }
 }
-ra_on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+ra_on_windows() { case "${OSTYPE:-}" in msys*|mingw*|cygwin*) return 0 ;; *) return 1 ;; esac; }
 # TM: tmux on the test's server: the file's shared one (ra_file_server), else one of the test's own.
 TM() {
   if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_nofds tmux -S "$RA_FILE_SOCK" "$@"

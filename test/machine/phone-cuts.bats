@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Where the real phone-shot.sh ends a picture: between text lines and pictures, never through one, and a short page's
 # picture is as tall as its content. A real browser, headless (Chromium through node, or Firefox on macOS).
-# bats file_tags=feature:phone-pictures
+# bats file_tags=feature:phone-pictures,feature:phone-mac-tool
 load ../helpers/common
 load ../helpers/phone-keep
 
@@ -80,7 +80,7 @@ for i in range(70):
   assert_output --partial "screens-p4.png 780x1600 "
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a picture taller than the box that hides its overflow adds no height: the page's picture ends under what shows" {
   [ "$(uname -s)" = Linux ] || skip "the Chromium capture is the Linux and WSL tool"
   command -v node >/dev/null || skip "node is not installed"

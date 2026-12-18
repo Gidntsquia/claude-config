@@ -96,6 +96,35 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
 }
 
 # bats test_tags=feature:test-runner
+@test "test/run: a quick file with a heavy line is left out of a change run and counted, unless it changed itself" {
+  change_repo
+  light h.bats alpha
+  { echo "# heavy: it starts the runner"; cat "$R/test/quick/h.bats"; } >"$R/h" && mv "$R/h" "$R/test/quick/h.bats"
+  heavy a.bats alpha 2
+  g add -A; g commit -qm heavy
+  echo "case: its feature is touched"
+  echo two >"$R/src/alpha/a.sh"
+  suite
+  assert_success
+  assert_line "left out: 3 heavy tests of alpha: test/run --only alpha"
+  assert_equal "$(ran)" "test/quick/a.bats test/quick/core.bats "
+  echo "case: --only, CI=true and --release run it"
+  suite --only alpha
+  assert_success
+  assert_equal "$(last_line)" "PASS 4 tests"
+  suite CI=true --
+  assert_equal "$(ran)" "test/quick/a.bats test/quick/b.bats test/quick/core.bats test/quick/h.bats "
+  suite -- quick --release
+  assert_equal "$(ran)" "test/quick/a.bats test/quick/b.bats test/quick/core.bats test/quick/h.bats "
+  echo "case: the file itself changed"
+  g checkout -q -- src
+  echo "# a comment" >>"$R/test/quick/h.bats"
+  suite
+  assert_equal "$(ran)" "test/quick/core.bats test/quick/h.bats "
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^left out: ')" 0
+}
+
+# bats test_tags=feature:test-runner
 @test "test/run: CI=true and quick --release run every quick file, touched or not" {
   change_repo
   local how
@@ -162,6 +191,30 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
 
 # cached: the `cached:` line's number; `ran` (above) the files that were started
 cached() { printf '%s\n' "$output" | sed -n 's/^cached: \([0-9]*\) files$/\1/p'; }
+
+# bats test_tags=feature:test-runner
+@test "test/run: a file put back as it was is not run again; the last six passes of a test file are kept" {
+  change_repo
+  own "alpha | A | src/alpha/ src/extra/" "beta | B | src/beta.sh" "gamma | C | src/gamma/"
+  g add -A; g commit -qm own
+  local on="TEST_CACHE=1 TEST_ENGINE=fast" n
+  for n in 1 2 3 4 5 6 7; do
+    echo "$n" >"$R/src/alpha/a.sh"
+    suite $on
+    assert_success
+  done
+  echo "case: one of the last six"
+  echo 2 >"$R/src/alpha/a.sh"
+  suite $on
+  assert_equal "$(ran)" ""
+  assert_equal "$(last_line)" "PASS 2 tests"
+  echo "case: one before those"
+  echo 1 >"$R/src/alpha/a.sh"
+  suite $on
+  assert_equal "$(ran)" "test/quick/a.bats "
+  assert_equal "$(grep -c '^test/quick/a.bats' "$R/test/results/cache.txt")" 6
+  assert_equal "$(grep -c '^test/quick/core.bats' "$R/test/results/cache.txt")" 1
+}
 
 # bats test_tags=feature:test-runner
 @test "test/run: a change run does not start a quick file that passed with the same inputs, and says how many" {

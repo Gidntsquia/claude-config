@@ -1,43 +1,46 @@
-#!/usr/bin/env python3
+#!/bin/bash
 # Fake tmux: answers from files in $FAKE_TMUX_DIR and logs every call. No server is ever contacted.
 #   panes        one line per pane: session window pane id command pid (tab separated); absent = no server
 #   cap/<id>     what capture-pane shows; cap-shell/<id> = the saved normal screen (capture-pane -a)
-import os, re, sys
-d = os.environ["FAKE_TMUX_DIR"]
-args = sys.argv[1:]
-if args[:1] == ["-u"]:
-    args = args[1:]
-if args[:1] == ["-L"]:
-    args = args[2:]
-with open(os.path.join(d, "calls.log"), "a") as log:
-    log.write(" ".join(args).replace("\t", " ") + "\n")
-try:
-    with open(os.path.join(d, "panes")) as f:
-        panes = [dict(zip(("session_name", "window_index", "pane_index", "pane_id", "pane_current_command", "pane_pid"),
-                          l.rstrip("\n").split("\t"))) for l in f if l.strip()]
-except OSError:
-    sys.exit("no server running")
-def fill(fmt, pane):
-    return re.sub(r"#\{(\w+)\}", lambda m: pane.get(m.group(1), ""), fmt)
-cmd = args[0] if args else ""
-def opt(name):
-    return args[args.index(name) + 1]
-if cmd == "list-panes":
-    for p in panes:
-        print(fill(opt("-F"), p))
-elif cmd == "show":
-    print(1)
-elif cmd in ("capture-pane", "display"):
-    pane = next((p for p in panes if p["pane_id"] == opt("-t")), None)
-    if pane is None:
-        sys.exit("can't find pane")
-    shell = os.path.join(d, "cap-shell", pane["pane_id"])
-    if cmd == "display":
-        pane["alternate_on"] = "1" if os.path.exists(shell) else "0"
-        print(fill(args[-1], pane))
-    else:
-        path = shell if "-a" in args else os.path.join(d, "cap", pane["pane_id"])
-        with open(path, "rb") as f:
-            sys.stdout.buffer.write(f.read())
-else:
-    sys.exit("fake tmux: unexpected command " + cmd)
+# In bash with no other program started: the quick tests call it 115 times, and each Python start was 7 ms or more.
+d="$FAKE_TMUX_DIR"
+[ "${1:-}" != -u ] || shift
+[ "${1:-}" != -L ] || shift 2
+all="$*"
+printf '%s\n' "${all//$'\t'/ }" >>"$d/calls.log"
+[ -f "$d/panes" ] || { echo "no server running" >&2; exit 1; }
+
+# opt <name> <args...>: sets OPT to the word after <name>
+opt() { local n="$1"; shift; while [ $# -gt 0 ]; do [ "$1" != "$n" ] || { OPT="$2"; return 0; }; shift; done; return 1; }
+# fill <format>: the format with the pane read last (s w p id cmd pid, and alt)
+fill() {
+  local f="$1"
+  f="${f//'#{session_name}'/$s}"; f="${f//'#{window_index}'/$w}"; f="${f//'#{pane_index}'/$p}"
+  f="${f//'#{pane_id}'/$id}"; f="${f//'#{pane_current_command}'/$cmd}"; f="${f//'#{pane_pid}'/$pid}"
+  f="${f//'#{alternate_on}'/$alt}"
+  case "$f" in *'#{'*) echo "fake tmux: a format it does not know: $f" >&2; exit 1 ;; esac
+  printf '%s\n' "$f"
+}
+alt=""
+case "${1:-}" in
+  list-panes)
+    opt -F "$@" || exit 1
+    while IFS=$'\t' read -r s w p id cmd pid; do [ -z "$s" ] || fill "$OPT"; done <"$d/panes" ;;
+  show) echo 1 ;;
+  capture-pane|display)
+    opt -t "$@" || exit 1
+    found=""
+    while IFS=$'\t' read -r s w p id cmd pid; do [ "$id" != "$OPT" ] || { found=1; break; }; done <"$d/panes"
+    [ -n "$found" ] || { echo "can't find pane" >&2; exit 1; }
+    if [ "$1" = display ]; then
+      alt=0; [ ! -e "$d/cap-shell/$id" ] || alt=1
+      fill "${*: -1}"
+    else
+      f="$d/cap/$id"
+      case " $* " in *" -a "*) f="$d/cap-shell/$id" ;; esac
+      [ -f "$f" ] || { echo "fake tmux: no file $f" >&2; exit 1; }
+      text=""; IFS= read -r -d '' text <"$f" || :
+      printf '%s' "$text"
+    fi ;;
+  *) echo "fake tmux: unexpected command ${1:-}" >&2; exit 1 ;;
+esac

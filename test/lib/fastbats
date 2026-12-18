@@ -164,9 +164,11 @@ __fb_count=${#__fb_ns[@]}
 exec 3>&1
 echo "1..$__fb_count"
 [ "$__fb_count" -gt 0 ] || exit 0
-# every test's folder in one mkdir: a process start per test is what this file exists to save
-__fb_i=0; __fb_dirs=()
-while [ "$__fb_i" -lt "$__fb_count" ]; do __fb_i=$((__fb_i + 1)); __fb_dirs[${#__fb_dirs[@]}]="$BATS_RUN_TMPDIR/test/$__fb_i"; done
+# every test's folder in one mkdir: a process start per test is what this file exists to save. In a file that calls
+# temp_home the folder `home` too, which is the first thing temp_home makes; elsewhere the folder is empty, as in bats.
+__fb_i=0; __fb_dirs=(); __fb_home=""
+case "$(<"$BATS_TEST_FILENAME")" in *temp_home*) __fb_home=/home ;; esac
+while [ "$__fb_i" -lt "$__fb_count" ]; do __fb_i=$((__fb_i + 1)); __fb_dirs[${#__fb_dirs[@]}]="$BATS_RUN_TMPDIR/test/$__fb_i$__fb_home"; done
 mkdir -p "${__fb_dirs[@]}"
 
 # shellcheck disable=SC1090

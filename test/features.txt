@@ -18,15 +18,21 @@ weekly-roundup | weekly-roundup gather, archive and charts | skills/weekly-round
 defer-artifact | the defer-artifact mod | mods/
 update-by-claude | Claude Code updates an install by following UPDATING.md | UPDATING.md
 statusline | status line output | statusline.sh
-agent-prompts | agent definitions name tools, options and agents that exist | agents/
+agent-prompts | agent definitions name tools, options and agents that exist | agents/README.md agents/USAGE.txt agents/builder.md agents/checker.md agents/direction-setter.md agents/director.md agents/evaluator.md agents/helper.md agents/judge.md agents/orchestrator.md agents/planner.md agents/report-checker.md agents/report-writer.md agents/researcher.md agents/worker.md
 terminal-setup | iTerm2 and tmux terminal setup | bin/tmux-quad iterm2/ wsl/
-phone-pictures | phone-sized screenshots for the evaluator | local-tools/common/phone-shot.sh local-tools/common/md2screens.py local-tools/common/md2html.py local-tools/macos/phone-bidi.py
-wsl-tools | WSL window and terminal tools | local-tools/wsl/ wsl/
+phone-pictures | phone-sized screenshots for the evaluator | local-tools/common/phone- local-tools/common/md2screens.py local-tools/common/md2html.py
+phone-mac-tool | the Mac's picture taker, which can keep its Firefox for the next picture | local-tools/macos/phone-bidi.py
+wsl-tools | WSL window and terminal tools, and the files WSL's setup links | local-tools/wsl/ wsl/CLAUDE.local.md wsl/starship.toml wsl/terminal-volume wsl/tmux.conf
+wsl-profile | the script that points a Windows Terminal profile at tmux-quad | wsl/wt-profile.py
 wsl-real | inside real WSL: install.sh finds WSL, /mnt/c, wslpath and powershell.exe answer | test/wsl/
 helper | helper agent and its wiki MCP server | helper-mcp/ agents/helper.md
 assistant | assistant agent, its MCP server and guard hook | assistant/
 doc-skills | write-readme, write-report and review-skill instructions | skills/write-readme/ skills/write-report/ skills/review-skill/
 context-trims | context trims survive the settings merge | settings.json bin/merge-settings.py
-test-runner | test/run: tiers, lint, feature list | test/run test/lib/ test/features.txt test/helpers/test-run.bash bin/release/ test/fixtures/pyhost/ test/helpers/pyhost.bash
+test-runner | test/run: tiers, lint, feature list | test/run test/lib/ test/features.txt test/helpers/test-run.bash
+release-tools | bin/release: faults, repeat, trust-report and the weekly repeat job | bin/release/ .github/workflows/
+pyhost | one long-lived Python answers a test file's python3 calls | test/fixtures/pyhost/ test/helpers/pyhost.bash
+records | the pages a new session reads name what is there and keep to their caps | test/lib/records.bash ARCHITECTURE.md TESTING.md README.md .claude/CLAUDE.md
+rerun-mac | a macOS job GitHub never started is rerun, and no other | .github/scripts/rerun-mac.sh .github/workflows/rerun-mac.yml
 autopilot | unattended workflow: director, orchestrator, builders, checkers, judge and their script | skills/autopilot/ agents/director.md agents/orchestrator.md agents/direction-setter.md agents/builder.md agents/checker.md agents/judge.md
 judge-loop | worker/judge converging loop: check, baseline, candidates, rounds, page (hidden skill), and the planner's two hidden skills that set it up | skills/judge-loop/ skills/judge-loop-setup/ skills/judge-loop-pilot/ test/fixtures/judge-loop/

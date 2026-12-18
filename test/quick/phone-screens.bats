@@ -6,18 +6,23 @@ load ../helpers/common
 load ../helpers/pyhost
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
-setup_file() { pyhost_start; }
-teardown_file() { pyhost_stop; }
-
-setup() {
-  W="$(mktemp -d)"
-  mkdir -p "$W/cap" "$W/bin" "$W/plans" "$W/ph"
-  local c="$BATS_TEST_DIRNAME/../../local-tools/common"
+# and the tools with their stand-in picture takers, which no test changes, once in the file's folder
+setup_file() {
+  pyhost_start
+  export FW="$BATS_FILE_TMPDIR/fw"
+  local W="$FW" c="$BATS_TEST_DIRNAME/../../local-tools/common"
+  mkdir -p "$W/cap" "$W/bin"
   cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$W/cap/"
   # macOS hands the page to phone-bidi.py, elsewhere to node: both stand-ins copy it to <out>.html
   printf 'import shutil, sys\nshutil.copy(sys.argv[2][len("file://"):], sys.argv[1] + ".html")\n' > "$W/cap/phone-bidi.py"
   printf '#!/bin/bash\ncp "${3#file://}" "$2.html"\n' > "$W/bin/node"
   chmod +x "$W/bin/node"
+}
+teardown_file() { pyhost_stop; }
+
+setup() {
+  W="$BATS_TEST_TMPDIR"
+  mkdir -p "$W/plans" "$W/ph"
   cat > "$W/plans/EVAL.md" <<'EOF'
 # Eval — 2026-12-09 — Notes app saves on every key
 Verdict: rerun worker
@@ -45,10 +50,8 @@ phone path
 EOF
 }
 
-teardown() { rm -rf "$W"; }
-
 # shoot <name> <file>: the page of screens phone-shot.sh hands its picture taker, kept as $W/ph/<name>.html
-shoot() { (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$1" screens "$2"); }
+shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" screens "$2"); }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi
 @test "an EVAL.md written as screens is one phone part per screen, each with its banner, title and Answer; what is in comments and the Verdict line is not drawn" {
@@ -75,7 +78,7 @@ shoot() { (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$1" scre
     refute_output --partial "$s"
   done
   # the same check alone, without a picture
-  run python3 "$W/cap/md2screens.py" --check "$W/plans/EVAL.md"
+  run python3 "$FW/cap/md2screens.py" --check "$W/plans/EVAL.md"
   assert_success
   assert_output "screens: 4, each opening with its Answer"
 }
@@ -127,12 +130,12 @@ shoot() { (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$1" scre
 
 # bats test_tags=feature:phone-pictures
 @test "where Python writes cp1252 and CRLF by default (Windows), the page is still UTF-8 with LF line ends" {
-  run env PYTHONIOENCODING=cp1252 python3 "$W/cap/md2screens.py" "$W/plans/EVAL.md"
+  run env PYTHONIOENCODING=cp1252 python3 "$FW/cap/md2screens.py" "$W/plans/EVAL.md"
   assert_success
   assert_output --partial '<span class="mk">✗</span>You said "It lost my note"'
-  run env PYTHONIOENCODING=cp1252 python3 "$W/cap/md2screens.py" --check "$W/plans/EVAL.md"
+  run env PYTHONIOENCODING=cp1252 python3 "$FW/cap/md2screens.py" --check "$W/plans/EVAL.md"
   assert_output "screens: 4, each opening with its Answer"
-  python3 "$W/cap/md2screens.py" "$W/plans/EVAL.md" > "$W/page.html"
+  python3 "$FW/cap/md2screens.py" "$W/plans/EVAL.md" > "$W/page.html"
   ! grep -q $'\r' "$W/page.html" || fail "the page has CR line ends"
 }
 
@@ -142,13 +145,13 @@ png() {
 import struct, sys, zlib
 path, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h)
+raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h, 1)
 open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
 PY
 }
 
 # card <name> <args...>: the page phone-shot.sh hands its picture taker for one card, kept as $W/ph/<name>.html
-card() { local n="$1"; shift; (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot.sh" "$W/ph/$n" card "$@"); }
+card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$n" card "$@"); }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi
 @test "a card is a screen in the same look: banner with its place in the set, title, Answer, then the picture; a tall picture goes on in cards with the same banner" {
@@ -178,9 +181,10 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$W/bin:$PATH" "$W/cap/phone-shot
   [ "$(grep -o '<div class="bar">Eval - 3 of 4</div>' <<<"$output" | wc -l)" -eq "$n" ] || fail "a card lost the banner"
   assert_output --partial '<h1>A long page (2)</h1><p class="ans"><b>Answer:</b> It goes on.</p>'
   # every window is at most the room under the Answer: no card is taller than a phone screen
-  local h; for h in $(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://'); do
-    python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) <= 700 else 1)" "$h" || fail "a window $h px tall"
-  done
+  local hs; hs="$(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://')"
+  [ -n "$hs" ] || fail "no window in the page"
+  # shellcheck disable=SC2086
+  python3 -c "import sys; sys.exit(1 if [print('a window', h, 'px tall') for h in sys.argv[1:] if float(h) > 700] else 0)" $hs
 }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi

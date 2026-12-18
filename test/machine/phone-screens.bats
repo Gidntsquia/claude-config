@@ -49,7 +49,7 @@ PY
 # pane_says <session> <text>: the tmux pane shows that text.
 pane_says() { tmux capture-pane -p -t "$1" | grep -qF -- "$2"; }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "an EVAL.md written as screens becomes one phone picture per screen, each opening with its banner and none taller than a phone screen" {
   {
     printf '# Eval — 2026-12-09 — Notes app saves on every key\nVerdict: rerun worker\nphone path\n\n'
@@ -81,7 +81,7 @@ pane_says() { tmux capture-pane -p -t "$1" | grep -qF -- "$2"; }
   done
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a card of a markdown table and a card of a tmux pane each open with the banner and are no taller than a phone screen; a long table goes on in further cards" {
   command -v tmux >/dev/null || skip "no tmux"
   local s="ev-card-$$-$RANDOM" i f wh
