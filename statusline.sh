@@ -14,8 +14,9 @@ SLATE_FG='38;2;245;249;255'
 COBALT='48;2;49;110;196'
 FG='38;2;251;241;199'
 
-esc() { printf '\033[%sm' "$1"; }
-rst() { printf '\033[0m'; }
+# escape start and reset as text: a function called as $(...) costs a subshell each
+E=$'\033['
+R=$'\033[0m'
 
 # model name -> (bg color code, fg escape for the next separator, text fg)
 model_color() {
@@ -59,7 +60,7 @@ effort_icon() {
 saga_tick() {
   f="${TMPDIR:-/tmp}/claude-statusline-$1-${session_id:-$$}.count"
   n=0
-  [ -f "$f" ] && n=$(cat "$f" 2>/dev/null)
+  [ -f "$f" ] && read -r n < "$f" 2>/dev/null
   n=$((n + 1))
   printf '%s' "$n" > "$f" 2>/dev/null
   echo "$n"
@@ -235,7 +236,7 @@ pick_squid() {
       elif [ "$n" -eq "$done_at" ]; then
         mascot="🦑😌"                # finished eating
       else
-        dots=$(printf '.%.0s' $(seq 1 "$n"))
+        printf -v dots '%*s' "$n" ''; dots=${dots// /.}
         mascot="🦑${food}${dots}"    # nibbling away
       fi ;;
     16|17|19|21) pick_tale "$1" "$roll" "$n" ;;
@@ -344,7 +345,7 @@ pick_plane() {
       elif [ "$n" -eq "$done_at" ]; then
         mascot="✈️😌"                # finished eating
       else
-        dots=$(printf '.%.0s' $(seq 1 "$n"))
+        printf -v dots '%*s' "$n" ''; dots=${dots// /.}
         mascot="✈️${food}${dots}"    # nibbling away
       fi ;;
     16|17|19|21) pick_tale "$1" "$roll" "$n" ;;
@@ -371,7 +372,7 @@ preview() {
       else name=${SQUID_NAME[$i]}; ctr=${SQUID_CTR[$i]}; fi
       steps=(); seen="|"
       # rolls lo..lo+3 cover both roll%2 endings and all four roll%4 snacks
-      for r in $(seq "$lo" $((lo + 3 < hi - 1 ? lo + 3 : hi - 1))); do
+      for ((r = lo; r <= (lo + 3 < hi - 1 ? lo + 3 : hi - 1); r++)); do
         for n in 1 2 3 4 5 6 7 8 9; do
           "pick_$t" "$i" "$r" "$n"
           case "$seen" in *"|$mascot|"*) ;; *) steps+=("$mascot"); seen+="$mascot|" ;; esac
@@ -385,20 +386,18 @@ preview() {
   done
 }
 
-theme=$(printf '%s' "${CLAUDE_STATUSLINE_THEME:-}" | tr '[:upper:]' '[:lower:]')
-[ "$theme" = plane ] || theme=squid
+# case globs, not tr: a status line pays for every program it starts
+case "${CLAUDE_STATUSLINE_THEME:-}" in [Pp][Ll][Aa][Nn][Ee]) theme=plane ;; *) theme=squid ;; esac
 
 if [ "${1:-}" = "--preview" ]; then
-  case "$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')" in
+  case "${2:-}" in
     "")    preview squid plane ;;
-    squid) preview squid ;;
-    plane) preview plane ;;
+    [Ss][Qq][Uu][Ii][Dd]) preview squid ;;
+    [Pp][Ll][Aa][Nn][Ee]) preview plane ;;
     *)     echo "usage: statusline.sh --preview [squid|plane]" >&2; exit 1 ;;
   esac
   exit 0
 fi
-
-input=$(cat)
 
 if [ "${CLAUDE_STATUSLINE_NF:-0}" = "1" ]; then
   SEP=""
@@ -406,13 +405,15 @@ else
   SEP="|"
 fi
 
-model=$(echo "$input" | jq -r '.model.display_name // "?"')
-session_id=$(echo "$input" | jq -r '.session_id // empty')
-cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // "."')
-project_dir=$(echo "$input" | jq -r '.workspace.project_dir // empty')
-five_pct=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-week_pct=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
-effort=$(echo "$input" | jq -r '.effort.level // empty')
+# one jq start for every field, one line each (a newline inside a value becomes a space)
+{
+  read -r model; read -r session_id; read -r cwd; read -r project_dir
+  read -r five_pct; read -r week_pct; read -r effort
+} < <(jq -r '
+  (.model.display_name // "?"), (.session_id // ""), (.workspace.current_dir // .cwd // "."),
+  (.workspace.project_dir // ""), (.rate_limits.five_hour.used_percentage // ""),
+  (.rate_limits.seven_day.used_percentage // ""), (.effort.level // "")
+  | tostring | gsub("[\r\n]"; " ")')
 
 # rate_limits are absent until the first API response of a session; fall back
 # to the last values we saw so 5h/7d don't disappear on a fresh prompt.
@@ -425,12 +426,19 @@ elif [ -f "$CACHE" ]; then
   [ -z "$week_pct" ] && week_pct="$cached_week"
 fi
 
-short_cwd=$(basename "${project_dir:-$cwd}")
+# basename without starting it: a status line pays for every program it starts
+base_of() {
+  local b="$1"
+  while [ "${b%/}" != "$b" ]; do b="${b%/}"; done
+  printf -v "$2" '%s' "${b##*/}"
+}
+base_of "${project_dir:-$cwd}" short_cwd
 [ -z "$short_cwd" ] && short_cwd="/"
 
 # the mascot: one stable roll per session picks a band, story bands tick a counter
 seed="${session_id:-$$-$cwd}"
-roll=$(printf '%s' "$seed" | cksum | awk '{print $1 % 10000}')
+roll=$(printf '%s' "$seed" | cksum)
+roll=$((${roll%% *} % 10000))
 band=$(band_of "$roll")
 if [ "$theme" = plane ]; then ctr=${PLANE_CTR[$band]}; else ctr=${SQUID_CTR[$band]}; fi
 n=0
@@ -438,7 +446,8 @@ n=0
 "pick_$theme" "$band" "$roll" "$n"
 
 branch=""
-if git -C "$cwd" --no-optional-locks rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+cwd_top=""
+if cwd_top=$(git -C "$cwd" --no-optional-locks rev-parse --show-toplevel 2>/dev/null); then
   branch=$(git -C "$cwd" --no-optional-locks symbolic-ref --short HEAD 2>/dev/null || git -C "$cwd" --no-optional-locks rev-parse --short HEAD 2>/dev/null)
 fi
 # keep long branch names from blowing out the line
@@ -451,26 +460,26 @@ if [ -n "$five_pct" ] && [ "$five_pct" != "null" ]; then
   usage=$(printf '5h %.0f%%' "$five_pct")
 fi
 # only show the weekly figure once it's worth worrying about
-if [ -n "$week_pct" ] && [ "$week_pct" != "null" ] && awk "BEGIN{exit !($week_pct >= 70)}"; then
+if [ -n "$week_pct" ] && [ "$week_pct" != "null" ] && [ "${week_pct%%.*}" -ge 70 ] 2>/dev/null; then
   weekfmt=$(printf '7d %.0f%%' "$week_pct")
   usage="${usage:+$usage }$weekfmt"
 fi
 
 usage_alert=0
-if [ -n "$week_pct" ] && [ "$week_pct" != "null" ] && awk "BEGIN{exit !($week_pct >= 90)}"; then
+if [ -n "$week_pct" ] && [ "$week_pct" != "null" ] && [ "${week_pct%%.*}" -ge 90 ] 2>/dev/null; then
   usage_alert=1
 fi
-if [ -n "$five_pct" ] && [ "$five_pct" != "null" ] && awk "BEGIN{exit !($five_pct >= 90)}"; then
+if [ -n "$five_pct" ] && [ "$five_pct" != "null" ] && [ "${five_pct%%.*}" -ge 90 ] 2>/dev/null; then
   usage_alert=1
 fi
 
 # directory (orange)
-out="$(esc "$ORANGE;$FG") $mascot $short_cwd $(rst)"
+out="${E}$ORANGE;${FG}m $mascot $short_cwd ${R}"
 prev_fg='38;2;214;93;14'
 
 if [ -n "$branch" ]; then
-  out+="$(esc "${prev_fg};${AQUA}")${SEP}$(rst)"
-  out+="$(esc "$AQUA;$FG") $branch $(rst)"
+  out+="${E}${prev_fg};${AQUA}m${SEP}${R}"
+  out+="${E}$AQUA;${FG}m $branch ${R}"
   prev_fg='38;2;104;157;106'
 fi
 
@@ -480,8 +489,8 @@ model_label="$(strip_default_version "$model")"
 if [ -n "$effort" ] && [ "$effort" != "null" ]; then
   model_label="$model_label $(effort_icon "$effort")"
 fi
-out+="$(esc "${prev_fg};${MODEL_BG}")${SEP}$(rst)"
-out+="$(esc "$MODEL_BG;$MODEL_FG") $model_label $(rst)"
+out+="${E}${prev_fg};${MODEL_BG}m${SEP}${R}"
+out+="${E}$MODEL_BG;${MODEL_FG}m $model_label ${R}"
 prev_fg="$model_next_fg"
 
 # usage limits (red if either is near the cap, else aqua)
@@ -493,24 +502,37 @@ if [ -n "$usage" ]; then
     USAGE_BG="$AQUA"
     next_fg='38;2;104;157;106'
   fi
-  out+="$(esc "${prev_fg};${USAGE_BG}")${SEP}$(rst)"
-  out+="$(esc "$USAGE_BG;$FG") $usage $(rst)"
+  out+="${E}${prev_fg};${USAGE_BG}m${SEP}${R}"
+  out+="${E}$USAGE_BG;${FG}m $usage ${R}"
   prev_fg="$next_fg"
 fi
 
-out+="$(esc "${prev_fg}")${SEP}$(rst)"
+out+="${E}${prev_fg}m${SEP}${R}"
 
 # usage-guard (hooks/usage-guard): "guard 7/30 12.4M FE", plus "unlocked→21:00" while `guard allow` is in force.
 # Shown only once the project has a counted launch today; silent otherwise.
-guard_root=$(git -C "${project_dir:-$cwd}" rev-parse --show-toplevel 2>/dev/null) || guard_root="${project_dir:-$cwd}"
-guard_dir="$HOME/.cache/claude-guard/$(basename "$guard_root")"
+if [ -n "$cwd_top" ] && [ "${project_dir:-$cwd}" = "$cwd" ]; then
+  guard_root="$cwd_top"   # asked above already
+else
+  guard_root=$(git -C "${project_dir:-$cwd}" rev-parse --show-toplevel 2>/dev/null) || guard_root="${project_dir:-$cwd}"
+fi
+base_of "$guard_root" guard_base
+guard_dir="$HOME/.cache/claude-guard/$guard_base"
 # US Eastern spelled out: Git Bash on Windows has no zone files, and there America/New_York silently reads as UTC
 guard_tz="${STATUSLINE_GUARD_TZ:-EST5EDT,M3.2.0,M11.1.0}"   # the variable: a test's stand-in zone
-guard_day=$(TZ="$guard_tz" date +%F)
-guard_count=$(cat "$guard_dir/$guard_day.count" 2>/dev/null)
+# bash 4.2+ formats the day itself (a date start is a few ms); bash 3.2 (macOS) and Git Bash start date
+guard_day=""
+case "${OSTYPE:-}" in msys*|cygwin*) ;; *)
+  [ "${BASH_VERSINFO[0]}" -ge 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 2 ]; } &&
+    TZ="$guard_tz" printf -v guard_day '%(%F)T' -1 ;;
+esac
+[ -n "$guard_day" ] || guard_day=$(TZ="$guard_tz" date +%F)
+guard_count=""
+[ -f "$guard_dir/$guard_day.count" ] && read -r guard_count < "$guard_dir/$guard_day.count" 2>/dev/null
 if [ "${guard_count:-0}" -gt 0 ] 2>/dev/null; then
   guard_seg="guard $guard_count/30"
-  guard_fe=$(cat "$guard_dir/$guard_day.fe" 2>/dev/null)
+  guard_fe=""
+  [ -f "$guard_dir/$guard_day.fe" ] && read -r guard_fe < "$guard_dir/$guard_day.fe" 2>/dev/null
   case "$guard_fe" in ''|0.0) ;; *) guard_seg+=" ${guard_fe}M FE" ;; esac
   # the FE figure comes from a log scan too slow for a status line: refresh it in the background every 2 minutes
   if [ -z "$(find "$guard_dir/$guard_day.fe" -newermt '-120 seconds' 2>/dev/null)" ] && [ -x "$HOME/.claude/hooks/usage-guard/guard" ]; then
@@ -522,7 +544,7 @@ if [ "${guard_count:-0}" -gt 0 ] 2>/dev/null; then
     # GNU date takes -d @epoch, macOS date takes -r epoch
     guard_seg+=" unlocked→$(TZ="$guard_tz" date -d "@$guard_exp" +%H:%M 2>/dev/null || TZ="$guard_tz" date -r "$guard_exp" +%H:%M)"
   fi
-  out+=" $(esc '38;2;168;153;132')$guard_seg$(rst)"
+  out+=" ${E}38;2;168;153;132m$guard_seg${R}"
 fi
 
 printf '%s\n' "$out"
