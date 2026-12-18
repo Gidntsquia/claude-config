@@ -117,21 +117,21 @@ $REPO/agents/judge.md:0"
 }
 
 # bats test_tags=feature:autopilot
-@test "the evaluator opens each question with a plain sentence, and writes EVAL.md as screens that each open with an Answer" {
+@test "the evaluator opens its one question with a plain sentence, and writes EVAL.md as screens that each open with an Answer" {
   local e="$REPO/agents/evaluator.md"
-  run grep -c 'Every criterion question opens with one plain sentence saying what you ran and what it showed, then the question' "$e"
+  run grep -c 'The question is one plain sentence saying what the checks showed, then "What' "$e"
   assert_output 1
   # the format block: the Verdict line right under the title (other agents read it), then one screen per heading, each
   # opening with **Answer:** (the user asked for EVAL.md in the run report's format)
   local block h
   block="$(sed -n '/^# Eval — <YYYY-MM-DD> — <spec title>$/,/^```$/p' "$e")"
   assert_equal "$(sed -n 2p <<<"$block")" 'Verdict: ship | rerun worker | replan'
-  for h in '## Fix next' '## Criteria' '## Amended' '## User said'; do
+  for h in '## Fix next' '## Criteria' '## Worth a look' '## Amended' '## User said'; do
     run grep -x -A1 -- "$h" <<<"$block"
     [ "${#lines[@]}" -eq 2 ] || fail "the EVAL.md format lost its heading $h"
     case "${lines[1]}" in '**Answer:** '*) ;; *) fail "$h does not open with **Answer:** (${lines[1]})";; esac
   done
-  [ "$(grep -c '^\*\*Answer:\*\* ' <<<"$block")" -eq 5 ] || fail "the title screen has no Answer of its own"
+  [ "$(grep -c '^\*\*Answer:\*\* ' <<<"$block")" -eq 6 ] || fail "the title screen has no Answer of its own"
   # the file is checked as screens on every path, and on the phone path its screens reach the user as pictures
   grep -q 'md2screens.py --check plans/EVAL.md' "$e" || fail "the desktop path does not check EVAL.md's screens"
   grep -q 'phone-shot.sh plans/phone/<NN>-eval screens plans/EVAL.md' "$e" || fail "the phone path does not show EVAL.md's screens"

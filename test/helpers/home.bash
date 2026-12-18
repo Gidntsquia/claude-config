@@ -11,3 +11,13 @@ temp_home() {
   # start compiled them again (half the CPU of a run-agent call). One cache per test file, outside every home.
   case "${OSTYPE:-}" in darwin*) export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache" ;; esac
 }
+
+# native_home: after temp_home, on Windows Git Bash, spell the home as install.sh writes paths there (C:/..., from
+# `cygpath -m`). Git Bash and Windows Python both open that form and print it alike, so a test can compare a path
+# a Windows program printed with "$TEST_HOME/...". Elsewhere it changes nothing. Not for a test that puts
+# "$TEST_HOME/..." on PATH: the colon splits the entry.
+native_home() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) TEST_HOME="$(cygpath -m "$TEST_HOME")"; export TEST_HOME HOME="$TEST_HOME" ;;
+  esac
+}

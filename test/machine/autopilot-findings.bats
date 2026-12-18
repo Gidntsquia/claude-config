@@ -171,7 +171,8 @@ print(" ".join("%s=%s" % (x["title"], x.get("state", "new")) for x in f["carried
   ap judge
   until_status 'kept: b1.*next: phase'
   assert_equal "$(grep -c ' judge ' "$T/ctl/calls")" 1
-  run cat "$T/ctl/prompt.j"
+  # without the run's id: its four random hex digits can hold "b3" (run 1217-b3de, CI run 50113017459)
+  run sed "s/$(basename "$D")//g" "$T/ctl/prompt.j"
   assert_output --partial "2 builds"
   assert_output --partial "b1, b2"
   refute_output --partial "b3"

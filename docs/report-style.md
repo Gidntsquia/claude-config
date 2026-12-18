@@ -1,7 +1,7 @@
 # Report style
 
 How a report for the user is written: the screens of an unattended run's report (`autopilot.py report`), the
-evaluator's questions and `plans/EVAL.md`. The report-writer's essays have their own page (`skills/write-report/`).
+evaluator's cards, its question and `plans/EVAL.md`. The report-writer's essays have their own page (`skills/write-report/`).
 The approved example is report A of the audit of run 1207-0a35; one of its screens is quoted at the end.
 
 1. **Each screen opens with `**Answer:**` and one plain sentence.** The sentence is the screen's result, made from
@@ -44,6 +44,8 @@ and kept no version."
 `[x]` or `[ ]`, and requirement numbers and evidence sit in comments. `md2screens.py --check` refuses a screen without
 its Answer, a line that is no sentence and an id outside a comment. On the phone path `phone-shot.sh <out> screens
 plans/EVAL.md` draws one picture per screen in this report's look, with a tick or a cross before each criterion.
+The evaluator's cards have the same look: `phone-shot.sh <out> card <label> <title> <answer> [source]` draws a banner,
+a title and an Answer sentence over one piece of evidence (a picture, a page, a markdown file or a terminal).
 
 | Screen | Its Answer |
 |---|---|

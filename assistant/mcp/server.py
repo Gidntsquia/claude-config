@@ -43,6 +43,12 @@ def native(path: str, windows: bool = os.name == "nt") -> str:
     return path
 
 
+def slashed(path: str, windows: bool = os.name == "nt") -> str:
+    """on Windows the path with forward slashes, the form `cygpath -m` gives and install.sh writes: Windows
+    programs and Git Bash both open it, and it reads the same in both. Elsewhere unchanged."""
+    return path.replace("\\", "/") if windows else path
+
+
 def _home() -> str:
     """the home folder: $HOME when it is set and a folder (Git Bash and the tests set it; Windows Python's `~` is
     USERPROFILE, which is another folder there), else `~`"""
@@ -71,10 +77,10 @@ def _files_root() -> str:
         if isinstance(p, str) and p.strip():
             p = native(os.path.expanduser(p.strip()) if not p.strip().startswith("~") else HOME + p.strip()[1:])
             if os.path.isdir(p):
-                return p
+                return slashed(p)
     except (OSError, ValueError, AttributeError):
         pass
-    return os.path.join(HOME, "files")
+    return slashed(os.path.join(HOME, "files"))
 
 
 FILES = _files_root()

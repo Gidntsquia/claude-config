@@ -47,17 +47,34 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   assert_equal "$(last_line)" "agreed 1 of 1"
 }
 
-# bats test_tags=feature:test-runner
-@test "test/run wsl: release-only like docker, runs test/wsl with --release, and is no part of all" {
+# wsl_repo: a quick file, and a test/wsl file that leaves `ran` when it runs
+wsl_repo() {
   mkdir -p "$R/test/wsl"
   put a.bats true
   printf '# bats file_%s=feature:x\n@%s "in wsl" {\n  touch "$BATS_TEST_DIRNAME/../../ran"\n}\n' tags test >"$R/test/wsl/real.bats"
+}
+
+# One inner run a test: on Windows three in one test took 15.2 s of its 15 s (run 50095495059).
+# bats test_tags=feature:test-runner
+@test "test/run wsl: release-only like docker" {
+  wsl_repo
   suite wsl
   assert_failure 2
   assert_output "release-only: add --release"
+  assert_file_not_exist "$R/ran"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run wsl: is no part of all" {
+  wsl_repo
   suite all --release
   assert_success
   assert_file_not_exist "$R/ran"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run wsl: runs test/wsl with --release" {
+  wsl_repo
   suite wsl --release
   assert_success
   assert_line "== wsl (1 files, 1 at a time)"

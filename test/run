@@ -369,7 +369,7 @@ stop_all() {
 trap stop_all EXIT
 trap 'exit 130' INT
 # TEST_TIMING=1: one `time: <step> <ms>` line per step (lint, features, records, picking) and per test file, so a
-# slow run on a machine nobody can sit at (CI's Windows) says where its time went.
+# slow run on a machine nobody can sit at (CI's Windows) says where its time went; and the slowest tests at the end.
 TIMING="${TEST_TIMING:-}"
 STEP_MS=0
 step_start() { [ -z "$TIMING" ] || { now_ms; STEP_MS=$NOW_MS; }; }
@@ -689,6 +689,12 @@ if [ "$mode" = tiers ] && [ "$tier" = quick ] && [ "$CHANGE" = 1 ] && [ "$SECOND
   echo "run: took $SECONDS s (limit $MAX_RUN_S s)"
   fail_line "FAILED time: run took $SECONDS s (limit $MAX_RUN_S s)"
   total=$((total + 1)); failed=$((failed + 1))
+fi
+
+# TEST_TIMING=1: the 15 slowest tests, `time: slowest <seconds> <file>: <test name>`, so a test close to its limit
+# on a machine nobody can sit at is seen before it goes over
+if [ -n "$TIMING" ] && [ -n "$TEST_TIMES" ]; then
+  printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 | head -n 15 | sed 's/^/time: slowest /'
 fi
 
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then

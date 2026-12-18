@@ -24,13 +24,26 @@ teardown_file() {
 # canary <flag>: a pane on the test's server whose process is named `claude` (so it looks like a live session holding
 # TMUX/TMUX_PANE) runs the four hook inputs, in test mode (1) or not (0). Sets BEFORE, the pane's pid.
 canary() {
-  local cbash=bash
+  local cbash=bash native=""
   cp "$RA_FIX/claude-record" "$T/bin/claude"; cp "$RA_FIX/sh-norc" "$T/bin/sh-norc"
   # macOS hides the environment of Apple's own binaries from other processes, and the real claude is not one of
   # them: there the canary runs a re-signed copy of bash, whose environment can be read like claude's.
-  if [ "$(uname -s)" = Darwin ]; then cp /bin/bash "$T/cbash"; codesign -s - -f "$T/cbash" >/dev/null 2>&1; cbash="$T/cbash"; fi
+  if [ "$(uname -s)" = Darwin ]; then
+    cp /bin/bash "$T/cbash"; codesign -s - -f "$T/cbash" >/dev/null 2>&1; cbash="$T/cbash"
+    # Before macOS 26 a re-signed arm64e program is killed as it starts (seen on the macos-15 runner: the pane
+    # had no process, run 50096025192). /bin/bash also holds an Intel half, which Rosetta runs.
+    # A program started by a Rosetta process runs under Rosetta as well, which made the four hook calls slow (the
+    # file took 41 to 73 s and one 30 s wait ran out, run 50104164139): the Intel copy only holds the name and
+    # the environment, and starts the script under the machine's own bash.
+    if ! "$cbash" -c : >/dev/null 2>&1; then
+      lipo /bin/bash -thin x86_64 -output "$cbash" && codesign -s - -f "$cbash" >/dev/null 2>&1
+      "$cbash" -c : || { echo "canary: neither a re-signed copy of /bin/bash nor its Intel half runs here ($(sw_vers -productVersion), $(uname -m))" >&2; return 1; }
+      printf 'arch -arm64e -arm64 /bin/bash "$@"\nexit $?\n' >"$T/native.sh"
+      native="$T/native.sh "
+    fi
+  fi
   TMUX= TM -f /dev/null new-session -d -x 200 -y 60 -s canary -c "$T/repo/sub" \
-    "exec env -u RUN_AGENT_TEST -u RUN_AGENT_TEST_DIR -u RUN_AGENT_FROM -u RUN_AGENT_HUMAN PATH='$T/bin:$PATH' RA_OUT='$T/canary.claude' RUN_AGENT_HOME='$RUN_AGENT_HOME' RUN_AGENT_AGENTS_DIR='$T/agents' RUN_AGENT_USAGE_FILE='$RUN_AGENT_USAGE_FILE' SHELL='$T/bin/sh-norc' bash -c 'exec -a claude $cbash \"\$@\"' _ '$RA_FIX/canary.sh' '$T/canary' $1 '$S' '$T'" >/dev/null 2>&1
+    "exec env -u RUN_AGENT_TEST -u RUN_AGENT_TEST_DIR -u RUN_AGENT_FROM -u RUN_AGENT_HUMAN PATH='$T/bin:$PATH' RA_OUT='$T/canary.claude' RUN_AGENT_HOME='$RUN_AGENT_HOME' RUN_AGENT_AGENTS_DIR='$T/agents' RUN_AGENT_USAGE_FILE='$RUN_AGENT_USAGE_FILE' SHELL='$T/bin/sh-norc' bash -c 'exec -a claude $cbash $native\"\$@\"' _ '$RA_FIX/canary.sh' '$T/canary' $1 '$S' '$T'" >/dev/null 2>&1
   BEFORE="$(pane_pid)"
   [ -n "$BEFORE" ]
 }

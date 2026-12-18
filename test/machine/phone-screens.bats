@@ -40,6 +40,9 @@ print("#%02x%02x%02x" % tuple(prev[x * bpp:x * bpp + 3]))
 PY
 }
 
+# pane_says <session> <text>: the tmux pane shows that text.
+pane_says() { tmux capture-pane -p -t "$1" | grep -qF -- "$2"; }
+
 # bats test_tags=feature:phone-pictures
 @test "an EVAL.md written as screens becomes one phone picture per screen, each opening with its banner and none taller than a phone screen" {
   {
@@ -68,6 +71,39 @@ PY
     [ "${wh%x*}" = 780 ] || fail "$f is $wh, not 780 wide"
     [ "${wh#*x}" -le 1688 ] || fail "$f is $wh, taller than a phone screen"
     # the banner's dark blue at the top of every picture: each picture starts where its screen starts
+    assert_equal "$(pixel "$f" 40 6)" "#1f3a5f"
+  done
+}
+
+# bats test_tags=feature:phone-pictures
+@test "a card of a markdown table and a card of a tmux pane each open with the banner and are no taller than a phone screen; a long table goes on in further cards" {
+  command -v tmux >/dev/null || skip "no tmux"
+  local s="ev-card-$$-$RANDOM" i f wh
+  printf '| Check | Time (seconds) | Result |\n|---|---|---|\n| Unit tests | 12 | 31 of 31 passed |\n' > "$W/t.md"
+  { printf '| Name | Time (seconds) | Result |\n|---|---|---|\n'; for i in $(seq 1 70); do printf '| Row %s | %s | passed with a long remark that wraps |\n' "$i" "$i"; done; } > "$W/long.md"
+  run "$REPO/local-tools/common/phone-shot.sh" "$W/ph/t" card "Eval 2026-12-17" "Check times" "All checks passed in 12 seconds." md "$W/t.md" 2/5
+  assert_success
+  grep -Eqx "png $W/ph/t.png 780x[0-9]+" <<<"$output" || fail "no 780 wide picture: $output"
+  assert_equal "$(pixel "$W/ph/t.png" 40 6)" "#1f3a5f"
+  tmux new-session -d -s "$s" -x 50 -y 12 "printf 'card pane\n'; cat"
+  wait_until 5 pane_says "$s" 'card pane'
+  run "$REPO/local-tools/common/phone-shot.sh" "$W/ph/term" card "Eval 2026-12-17" "The pane" "The pane printed its line." tmux "$s"
+  tmux kill-session -t "$s" 2>/dev/null || true
+  assert_success
+  assert_equal "$(pixel "$W/ph/term.png" 40 6)" "#1f3a5f"
+  # the pane's dark background is under the Answer
+  local th; th="$(grep -o '[0-9]*$' <<<"$output")"
+  local y dark=""
+  for y in $(seq 300 8 $((th - 1))); do [ "$(pixel "$W/ph/term.png" 400 "$y")" = "#111111" ] && { dark=$y; break; }; done
+  [ -n "$dark" ] || fail "no dark terminal row under the Answer in a picture $th tall"
+  run "$REPO/local-tools/common/phone-shot.sh" "$W/ph/long" card "Eval 2026-12-17" "A long table" "All 70 rows passed." md "$W/long.md"
+  assert_success
+  local n; n="$(grep -c '^png ' <<<"$output")"
+  [ "$n" -ge 2 ] || fail "70 rows on $n card(s): $output"
+  for i in $(seq 1 "$n"); do
+    f="$W/ph/long-p$i.png"
+    wh="$(grep "^png $f " <<<"$output")"; wh="${wh##* }"
+    [ "${wh%x*}" = 780 ] && [ "${wh#*x}" -le 1688 ] || fail "$f is $wh"
     assert_equal "$(pixel "$f" 40 6)" "#1f3a5f"
   done
 }
