@@ -129,3 +129,14 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   assert_output --partial "| 5h 95% 7d 91% |"
   assert_equal "$(sort "$BATS_TEST_TMPDIR/calls" | uniq -c | tr -s ' ')" " 1 jq"
 }
+
+# bats test_tags=feature:statusline
+@test "statusline: a jq that ends its lines with CRLF, as on Windows, draws the same line" {
+  local bin="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\n"%s" "$@" | sed "s/\\$/\\r/"\n' "$(command -v jq)" > "$bin/jq"
+  chmod +x "$bin/jq"
+  PATH="$bin:$PATH" line "$(limits 12 75),\"effort\":{\"level\":\"high\"}"
+  assert_output --partial "my-project | Sonnet ◑ | 5h 12% 7d 75% |"
+  case "$RAW" in *$'\r'*) return 1 ;; esac
+}

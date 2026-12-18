@@ -414,6 +414,9 @@ fi
   (.workspace.project_dir // ""), (.rate_limits.five_hour.used_percentage // ""),
   (.rate_limits.seven_day.used_percentage // ""), (.effort.level // "")
   | tostring | gsub("[\r\n]"; " ")')
+# Windows jq ends its lines with CRLF; read keeps the CR where $(...) dropped it
+model=${model%$'\r'} session_id=${session_id%$'\r'} cwd=${cwd%$'\r'} project_dir=${project_dir%$'\r'}
+five_pct=${five_pct%$'\r'} week_pct=${week_pct%$'\r'} effort=${effort%$'\r'}
 
 # rate_limits are absent until the first API response of a session; fall back
 # to the last values we saw so 5h/7d don't disappear on a fresh prompt.
