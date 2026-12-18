@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Moved here from test/quick/autopilot.bats: over 5 s there (docs/test-speed.md lists each test).
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
+# linux only: its tests drive autopilot.py with stand-ins, and no line of it differs by system (autopilot-directions.bats and autopilot.bats still run on a Mac)
 # bats file_tags=feature:autopilot
 # What a run leaves for the user: the gallery of real outputs, the report (screens and REPORT.md), the cost and time
 # beside the baseline run's, and the evaluator started in the pane. Stand-in claude, phone-shot and run-agent
@@ -8,6 +9,8 @@
 load ../helpers/common
 load ../helpers/autopilot
 
+# One single-builder run, finished, built once for the tests that begin there (from_file_run).
+setup_file() { ap_file_run --builders 1; }
 setup() { ap_setup; }
 teardown() { ap_teardown; }
 
@@ -105,8 +108,7 @@ titles() { grep "^<!-- [0-9]* of " "$D/REPORT.md" | sed 's/^<!-- [0-9]* of [0-9]
 }
 
 @test "a run whose criterion has no short is not reported: the line names the first such criterion" {
-  settled --builders 1
-  finished
+  from_file_run
   python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["criteria"][1].pop("short"); json.dump(d, open(p, "w"))' "$D/criteria.json"
   run ap report
   assert_failure
@@ -172,8 +174,7 @@ titles() { grep "^<!-- [0-9]* of " "$D/REPORT.md" | sed 's/^<!-- [0-9]* of [0-9]
 }
 
 @test "an evaluator that cannot take the pane leaves the step open and gives the command to run" {
-  settled --builders 1
-  finished
+  from_file_run
   ap report
   ap cleanup
   touch "$T/ctl/run-agent.fail"
@@ -388,6 +389,7 @@ PY2
 }
 
 @test "report --against: dollars, tokens and the four times carry that run's figures from its files, a session without a result line priced too" {
+  from_file_run
   # the earlier run: 20 min of questions, 10 min to the first launch, 1 h of work; one session with a result line
   # ($0.50 for 1,000 tokens) and one killed before its result (500 tokens, so $0.25 at the same rate)
   mkdir -p "$T/old/logs"
@@ -401,8 +403,6 @@ open(d + "/logs/b1.r1.a1.log", "w").write(init + json.dumps({"type": "result", "
                                                              "usage": {"input_tokens": 1000}}) + "\n")
 open(d + "/logs/k2.r1.a1.log", "w").write(init + json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 500}}}) + "\n")
 PY
-  settled --builders 1
-  finished
   run ap report --against "$T/none"
   assert_failure
   assert_output --partial "not a run folder"
@@ -425,8 +425,7 @@ PY
 }
 
 @test "the run screen says what each part of the system did, and names the parts a run did not exercise" {
-  settled --builders 1
-  finished
+  from_file_run
   # a Python warning is an error here: the report prints none
   run env PYTHONWARNINGS=error "$A" report
   assert_success

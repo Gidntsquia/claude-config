@@ -27,7 +27,8 @@ evt() {
     case "$v" in EVSHOW_*|PHONE_*|FF_*|TMUX_*|OPEN_*) pass[${#pass[@]}]="$v=${!v}";; esac
   done
   env -i HOME="$TEST_HOME" USER="${USER:-runner}" TMPDIR="${TMPDIR:-/tmp}" TERM=xterm-256color LANG=en_US.UTF-8 \
-    PATH="/usr/bin:/bin:/usr/sbin:/sbin${EVT_PATH:+:$EVT_PATH}" ${pass[@]+"${pass[@]}"} /bin/bash "$@"
+    PATH="/usr/bin:/bin:/usr/sbin:/sbin${EVT_PATH:+:$EVT_PATH}" ${pass[@]+"${pass[@]}"} \
+    ${BATS_TEST_FILENAME:+BATS_TEST_FILENAME="$BATS_TEST_FILENAME"} /bin/bash "$@"
 }
 
 # evo <script> [args...]: run it, leave its stdout in $out and its exit status in $rc. The caller asserts both.

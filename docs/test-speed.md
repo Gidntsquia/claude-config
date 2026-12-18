@@ -2,7 +2,7 @@
 
 ## Verdict
 - A change run takes 2 s quiet, 3 to 4 s with every core busy.
-- Before it took 80 s. Over 10 s it fails, naming its seconds.
+- Before it took 80 s. No local run fails on time (2026-12-17).
 - Touching skills/run-agent/ costs 9 s loaded; install.sh 6 s.
 - 66 tests were deleted; each one's faults have a faster test.
 - Heavy starts: 32 tmux servers before, 15 after.
@@ -15,7 +15,7 @@
 - Every core busy, three runs: 3.7, 3.3 and 4.0 s.
 - Deadlock open, runs made then: 7.7, 7.2, 7.0 and 7.5 s.
 - skills/run-agent/ edit, loaded: 9.0 s. install.sh: 5.7 s.
-- The limit is 10 s (TEST_MAX_RUN_S).
+- No run limit since 2026-12-17: a `time:` line instead.
 - The Deadlock runs came before 8 files left core: slower.
 
 ## Tests deleted
@@ -464,7 +464,7 @@ Rule R4: among tests that fail for exactly the same non-empty set of planted fau
 - `hooks/usage-guard/test.sh` itself still fails 4 cases between 11:40 PM and midnight ET when run by hand: a case sets the clock 20 minutes ahead and the day's count starts again. The guard's folder is edited by the user only, so the fix (the clock of those cases starts at noon ET) is swapped into the scratch copy `test/fixtures/usage-guard/suite.sh` runs, which is what `test/run` runs.
 - The tests moved to the machine tier no longer run on Windows in CI, where only the quick tier runs.
 - On Linux `bin/release/faults --release` prints `mac-only <feature>/<fault>` for a fault caught only by tests that skip off macOS and leaves it out of `caught <n> of <m>`: `phone-pictures` two (`range-line-numbers-restart`, `terminal-colours-lost`), `terminal-setup/iterm-old-default-lost` and `usage-api` two. A Mac run catches them. `phone-pictures/short-page-blank-tail` was a third until 2026-12-09; it is now planted in `phone-cuts.js` and caught on Linux too.
-- The run limit is wall-clock seconds: a machine busier than the loaded runs below can push a change run over 10 s; the fix is to wait, not to raise the limit.
+- Until 2026-12-17 a change run failed over 10 wall-clock seconds, and a busy machine pushed it over; since then no local run fails on time (see "2026-12-17" below).
 
 ## 2026-12-16: a change run on 4 CPUs
 
@@ -500,3 +500,27 @@ runner's own tests went from 0.33 s to 0.11 s with both); fastbats makes every t
 `temp_home` reads `OSTYPE` instead of starting `uname`; and two quick tests that ran the machine tier (pytest beside
 bats, `trust-report all`; 0.75 s) moved to `test/machine/`. What is left is the tests' own commands: no test of the
 change run takes over 0.4 s, and the runner with fastbats takes under 1 s of the 8.5.
+
+## 2026-12-17: no time failure, a cache, one test by name, and the CI verdict
+
+Which command when: `test/run --test "<words>"` while fixing one thing, plain `test/run` before a commit, each
+changed `test/machine/*.bats` alone before a push; the features on a `left out` line are CI's to run.
+
+| What | Before | After |
+|---|---|---|
+| Plain `test/run` on a clean tree, the second time (`cached: 8 files`) | 2 s | 0.19 s |
+| `test/run --test "<one test's name>"` | none | 0.18 s |
+| Plain `test/run` after a one-line edit under `helper-mcp/` (its quick file runs again) | | 1.3 s |
+| A change run over its time | `FAILED time: run took <n> s (limit 10 s)` | a `time:` line, and `slow:` lines |
+| `bash test/lib/fastbats test/quick/helper.bats` (12 tests) | 1.7 s | 0.8 to 0.9 s |
+| `... report-writer.bats` (27 tests) | 4.1 s | 1.3 to 1.4 s |
+| `... restore-sessions.bats` (25 tests) | 4.8 s | 2.2 to 2.5 s |
+| `test/machine/autopilot-report.bats` alone | 93 s | 66 s |
+| `test/machine/autopilot-run.bats` alone | 64 s | 55 s |
+
+The three quick files start one long-lived Python each (`pyhost`), which takes a call in about 3 ms where a
+`python3` start takes 13 to 30. Two of them stay over 1 s: what is left is the scripts' own bash and the starts of
+`cat`, `mkdir`, `date` and `grep` (2.5 ms each here, about 930 in `restore-sessions.bats`), not Python.
+The run-agent tests cut the runner's two waits for a started `claude` (`RUN_AGENT_POLL_S` 1 s to 0.1,
+`RUN_AGENT_CONFIRM_S` 2 s to 0.2). In CI a pull request's machine tier runs as `machine: touched` and then
+`machine: rest`, after the quick step has passed, and five autopilot files run on Linux only.

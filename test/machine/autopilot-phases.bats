@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
+# linux only: its tests drive autopilot.py with stand-ins, and no line of it differs by system (autopilot-directions.bats and autopilot.bats still run on a Mac)
 # bats file_tags=feature:autopilot
 # A run in phases: one builder session per phase, every builder of the next phase a new session on the kept build,
 # nobody stopped because another build passed, the caps, and the merge that waits for the user's yes. Stand-in

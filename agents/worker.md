@@ -115,6 +115,9 @@ any other.
 
 ## Housekeeping
 
+- Waiting on a CI run: read each job's result as it ends, not the run's. Act on the first failed job that ran a
+  step, and never rerun such a job unchanged. Before each push run the project's change tests and every changed
+  slow test file alone.
 - Commit as you go with `git add <paths>`, never `git add -A`. A path that git ignores (`plans/`
   usually is) is ignored on purpose; leave it out unless the user or the spec wants it in.
 - `plans/WORKER_NOTES.md`, a few lines: each acceptance criterion, met or not, and what you

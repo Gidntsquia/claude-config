@@ -1,7 +1,9 @@
 #!/bin/bash
 # The one test command.   test/run [quick]                          (default: quick; what a change runs)
 #                         test/run --only <feature>                (that feature's quick and machine tests)
+#                         test/run --test "<words>"                (only the tests whose name holds the words)
 #                         test/run machine|docker|wsl|all --release   (a release, or CI)
+#                         test/run machine --release --touched <base> | --untouched <base>   (CI: two halves)
 #
 #   quick    test/quick/*.bats: temp HOME, no network, no installed app, no tmux server, no install.sh. Every OS.
 #   machine  test/machine/*.bats and the pytest files: the real tools (tmux, install.sh, Firefox, keychain,
@@ -27,11 +29,26 @@
 # starts with one of the path prefixes in its third column of test/features.txt; a changed quick file runs itself;
 # a path no feature claims adds nothing. For a touched feature with machine-tier tests the run prints
 # `left out: <n> heavy tests of <feature>: test/run --only <feature>`. `CI=true test/run` and `test/run quick
-# --release` run every quick file. A change run that took over TEST_MAX_RUN_S seconds (10) fails as
-# `FAILED time: run took <n> s (limit 10 s)`; a run of every quick file has no run limit.
-# The quick tier has two time limits, so it stays quick: a passing test that took over TEST_MAX_TEST_S seconds (5)
-# fails as `FAILED <feature>: <test name> took <n> s (limit 5 s)`, and a file that took over TEST_MAX_FILE_S (60)
-# as `FAILED time: <file> took <n> s (limit 60 s)`. A test that cannot be made faster moves to test/machine/.
+# --release` run every quick file.
+# No run on your machine fails on time. Every run prints `time: <n.n> s; slowest: <file> <s>, <file> <s>, <file> <s>`
+# above its last lines. In the quick tier a passing test over TEST_MAX_TEST_S seconds (5) or a file over
+# TEST_MAX_FILE_S (60) prints `slow: <name> <s> s`; with CI=true it fails instead, as
+# `FAILED <feature>: <test name> took <n> s (limit 5 s)` or `FAILED time: <file> took <n> s (limit 60 s)`.
+# Growth is stopped in CI: with TEST_BUDGET=1 (the ubuntu quick step) the quick files' seconds, added up, may not
+# pass the number in test/budget.txt (`FAILED time: the quick files took <n> s (budget <m> s, test/budget.txt)`).
+# A change run does not start a quick file that passed before with the same inputs, and prints `cached: <n> files`
+# (their tests are in the total). The inputs: the test file, test/run, test/lib/, test/helpers/, test/fixtures/,
+# test/vendor/, test/features.txt and every file under the path prefixes of the file's features (every file of the
+# repo for a feature whose prefixes are `-`), each as git sees it (the index, and the working copy of what
+# `git status` lists). The passes are kept in test/results/cache.txt. TEST_CACHE=0, CI=true, --release and
+# TEST_SEED never use it. A change run starts the changed test files first, then the touched features' files
+# fastest first, then the core files.
+# `--test "<words>"` runs the tests whose name holds the words (quick and machine files) and nothing else: no lint,
+# no feature list. It is for the minutes of fixing one thing; plain test/run is for the commit.
+# `machine --touched <base>` runs the machine files of the features whose path prefixes match
+# `git diff --name-only <base>...HEAD` (and a changed machine file itself); `--untouched <base>` runs the others.
+# A diff that holds test/run, test/lib/, test/helpers/ or .github/ makes every file touched.
+# A test file with the line `# linux only: <why>` is left out on any other system: `left to Linux: <n> files`.
 # Every run writes test/results/times.txt: one `<seconds> <file>` line per test file it ran, slowest first,
 # test/results/test-times.txt: one `<seconds> <file>: <test name>` line per test, and test/results/file-ms.txt: the
 # last `<milliseconds> <file>` of every test file, which the next run reads to start its slowest files first.
@@ -44,22 +61,33 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 BATS="$HERE/vendor/bats-core/bin/bats"
 
-USAGE="usage: test/run [quick] | --only <feature> | machine|docker|wsl|all --release"
+USAGE="usage: test/run [quick] | --only <feature> | --test \"<words>\" | machine|docker|wsl|all --release | machine --release --touched|--untouched <base>"
 usage() { echo "$USAGE" >&2; exit 2; }
 
-mode="tiers"; tier="quick"; only=""; release=0
-for a in "$@"; do
+mode="tiers"; tier="quick"; only=""; release=0; words=""; part=""; base=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --release) release=1 ;;
+    --touched|--untouched)
+      [ $# -ge 2 ] && [ -z "$part" ] && [ -n "$2" ] || usage
+      part="${1#--}"; base="$2"; shift ;;
+    *) args[${#args[@]}]="$1" ;;
+  esac
   shift
-  if [ "$a" = --release ]; then release=1; else set -- "$@" "$a"; fi
 done
+set -- ${args[@]+"${args[@]}"}
 case "$#:${1:-}" in
   0:) ;;
   1:quick|1:machine|1:docker|1:wsl|1:all) tier="$1" ;;
   2:--only) mode=only; only="$2" ;;
+  2:--test) mode=test; words="$2"; [ -n "$words" ] || usage ;;
   *) usage ;;
 esac
+[ -z "$part" ] || [ "$mode:$tier" = tiers:machine ] || usage
 case "${TEST_SEED:-}" in *[!0-9]*) echo "test/run: TEST_SEED takes a number" >&2; usage ;; esac
-case "${TEST_MAX_RUN_S:-}" in *[!0-9]*) echo "test/run: TEST_MAX_RUN_S takes a number" >&2; usage ;; esac
+# the clock the `time:` line counts from (whole seconds under bash 3.2)
+if [ -n "${EPOCHREALTIME:-}" ]; then START_MS="${EPOCHREALTIME/[.,]/}"; START_MS=$((${START_MS%???})); else START_MS=$((SECONDS * 1000)); fi
 
 if [ "$tier" != quick ] && [ "$release" = 0 ] && [ "${CI:-}" != true ]; then
   echo "release-only: add --release"
@@ -263,14 +291,16 @@ touched_features() {
 # The core files and the files of the touched features are found once, in two greps over the quick tier (PICKS, one
 # path per line): three greps per file cost 0.2 s of every change run.
 PICKS=""; PICKS_SET=0
+TOUCH_PICKS=""   # the files of the touched features (a change run starts them before the core files)
 picks() {
   local ids
   PICKS_SET=1
   PICKS="$(grep -lx '# core' "$HERE"/quick/*.bats 2>/dev/null)"
   [ -n "$TOUCHED" ] || return 0
   ids="$(printf '%s' "$TOUCHED" | tr -s ' \n' '||')"; ids="${ids#|}"; ids="${ids%|}"
+  TOUCH_PICKS="$(grep -lE "^[[:space:]]*#[[:space:]]*(bats[[:space:]]+(file|test)_tags=(.*,)?[[:space:]]*)?feature:($ids)([[:space:],]|\$)" "$HERE"/quick/*.bats 2>/dev/null)"
   PICKS="$PICKS
-$(grep -lE "^[[:space:]]*#[[:space:]]*(bats[[:space:]]+(file|test)_tags=(.*,)?[[:space:]]*)?feature:($ids)([[:space:],]|\$)" "$HERE"/quick/*.bats 2>/dev/null)"
+$TOUCH_PICKS"
 }
 picked() {
   [ "$PICKS_SET" = 1 ] || picks
@@ -299,13 +329,150 @@ change_plan() {
       case "${f##*/}" in _*) ;; *) [ -f "$f" ] && ids="$ids $f" ;; esac
     done
     # shellcheck disable=SC2086
-    counts="$(test_features_many $ids | cut -f1 | sort | uniq -c)"
+    [ -z "$ids" ] || counts="$(test_features_many $ids </dev/null | cut -f1 | sort | uniq -c)"
   fi
   for id in $TOUCHED; do
     n="$(printf '%s\n' "$counts" | awk -v id="$id" '$2 == id { print $1 }')"
     n="${n:-0}"
     [ "$n" -eq 0 ] || echo "left out: $n heavy tests of $id: test/run --only $id"
   done
+}
+
+# ---- machine --touched / --untouched: the two halves of CI's machine tier ----------------------------------------
+PART_ALL=0; PART_IDS=""; PART_PATHS=""
+part_plan() {
+  local nl='
+'
+  if ! PART_PATHS="$(git -C "$REPO" diff --name-only "$base...HEAD" 2>/dev/null)"; then
+    PART_ALL=1; echo "touched: every file (git diff --name-only $base...HEAD failed)"; return 0
+  fi
+  case "$nl$PART_PATHS$nl" in
+    *"${nl}test/run$nl"*|*"${nl}test/lib/"*|*"${nl}test/helpers/"*|*"${nl}.github/"*)
+      PART_ALL=1; echo "touched: every file (the change holds test/run, test/lib/, test/helpers/ or .github/)"; return 0 ;;
+  esac
+  CHANGED="$PART_PATHS"; PART_IDS="$(touched_features)"
+  # shellcheck disable=SC2086
+  echo "touched: $([ -n "$PART_IDS" ] && echo $PART_IDS || echo "no feature")"
+}
+# in_part <test file>: it belongs to the half this run holds (always, without --touched or --untouched)
+in_part() {
+  [ -n "$part" ] || return 0
+  local hit=1 id nl='
+'
+  if [ "$PART_ALL" = 1 ]; then hit=0
+  else
+    case "$nl$PART_PATHS$nl" in *"$nl${1#$REPO/}$nl"*) hit=0 ;; esac
+    if [ "$hit" = 1 ]; then
+      for id in $PART_IDS; do has_tag "$1" "feature:$id" && { hit=0; break; }; done
+    fi
+  fi
+  if [ "$part" = touched ]; then return "$hit"; fi
+  [ "$hit" = 1 ]
+}
+
+# ---- `# linux only: <why>` ----------------------------------------------------------------------------------------
+# A file whose tests hold no code that differs by system says so, and runs on Linux only (the macOS runner has 3
+# cores, and its machine step was the last to end in 22 of 23 CI runs).
+IS_LINUX=""
+is_linux() {
+  [ -n "$IS_LINUX" ] || { case "${TEST_UNAME:-$(uname -s)}" in Linux) IS_LINUX=1 ;; *) IS_LINUX=0 ;; esac; }
+  [ "$IS_LINUX" = 1 ]
+}
+
+# ---- --test "<words>" -------------------------------------------------------------------------------------------
+NAME_WORDS=""    # --test: run just the tests whose name holds these words
+NAME_FILES=""    # the files that have such a test, one per line
+name_files() {
+  local f files=()
+  for f in "$HERE"/quick/*.bats "$HERE"/machine/*.bats; do
+    [ -f "$f" ] || continue
+    case "${f##*/}" in _*) continue ;; esac
+    files[${#files[@]}]="$f"
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  NAME_FILES="$(w="$NAME_WORDS" awk '
+    FNR == 1 { done = 0 }
+    !done && /^[ \t]*@test[ \t]/ && index($0, ENVIRON["w"]) { print FILENAME; done = 1 }' "${files[@]}")"
+}
+
+# ---- the result cache of a change run ---------------------------------------------------------------------------
+# cache_keys <quick file>...: sets KEYS to one line per file, `<file><TAB><key><TAB><tests> <skips>` when the cache
+# holds a pass of that file under that key, else `<file><TAB><key><TAB>-`. The key is made of git's hashes of the
+# file's inputs (see the top of this file). Five process starts, whatever the number of files. No git, no keys.
+CACHE_FILE="$HERE/results/cache.txt"
+KEYS=""; CACHE_NEW=""
+cache_keys() {
+  local d="$WORK/cache" p here="" gone="" groups TAB="$(printf '\t')"
+  KEYS=""
+  mkdir -p "$d" || return 0
+  git -C "$REPO" ls-files -s >"$d/ls" 2>/dev/null || return 0
+  [ -s "$d/ls" ] || return 0
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if [ -f "$REPO/$p" ]; then here="$here$p
+"; else gone="$gone$p
+"; fi
+  done <<<"$CHANGED"
+  printf '%s' "$here" >"$d/here"; printf '%s' "$gone" >"$d/gone"; : >"$d/hashes"
+  if [ -n "$here" ]; then
+    ( cd "$REPO" && git hash-object --stdin-paths <"$d/here" >"$d/hashes" 2>/dev/null ) || return 0
+  fi
+  # one group of `<path> <hash>` lines per feature, and `common`; each group goes into a file for git to hash
+  groups="$(awk -v d="$d" -v repo="$REPO/" -v fhere="$d/here" -v fhash="$d/hashes" -v fgone="$d/gone" -v fls="$d/ls" -v flist="$HERE/features.txt" '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    function add(path, h,   line, i, j) {
+      line = path " " h "\n"
+      if (path == "test/run" || path == "test/features.txt" || path ~ /^test\/(lib|helpers|fixtures|vendor)\//) G["common"] = G["common"] line
+      for (i = 1; i <= nf; i++) {
+        if (all[i]) { G[id[i]] = G[id[i]] line; continue }
+        for (j = 1; j <= np[i]; j++) if (index(path, pre[i, j]) == 1) { G[id[i]] = G[id[i]] line; break }
+      }
+      if (path ~ /^test\/quick\//) self[path] = h
+    }
+    FILENAME == flist {
+      if ($0 ~ /^[ \t\r]*(#|$)/ || split($0, col, "|") != 3) next
+      nf++; id[nf] = trim(col[1]); np[nf] = split(trim(col[3]), a, /[ \t]+/)
+      for (j = 1; j <= np[nf]; j++) { pre[nf, j] = a[j]; if (a[j] == "-") all[nf] = 1 }
+      next
+    }
+    FILENAME == fhere { cp[++nc] = $0; next }
+    FILENAME == fhash { over[cp[FNR]] = $0; next }
+    FILENAME == fgone { lost[$0] = 1; next }
+    FILENAME == fls {
+      t = index($0, "\t"); path = substr($0, t + 1); split(substr($0, 1, t - 1), m, " ")
+      seen[path] = 1
+      if (path in lost) next
+      add(path, (path in over) ? over[path] : m[2])
+      next
+    }
+    FNR == 1 { rel = FILENAME; sub(repo, "", rel); files[++nt] = rel; ids[rel] = "" }
+    /^[ \t]*#[ \t]*bats[ \t]+(file|test)_tags=/ {
+      t = $0; sub(/^[^=]*=/, "", t); n = split(t, a, /[, \t\r]+/)
+      for (i = 1; i <= n; i++) if (a[i] ~ /^feature:/ && index(" " ids[rel] " ", " " substr(a[i], 9) " ") == 0) ids[rel] = ids[rel] " " substr(a[i], 9)
+    }
+    END {
+      # what git status lists and the index does not hold: a new file
+      for (i = 1; i <= nc; i++) if (!(cp[i] in seen)) add(cp[i], over[cp[i]])
+      n = 0
+      for (g in G) { n++; f = d "/g" n; printf "%s", G[g] > f; close(f); print "G\t" g "\t" f }
+      for (i = 1; i <= nt; i++) print "F\t" files[i] "\t" self[files[i]] "\t" ids[files[i]]
+    }' "$HERE/features.txt" "$d/here" "$d/hashes" "$d/gone" "$d/ls" "$@")" || return 0
+  printf '%s\n' "$groups" >"$d/groups"
+  # shellcheck disable=SC2046
+  git hash-object -- $(sed -n "s/^G$TAB[^$TAB]*$TAB//p" "$d/groups") >"$d/ghash" 2>/dev/null || return 0
+  [ -f "$CACHE_FILE" ] || : >"$d/none"
+  KEYS="$(awk -F'\t' -v fgh="$d/ghash" -v fc="$([ -f "$CACHE_FILE" ] && echo "$CACHE_FILE" || echo "$d/none")" '
+    FILENAME == fgh { gh[FNR] = $0; next }
+    FILENAME == fc { if (NF == 4) pass[$1 "\t" $2] = $3 " " $4; next }
+    $1 == "G" { H[$2] = gh[++ng]; next }
+    $1 == "F" {
+      if ($3 == "") next
+      key = "common=" H["common"] " self=" $3
+      n = split($4, a, " ")
+      for (i = 1; i <= n; i++) key = key " " a[i] "=" H[a[i]]
+      k = $2 "\t" key
+      print k "\t" ((k in pass) ? pass[k] : "-")
+    }' "$d/ghash" "$([ -f "$CACHE_FILE" ] && echo "$CACHE_FILE" || echo "$d/none")" "$d/groups")"
 }
 
 # ---- bats ---------------------------------------------------------------------------------------------------
@@ -343,7 +510,6 @@ if [ -z "$ENGINE" ]; then
 fi
 MAX_TEST_S="${TEST_MAX_TEST_S:-5}"     # quick tier: a passing test over this many seconds fails
 MAX_FILE_S="${TEST_MAX_FILE_S:-60}"    # quick tier: a file over this many seconds fails
-MAX_RUN_S="${TEST_MAX_RUN_S:-10}"      # a change run over this many seconds fails
 LIMITS=0                               # 1 while the quick tier of a plain run is running
 FILE_TIMEOUT="${TEST_FILE_TIMEOUT:-900}"
 WORK=""
@@ -463,18 +629,23 @@ finish_file() {
   done <<<"$fails"
   total=$((total + ok + notok))
   failed=$((failed + notok))
+  # over a limit: a failure in CI; on the user's machine only a `slow:` line (no local run fails on time)
   if [ "$LIMITS" = 1 ]; then
     while IFS="$TAB" read -r secs name; do
       [ -n "$secs" ] || continue
+      if [ "${CI:-}" != true ]; then echo "slow: $name $secs s"; continue; fi
       echo "$rel: $name took $secs s (limit $MAX_TEST_S s)"
       fail_line "FAILED $(feature_of "$map" "$name"): $name took $secs s (limit $MAX_TEST_S s)"
       slow=$((slow + 1))
     done <<<"$slows"
     failed=$((failed + slow))
     if [ "$5" != 1 ] && [ "$4" -gt "$MAX_FILE_S" ]; then
-      echo "$rel: took $4 s (limit $MAX_FILE_S s)"
-      fail_line "FAILED time: $rel took $4 s (limit $MAX_FILE_S s)"
-      total=$((total + 1)); failed=$((failed + 1))
+      if [ "${CI:-}" != true ]; then echo "slow: $rel $4 s"
+      else
+        echo "$rel: took $4 s (limit $MAX_FILE_S s)"
+        fail_line "FAILED time: $rel took $4 s (limit $MAX_FILE_S s)"
+        total=$((total + 1)); failed=$((failed + 1))
+      fi
     fi
   fi
   skips=$((skips + nskip))
@@ -490,7 +661,7 @@ finish_file() {
   # bats itself stopped (a syntax error, a crash, a killed run): that is never a pass, whatever lines it printed.
   # bats also drops the tests of a file it cannot parse and still exits 0, so the tests are counted here too.
   # --only runs part of a file: bats' own plan line is then the count to meet.
-  [ -z "$ONLY_TAG" ] || written=0
+  [ -z "$ONLY_TAG$NAME_WORDS" ] || written=0
   [ -n "$plan" ] && [ "$plan" -gt "$written" ] && written="$plan"
   missing=$((written - ok - notok))
   [ "$missing" -lt 0 ] && missing=0
@@ -520,24 +691,74 @@ skipped_file() {
 }
 
 PICK_TIMED=1
+CACHED_RELS=""
 # Files whose name starts with `_` (the template) are not run.
 run_bats() {
-  local t="$1" f i n next=0 running=0 timed_out rc not_here
-  local files=() slot_file=() slot_start=() slot_ms=()
+  local t="$1" f i n next=0 running=0 timed_out rc not_here left=0 linux_only="" nl='
+' TAB="$(printf '\t')"
+  local files=() slot_file=() slot_start=() slot_ms=() filter=() use_cache=0 cached=0 hit before_failed before_total before_skips
+  is_linux || linux_only="$(grep -l '^# linux only: ' "$HERE/$t"/*.bats 2>/dev/null)"
   for f in "$HERE/$t"/*.bats; do
     [ -f "$f" ] || continue
     case "${f##*/}" in _*) continue ;; esac
     [ -z "$ONLY_TAG" ] || has_tag "$f" "$ONLY_TAG" || continue
+    if [ -n "$NAME_WORDS" ]; then case "$nl$NAME_FILES$nl" in *"$nl$f$nl"*) ;; *) continue ;; esac; fi
+    case "$nl$linux_only$nl" in *"$nl$f$nl"*) left=$((left + 1)); continue ;; esac
+    in_part "$f" || continue
     if [ "$CHANGE" = 1 ] && [ "$t" = quick ]; then picked "$f" || continue; fi
     files[${#files[@]}]="$f"
   done
+  [ "$left" -eq 0 ] || echo "left to Linux: $left files"
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")"
+  # the result cache: a file that passed with the same inputs is not started
+  if [ "$CHANGE" = 1 ] && [ "$t" = quick ] && [ "$ENGINE" = fast ] && [ "${TEST_CACHE:-1}" != 0 ] && [ -z "$SHUFFLE_SEED" ] && [ "${#files[@]}" -gt 0 ]; then
+    cache_keys "${files[@]}"
+    if [ -n "$KEYS" ]; then
+      use_cache=1
+      local kept=() krel kkey khit ktests kskips
+      while IFS="$TAB" read -r krel kkey khit; do
+        [ "$khit" != - ] || continue
+        read -r ktests kskips <<<"$khit"
+        total=$((total + ktests)); skips=$((skips + kskips)); cached=$((cached + 1))
+        CACHED_RELS="$CACHED_RELS$krel$nl"
+      done <<<"$KEYS"
+      for f in "${files[@]}"; do
+        case "$nl$CACHED_RELS" in *"$nl${f#$REPO/}$nl"*) ;; *) kept[${#kept[@]}]="$f" ;; esac
+      done
+      files=(${kept[@]+"${kept[@]}"})
+      echo "cached: $cached files"
+    fi
+  fi
   if [ "$PICK_TIMED" = 0 ]; then PICK_TIMED=1; step_end picking; fi
   n=${#files[@]}
-  if [ "$n" -eq 0 ]; then echo "$t: no test files"; return; fi
+  if [ "$n" -eq 0 ]; then
+    [ "$cached" -gt 0 ] || echo "$t: no test files"
+    rm -rf "$WORK"; WORK=""
+    return
+  fi
+  if [ -n "$NAME_WORDS" ]; then
+    # bats takes a regular expression: the words with every special character escaped
+    if [ "$t" = quick ] && [ "$ENGINE" = fast ]; then filter=(--filter-name "$NAME_WORDS")
+    else filter=(-f "$(printf '%s' "$NAME_WORDS" | sed 's/[][\\.*^$(){}?+|/]/\\&/g')"); fi
+  elif [ -n "$ONLY_TAG" ]; then filter=(--filter-tags "$ONLY_TAG"); fi
   if [ -n "$SHUFFLE_SEED" ]; then
     local order=()
     while IFS= read -r f; do order[${#order[@]}]="$f"; done < <(printf '%s\n' "${files[@]}" | shuffle "$SHUFFLE_SEED")
     files=("${order[@]}")
+  elif [ "$n" -gt 1 ] && [ "$CHANGE" = 1 ] && [ "$t" = quick ]; then
+    # a change run: the changed test files, then the touched features' files, then the core files; in each group
+    # the fastest first (by the last run's test/results/file-ms.txt), so the first failure shows as early as it can
+    local byrank=()
+    while IFS= read -r f; do byrank[${#byrank[@]}]="$f"; done < <(printf '%s\n' "${files[@]}" |
+      changed="$CHANGED" touched="$TOUCH_PICKS" awk -v skip="$((${#REPO} + 2))" -v times="$HERE/results/file-ms.txt" '
+        BEGIN {
+          while ((getline l < times) > 0) { k = l; sub(/^[0-9]+ /, "", k); ms[k] = l + 0 }
+          n = split(ENVIRON["changed"], a, "\n"); for (i = 1; i <= n; i++) ch[a[i]] = 1
+          n = split(ENVIRON["touched"], a, "\n"); for (i = 1; i <= n; i++) to[a[i]] = 1
+        }
+        { rel = substr($0, skip); printf "%d\t%d\t%s\n", ((rel in ch) ? 0 : ($0 in to) ? 1 : 2), ms[rel] + 0, $0 }' |
+      sort -t "$TAB" -k1,1n -k2,2n -k3 | cut -f3-)
+    [ "${#byrank[@]}" -eq "$n" ] && files=("${byrank[@]}")
   elif [ "$n" -gt 1 ]; then
     # slowest file first: the longest files start at once and the short ones fill the end, so no slow file is
     # left running alone while the other slots stand empty (in name order test-run.bats was, for minutes).
@@ -552,18 +773,17 @@ run_bats() {
     [ "${#bysize[@]}" -eq "$n" ] && files=("${bysize[@]}")
   fi
   echo "== $t ($n files, $JOBS at a time)"
-  WORK="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")"
   while [ "$next" -lt "$n" ] || [ "$running" -gt 0 ]; do
     i=0
     while [ "$i" -lt "$JOBS" ]; do
       if [ -z "${pids[$i]:-}" ] && [ "$next" -lt "$n" ]; then
         set -m   # a process group of its own, so a hung file can be killed whole
-        if [ -z "$ONLY_TAG" ] && on_windows && not_here="$(sed -n 's/^# not on Windows: //p' "${files[$next]}" | head -1)" && [ -n "$not_here" ]; then
+        if [ -z "$ONLY_TAG$NAME_WORDS" ] && on_windows && not_here="$(sed -n 's/^# not on Windows: //p' "${files[$next]}" | head -1)" && [ -n "$not_here" ]; then
           ( skipped_file "${files[$next]}" "$not_here" >"$WORK/$i.log" 2>&1 ) &
         elif [ "$t" = quick ] && [ "$ENGINE" = fast ]; then
-          ( cd "$REPO" && exec bash "$HERE/lib/fastbats" ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
+          ( cd "$REPO" && exec bash "$HERE/lib/fastbats" ${filter[@]+"${filter[@]}"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
         else
-          ( cd "$REPO" && exec "$BATS" --tap --timing ${ONLY_TAG:+--filter-tags "$ONLY_TAG"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
+          ( cd "$REPO" && exec "$BATS" --tap --timing ${filter[@]+"${filter[@]}"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
         fi
         pids[$i]=$!
         set +m
@@ -580,7 +800,16 @@ run_bats() {
         now_ms; FILE_MS="$FILE_MS$((NOW_MS - slot_ms[i])) ${slot_file[$i]#$REPO/}
 "
         [ -z "$TIMING" ] || echo "time: ${slot_file[$i]#$REPO/} $((NOW_MS - slot_ms[i]))"
+        before_failed=$failed; before_total=$total; before_skips=$skips
         finish_file "${slot_file[$i]}" "$WORK/$i.log" "$rc" $((SECONDS - slot_start[i])) "$timed_out"
+        # a file that passed whole is kept under its key for the next change run
+        if [ "$use_cache" = 1 ] && [ "$failed" -eq "$before_failed" ] && [ "$total" -gt "$before_total" ]; then
+          hit="${nl}$KEYS"; hit="${hit#*"$nl${slot_file[$i]#$REPO/}$TAB"}"
+          if [ "$hit" != "${nl}$KEYS" ]; then
+            hit="${hit%%"$nl"*}"
+            CACHE_NEW="$CACHE_NEW${slot_file[$i]#$REPO/}$TAB${hit%%"$TAB"*}$TAB$((total - before_total))$TAB$((skips - before_skips))$nl"
+          fi
+        fi
         pids[$i]=""; running=$((running - 1)); polls=0
         continue   # fill this slot again at once
       fi
@@ -603,8 +832,11 @@ pytest_start() {
   local dirs="" d f
   for d in "$REPO"/skills/*/tests "$REPO"/hooks/*/tests "$REPO"/helper-mcp/tests "$REPO"/assistant/tests; do
     ls "$d"/test_*.py >/dev/null 2>&1 || continue
-    if [ -z "$ONLY_TAG" ]; then dirs="$dirs $d"; continue; fi
-    for f in "$d"/test_*.py; do has_tag "$f" "$ONLY_TAG" && dirs="$dirs $f"; done
+    if [ -z "$ONLY_TAG$part" ]; then dirs="$dirs $d"; continue; fi
+    for f in "$d"/test_*.py; do
+      [ -z "$ONLY_TAG" ] || has_tag "$f" "$ONLY_TAG" || continue
+      in_part "$f" && dirs="$dirs $f"
+    done
   done
   [ -n "$dirs" ] || return 0
   PYWORK="$(mktemp -d "${TMPDIR:-/tmp}/test-run-py.XXXXXX")"
@@ -652,6 +884,26 @@ pytest_finish() {
   elif [ $((f + e)) -eq 0 ] && [ "$rc" != 0 ]; then total=$((total + 1)); failed=$((failed + 1)); echo "pytest: exited $rc with no failing test"; fail_line "FAILED pytest: exited $rc with no failing test"; fi
 }
 
+# ---- the budget: what stops the quick tier growing, in CI ------------------------------------------------------
+# TEST_BUDGET=1 (CI's ubuntu quick step): the seconds of the quick files, added up, against test/budget.txt.
+budget() {
+  [ "${TEST_BUDGET:-}" = 1 ] || return 0
+  local ms=0 m rel b=""
+  while read -r m rel; do
+    case "$rel" in test/quick/*) ms=$((ms + m)) ;; esac
+  done <<<"$FILE_MS"
+  [ ! -f "$HERE/budget.txt" ] || b="$(sed -n 's/^\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$HERE/budget.txt" | head -n 1)"
+  if [ -z "$b" ]; then
+    echo "budget: the quick files took $(((ms + 999) / 1000)) s; test/budget.txt holds no number"
+  elif [ "$ms" -gt $((b * 1000)) ]; then
+    echo "budget: the quick files took $(((ms + 999) / 1000)) s of $b s (test/budget.txt)"
+    fail_line "FAILED time: the quick files took $(((ms + 999) / 1000)) s (budget $b s, test/budget.txt)"
+    total=$((total + 1)); failed=$((failed + 1))
+  else
+    echo "budget: the quick files took $(((ms + 999) / 1000)) s of $b s (test/budget.txt)"
+  fi
+}
+
 # ---- run ----------------------------------------------------------------------------------------------------
 . "$HERE/lib/common.bash"
 . "$HERE/lib/records.bash"
@@ -668,6 +920,15 @@ case "$mode" in
     done
     pytest_finish
     [ "$total" -gt 0 ] || { echo "test/run: no test is tagged $ONLY_TAG" >&2; exit 2; } ;;
+  test)
+    NAME_WORDS="$words"
+    name_files
+    [ -n "$NAME_FILES" ] || { echo "test/run: no test's name holds: $words" >&2; exit 2; }
+    case "$NAME_FILES" in *"/machine/"*) find_bats ;; *) [ "$ENGINE" = fast ] || find_bats ;; esac
+    for t in quick machine; do
+      tier_now="$t"
+      case "$NAME_FILES" in *"/$t/"*) run_bats "$t" ;; esac
+    done ;;
   tiers)
     step_start; lint; step_end lint
     step_start; features; step_end features
@@ -676,25 +937,38 @@ case "$mode" in
     step_start; PICK_TIMED=0
     find_bats
     [ "$CHANGE" = 0 ] || change_plan
+    [ -z "$part" ] || part_plan
     for t in $tiers; do
       tier_now="$t"
       [ "$t" = machine ] && pytest_start
       [ "$t" = quick ] && LIMITS=1 || LIMITS=0
       run_bats "$t"
+      [ "$t" = quick ] && budget
       [ "$t" = machine ] && pytest_finish
     done ;;
 esac
-# the run limit is for a change run only: a run of every quick file (CI, --release) has the per-test and per-file limits
-if [ "$mode" = tiers ] && [ "$tier" = quick ] && [ "$CHANGE" = 1 ] && [ "$SECONDS" -gt "$MAX_RUN_S" ]; then
-  echo "run: took $SECONDS s (limit $MAX_RUN_S s)"
-  fail_line "FAILED time: run took $SECONDS s (limit $MAX_RUN_S s)"
-  total=$((total + 1)); failed=$((failed + 1))
-fi
 
 # TEST_TIMING=1: the 15 slowest tests, `time: slowest <seconds> <file>: <test name>`, so a test close to its limit
 # on a machine nobody can sit at is seen before it goes over
 if [ -n "$TIMING" ] && [ -n "$TEST_TIMES" ]; then
   printf '%s' "$TEST_TIMES" | grep . | sort -k1,1nr -k2 | head -n 15 | sed 's/^/time: slowest /'
+fi
+
+# TEST_TIMES_OF="<file name> ...": every test of those files, `time: test <seconds> <file>: <test name>` (CI's macOS
+# machine step names the four files that take real pictures).
+# TEST_STARTS=<log>: a tool the tests start (phone-bidi.py, through PHONE_STARTS_LOG) writes `<ms> <test file name>`
+# there per start of its browser; each file with such lines gets `time: starts <file> <s> s in <n> starts of <file's
+# seconds> s`, so a file whose time is mostly starts shows.
+if [ -n "${TEST_TIMES_OF:-}" ] && [ -n "$TEST_TIMES" ]; then
+  for of in $TEST_TIMES_OF; do
+    printf '%s' "$TEST_TIMES" | grep -F "/$of: " | sed 's/^/time: test /'
+  done
+fi
+if [ -n "${TEST_STARTS:-}" ] && [ -s "$TEST_STARTS" ] && [ -n "$TIMES" ]; then
+  printf '%s' "$TIMES" | awk -v log_file="$TEST_STARTS" '
+    BEGIN { while ((getline l < log_file) > 0) { split(l, a, " "); if (a[1] ~ /^[0-9]+$/ && a[2] != "") { ms[a[2]] += a[1]; n[a[2]]++ } } }
+    { name = $2; sub(/.*\//, "", name)
+      if (name in n) printf "time: starts %s %.1f s in %d starts of %s s\n", $2, ms[name] / 1000, n[name], $1 }' 2>/dev/null || true
 fi
 
 if [ -n "$TIMES" ] && mkdir -p "$HERE/results" 2>/dev/null; then
@@ -713,6 +987,36 @@ $FILE_MS" in *" $rel
   fi
   printf '%s' "$kept" | sort -k1,1nr -k2 > "$HERE/results/file-ms.txt"
 fi
+# the passes of this run, and the last pass of every other file that still exists
+if [ -n "$CACHE_NEW" ] && mkdir -p "$HERE/results" 2>/dev/null; then
+  kept="$CACHE_NEW"
+  if [ -f "$CACHE_FILE" ]; then
+    while IFS= read -r line; do
+      rel="${line%%	*}"
+      case "
+$CACHE_NEW" in *"
+$rel	"*) continue ;; esac
+      [ -f "$REPO/$rel" ] && kept="$kept$line
+"
+    done < "$CACHE_FILE"
+  fi
+  printf '%s' "$kept" > "$CACHE_FILE"
+fi
+# time: <n.n> s; slowest: <file> <s>, <file> <s>, <file> <s>
+now_ms; run_ms=$((NOW_MS - START_MS))
+tenths() { echo "$(($1 / 1000)).$((($1 % 1000) / 100))"; }
+m1=-1; m2=-1; m3=-1; f1=""; f2=""; f3=""
+while read -r ms rel; do
+  [ -n "$rel" ] || continue
+  if [ "$ms" -gt "$m1" ]; then m3=$m2; f3="$f2"; m2=$m1; f2="$f1"; m1=$ms; f1="$rel"
+  elif [ "$ms" -gt "$m2" ]; then m3=$m2; f3="$f2"; m2=$ms; f2="$rel"
+  elif [ "$ms" -gt "$m3" ]; then m3=$ms; f3="$rel"; fi
+done <<<"$FILE_MS"
+slowest=""
+[ -z "$f1" ] || slowest="$f1 $(tenths "$m1")"
+[ -z "$f2" ] || slowest="$slowest, $f2 $(tenths "$m2")"
+[ -z "$f3" ] || slowest="$slowest, $f3 $(tenths "$m3")"
+echo "time: $(tenths "$run_ms") s${slowest:+; slowest: $slowest}"
 [ "$skips" -eq 0 ] || echo "skipped $skips (counted in the total below; each says why above)"
 if [ "$failed" -eq 0 ]; then
   echo "PASS $total tests"

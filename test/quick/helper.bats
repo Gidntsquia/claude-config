@@ -3,6 +3,11 @@
 # The `mcp` package is the stand-in in test/fixtures/mcp-stub; test/machine/mcp-servers.bats uses the real one.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 setup() {
   temp_home

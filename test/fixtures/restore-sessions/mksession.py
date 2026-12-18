@@ -1,8 +1,9 @@
-"""Write one transcript: mksession.py <projects-dir> <session-id> <cwd> "<local time>" [key=value ...]
+"""Write one transcript and make its folder <cwd>: mksession.py <projects-dir> <session-id> <cwd> "<local time>" [key=value ...]
 keys: agent mode model name entry (sdk-cli = headless) first (slash command) replies (0 or 1)
       end (text | tool_use | tool_result | thinking | api_error | exit | resumed)"""
 import json, os, sys, time
 root, sid, cwd, when = sys.argv[1:5]
+os.makedirs(cwd, exist_ok=True)
 o = dict(agent="worker", mode="auto", model="claude-sonnet-5-5", name="", entry="cli", first="", replies="1", end="text")
 o.update(a.split("=", 1) for a in sys.argv[5:])
 def msg(kind, content, **extra):

@@ -138,22 +138,161 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: the run limit is for a change run; a run of every quick file over TEST_MAX_RUN_S passes" {
+@test "test/run: no local run fails on time; a slow test and file print slow lines, and fail only with CI=true" {
   change_repo
-  mfile slow.bats feature:gamma "python3 -c 'import threading; threading.Event().wait(2.2)'"
+  mfile slow.bats feature:gamma "python3 -c 'import threading; threading.Event().wait(1.3)'"
   g add -A; g commit -qm slow
-  echo "case: a change run over the limit"
-  suite TEST_MAX_RUN_S=1
+  echo "case: a change run over every limit"
+  suite TEST_MAX_RUN_S=0 TEST_MAX_TEST_S=1 TEST_MAX_FILE_S=0
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: case slow.bats [1-9]\.[0-9] s$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: test/quick/slow.bats [0-9]+ s$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED')" 0
+  # bash 3.2 (macOS) times a file in whole seconds: slow.bats may read 1.0 to 3.0 and tie with the other file,
+  # so the line is held to naming it among the slowest, not to its place or its tenths
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^time: [0-9]+\.[0-9] s; slowest: (test/quick/[a-z.]+ [0-9]+\.[0-9], )?test/quick/slow\.bats [0-9]+\.[0-9](, |$)')" 1
+  assert_equal "$(last_line)" "PASS 2 tests"
+  echo "case: CI=true"
+  suite TEST_MAX_RUN_S=0 TEST_MAX_TEST_S=1 TEST_MAX_FILE_S=0 CI=true
   assert_failure
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED time: run took [0-9]+ s \(limit 1 s\)$')" 1
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED gamma: case slow.bats took [1-9]\.[0-9] s \(limit 1 s\)$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED time: test/quick/slow.bats took [0-9]+ s \(limit 0 s\)$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^slow: ')" 0
+}
+
+# cached: the `cached:` line's number; `ran` (above) the files that were started
+cached() { printf '%s\n' "$output" | sed -n 's/^cached: \([0-9]*\) files$/\1/p'; }
+
+# bats test_tags=feature:test-runner
+@test "test/run: a change run does not start a quick file that passed with the same inputs, and says how many" {
+  change_repo
+  mkdir -p "$R/test/fixtures"; echo one >"$R/test/fixtures/f.txt"
+  # here gamma has a path of its own: a feature that claims none (`-`) has the whole repo as its input (last case)
+  own "alpha | A | src/alpha/ src/extra/" "beta | B | src/beta.sh" "gamma | C | src/gamma/"
+  g add -A; g commit -qm fixtures
+  local on="TEST_CACHE=1 TEST_ENGINE=fast"
+  echo "case: first run"
+  suite $on
+  assert_success
+  assert_equal "$(cached)" 0
+  assert_equal "$(ran)" "test/quick/core.bats "
+  echo "case: second run, nothing changed"
+  suite $on
+  assert_success
+  assert_equal "$(cached)" 1
+  assert_equal "$(ran)" ""
+  assert_equal "$(last_line)" "PASS 1 tests"
+  echo "case: a file under alpha's prefix changed"
+  echo two >"$R/src/alpha/a.sh"
+  suite $on
+  assert_equal "$(cached)" 1
+  assert_equal "$(ran)" "test/quick/a.bats "
+  assert_equal "$(last_line)" "PASS 2 tests"
+  suite $on
+  assert_equal "$(cached)" 2
+  assert_equal "$(ran)" ""
+  echo "case: the same file changed again"
+  echo three >"$R/src/alpha/a.sh"
+  suite $on
+  assert_equal "$(cached)" 1
+  assert_equal "$(ran)" "test/quick/a.bats "
+  echo "case: a new file under alpha's prefix"
+  echo new >"$R/src/alpha/new.sh"
+  suite $on
+  assert_equal "$(ran)" "test/quick/a.bats "
+  echo "case: a fixture changed"
+  echo two >"$R/test/fixtures/f.txt"
+  suite $on
+  assert_equal "$(cached)" 0
+  assert_equal "$(ran)" "test/quick/a.bats test/quick/core.bats "
+  echo "case: the test file itself changed"
+  echo "# a comment" >>"$R/test/quick/core.bats"
+  suite $on
+  assert_equal "$(cached)" 1
+  assert_equal "$(ran)" "test/quick/core.bats "
+  echo "case: a failing file is never kept"
+  printf '# core\n# bats file_%s=feature:gamma\n@%s "bad" {\n  false\n}\n' tags test >"$R/test/quick/bad.bats"
+  suite $on
+  assert_failure
+  suite $on
+  assert_failure
+  assert_equal "$(ran)" "test/quick/bad.bats "
+  rm "$R/test/quick/bad.bats"
+  echo "case: a feature that claims no path is run again after any change"
+  own "alpha | A | src/alpha/ src/extra/" "beta | B | src/beta.sh" "gamma | C | -"
+  suite $on
+  suite $on
+  assert_equal "$(ran)" ""
+  echo two >"$R/docs/page.md"
+  suite $on
+  assert_equal "$(ran)" "test/quick/core.bats "
+  echo "case: TEST_CACHE=0, CI=true and --release never use it"
   local how
-  for how in "CI=true --" "-- quick --release"; do
-    echo "case: every quick file, $how"
+  for how in "TEST_CACHE=0 TEST_ENGINE=fast" "TEST_CACHE=1 TEST_ENGINE=fast CI=true" "TEST_CACHE=1 TEST_ENGINE=fast -- quick --release"; do
+    echo "case: $how"
     # shellcheck disable=SC2086
-    suite TEST_MAX_RUN_S=1 $how
+    suite $how
     assert_success
-    assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED time: run')" 0
-    assert_equal "$(last_line)" "PASS 4 tests"
+    assert_equal "$(cached)" ""
+    assert_equal "$(printf '%s\n' "$output" | grep -c '^-- test/quick/core.bats')" 1
   done
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: a change run starts the changed test file, then the touched feature's files, then the core files" {
+  change_repo
+  light a2.bats alpha
+  tagged core2.bats gamma 1
+  g add -A; g commit -qm more
+  echo two >"$R/src/alpha/a.sh"
+  echo "# a comment" >>"$R/test/quick/b.bats"
+  mkdir -p "$R/test/results"
+  printf '900 test/quick/a.bats\n100 test/quick/a2.bats\n50 test/quick/core.bats\n10 test/quick/core2.bats\n5 test/quick/b.bats\n' >"$R/test/results/file-ms.txt"
+  suite
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | sed -n 's/^-- test\/quick\/\([a-z0-9]*\)\.bats .*/\1/p' | tr '\n' ' ')" "b a2 a core2 core "
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run machine --touched runs the machine files of the features the branch changed, --untouched the others" {
+  change_repo
+  heavy ha.bats alpha 1
+  heavy hb.bats beta 2
+  heavy hc.bats gamma 1
+  g add -A; g commit -qm heavy
+  local base; base="$(g rev-parse HEAD)"
+  echo two >"$R/src/alpha/a.sh"; g add -A; g commit -qm "alpha changed"
+  mran() { printf '%s\n' "$output" | sed -n 's/^-- test\/machine\/\([a-z]*\)\.bats .*/\1/p' | sort | tr '\n' ' '; }
+  echo "case: touched"
+  suite -- machine --release --touched "$base"
+  assert_success
+  assert_line "touched: alpha"
+  assert_equal "$(mran)" "ha "
+  assert_equal "$(last_line)" "PASS 1 tests"
+  echo "case: untouched"
+  suite -- machine --release --untouched "$base"
+  assert_success
+  assert_equal "$(mran)" "hb hc "
+  assert_equal "$(last_line)" "PASS 3 tests"
+  echo "case: a changed machine file is touched itself"
+  echo "# a comment" >>"$R/test/machine/hc.bats"; g add -A; g commit -qm "hc changed"
+  suite -- machine --release --touched "$base"
+  assert_equal "$(mran)" "ha hc "
+  echo "case: a change to the runner makes every file touched"
+  mkdir -p "$R/test/helpers"; echo "# x" >"$R/test/helpers/x.bash"; g add -A; g commit -qm "helper"
+  suite -- machine --release --touched "$base"
+  assert_success
+  assert_line "touched: every file (the change holds test/run, test/lib/, test/helpers/ or .github/)"
+  assert_equal "$(mran)" "ha hb hc "
+  suite -- machine --release --untouched "$base"
+  assert_success
+  assert_equal "$(mran)" ""
+  assert_equal "$(last_line)" "PASS 0 tests"
+  echo "case: a base git does not know"
+  suite -- machine --release --touched no-such-ref
+  assert_success
+  assert_equal "$(mran)" "ha hb hc "
+  echo "case: --touched is for the machine tier"
+  suite -- quick --touched "$base"
+  assert_failure 2
 }
