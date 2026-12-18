@@ -12,18 +12,14 @@ setup_file() {
   export FW="$BATS_FILE_TMPDIR/fw"
   local W="$FW" c="$BATS_TEST_DIRNAME/../../local-tools/common"
   mkdir -p "$W/cap" "$W/bin"
-  cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$W/cap/"
-  # macOS hands the page to phone-bidi.py, elsewhere to node: both stand-ins copy it to <out>.html
+  # macOS hands the page to phone-bidi.py beside the tool, so the tool is copied there; elsewhere to the node on PATH.
+  # Both stand-ins copy it to <out>.html
+  export CAP="$c"
+  case "$OSTYPE" in darwin*) CAP="$W/cap"; cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$CAP/" ;; esac
   printf 'import shutil, sys\nshutil.copy(sys.argv[2][len("file://"):], sys.argv[1] + ".html")\n' > "$W/cap/phone-bidi.py"
   printf '#!/bin/bash\ncp "${3#file://}" "$2.html"\n' > "$W/bin/node"
   chmod +x "$W/bin/node"
-}
-teardown_file() { pyhost_stop; }
-
-setup() {
-  W="$BATS_TEST_TMPDIR"
-  mkdir -p "$W/plans" "$W/ph"
-  cat > "$W/plans/EVAL.md" <<'EOF'
+  cat > "$FW/EVAL.md" <<'EOF'
 # Eval — 2026-12-09 — Notes app saves on every key
 Verdict: rerun worker
 phone path
@@ -48,17 +44,36 @@ phone path
 
 - About the note list, you said "It lost my note".
 EOF
+  EVAL_MD="$(<"$FW/EVAL.md")"; export EVAL_MD
+  # white pictures, one Python for all: <file> <width> <height>
+  python3 - "$W/shot.png" 780 600 "$W/some.png" 780 1500 "$W/tall.png" 780 4000 <<'PY'
+import struct, sys, zlib
+ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+for path, w, h in zip(sys.argv[1::3], map(int, sys.argv[2::3]), map(int, sys.argv[3::3])):
+    raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h, 1)
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
+PY
+}
+teardown_file() { pyhost_stop; }
+
+setup() {
+  W="$BATS_TEST_TMPDIR"
+  mkdir -p "$W/plans" "$W/ph"
+  printf '%s\n' "$EVAL_MD" > "$W/plans/EVAL.md"
 }
 
+# count <text>: how many times $output holds it
+count() { local rest; rest=${output//"$1"/}; echo $(( (${#output} - ${#rest}) / ${#1} )); }
+
 # shoot <name> <file>: the page of screens phone-shot.sh hands its picture taker, kept as $W/ph/<name>.html
-shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" screens "$2"); }
+shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.sh" "$W/ph/$1" screens "$2"); }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi
 @test "an EVAL.md written as screens is one phone part per screen, each with its banner, title and Answer; what is in comments and the Verdict line is not drawn" {
   run shoot eval plans/EVAL.md
   assert_success
-  run cat "$W/ph/eval.html"
-  [ "$(grep -o '<section data-part' <<<"$output" | wc -l)" -eq 4 ] || fail "not 4 screens: $output"
+  shows "$W/ph/eval.html"
+  [ "$(count '<section data-part')" -eq 4 ] || fail "not 4 screens: $output"
   local k t
   for k in "1|Notes app saves on every key|The work goes back to the worker, because 1 of 3 criteria failed." \
       "2|Fix next|One thing must be fixed first." "3|Criteria|2 of 3 criteria pass, and the note list fails." \
@@ -67,8 +82,8 @@ shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" sc
     assert_output --partial "<div class=\"bar\">Eval 2026-12-09 - $n of 4</div><h1>$t</h1><p class=\"ans\"><b>Answer:</b> $a</p>"
   done
   # a criterion is drawn with its mark, a numbered line with its number; inline code stays code
-  [ "$(grep -o '✓' <<<"$output" | wc -l)" -eq 2 ] || fail "not two passed marks"
-  [ "$(grep -o '✗' <<<"$output" | wc -l)" -eq 1 ] || fail "not one failed mark"
+  [ "$(count '✓')" -eq 2 ] || fail "not two passed marks"
+  [ "$(count '✗')" -eq 1 ] || fail "not one failed mark"
   # nothing between the mark and its text: a space there pushes the first row right of the rows under it
   assert_output --partial '<p class="li"><span class="mk">1.</span>The note list forgets the last note'
   assert_output --partial '<p class="li ok"><span class="mk">✓</span>The page saved a note on every key'
@@ -78,7 +93,7 @@ shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" sc
     refute_output --partial "$s"
   done
   # the same check alone, without a picture
-  run python3 "$FW/cap/md2screens.py" --check "$W/plans/EVAL.md"
+  run python3 "$CAP/md2screens.py" --check "$W/plans/EVAL.md"
   assert_success
   assert_output "screens: 4, each opening with its Answer"
 }
@@ -94,13 +109,13 @@ shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" sc
   } > "$W/plans/EVAL.md"
   run shoot long plans/EVAL.md
   assert_success
-  run cat "$W/ph/long.html"
+  shows "$W/ph/long.html"
   local n
-  n=$(( $(grep -o '<section data-part' <<<"$output" | wc -l) ))   # BSD wc pads its number
+  n=$(count '<section data-part')
   [ "$n" -ge 3 ] || fail "12 long criteria fit on $n screens"
   assert_output --partial "<div class=\"bar\">Eval 2026-12-09 - 2 of $n</div><h1>Criteria</h1><p class=\"ans\"><b>Answer:</b> All 12 criteria pass.</p>"
   assert_output --partial "<div class=\"bar\">Eval 2026-12-09 - 3 of $n</div><h1>Criteria (2)</h1><p class=\"ans\"><b>Answer:</b> All 12 criteria pass.</p>"
-  [ "$(grep -o '✓' <<<"$output" | wc -l)" -eq 12 ] || fail "a criterion was lost or drawn twice"
+  [ "$(count '✓')" -eq 12 ] || fail "a criterion was lost or drawn twice"
   assert_output --partial "Criterion 12 was checked"
 }
 
@@ -130,55 +145,41 @@ shoot() { (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$1" sc
 
 # bats test_tags=feature:phone-pictures
 @test "where Python writes cp1252 and CRLF by default (Windows), the page is still UTF-8 with LF line ends" {
-  run env PYTHONIOENCODING=cp1252 python3 "$FW/cap/md2screens.py" "$W/plans/EVAL.md"
+  run env PYTHONIOENCODING=cp1252 python3 "$CAP/md2screens.py" "$W/plans/EVAL.md"
   assert_success
   assert_output --partial '<span class="mk">✗</span>You said "It lost my note"'
-  run env PYTHONIOENCODING=cp1252 python3 "$FW/cap/md2screens.py" --check "$W/plans/EVAL.md"
+  run env PYTHONIOENCODING=cp1252 python3 "$CAP/md2screens.py" --check "$W/plans/EVAL.md"
   assert_output "screens: 4, each opening with its Answer"
-  python3 "$FW/cap/md2screens.py" "$W/plans/EVAL.md" > "$W/page.html"
+  python3 "$CAP/md2screens.py" "$W/plans/EVAL.md" > "$W/page.html"
   ! grep -q $'\r' "$W/page.html" || fail "the page has CR line ends"
 }
 
-# png <file> <width> <height>: a white picture of that size
-png() {
-  python3 - "$@" <<'PY'
-import struct, sys, zlib
-path, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-raw = zlib.compress((b"\0" + b"\xff" * (w * 3)) * h, 1)
-open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
-PY
-}
-
 # card <name> <args...>: the page phone-shot.sh hands its picture taker for one card, kept as $W/ph/<name>.html
-card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$FW/cap/phone-shot.sh" "$W/ph/$n" card "$@"); }
+card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.sh" "$W/ph/$n" card "$@"); }
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi
 @test "a card is a screen in the same look: banner with its place in the set, title, Answer, then the picture; a tall picture goes on in cards with the same banner" {
-  png "$W/shot.png" 780 600
-  run card one "Eval 2026-12-17" "The settings page" "The page shows its heading." png "$W/shot.png" 2/5
+  run card one "Eval 2026-12-17" "The settings page" "The page shows its heading." png "$FW/shot.png" 2/5
   assert_success
-  run cat "$W/ph/one.html"
-  [ "$(grep -o '<section data-part' <<<"$output" | wc -l)" -eq 1 ] || fail "not one card: $output"
+  shows "$W/ph/one.html"
+  [ "$(count '<section data-part')" -eq 1 ] || fail "not one card: $output"
   assert_output --partial '<div class="bar">Eval 2026-12-17 - 2 of 5</div><h1>The settings page</h1><p class="ans"><b>Answer:</b> The page shows its heading.</p><div class="win" style="height:300px">'
   assert_output --partial "shot.png\" style=\"width:390px;height:300px\">"
   # no picture: the Answer alone, numbered within the call
   run card none "Eval 2026-12-17" "The chart" "The chart could not be drawn, because the page gave an error."
   assert_success
-  run cat "$W/ph/none.html"
+  shows "$W/ph/none.html"
   assert_output --partial '<div class="bar">Eval 2026-12-17 - 1 of 1</div><h1>The chart</h1><p class="ans"><b>Answer:</b> The chart could not be drawn, because the page gave an error.</p></section>'
   # a picture a little taller than the room is drawn smaller, whole; a much taller one is cut into cards of one banner
-  png "$W/some.png" 780 1500
-  run card some "Eval" "A page" "It is whole." png "$W/some.png"
+  run card some "Eval" "A page" "It is whole." png "$FW/some.png"
   assert_success
   [ "$(grep -o '<section data-part' "$W/ph/some.html" | wc -l)" -eq 1 ] || fail "a 750 px tall picture was cut"
-  png "$W/tall.png" 780 4000
-  run card tall "Eval" "A long page" "It goes on." png "$W/tall.png" 3/4
+  run card tall "Eval" "A long page" "It goes on." png "$FW/tall.png" 3/4
   assert_success
-  run cat "$W/ph/tall.html"
-  local n; n=$(( $(grep -o '<section data-part' <<<"$output" | wc -l) ))
+  shows "$W/ph/tall.html"
+  local n; n=$(count '<section data-part')
   [ "$n" -ge 3 ] || fail "a 2000 px tall picture fits on $n cards"
-  [ "$(grep -o '<div class="bar">Eval - 3 of 4</div>' <<<"$output" | wc -l)" -eq "$n" ] || fail "a card lost the banner"
+  [ "$(count '<div class="bar">Eval - 3 of 4</div>')" -eq "$n" ] || fail "a card lost the banner"
   assert_output --partial '<h1>A long page (2)</h1><p class="ans"><b>Answer:</b> It goes on.</p>'
   # every window is at most the room under the Answer: no card is taller than a phone screen
   local hs; hs="$(grep -o 'class="win" style="height:[0-9.]*' <<<"$output" | sed 's/.*://')"

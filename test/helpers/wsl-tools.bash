@@ -6,6 +6,8 @@ FONT="Test Nerd Font"
 
 setup() { wsl_setup; }
 wsl_setup() {
+  # every folder a test needs, in one mkdir (3 ms a start)
+  mkdir -p "$BATS_TEST_TMPDIR/home/.claude/local-tools" "$BATS_TEST_TMPDIR/mnt/c/Program Files/Mozilla Firefox"
   temp_home
   unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_GUARD_CMD GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
   unset WSLENV WIN_HOME WIN_HOME_W WIN_LOCALAPPDATA WIN_PROGRAMFILES TMUX TMUX_PANE EVSHOW_TERMHWND CLAUDE_CODE_SESSION_ID
@@ -25,12 +27,11 @@ as_wsl() {
   local IFS=:
   for d in $PATH; do case "$d" in /mnt/?/*) ;; *) path="$path:$d" ;; esac; done
   export PATH="$FX/bin$path" STUB_WSL=1 STUB_MNT="$BATS_TEST_TMPDIR/mnt/c"
-  mkdir -p "$T" "$STUB_MNT/Program Files/Mozilla Firefox"
   ln -s "$REPO"/local-tools/wsl/* "$REPO/local-tools/common/evsession.sh" "$T/"
 }
 
-# Replace one installed tool with a stand-in (removes the link first, so the repo file is never written through it).
-stand_in() { rm -f "$T/$1"; cp "$FX/$1" "$T/$1"; }
+# Replace one installed tool with a stand-in (its link points at the stand-in).
+stand_in() { ln -sf "$FX/$1" "$T/$1"; }
 
 fake_firefox() {
   FIREFOX="$STUB_MNT/Program Files/Mozilla Firefox/firefox.exe"

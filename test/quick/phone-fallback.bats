@@ -6,9 +6,9 @@
 load ../helpers/common
 
 setup() {
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks";;
-    Darwin) skip "on macOS phone-shot.sh draws with phone-bidi.py and has no fallback";;
+  case "$OSTYPE" in
+    msys*|cygwin*) skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks";;
+    darwin*) skip "on macOS phone-shot.sh draws with phone-bidi.py and has no fallback";;
   esac
   temp_home
   W="$TEST_HOME/w"; mkdir -p "$W/out"

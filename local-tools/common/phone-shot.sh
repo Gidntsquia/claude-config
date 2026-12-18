@@ -101,7 +101,8 @@ shoot() {
   if [ "${url#file://}" != "$url" ] && [ "${FF#/mnt/c}" != "$FF" ]; then url="file:///$(wslpath -w "${url#file://}" | sed 's#\\#/#g')"; fi
   "${limit[@]}" "$FF" --headless --no-remote --profile "$prof" --screenshot "$( [ "${FF#/mnt/c}" != "$FF" ] && wslpath -w "$out" || echo "$out" )" --window-size=390,"${PHONE_FF_HEIGHT:-844}" "$url" >/dev/null 2>&1 || true
   [ -s "$out" ] || { echo "phone-shot.sh: firefox fallback produced no file"; return 1; }
-  python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print("png", sys.argv[1], "%dx%d" % struct.unpack(">II", b[16:24]))' "$out"
+  set -- $(od -An -v -tu1 -j16 -N8 "$out")   # a PNG's width and height: four bytes each, from byte 16
+  echo "png $out $(( $1 << 24 | $2 << 16 | $3 << 8 | $4 ))x$(( $5 << 24 | $6 << 16 | $7 << 8 | $8 ))"
 }
 # page <kind> <source> [arg]: sets url to the page of one item
 page() {
@@ -115,7 +116,7 @@ page() {
     basehref="$(python3 -c 'import html, os, pathlib, sys; print("<base href=\"%s/\">" % html.escape(pathlib.Path(os.path.realpath(sys.argv[1])).parent.as_uri()))' "$src")"
     wrap "${src##*/}" "$tmp/body.html"; url="file://$tmp/page.html" ;;
   screens)
-    python3 "$here/md2screens.py" "$src" > "$tmp/page.html" || { head -1 "$tmp/page.html"; exit 1; }
+    python3 "$here/md2screens.py" "$src" > "$tmp/page.html" || { IFS= read -r why < "$tmp/page.html" || true; echo "$why"; exit 1; }
     url="file://$tmp/page.html" ;;
   text)
     range="${arg4:-}"
@@ -203,7 +204,7 @@ if [ "$kind" = card ]; then
       cuts="$tmp/content.cuts.json"; [ -f "$cuts" ] || cuts="" ;;
     *) echo "phone-shot.sh: unknown card content '$ckind' (png|html|md|tmux)"; exit 2 ;;
   esac
-  python3 "$here/md2screens.py" --card "$label" "$title" "$answer" "$of" "$cuts" ${pics[@]+"${pics[@]}"} > "$tmp/card.html" || { head -1 "$tmp/card.html"; exit 1; }
+  python3 "$here/md2screens.py" --card "$label" "$title" "$answer" "$of" "$cuts" ${pics[@]+"${pics[@]}"} > "$tmp/card.html" || { IFS= read -r why < "$tmp/card.html" || true; echo "$why"; exit 1; }
   url="file://$tmp/card.html"
 else
   page "$kind" "$src" "$arg4"
