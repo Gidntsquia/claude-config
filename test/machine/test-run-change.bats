@@ -145,15 +145,16 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
   echo "case: a change run over every limit"
   suite TEST_MAX_RUN_S=0 TEST_MAX_TEST_S=1 TEST_MAX_FILE_S=0
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: case slow.bats 1\.[0-9] s$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: case slow.bats [1-9]\.[0-9] s$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: test/quick/slow.bats [0-9]+ s$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED')" 0
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^time: [0-9]+\.[0-9] s; slowest: test/quick/slow.bats 1\.[0-9], ')" 1
+  # the file's seconds are whole ones under bash 3.2 (macOS), so 1.3 s of test reads as 1.0 to 3.0
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^time: [0-9]+\.[0-9] s; slowest: test/quick/slow.bats [1-9]\.[0-9], ')" 1
   assert_equal "$(last_line)" "PASS 2 tests"
   echo "case: CI=true"
   suite TEST_MAX_RUN_S=0 TEST_MAX_TEST_S=1 TEST_MAX_FILE_S=0 CI=true
   assert_failure
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED gamma: case slow.bats took 1\.[0-9] s \(limit 1 s\)$')" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED gamma: case slow.bats took [1-9]\.[0-9] s \(limit 1 s\)$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED time: test/quick/slow.bats took [0-9]+ s \(limit 0 s\)$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -c '^slow: ')" 0
 }

@@ -80,6 +80,8 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   assert_success
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^budget: the quick files took [0-9]+ s of 100 s \(test/budget.txt\)$')" 1
   echo "case: over it"
+  # bash 3.2 (macOS) has a clock of whole seconds: a file that waits 1.1 s passes a second's end on every system
+  put a.bats "python3 -c 'import threading; threading.Event().wait(1.1)'"
   echo 0 >"$R/test/budget.txt"
   suite TEST_BUDGET=1 CI=true
   assert_failure
