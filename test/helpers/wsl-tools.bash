@@ -19,9 +19,14 @@ setup() {
 # Put the stand-ins on PATH and act as a WSL machine, with the real tools linked where an install puts them.
 as_wsl() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "stand-in .exe scripts cannot run on Windows Git Bash" ;; esac
-  export PATH="$FX/bin:$PATH" STUB_WSL=1 STUB_MNT="$BATS_TEST_TMPDIR/mnt/c"
+  # without the Windows folders WSL puts on PATH: a lookup of a missing firefox.exe in them took 0.1 s, and a real one
+  # must never be found here
+  local d path=""
+  local IFS=:
+  for d in $PATH; do case "$d" in /mnt/?/*) ;; *) path="$path:$d" ;; esac; done
+  export PATH="$FX/bin$path" STUB_WSL=1 STUB_MNT="$BATS_TEST_TMPDIR/mnt/c"
   mkdir -p "$T"
-  for f in "$REPO"/local-tools/wsl/* "$REPO"/local-tools/common/evsession.sh; do ln -s "$f" "$T/$(basename "$f")"; done
+  ln -s "$REPO"/local-tools/wsl/* "$REPO/local-tools/common/evsession.sh" "$T/"
 }
 
 # Replace one installed tool with a stand-in (removes the link first, so the repo file is never written through it).

@@ -4,7 +4,12 @@
 # This file: the scripts parse; wt-profile.py.
 
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/wsl-tools
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 # bats test_tags=feature:wsl-tools
 @test "every WSL shell script parses under /bin/bash" {

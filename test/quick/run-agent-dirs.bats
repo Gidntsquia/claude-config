@@ -2,7 +2,12 @@
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # Where a typed /run-agent command would run: --cwd, -C, bare folder names, and what is printed outside tmux.
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/run-agent
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 setup() {
   ra_setup

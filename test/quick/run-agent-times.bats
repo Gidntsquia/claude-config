@@ -7,7 +7,12 @@
 #   tcases   <what is typed> => <when it runs, ET> | <the phrase kept> [| <how it was worked out> [| <other fields>]]
 # Add a case by adding a line to the list of the behaviour it belongs to.
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/run-agent
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 setup() { ra_setup; ra_clock; }
 teardown() { ra_teardown; }

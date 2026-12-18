@@ -2,6 +2,11 @@
 # The page phone-shot.sh builds from a Markdown file, read through a picture taker that keeps the page it is handed.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 setup() {
   W="$(mktemp -d)"
