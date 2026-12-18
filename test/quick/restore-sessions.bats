@@ -3,6 +3,16 @@
 # The restore-sessions skill's scripts, offline: its own eval transcripts, made-up ones, and a fake tmux.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() {
+  # asked once for the file: is `date` GNU's? (a start of `date` is 3 ms)
+  if command date -d @0 +%s >/dev/null 2>&1; then RS_GNU_DATE=yes; else RS_GNU_DATE=no; fi
+  export RS_GNU_DATE
+  pyhost_start
+}
+teardown_file() { pyhost_stop; }
 
 setup() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "restore-sessions is for WSL and drives tmux, which Git Bash lacks" ;; esac
@@ -20,7 +30,7 @@ setup() {
   mkdir -p "$P" "$WORK" "$FAKE_TMUX_DIR/kids" "$FAKE_TMUX_DIR/cap" "$FAKE_TMUX_DIR/cap-shell"
   PATH="$FX/bin:$PATH"
   # GNU date and touch are what the scripts and eval setups are written for; fill in where they are missing.
-  if ! command date -d @0 +%s >/dev/null 2>&1; then PATH="$FX/gnu:$PATH"; fi
+  [ "$RS_GNU_DATE" = yes ] || PATH="$FX/gnu:$PATH"
   export PATH
   STOP="2026-10-15 04:56:11"
   A=aaaaaaaa-0000-4000-8000-000000000001
@@ -34,8 +44,7 @@ setup() {
 # session <id> <folder name> <hh:mm:ss on the 15th> [key=value ...]
 session() {
   local id="$1" name="$2" at="$3"; shift 3
-  mkdir -p "$WORK/$name"
-  python3 "$FX/mksession.py" "$P" "$id" "$WORK/$name" "2026-10-15 $at" "$@"
+  python3 "$FX/mksession.py" "$P" "$id" "$WORK/$name" "2026-10-15 $at" "$@"   # makes the folder too
 }
 find_sessions() { bash "$S/find-sessions.sh" "$@"; }
 candidates() { find_sessions "$STOP" "$P" > "$BATS_TEST_TMPDIR/cand.tsv"; }

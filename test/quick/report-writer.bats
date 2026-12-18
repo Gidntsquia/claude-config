@@ -1,4 +1,13 @@
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() {
+  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # asked before the shared Python stands in
+  export PY
+  pyhost_start
+}
+teardown_file() { pyhost_stop; }
 
 setup() {
   temp_home
@@ -8,10 +17,8 @@ setup() {
   export REPORT_LEDGER="$BATS_TEST_TMPDIR/ledger.jsonl"
   unset REPORT_WRITER_HOME CLAUDE_CONFIG_DIR FAKE_FIND_ERR FAKE_CARDS_ERR
   WORK="$BATS_TEST_TMPDIR/study"
-  mkdir -p "$WORK"
-  cp -R "$FIX/tiny/." "$WORK/"
+  cp -R "$FIX/tiny" "$WORK"
   OUT="$WORK/report"
-  PY="$(python3 -I -c 'import sys; print(sys.executable)')"
 }
 
 need_script_node() {
