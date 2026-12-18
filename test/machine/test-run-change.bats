@@ -148,8 +148,9 @@ ran() { printf '%s\n' "$output" | sed -n 's/^-- \(test\/[a-z]*\/[a-z.]*\) .*/\1/
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: case slow.bats [1-9]\.[0-9] s$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^slow: test/quick/slow.bats [0-9]+ s$')" 1
   assert_equal "$(printf '%s\n' "$output" | grep -c '^FAILED')" 0
-  # the file's seconds are whole ones under bash 3.2 (macOS), so 1.3 s of test reads as 1.0 to 3.0
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^time: [0-9]+\.[0-9] s; slowest: test/quick/slow.bats [1-9]\.[0-9], ')" 1
+  # bash 3.2 (macOS) times a file in whole seconds: slow.bats may read 1.0 to 3.0 and tie with the other file,
+  # so the line is held to naming it among the slowest, not to its place or its tenths
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^time: [0-9]+\.[0-9] s; slowest: (test/quick/[a-z.]+ [0-9]+\.[0-9], )?test/quick/slow\.bats [0-9]+\.[0-9](, |$)')" 1
   assert_equal "$(last_line)" "PASS 2 tests"
   echo "case: CI=true"
   suite TEST_MAX_RUN_S=0 TEST_MAX_TEST_S=1 TEST_MAX_FILE_S=0 CI=true
