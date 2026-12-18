@@ -24,7 +24,8 @@
 # ending between text lines, table rows and pictures); prints "png <path> WxH" per part. <out-base>.cuts.json holds the
 # page's height and the places a picture of it may end (css px, measured in the page by phone-cuts.js).
 # WSL/Linux: Playwright Chromium (390 css px, 2x) via phone-shot.mjs; if node/playwright is missing it says so and falls back to
-# headless Firefox (--screenshot, window 390x844, 1x, first screen only).
+# headless Firefox (--screenshot, window 390x844, 1x, first screen only; a scratch profile of its own, ended after
+# PHONE_FF_WAIT seconds, 60; PHONE_FALLBACK_FIREFOX=<program> names the Firefox).
 # macOS: the installed Firefox only, headless, over WebDriver BiDi (phone-bidi.py: 390 css px, 2x, the whole page, the same
 # parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
 set -e
@@ -70,12 +71,34 @@ shoot() {
   command -v node >/dev/null 2>&1 || { for n in "$HOME"/.nvm/versions/node/*/bin; do PATH="$n:$PATH"; done; }
   if command -v node >/dev/null 2>&1 && node "$here/phone-shot.mjs" "$base" "$url"; then return 0; fi
   echo "phone-shot.sh: playwright screenshot failed; falling back to headless Firefox (1x, no split)" >&2
-  FF=/mnt/c/Program\ Files/Mozilla\ Firefox/firefox.exe
-  [ -x "$FF" ] || FF="$(command -v firefox || true)"
+  FF="${PHONE_FALLBACK_FIREFOX:-}"
+  if [ -z "$FF" ]; then
+    FF=/mnt/c/Program\ Files/Mozilla\ Firefox/firefox.exe
+    [ -x "$FF" ] || FF="$(command -v firefox || true)"
+  fi
   [ -n "$FF" ] || { echo "phone-shot.sh: no firefox for the fallback"; return 1; }
   out="$base.png"
+  # Its own profile and no hand-over to a Firefox that is open: two fallbacks at once on the default profile left one
+  # waiting for ever (a CI run, 900 s). It is also ended after PHONE_FF_WAIT seconds (60).
+  # A Windows Firefox gets its profile in the Windows temp folder: files it writes into a WSL folder can belong to
+  # another user there, and then the scratch folder cannot be removed (seen in CI: `rm: ... Permission denied`).
+  local prof="$tmp/ffprofile" wtemp="" limit=()
+  if [ "${FF#/mnt/}" != "$FF" ]; then
+    local cmd; cmd="$(command -v cmd.exe || echo /mnt/c/Windows/System32/cmd.exe)"
+    wtemp="$(cd /mnt/c 2>/dev/null && "$cmd" /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')" || wtemp=""
+    [ -z "$wtemp" ] || wtemp="$(wslpath "$wtemp" 2>/dev/null)" || wtemp=""
+    if [ -n "$wtemp" ] && [ -d "$wtemp" ] && ffwin="$(mktemp -d "$wtemp/phone-ff-XXXXXX" 2>/dev/null)"; then
+      trap 'rm -rf "$tmp" "$ffwin" 2>/dev/null || true' EXIT
+      prof="$(wslpath -w "$ffwin")"
+    else
+      mkdir -p "$prof"; prof="$(wslpath -w "$prof")"
+    fi
+  else
+    mkdir -p "$prof"
+  fi
+  ! command -v timeout >/dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
   if [ "${url#file://}" != "$url" ] && [ "${FF#/mnt/c}" != "$FF" ]; then url="file:///$(wslpath -w "${url#file://}" | sed 's#\\#/#g')"; fi
-  "$FF" --headless --screenshot "$( [ "${FF#/mnt/c}" != "$FF" ] && wslpath -w "$out" || echo "$out" )" --window-size=390,"${PHONE_FF_HEIGHT:-844}" "$url" >/dev/null 2>&1 || true
+  "${limit[@]}" "$FF" --headless --no-remote --profile "$prof" --screenshot "$( [ "${FF#/mnt/c}" != "$FF" ] && wslpath -w "$out" || echo "$out" )" --window-size=390,"${PHONE_FF_HEIGHT:-844}" "$url" >/dev/null 2>&1 || true
   [ -s "$out" ] || { echo "phone-shot.sh: firefox fallback produced no file"; return 1; }
   python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print("png", sys.argv[1], "%dx%d" % struct.unpack(">II", b[16:24]))' "$out"
 }

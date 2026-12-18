@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Phone picture of a page on macOS, drawn by the installed Firefox and no other browser, python3 stdlib only.
   phone-bidi.py <out-base> <url>
+  phone-bidi.py --stop <folder>          (ends the Firefox that PHONE_KEEP=<folder> kept)
 Starts Firefox headless as its own instance on a scratch profile and a free port (no window; the user's Firefox and
 profile are not touched), drives it over WebDriver BiDi: viewport 390x844 css px, devicePixelRatio 2, the whole document.
 A page up to one phone screen (844 css px) is <out-base>.png, as tall as its content; a taller one is cut into
@@ -159,7 +160,7 @@ def main():
         lock = keep_lock(sys.argv[2]); kept_drop(sys.argv[2], kept_read(sys.argv[2])); lock.close()
         return 0
     if len(sys.argv) != 3:
-        sys.stderr.write('usage: phone-bidi.py <out-base> <url>\n'); return 2
+        sys.stderr.write('usage: phone-bidi.py <out-base> <url> | phone-bidi.py --stop <folder>\n'); return 2
     base, url = sys.argv[1], sys.argv[2]
     app = os.environ.get('PHONE_FIREFOX_APP') or '/Applications/Firefox.app'
     ff = os.path.join(app, 'Contents', 'MacOS', 'firefox')

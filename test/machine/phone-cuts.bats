@@ -13,7 +13,9 @@ setup() {
   SHOT="$REPO/local-tools/common/phone-shot.sh"
   EDGE="$REPO/test/fixtures/phone/edge-rows.py"
   echo '<!doctype html><p>probe</p>' > "$W/probe.html"
-  "$SHOT" "$W/probe" html "$W/probe.html" 2>/dev/null | grep -q " 780x" || skip "phone-shot.sh has no 2x browser on this machine"
+  # asked once a file: without a 2x browser each ask is a Firefox start on a new profile (10 s a test in CI's WSL)
+  [ ! -e "$BATS_FILE_TMPDIR/no-2x" ] || skip "phone-shot.sh has no 2x browser on this machine"
+  "$SHOT" "$W/probe" html "$W/probe.html" 2>/dev/null | grep -q " 780x" || { : > "$BATS_FILE_TMPDIR/no-2x"; skip "phone-shot.sh has no 2x browser on this machine"; }
 }
 
 # solid <file> <height px>: a dark picture 780 px wide

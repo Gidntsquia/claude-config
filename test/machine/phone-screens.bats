@@ -15,7 +15,9 @@ setup() {
   # the real tool finds its browser (node and Playwright, or Firefox) under the real home; it writes only under $W
   export HOME="$REAL_HOME" TMPDIR="$W"
   echo '<!doctype html><p>probe</p>' > "$W/probe.html"
-  "$REPO/local-tools/common/phone-shot.sh" "$W/probe" html "$W/probe.html" 2>/dev/null | grep -q " 780x[0-9]*$" || skip "phone-shot.sh has no 2x browser on this machine"
+  # asked once a file: without a 2x browser each ask is a Firefox start on a new profile (10 s a test in CI's WSL)
+  [ ! -e "$BATS_FILE_TMPDIR/no-2x" ] || skip "phone-shot.sh has no 2x browser on this machine"
+  "$REPO/local-tools/common/phone-shot.sh" "$W/probe" html "$W/probe.html" 2>/dev/null | grep -q " 780x[0-9]*$" || { : > "$BATS_FILE_TMPDIR/no-2x"; skip "phone-shot.sh has no 2x browser on this machine"; }
 }
 
 # the colour of a picture's pixel at (x, y), as #rrggbb (PNG, 8-bit RGB or RGBA, read with the standard library)
