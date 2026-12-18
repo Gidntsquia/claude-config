@@ -517,6 +517,9 @@ changed `test/machine/*.bats` alone before a push; the features on a `left out` 
 | `... restore-sessions.bats` (25 tests) | 4.8 s | 2.2 to 2.5 s |
 | `test/machine/autopilot-report.bats` alone | 93 s | 66 s |
 | `test/machine/autopilot-run.bats` alone | 64 s | 55 s |
+| CI macOS job (`macos-15`), pull request | 13.6 min | 9.6 min |
+| CI macOS machine step | 706 s | 474 s |
+| Firefox starts in the four picture files on the CI Mac | 57, 349 s | 5, 24 s |
 
 The three quick files start one long-lived Python each (`pyhost`), which takes a call in about 3 ms where a
 `python3` start takes 13 to 30. Two of them stay over 1 s: what is left is the scripts' own bash and the starts of
@@ -524,3 +527,5 @@ The three quick files start one long-lived Python each (`pyhost`), which takes a
 The run-agent tests cut the runner's two waits for a started `claude` (`RUN_AGENT_POLL_S` 1 s to 0.1,
 `RUN_AGENT_CONFIRM_S` 2 s to 0.2). In CI a pull request's machine tier runs as `machine: touched` and then
 `machine: rest`, after the quick step has passed, and five autopilot files run on Linux only.
+On macOS each picture test file keeps one headless Firefox (`PHONE_KEEP`): a start took about 6 s on the CI Mac
+and the starts were over half of each file's time.

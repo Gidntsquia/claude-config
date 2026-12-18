@@ -85,3 +85,10 @@ gone() { wait_until 3 dead "$1"; }
   gone "$(sed -n 's/^start //p' "$BIDI_FF_LOG" | tail -n 1)"
   [ -z "$(ls -d "$W"/tmp/phone-ff-* "$W"/keep/phone-ff-* 2>/dev/null)" ]
 }
+
+# bats test_tags=feature:phone-pictures
+@test "PHONE_KEEP: the tool run with no arguments names both of its forms, the picture and --stop" {
+  run python3 "$BIDI"
+  assert_equal "$status" 2
+  assert_output "usage: phone-bidi.py <out-base> <url> | phone-bidi.py --stop <folder>"
+}
