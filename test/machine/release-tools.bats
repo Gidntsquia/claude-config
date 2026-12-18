@@ -80,23 +80,23 @@ run_step() {
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: with no seed the largest test file starts first, so the longest one is not left running alone" {
+@test "test/run: with no seed a run of every file starts the largest test file first, so the longest one is not left running alone" {
   put a.bats "echo a >>\"\$ORDER\""
   put z.bats "echo z >>\"\$ORDER\""
   python3 -c 'import sys; open(sys.argv[1], "a").write("# padding\n" * 200)' "$R/test/quick/z.bats"
-  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
+  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 CI=true --
   assert_success
   assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "za"
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: the file that took longest in the last run starts first, whatever its size, and each run records the times" {
+@test "test/run: in a run of every file the one that took longest in the last run starts first, whatever its size, and each run records the times" {
   put a.bats "echo a >>\"\$ORDER\""
   put z.bats "echo z >>\"\$ORDER\""
   python3 -c 'import sys; open(sys.argv[1], "a").write("# padding\n" * 200)' "$R/test/quick/z.bats"
   mkdir -p "$R/test/results"
   printf '5000 test/quick/a.bats\n10 test/quick/z.bats\n70 test/quick/gone.bats\n' >"$R/test/results/file-ms.txt"
-  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 --
+  suite ORDER="$BATS_TEST_TMPDIR/order" TEST_JOBS=1 CI=true --
   assert_success
   assert_equal "$(tr -d '\n' <"$BATS_TEST_TMPDIR/order")" "az"
   # this run's own times replace the old ones, and a file that is gone is dropped

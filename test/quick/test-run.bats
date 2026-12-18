@@ -31,7 +31,7 @@ usage_for() {
 }
 
 # bats test_tags=feature:test-runner
-@test "test/run: TEST_TIMING=1 prints the milliseconds of each step and each file; without it no time line" {
+@test "test/run: TEST_TIMING=1 prints the milliseconds of each step and each file; without it no such line" {
   put a.bats true
   put b.bats true
   suite TEST_TIMING=1 CI=true
@@ -43,7 +43,7 @@ usage_for() {
   done
   suite CI=true
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | grep -c "^time: " | cat)" 0
+  assert_equal "$(printf '%s\n' "$output" | grep -c -E "^time: [^ ]+ [0-9]+$" | cat)" 0
 }
 
 # bats test_tags=feature:test-runner
@@ -54,4 +54,44 @@ usage_for() {
   assert_success
   assert_equal "$(printf '%s\n' "$output" | grep -c -E '^time: slowest [0-9.]+ test/quick/[ab]\.bats: case$')" 2
   assert_equal "$(printf '%s\n' "$output" | grep -m1 '^time: slowest ' | sed -E 's/^time: slowest [0-9.]+ //')" "test/quick/b.bats: case"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: every run ends with its seconds and its slowest files above the result, and TEST_MAX_RUN_S fails nothing" {
+  put a.bats true
+  suite TEST_MAX_RUN_S=0
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | tail -n 2 | head -n 1 | sed -E 's/[0-9]+\.[0-9]/N/g')" "time: N s; slowest: test/quick/a.bats N"
+  assert_equal "$(last_line)" "PASS 1 tests"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run --test: only the tests whose name holds the words run, with no lint or feature list; no such name exits 2" {
+  printf '# core\n# bats file_%s=feature:x\n@%s "the first case" {\n  true\n}\n@%s "another one" {\n  false\n}\n' tags test test >"$R/test/quick/a.bats"
+  put b.bats false
+  suite --test "first case"
+  assert_success
+  assert_line "ok 1 the first case"
+  refute_output --partial "another one"
+  refute_output --partial "lint:"
+  refute_output --partial "b.bats"
+  assert_equal "$(last_line)" "PASS 1 tests"
+  suite --test "no such words"
+  assert_failure 2
+  assert_output --partial "test/run: no test's name holds: no such words"
+}
+
+# bats test_tags=feature:test-runner
+@test "test/run: a file marked linux only is left out on another system and counted in one line" {
+  put a.bats true
+  printf '# core\n# linux only: nothing here differs by system\n# bats file_%s=feature:x\n@%s "linux case" {\n  true\n}\n' tags test >"$R/test/quick/l.bats"
+  suite TEST_UNAME=Darwin
+  assert_success
+  assert_line "left to Linux: 1 files"
+  refute_output --partial "linux case"
+  assert_equal "$(last_line)" "PASS 1 tests"
+  suite TEST_UNAME=Linux
+  assert_success
+  refute_output --partial "left to Linux"
+  assert_equal "$(last_line)" "PASS 2 tests"
 }

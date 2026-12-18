@@ -66,3 +66,26 @@ waits() { printf "python3 -c 'import threading; threading.Event().wait(%s)'" "$1
   suite TEST_JOBS=3 --
   assert_line "== quick (2 files, 3 at a time)"
 }
+
+# bats test_tags=feature:test-runner
+@test "test/run: TEST_BUDGET=1 holds the quick files' seconds to test/budget.txt, and says so without a number" {
+  put a.bats true
+  echo "case: no budget file"
+  suite TEST_BUDGET=1 CI=true
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^budget: the quick files took [0-9]+ s; test/budget.txt holds no number$')" 1
+  echo "case: under the budget"
+  printf '# seconds\n100\n' >"$R/test/budget.txt"
+  suite TEST_BUDGET=1 CI=true
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^budget: the quick files took [0-9]+ s of 100 s \(test/budget.txt\)$')" 1
+  echo "case: over it"
+  echo 0 >"$R/test/budget.txt"
+  suite TEST_BUDGET=1 CI=true
+  assert_failure
+  assert_equal "$(printf '%s\n' "$output" | grep -cE '^FAILED time: the quick files took [0-9]+ s \(budget 0 s, test/budget.txt\)$')" 1
+  echo "case: without TEST_BUDGET"
+  suite CI=true
+  assert_success
+  refute_output --partial "budget"
+}

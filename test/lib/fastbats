@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fastbats [--filter-tags <tag>] <file.bats>: run one .bats file without bats and print what
+# fastbats [--filter-tags <tag>] [--filter-name <words>] <file.bats>: run one .bats file without bats and print what
 # `bats --tap --timing` prints (the plan, `ok <n> <name> in <ms>ms`, `not ok ...` with the failed line and the
 # test's output as `# ` lines, `# skip <why>`).
 #
@@ -19,17 +19,18 @@
 # BATS_TEST_TIMEOUT, parallel tests, the formatters. The file's top-level lines run once, not once per test.
 # bash 3.2 and later.
 
-__fb_filter=""
+__fb_filter=""; __fb_words=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --filter-tags) __fb_filter="$2"; shift 2 ;;
+    --filter-name) __fb_words="$2"; shift 2 ;;   # only the tests whose name holds these words
     --tap|--timing) shift ;;
     --) shift; break ;;
     -*) echo "fastbats: unknown option $1" >&2; exit 2 ;;
     *) break ;;
   esac
 done
-[ $# -eq 1 ] && [ -f "$1" ] || { echo "usage: fastbats [--filter-tags <tag>] <file.bats>" >&2; exit 2; }
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "usage: fastbats [--filter-tags <tag>] [--filter-name <words>] <file.bats>" >&2; exit 2; }
 __fb_shown="$1"
 case "$1" in /*) BATS_TEST_FILENAME="$1" ;; *) BATS_TEST_FILENAME="$PWD/$1" ;; esac
 BATS_TEST_DIRNAME="${BATS_TEST_FILENAME%/*}"
@@ -153,6 +154,9 @@ while IFS=$'\t' read -r __fb_n __fb_t __fb_name; do
   [ -n "$__fb_n" ] || continue
   if [ -n "$__fb_filter" ]; then
     case " $__fb_t " in *" $__fb_filter "*) ;; *) continue ;; esac
+  fi
+  if [ -n "$__fb_words" ]; then
+    case "$__fb_name" in *"$__fb_words"*) ;; *) continue ;; esac
   fi
   __fb_ns[${#__fb_ns[@]}]="$__fb_n"; __fb_names[${#__fb_names[@]}]="$__fb_name"; __fb_tags[${#__fb_tags[@]}]="$__fb_t"
 done <"$__fb_d/tests"
