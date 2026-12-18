@@ -49,7 +49,7 @@ Written by `bin/release/trust-report` from the tags and `test/results/`. Measure
 ## Run the tests
 ```
 test/run --test "<words>"    # While fixing: only the tests whose name holds the words, under a second
-test/run                     # Before a commit: the core files (`# core`) and the quick files of the features the change touched, one at a time, without bats (test/lib/fastbats; TEST_ENGINE=bats for bats); a file that passed with the same inputs is not started (`cached: <n> files`)
+test/run                     # Before a commit: the core files (`# core`) and the quick files of the features the change touched, one at a time, without bats (test/lib/fastbats; TEST_ENGINE=bats for bats); a file that passed with the same inputs is not started (`cached: <n> files`), and one with a `# heavy: <why>` line is CI's unless it changed itself
 test/run all --release       # Quick, machine (real tools) and docker. For a release only: without --release it prints "release-only: add --release", exit 2, as do machine, docker, bin/release/faults and bin/release/repeat
 test/run --only <feature>    # One feature's tests, quick and machine. The ids are the first column of test/features.txt
 ```
