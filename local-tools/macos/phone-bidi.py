@@ -127,7 +127,7 @@ def kill_group(pid):
             except OSError: pass
             try: os.killpg(pid, 0)
             except OSError: return
-            time.sleep(0.05)
+            time.sleep(0.02)
 
 
 def kept_read(keep):
@@ -208,9 +208,9 @@ def main():
                 try:
                     ws = WS(port, '/session', 60); break
                 except Fail as e:
-                    last = str(e); time.sleep(0.2)
+                    last = str(e); time.sleep(0.04)
                 except OSError as e:
-                    last = e.strerror or str(e); time.sleep(0.2)
+                    last = e.strerror or str(e); time.sleep(0.04)
             if ws is None: raise Fail('port %d did not answer in %g s (%s)' % (port, port_wait, last))
             b = Bidi(ws)
             b.cmd('session.new', capabilities={})

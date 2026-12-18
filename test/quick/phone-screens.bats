@@ -45,8 +45,12 @@ phone path
 - About the note list, you said "It lost my note".
 EOF
   EVAL_MD="$(<"$FW/EVAL.md")"; export EVAL_MD
-  # white pictures, one Python for all: <file> <width> <height>
-  python3 - "$W/shot.png" 780 600 "$W/some.png" 780 1500 "$W/tall.png" 780 4000 <<'PY'
+}
+teardown_file() { pyhost_stop; }
+
+# pngs <file> <width> <height>...: white pictures of those sizes, one Python for all
+pngs() {
+  python3 - "$@" <<'PY'
 import struct, sys, zlib
 ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
 for path, w, h in zip(sys.argv[1::3], map(int, sys.argv[2::3]), map(int, sys.argv[3::3])):
@@ -54,7 +58,6 @@ for path, w, h in zip(sys.argv[1::3], map(int, sys.argv[2::3]), map(int, sys.arg
     open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", raw) + ch(b"IEND", b""))
 PY
 }
-teardown_file() { pyhost_stop; }
 
 setup() {
   W="$BATS_TEST_TMPDIR"
@@ -159,7 +162,8 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.
 
 # bats test_tags=feature:phone-pictures,standin:phone-bidi
 @test "a card is a screen in the same look: banner with its place in the set, title, Answer, then the picture; a tall picture goes on in cards with the same banner" {
-  run card one "Eval 2026-12-17" "The settings page" "The page shows its heading." png "$FW/shot.png" 2/5
+  pngs "$W/shot.png" 780 600 "$W/some.png" 780 1500 "$W/tall.png" 780 4000
+  run card one "Eval 2026-12-17" "The settings page" "The page shows its heading." png "$W/shot.png" 2/5
   assert_success
   shows "$W/ph/one.html"
   [ "$(count '<section data-part')" -eq 1 ] || fail "not one card: $output"
@@ -171,10 +175,10 @@ card() { local n="$1"; shift; (cd "$W" && PATH="$FW/bin:$PATH" "$CAP/phone-shot.
   shows "$W/ph/none.html"
   assert_output --partial '<div class="bar">Eval 2026-12-17 - 1 of 1</div><h1>The chart</h1><p class="ans"><b>Answer:</b> The chart could not be drawn, because the page gave an error.</p></section>'
   # a picture a little taller than the room is drawn smaller, whole; a much taller one is cut into cards of one banner
-  run card some "Eval" "A page" "It is whole." png "$FW/some.png"
+  run card some "Eval" "A page" "It is whole." png "$W/some.png"
   assert_success
   [ "$(grep -o '<section data-part' "$W/ph/some.html" | wc -l)" -eq 1 ] || fail "a 750 px tall picture was cut"
-  run card tall "Eval" "A long page" "It goes on." png "$FW/tall.png" 3/4
+  run card tall "Eval" "A long page" "It goes on." png "$W/tall.png" 3/4
   assert_success
   shows "$W/ph/tall.html"
   local n; n=$(count '<section data-part')

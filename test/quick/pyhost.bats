@@ -46,6 +46,8 @@ both() {
   printf 'def f():\n    return 1 / 0\nf()\n' >boom.py
   both boom.py
   both missing.py
+  PYTHONIOENCODING=cp1252 both -c 'import sys; print("é", sys.stdout.encoding, sys.stdout.errors, sys.stderr.encoding)'
+  PYTHONIOENCODING=cp1252 both -c 'print("✓")'
 }
 
 @test "pyhost: a program on standard input, piped input and a here-document are read" {
@@ -79,6 +81,8 @@ PY
 
 @test "pyhost: what the server does not take is run by the real python3, with the same result" {
   run python3 -I -c 'import os; print(os.getppid())'
+  assert_output "$SERVER_PID"
+  run env PYTHONIOENCODING=cp1252 python3 -c 'import os; print(os.getppid())'
   assert_output "$SERVER_PID"
   run python3 -I -m json.tool <<<'{"a": 1}'
   assert_success

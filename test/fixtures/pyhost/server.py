@@ -22,7 +22,7 @@ import atexit, errno, gc, hashlib, io, marshal, os, pickle, re, select, signal, 
 
 FLAGS = {"-I", "-B", "-u"}
 # variables that change how an interpreter starts: a call that sets one goes to the real python3
-START_VARS = ("PYTHONHOME", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONHASHSEED", "PYTHONWARNINGS", "PYTHONSTARTUP",
+START_VARS = ("PYTHONHOME", "PYTHONUTF8", "PYTHONHASHSEED", "PYTHONWARNINGS", "PYTHONSTARTUP",
               "PYTHONINSPECT", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONVERBOSE", "PYTHONUNBUFFERED",
               "PYTHONDEVMODE", "PYTHONSAFEPATH", "PYTHONNOUSERSITE", "PYTHONUSERBASE", "PYTHONTRACEMALLOC",
               "PYTHONFAULTHANDLER", "PYTHONCOERCECLOCALE", "PYTHONBREAKPOINT", "PYTHONPLATLIBDIR")
@@ -161,8 +161,8 @@ def known_patterns():
         return []
 
 
-def streams(unbuffered, strict):
-    enc = sys.__stdout__.encoding
+def streams(unbuffered, strict, enc=None):
+    enc = enc or sys.__stdout__.encoding
     err = "strict" if strict else sys.__stdout__.errors
     sys.stdin = sys.__stdin__ = io.TextIOWrapper(io.BufferedReader(io.FileIO(0, "r", closefd=False)),
                                                  encoding=enc, errors="strict" if strict else sys.__stdin__.errors)
@@ -239,6 +239,9 @@ def work(folder, pid, plan, code, base_env, base_path):
     env = proc_env(pid)
     if not isolated and any(v in env for v in START_VARS):
         return "a variable that changes how python3 starts"
+    encoding = env.get("PYTHONIOENCODING") if not isolated else None
+    if encoding and not re.fullmatch(r"cp1252|utf-8|ascii", encoding):
+        return "an encoding this does not name as python3 does"
     relocate = any(env.get(v) != base_env.get(v) for v in LOCALE_VARS)
     if relocate and not sys.flags.utf8_mode:
         return "another locale"                       # only a server started in the C locale can stand in for it
@@ -286,7 +289,7 @@ def work(folder, pid, plan, code, base_env, base_path):
             if not utf8:
                 return "a locale that is not UTF-8"
             strict = True
-    streams(unbuffered, strict)
+    streams(unbuffered, strict or bool(encoding), encoding)
     sys.path[:] = base_path
     sys.dont_write_bytecode = no_bytecode or (not isolated and bool(env.get("PYTHONDONTWRITEBYTECODE")))
     if not isolated:

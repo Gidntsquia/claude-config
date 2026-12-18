@@ -7,7 +7,8 @@ FONT="Test Nerd Font"
 setup() { wsl_setup; }
 wsl_setup() {
   # every folder a test needs, in one mkdir (3 ms a start)
-  mkdir -p "$BATS_TEST_TMPDIR/home/.claude/local-tools" "$BATS_TEST_TMPDIR/mnt/c/Program Files/Mozilla Firefox"
+  local h="$BATS_TEST_TMPDIR/home"
+  mkdir -p "$h/.claude/local-tools" "$BATS_TEST_TMPDIR/mnt/c/Program Files/Mozilla Firefox"
   temp_home
   unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_GUARD_CMD GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
   unset WSLENV WIN_HOME WIN_HOME_W WIN_LOCALAPPDATA WIN_PROGRAMFILES TMUX TMUX_PANE EVSHOW_TERMHWND CLAUDE_CODE_SESSION_ID
