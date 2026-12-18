@@ -17,7 +17,7 @@ setup() {
 
 teardown() {
   [ -n "${W:-}" ] || return 0
-  python3 "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
+  [ ! -e "$W/keep/firefox.json" ] || python3 "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
   local p; for p in $(sed -n 's/^start //p' "$BIDI_FF_LOG" 2>/dev/null); do kill -9 "$p" 2>/dev/null || true; done
 }
 

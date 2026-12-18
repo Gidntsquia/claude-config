@@ -709,7 +709,7 @@ CACHED_RELS=""
 run_bats() {
   local t="$1" f i n next=0 running=0 timed_out rc not_here left=0 linux_only="" nl='
 ' TAB="$(printf '\t')"
-  local files=() slot_file=() slot_start=() slot_ms=() filter=() use_cache=0 cached=0 hit before_failed before_total before_skips
+  local files=() slot_file=() slot_no=() slot_start=() slot_ms=() filter=() use_cache=0 cached=0 hit before_failed before_total before_skips
   is_linux || linux_only="$(grep -l '^# linux only: ' "$HERE/$t"/*.bats 2>/dev/null)"
   for f in "$HERE/$t"/*.bats; do
     [ -f "$f" ] || continue
@@ -798,17 +798,17 @@ run_bats() {
           ( skipped_file "${files[$next]}" "$not_here" >"$WORK/$i.log" 2>&1 ) &
         elif [ "$t" = quick ] && [ "$ENGINE" = fast ]; then
           ( cd "$REPO" && bash "$HERE/lib/fastbats" ${filter[@]+"${filter[@]}"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 9>&-
-            rc=$?; [ "$told" = 0 ] || echo "$i" >&9; exit "$rc" ) &
+            rc=$?; [ "$told" = 0 ] || echo "$next" >&9; exit "$rc" ) &
         else
           ( cd "$REPO" && exec "$BATS" --tap --timing ${filter[@]+"${filter[@]}"} "${files[$next]}" </dev/null >"$WORK/$i.log" 2>&1 ) &
         fi
         pids[$i]=$!
         set +m
-        slot_file[$i]="${files[$next]}"; slot_start[$i]=$SECONDS; now_ms; slot_ms[$i]=$NOW_MS
+        slot_file[$i]="${files[$next]}"; slot_no[$i]=$next; slot_start[$i]=$SECONDS; now_ms; slot_ms[$i]=$NOW_MS
         next=$((next + 1)); running=$((running + 1)); polls=0
       elif [ -n "${pids[$i]:-}" ]; then
         timed_out=0
-        if [ "$ended" != "$i" ] && kill -0 "${pids[$i]}" 2>/dev/null; then
+        if [ "$ended" != "${slot_no[$i]}" ] && kill -0 "${pids[$i]}" 2>/dev/null; then
           [ $((SECONDS - slot_start[i])) -ge "$FILE_TIMEOUT" ] || { i=$((i + 1)); continue; }
           timed_out=1
           kill -9 -- "-${pids[$i]}" 2>/dev/null
