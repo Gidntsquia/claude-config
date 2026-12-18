@@ -193,3 +193,19 @@ run_step() {
   assert_failure 2
   assert_equal "$(cat "$R/TESTING.md")" "mine"
 }
+
+# The WSL job's own copy of `tries` (its clone once found no github.com 8 ms after the start, run 50378375056).
+# bats test_tags=feature:release-tools
+@test "the wsl job's downloads are tried five times, and a download that never works still fails" {
+  local w="$REPO/.github/workflows/install.yml" t="$BATS_TEST_TMPDIR/tries"
+  awk '/<<.SH.$/ && /\/tries / { on = 1; next } on && /^ *SH$/ { exit } on { sub(/^          /, ""); print }' "$w" >"$t"
+  printf '#!/bin/bash\necho x >>"$1"\n[ "$(wc -l <"$1")" -ge "$2" ]\n' >"$BATS_TEST_TMPDIR/flaky"
+  chmod +x "$BATS_TEST_TMPDIR/flaky"
+  TRIES_WAIT=0 run bash "$t" "$BATS_TEST_TMPDIR/flaky" "$BATS_TEST_TMPDIR/third" 3
+  assert_success
+  assert_equal "$(grep -c x "$BATS_TEST_TMPDIR/third")" 3
+  TRIES_WAIT=0 run bash "$t" "$BATS_TEST_TMPDIR/flaky" "$BATS_TEST_TMPDIR/never" 99
+  assert_failure
+  assert_equal "$(grep -c x "$BATS_TEST_TMPDIR/never")" 5
+  assert_equal "$(grep -cE 'tries git (clone|fetch|submodule)' "$w")" 3
+}

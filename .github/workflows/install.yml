@@ -201,20 +201,32 @@ jobs:
             PATH="$h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0" \
             bash -euc "$1"
           SH
-          chmod +x /usr/local/bin/as-tester
+          cat > /usr/local/bin/tries <<'SH'
+          #!/bin/bash
+          # tries <command>...: up to five times, 15 s apart, until it succeeds; for downloads only, never for a test
+          for n in 1 2 3 4 5; do
+            "$@" && exit 0
+            echo "tries: $1 failed ($n of 5)" >&2
+            [ "$n" = 5 ] || sleep "${TRIES_WAIT:-15}"
+          done
+          exit 1
+          SH
+          chmod +x /usr/local/bin/as-tester /usr/local/bin/tries
           as-tester '[ "$(id -un)" = tester ] && [ -d "$HOME" ] && [ "$HOME" != /root ] && [ -w "$HOME" ]'
 
       - name: Clone the commit into the WSL home
         shell: wsl-bash {0}
         run: |
           # every tag and commit: the oldtag scenarios install from older ones
-          as-tester 'cd ~ && git clone --recurse-submodules "$REPO_URL" claude-config && cd claude-config &&
-            git fetch origin "$SHA" && git checkout --detach "$SHA" && git submodule update --init --recursive'
+          as-tester 'cd ~ && tries git clone "$REPO_URL" claude-config && cd claude-config &&
+            tries git fetch origin "$SHA" && git checkout --detach "$SHA" &&
+            tries git submodule update --init --recursive'
 
       - name: Install uv and Claude Code
         shell: wsl-bash {0}
         run: |
-          as-tester 'cd ~ && curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://claude.ai/install.sh | bash'
+          as-tester 'cd ~ && curl -LsSf --retry 5 --retry-connrefused https://astral.sh/uv/install.sh | sh &&
+            curl -fsSL --retry 5 --retry-connrefused https://claude.ai/install.sh | bash'
 
       - name: test/run quick
         shell: wsl-bash {0}
