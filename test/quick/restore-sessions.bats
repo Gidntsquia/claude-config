@@ -11,6 +11,13 @@ setup_file() {
   # asked once for the file: is `date` GNU's? (a start of `date` is 3 ms)
   if command date -d @0 +%s >/dev/null 2>&1; then RS_GNU_DATE=yes; else RS_GNU_DATE=no; fi
   export RS_GNU_DATE
+  # one mksession.py for the file too: a call is 1 ms of writing, where a start was 8. Started before the
+  # shared Python is on PATH: it outlives single calls, so it is a process of its own
+  export MKS="$BATS_FILE_TMPDIR/mks"
+  mkfifo "$MKS.req" "$MKS.ans"
+  TZ="EST5EDT,M3.2.0,M11.1.0" without_bats_fds python3 "$REPO/test/fixtures/restore-sessions/mksession.py" \
+    --serve "$MKS.req" "$MKS.ans" </dev/null >"$MKS.log" 2>&1 &
+  export MKS_PID=$!
   pyhost_start
   # the folders every test needs, made by one mkdir (a start is 3.5 ms) in the file's folder, one tree per test
   local i dirs=()
@@ -22,12 +29,6 @@ setup_file() {
       "$(TZ="EST5EDT,M3.2.0,M11.1.0" date -d "2026-10-15 04:56:11" +%s)" "$(command -v date)" >"$BATS_FILE_TMPDIR/memo/date"
     chmod +x "$BATS_FILE_TMPDIR/memo/date"
   fi
-  # one mksession.py for the file too: a call is 1 ms of writing, where a start was 8
-  export MKS="$BATS_FILE_TMPDIR/mks"
-  mkfifo "$MKS.req" "$MKS.ans"
-  TZ="EST5EDT,M3.2.0,M11.1.0" without_bats_fds python3 "$REPO/test/fixtures/restore-sessions/mksession.py" \
-    --serve "$MKS.req" "$MKS.ans" </dev/null >"$MKS.log" 2>&1 &
-  export MKS_PID=$!
 }
 teardown_file() {
   ! kill -0 "${MKS_PID:-none}" 2>/dev/null || printf 'stop\0' >"$MKS.req"

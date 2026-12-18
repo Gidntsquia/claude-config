@@ -35,6 +35,7 @@ PRELOAD = ("json", "re", "argparse", "subprocess", "datetime", "pathlib", "hashl
 PASS = 251          # the fork's exit status for "the real python3 takes this", with the file p.<pid> beside it
 CODES = {}          # (path, mtime, size) -> compiled program, kept across calls
 KEEP = [None]       # the folder that outlives this server (test/results/pyhost/<test file>): compiled programs, patterns
+STOP = []           # filled by SIGTERM (pyhost_stop)
 KNOWN = set()       # the keys of `re`'s cache that every fork starts with
 
 
@@ -368,6 +369,7 @@ def start(folder, pid, base_env, base_path, close):
         return child
     signal.set_wakeup_fd(-1)
     signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
     for fd in close:
         os.close(fd)
     why = "arguments this does not take"
@@ -402,6 +404,19 @@ def answer(folder, pid, text):
     return True
 
 
+def release(folder, running, waiting):
+    """The test file is over: end the programs still running and the stand-ins still waiting. A stand-in waits on its
+    fifo for an answer that no one would write, for ever, and bats waits for the stand-in (a CI run: killed at 900 s)."""
+    for child in running:
+        os.kill(child, signal.SIGKILL)                # a child not yet waited for: the pid is still its own
+    for pid in list(running.values()) + [w[0] for w in waiting]:
+        try:
+            if any(a.startswith(folder) for a in proc_args(pid)[:2]):
+                os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
 def main():
     folder = sys.argv[1]
     todo = list(PRELOAD)                              # read once here, there in every fork: one at a time below,
@@ -416,6 +431,7 @@ def main():
     os.set_blocking(wake_w, False)
     signal.set_wakeup_fd(wake_w)
     signal.signal(signal.SIGCHLD, lambda *_: None)
+    signal.signal(signal.SIGTERM, lambda *_: STOP.append(1))
     fifo = os.path.join(folder, "req")
     req = os.open(fifo, os.O_RDWR)
     with open(os.path.join(folder, "ready"), "w") as f:
@@ -426,6 +442,8 @@ def main():
             ready, _, _ = select.select([req, wake_r], [], [], 0 if todo else 0.001 if waiting else 0.2)
         except InterruptedError:
             ready = []
+        if STOP:
+            return release(folder, running, waiting)
         if todo and not ready:
             try:
                 one = todo.pop(0)
@@ -437,7 +455,7 @@ def main():
                 gc.collect()
                 gc.freeze()                           # what is loaded now is never walked, so never copied, in a fork
         if not ready and not waiting and not os.path.exists(fifo):
-            return                                    # the test file is over (pyhost_stop, or its folder removed)
+            return release(folder, running, waiting)  # the test file is over (pyhost_stop, or its folder removed)
         if wake_r in ready:
             try:
                 os.read(wake_r, 4096)
@@ -448,7 +466,7 @@ def main():
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
                 if line == b"stop":
-                    return
+                    return release(folder, running, waiting)
                 try:
                     pid = int(line)
                     os.mkfifo(os.path.join(folder, "r.%d" % pid), 0o600)
