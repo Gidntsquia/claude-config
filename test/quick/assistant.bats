@@ -4,6 +4,11 @@
 # The cases that read real tmux panes are in test/machine/assistant.bats.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 setup() {
   temp_home

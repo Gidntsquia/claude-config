@@ -6,9 +6,10 @@
 load ../helpers/common
 load ../helpers/install-bats
 
-setup_file() { install_setup_file nokeychain; }
+# the scenario's checks are read on macOS only, so it runs there only
+setup_file() { case "$OSTYPE" in darwin*) install_setup_file nokeychain ;; esac; }
 teardown_file() { install_teardown_file; }
-mac_only() { [ "$(uname -s)" = Darwin ] || skip "keychains are a macOS case"; }
+mac_only() { [[ "$OSTYPE" = darwin* ]] || skip "keychains are a macOS case"; }
 
 # bats test_tags=feature:install
 @test "a throwaway home without a keychain: the run fails, names the home, and neither install.sh nor claude runs in it" {

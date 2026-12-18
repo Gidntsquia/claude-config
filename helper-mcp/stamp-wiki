@@ -5,8 +5,9 @@ set -euo pipefail
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WF="$R/wiki/Workflow.md"
 [ -f "$WF" ] || { echo "missing $WF"; exit 1; }
-h() { sha256sum "$1" | cut -c1-12; }
-stamp="<!-- Last synced: $(date +%F) | planner=$(h "$R/agents/planner.md"), worker=$(h "$R/agents/worker.md"), evaluator=$(h "$R/agents/evaluator.md"), USAGE=$(h "$R/agents/USAGE.txt") -->"
+# one sha256sum for the four files: a line each, the hash first
+{ read -r p _; read -r w _; read -r e _; read -r u _; } < <(sha256sum "$R/agents/planner.md" "$R/agents/worker.md" "$R/agents/evaluator.md" "$R/agents/USAGE.txt")
+stamp="<!-- Last synced: $(date +%F) | planner=${p:0:12}, worker=${w:0:12}, evaluator=${e:0:12}, USAGE=${u:0:12} -->"
 if grep -q '^<!-- Last synced:' "$WF"; then
   tmp="$(mktemp)"; awk -v s="$stamp" '/^<!-- Last synced:/ && !done {print s; done=1; next} {print}' "$WF" > "$tmp" && mv "$tmp" "$WF"
 else

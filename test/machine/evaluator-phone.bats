@@ -51,7 +51,7 @@ three_screens() {
   printf '<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0}div{height:2300px;background:linear-gradient(#fff,#36c)}</style><div>three screens</div>' > "$PH/three.html"
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a page of three screens becomes three phone-width pictures and nothing else" {
   three_screens
   shoot 01-three html "$PH/three.html"
@@ -66,7 +66,7 @@ png $PH/01-three-p3.png 780x1224"
   assert_output ""
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "pictures stay 780 wide where the Mac always shows scroll bars" {
   three_screens
   export PHONE_OVERLAY_SCROLLBARS=0
@@ -75,7 +75,7 @@ png $PH/01-three-p3.png 780x1224"
   has "$out" "png $PH/01b-bars-p3.png 780x1224"
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a short page becomes one picture no taller than a screen; a one-line page's picture ends near the text" {
   local c name max
   printf '<!doctype html><meta name="viewport" content="width=device-width"><p id="o"></p><script>document.getElementById("o").textContent=innerWidth+" "+devicePixelRatio+" "+matchMedia("(max-width:400px)").matches</script>' > "$PH/02-short.html"
@@ -90,7 +90,7 @@ png $PH/01-three-p3.png 780x1224"
   done
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a Markdown file, a long text file, a range of its lines and a web address each become phone-width pictures" {
   printf '# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- item\n' > "$PH/doc.md"
   seq 1 400 > "$PH/long.txt"
@@ -110,7 +110,7 @@ tall() { size "$1" | cut -dx -f2; }
 
 # The quick tier's range and colour cases swap phone-bidi.py for a copy of the page it is handed (standin:phone-bidi):
 # here the real one takes that page.
-# bats test_tags=feature:phone-pictures,standin:phone-bidi
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool,standin:phone-bidi
 @test "the real picture taker draws only the lines of the range it was handed" {
   seq 101 140 > "$PH/long.txt"
   shoot 05b-all text "$PH/long.txt"
@@ -120,7 +120,7 @@ tall() { size "$1" | cut -dx -f2; }
 
 green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | grep -qx 'green'; }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "a terminal session becomes a phone-width picture" {
   command -v tmux >/dev/null 2>&1 || skip "tmux is not installed"
   unset TMUX TMUX_PANE
@@ -132,7 +132,7 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
   has "$out" "png $PH/06-tmux.png 780x"
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "text a terminal prints in green stays green in its picture" {
   command -v tmux >/dev/null 2>&1 || skip "tmux is not installed"
   unset TMUX TMUX_PANE
@@ -150,7 +150,7 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
   assert_output --partial '<span style="color:#3a3">green</span>'
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "an address that does not answer gives no picture and says why" {
   evo "$LT/common/phone-shot.sh" "$PH/08-bad" url "http://127.0.0.1:1/nothing"
   assert_equal "$rc" 1
@@ -163,7 +163,7 @@ green_printed() { TMUX_TMPDIR="$TMUX_DIR" tmux capture-pane -p -t evt-phone | gr
   wait_until 10 none_running
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-pictures,feature:phone-mac-tool
 @test "PHONE_STARTS_LOG gets one line per picture: the milliseconds Firefox took to start, and this test file's name" {
   three_screens
   unset PHONE_KEEP   # its own Firefox: the start is what is logged, and shoot sees that Firefox gone afterwards

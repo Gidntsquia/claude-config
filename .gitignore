@@ -31,3 +31,4 @@ mods/*/tsconfig.json
 /test/results/test-times.txt
 /test/results/file-ms.txt
 /test/results/cache.txt
+/test/results/pyhost/

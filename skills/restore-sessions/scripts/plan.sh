@@ -37,18 +37,25 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$cand" ] && [ -f "$cand" ] || { echo "plan.sh: --candidates FILE is required" >&2; exit 2; }
 [ -n "$out" ] || { echo "plan.sh: --out DIR is required" >&2; exit 2; }
-mkdir -p "$out"
-epoch() { [ -n "$1" ] && date -d "$1" +%s 2>/dev/null || echo 0; }
+[ -d "$out" ] || mkdir -p "$out"
+# epoch <variable> <time>: sets it to the time in seconds, 0 for no time or one `date` cannot read
+epoch() { local e=0; [ -z "$2" ] || e=$(date -d "$2" +%s 2>/dev/null) || e=0; printf -v "$1" %s "$e"; }
+epoch boot_s "$boot"; epoch prev_s "$prev"; epoch stop_s "$stop"
 
 # Live state. A tmux server that is not running is not an error: every target session is then new.
 panes="$out/panes.tsv"; : > "$panes"
-if tm list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command} #{pane_pid}' > "$out/before.txt" 2>/dev/null; then
-  tm -u list-panes -a -F "#{session_name}	#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}" |
+if list=$(tm -u list-panes -a -F "#{session_name}	#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}" 2>/dev/null); then
   while IFS=$'\t' read -r s w p id cmd pid; do
-    kids=$(ps -o args= --ppid "$pid" 2>/dev/null | tr '\n' '\037' || true)
-    self=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+    [ -n "$s" ] || continue
+    printf '%s:%s.%s %s %s\n' "$s" "$w" "$p" "$cmd" "$pid" >&3
+    kids=$(ps -o args= --ppid "$pid" 2>/dev/null || true); kids="${kids//$'\n'/$'\037'}"
+    self=""   # in bash itself: two `tr` a pane were a third of the time of a plan over many panes
+    if [ -r "/proc/$pid/cmdline" ]; then
+      while IFS= read -r -d '' arg; do self="$self$arg "; done < "/proc/$pid/cmdline" 2>/dev/null || true
+      self="${self//$'\n'/ }"
+    fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$w" "$p" "$id" "$cmd" "$pid" "$self" "$kids"
-  done > "$panes"
+  done <<<"$list" > "$panes" 3> "$out/before.txt"
 else
   echo "(no tmux server running)" > "$out/before.txt"
 fi
@@ -56,13 +63,13 @@ base=$(tm show -gv base-index 2>/dev/null || echo 1)
 pgrep -af 'claude' > "$out/procs.txt" 2>/dev/null || true
 
 printf '%s\n' "${fixes[@]+"${fixes[@]}"}" > "$out/fixes.txt"
-python3 -I - "$cand" "$out" "$panes" "$out/procs.txt" "$out/fixes.txt" "$(epoch "$boot")" "$(epoch "$prev")" \
-  "$(epoch "$stop")" "$projects" "${base:-1}" "${RS_SEED:-}" \
-  "$([ -n "$stop" ] && date -d "@$(epoch "$stop")" '+%a %Y-%m-%d %H:%M:%S %Z' 2>/dev/null)" <<'PY'
+python3 -I - "$cand" "$out" "$panes" "$out/procs.txt" "$out/fixes.txt" "$boot_s" "$prev_s" \
+  "$stop_s" "$projects" "${base:-1}" "${RS_SEED:-}" <<'PY'
 import os, random, re, subprocess, sys, time
 cand, out, panes_f, procs_f, fixes_f = sys.argv[1:6]
 boot, prev, stop = (int(x) for x in sys.argv[6:9])
-projects, base, seed, stop_s = sys.argv[9], int(sys.argv[10]), sys.argv[11], sys.argv[12]
+projects, base, seed = sys.argv[9], int(sys.argv[10]), sys.argv[11]
+stop_s = time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime(stop)) if stop else ""
 rng = random.Random(seed) if seed else random.Random()
 SHELLS = {"bash", "zsh", "sh", "fish", "dash"}
 PETS = ["squid", "dog", "cat"]
@@ -116,7 +123,16 @@ for r in list(live):
         leave_out(r, "empty: no Claude reply in it")
     elif tmp:
         leave_out(r, "test/temporary folder (%s/ in its path)" % tmp)
+tops = {}                                            # git is asked once per folder
 def project(cwd):
+    if cwd not in tops: tops[cwd] = toplevel(cwd)
+    return tops[cwd]
+def toplevel(cwd):
+    d = os.path.realpath(cwd)                        # no .git in it or above it: no repo, so git is not started
+    while not os.path.lexists(os.path.join(d, ".git")):
+        up = os.path.dirname(d)
+        if up == d: return cwd
+        d = up
     try:
         top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):

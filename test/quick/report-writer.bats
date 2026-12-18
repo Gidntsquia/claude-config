@@ -3,9 +3,12 @@ load ../helpers/pyhost
 
 # one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
 setup_file() {
-  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # asked before the shared Python stands in
-  export PY
   pyhost_start
+  # every test's copy of the small study: its folders made here by one mkdir, its files written by `setup` in bash
+  # (a `cp` a test was 50 ms of this file)
+  local i dirs=()
+  for i in {1..40}; do dirs+=("$BATS_FILE_TMPDIR/$i/"{study/{data,report},agents/report-writer,agents/evals/report-writer,empty}); done
+  mkdir -p "${dirs[@]}"
 }
 teardown_file() { pyhost_stop; }
 
@@ -16,10 +19,14 @@ setup() {
   FIX="$REPO/test/fixtures/report-writer"
   export REPORT_LEDGER="$BATS_TEST_TMPDIR/ledger.jsonl"
   unset REPORT_WRITER_HOME CLAUDE_CONFIG_DIR FAKE_FIND_ERR FAKE_CARDS_ERR
-  WORK="$BATS_TEST_TMPDIR/study"
-  cp -R "$FIX/tiny" "$WORK"
+  WORK="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/study"
+  local f
+  for f in "$FIX"/tiny/*/*; do copy "$f" "$WORK/${f#"$FIX/tiny/"}"; done
   OUT="$WORK/report"
 }
+
+# copy <text file> <to>: in bash, as a `cp` is a start of 2 ms
+copy() { local s="" LC_ALL=C; IFS= read -r -d '' s <"$1" || true; printf '%s' "$s" >"$2"; }
 
 need_script_node() {
   case "${OSTYPE:-}" in msys*|cygwin*|win32*) skip "the stand-in node is a script with a shebang, which Windows Python cannot start" ;; esac
@@ -39,16 +46,35 @@ values() {
 # replace <file> <old> <new>: replace one exact text, failing when it is not there (in bash: a python start each,
 # 12 of them, was 70 ms of this file)
 replace() {
-  local s=""
+  local s="" before LC_ALL=C                # bytes, not characters: 46 ms less on a long page
   IFS= read -r -d '' s < "$1" || true      # the whole file, its last line end included
   case "$s" in *"$2"*) ;; *) echo "not in $1: $2"; return 1 ;; esac
-  printf '%s' "${s%%"$2"*}$3${s#*"$2"}" > "$1"
+  before="${s%%"$2"*}"                      # the rest by its place: `${s#*"$2"}` took 45 ms on a long page
+  printf '%s' "$before$3${s:${#before}+${#2}}" > "$1"
 }
 
 # check_case <report dir>: check.py over a copy of a stored report, with no study data
 check_case() {
   cp -R "$1" "$BATS_TEST_TMPDIR/case"
   run python3 -I "$CHECK" "$BATS_TEST_TMPDIR/case" --data "$BATS_TEST_TMPDIR/no-data" --mode phone --prose
+}
+
+# these two start no python3 of the file's (the second asks for the interpreter itself): first, while the shared Python loads
+
+# bats test_tags=feature:report-writer
+@test "the card renderer is JavaScript node can parse" {
+  run node --check "$RW/cards.mjs"
+  assert_success
+}
+
+# bats test_tags=feature:report-writer
+@test "preflight asks for Node.js when node is not on PATH" {
+  preflight_home
+  local PY
+  PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # the interpreter itself, which starts with an empty PATH
+  PATH="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/empty" run "$PY" -I "$RW/preflight.py"
+  assert_failure 1
+  assert_output "blocked: install Node.js so \`node\` is on PATH (the cards are drawn by cards.mjs)"
 }
 
 # bats test_tags=feature:report-writer
@@ -62,7 +88,7 @@ new_mean=10.5
 saved=2.0
 saved_share=0.16
 tokens=1234567.0"
-  run cat "$OUT/report.html"
+  shows "$OUT/report.html"
   assert_output --partial '<span class="n" data-key="old_s">12.5 s</span>'
   assert_output --partial '<span class="n" data-key="new_mean">10.50 s</span> <span class="src">(fast)</span>'
   assert_output --partial '<span class="n" data-key="saved_share">16.0%</span>'
@@ -70,7 +96,7 @@ tokens=1234567.0"
   assert_output --partial '<span class="id">gen 7</span>'
   assert_output --partial '<q class="ask">Why is the loop slow?</q>'
   assert_output --partial '<th class="num">seconds <span class="u">(s)</span></th>'
-  run cat "$OUT/checker/OFF.txt"
+  shows "$OUT/checker/OFF.txt"
   assert_output "checker: off (built with --no-checker)"
   assert_file_not_exist "$REPORT_LEDGER"
 }
@@ -101,7 +127,7 @@ tokens=1234567.0"
   replace "$OUT/numbers.json" '"fmt": 2, "derived": {"op": "diff"' '"fmt": 2, "signed": true, "derived": {"op": "diff"'
   run build --no-cards
   assert_success
-  run cat "$OUT/report.html"
+  shows "$OUT/report.html"
   assert_output --partial '<span class="n" data-key="saved">−2.00 s</span>'
 }
 
@@ -112,7 +138,7 @@ tokens=1234567.0"
   printf '[{"name": "slow", "seconds": 1}]\n' >"$WORK/side.json"
   for f in ../report/tally.json ../side.json; do
     echo "case: $f"
-    cp "$FIX/tiny/report/numbers.json" "$OUT/numbers.json"
+    copy "$FIX/tiny/report/numbers.json" "$OUT/numbers.json"
     replace "$OUT/numbers.json" '"file": "runs.json", "field": "[name=slow]' "\"file\": \"$f\", \"field\": \"[name=slow]"
     run build --no-cards
     assert_success
@@ -138,7 +164,7 @@ tokens=1234567.0"
 ::checker off" "::pair row label 'run7' holds a digit; name it in words"
   while [ "$i" -lt "${#old[@]}" ]; do
     echo "case: ${new[$i]}"
-    cp "$FIX/tiny/report/report.md" "$OUT/report.md"
+    copy "$FIX/tiny/report/report.md" "$OUT/report.md"
     replace "$OUT/report.md" "${old[$i]}" "${new[$i]}"
     run build --no-cards
     assert_failure
@@ -153,7 +179,7 @@ tokens=1234567.0"
   replace "$OUT/report.md" "::checker off" "::checker loops=2 raised=3 fixed=2 open=1 tokens=4567 seconds=89"
   run build --no-cards
   assert_success
-  run cat "$OUT/report.html"
+  shows "$OUT/report.html"
   assert_output --partial "checker: 2 loop"
   assert_output --partial "checker tokens 4,567, wall 89 s"
 }
@@ -164,7 +190,7 @@ tokens=1234567.0"
   printf '{"secs": {"label": "secs", "value": 3, "unit": "s", "fmt": 0}}\n' >"$OUT/needs-data.json"
   run build --md NEEDS-DATA.md --numbers needs-data.json --no-cards
   assert_success
-  run cat "$OUT/NEEDS-DATA.html"
+  shows "$OUT/NEEDS-DATA.html"
   assert_output --partial '<span class="n" data-key="secs">3 s</span>'
   assert_file_not_exist "$OUT/report.html"
   assert_file_not_exist "$OUT/checker/OFF.txt"
@@ -219,12 +245,6 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
   assert_failure
   assert_output --partial "cards.mjs failed: browser crashed"
   assert_file_not_exist "$REPORT_LEDGER"
-}
-
-# bats test_tags=feature:report-writer
-@test "the card renderer is JavaScript node can parse" {
-  run node --check "$RW/cards.mjs"
-  assert_success
 }
 
 # bats test_tags=feature:report-writer
@@ -333,11 +353,10 @@ print([w["section"] for w in json.load(open(sys.argv[2] + "/cards/measure.json")
 
 # preflight_home: a report-writer folder with the files preflight looks for
 preflight_home() {
-  export REPORT_WRITER_HOME="$BATS_TEST_TMPDIR/agents/report-writer"
-  mkdir -p "$REPORT_WRITER_HOME" "$BATS_TEST_TMPDIR/agents/evals/report-writer"
+  export REPORT_WRITER_HOME="$BATS_FILE_TMPDIR/$BATS_TEST_NUMBER/agents/report-writer"
   : >"$REPORT_WRITER_HOME/build.py"
   : >"$REPORT_WRITER_HOME/cards.mjs"
-  : >"$BATS_TEST_TMPDIR/agents/evals/report-writer/check.py"
+  : >"$REPORT_WRITER_HOME/../evals/report-writer/check.py"
 }
 
 # bats test_tags=feature:report-writer
@@ -351,22 +370,13 @@ preflight_home() {
 # bats test_tags=feature:report-writer
 @test "preflight names the missing files and how to restore them" {
   preflight_home
-  rm "$REPORT_WRITER_HOME/build.py" "$BATS_TEST_TMPDIR/agents/evals/report-writer/check.py"
+  rm "$REPORT_WRITER_HOME/build.py" "$REPORT_WRITER_HOME/../evals/report-writer/check.py"
   run python3 -I "$RW/preflight.py"
   assert_failure 1
   assert_output --partial "blocked: rerun claude-config's install.sh; missing "
   assert_output --partial "build.py, "
   assert_output --partial "check.py"
   refute_output --partial "cards.mjs"
-}
-
-# bats test_tags=feature:report-writer
-@test "preflight asks for Node.js when node is not on PATH" {
-  preflight_home
-  mkdir -p "$BATS_TEST_TMPDIR/empty"
-  PATH="$BATS_TEST_TMPDIR/empty" run "$PY" -I "$RW/preflight.py"
-  assert_failure 1
-  assert_output "blocked: install Node.js so \`node\` is on PATH (the cards are drawn by cards.mjs)"
 }
 
 # bats test_tags=feature:report-writer

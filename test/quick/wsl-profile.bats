@@ -1,24 +1,17 @@
 #!/usr/bin/env bats
-# The WSL tools, checked off Windows: stand-in cmd.exe, powershell.exe, wslpath and tmux on PATH, a stand-in grep that
-# decides what /proc/version says, and wt-profile.py on a copy of a fixture Windows Terminal settings file.
-# This file: the scripts parse; wt-profile.py.
+# wsl/wt-profile.py on a copy of a fixture Windows Terminal settings file.
 
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/wsl-tools
 
-# bats test_tags=feature:wsl-tools
-@test "every WSL shell script parses under /bin/bash" {
-  count=0
-  for f in "$REPO"/local-tools/wsl/*.sh; do
-    run /bin/bash -n "$f"
-    assert_success
-    assert_output ""
-    count=$((count + 1))
-  done
-  test "$count" -ge 9
-}
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
-# bats test_tags=feature:wsl-tools
+setup() { wsl_setup; cp "$FX/windows-terminal.json" "$WT"; }
+
+# bats test_tags=feature:wsl-profile
 @test "wt-profile sets tmux-quad and the font on this distro's WSL profile only" {
   run wt_profile "$WT" Ubuntu "wsl.exe -d Ubuntu -- tmux-quad" "$FONT"
   assert_success
@@ -33,7 +26,7 @@ load ../helpers/wsl-tools
   assert_output "('{powershell-guid}', False, [])"
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile --default makes the profile the default and says what the old one was" {
   run wt_profile "$WT" Ubuntu "tmux-quad-cmd" "$FONT" --default
   assert_success
@@ -43,7 +36,7 @@ load ../helpers/wsl-tools
   assert_output "{ubuntu-guid}"
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile run twice leaves the file untouched the second time" {
   run wt_profile "$WT" Ubuntu "tmux-quad-cmd" "$FONT" --default
   assert_success
@@ -55,7 +48,7 @@ load ../helpers/wsl-tools
   assert_success
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile --check answers yes or no and changes nothing" {
   run wt_profile --check "$WT" Ubuntu "tmux-quad-cmd"
   assert_failure 1
@@ -69,7 +62,7 @@ load ../helpers/wsl-tools
   assert_output "Windows Terminal Ubuntu profile runs tmux-quad"
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile says when the distro has no Windows Terminal profile" {
   run wt_profile "$WT" Fedora "tmux-quad-cmd" "$FONT"
   assert_failure 1
@@ -78,7 +71,7 @@ load ../helpers/wsl-tools
   assert_success
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile will not rewrite a settings file with comments and says what to add by hand" {
   printf '// my comment\n{"profiles": {"list": []}}\n' > "$WT"
   cp "$WT" "$BATS_TEST_TMPDIR/before.json"
@@ -90,7 +83,7 @@ load ../helpers/wsl-tools
   assert_success
 }
 
-# bats test_tags=feature:wsl-tools
+# bats test_tags=feature:wsl-profile
 @test "wt-profile reads a settings file that starts with a byte order mark" {
   { printf '\357\273\277'; cat "$FX/windows-terminal.json"; } > "$WT"
   run wt_profile "$WT" Ubuntu "tmux-quad-cmd" "$FONT"

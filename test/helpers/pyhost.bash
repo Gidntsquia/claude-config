@@ -37,7 +37,8 @@ SH
   chmod +x "$dir/bin/python3"
   # not waited for: the server takes 0.1 s to load its modules, and until its `ready` file is there the
   # stand-in starts the real python3
-  without_bats_fds "$real" -I "$REPO/test/fixtures/pyhost/server.py" "$dir" </dev/null >"$dir/log" 2>&1 &
+  without_bats_fds "$real" -I "$REPO/test/fixtures/pyhost/server.py" "$dir" \
+    "$REPO/test/results/pyhost/${BATS_TEST_FILENAME##*/}" </dev/null >"$dir/log" 2>&1 &
   PYHOST_DIR="$dir"
   PATH="$dir/bin:$PATH"
   export PYHOST_DIR PATH

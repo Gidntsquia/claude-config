@@ -4,7 +4,7 @@
 # the few machine tests that must prove they left it alone.
 temp_home() {
   [ -n "${REAL_HOME:-}" ] || REAL_HOME="$HOME"
-  mkdir -p "$BATS_TEST_TMPDIR/home"
+  [ -d "$BATS_TEST_TMPDIR/home" ] || mkdir -p "$BATS_TEST_TMPDIR/home"
   TEST_HOME="$(cd "$BATS_TEST_TMPDIR/home" && pwd -P)"
   export REAL_HOME TEST_HOME HOME="$TEST_HOME"
   # macOS: /usr/bin/python3 keeps its compiled modules under $HOME/Library/Caches, so in a new home every python

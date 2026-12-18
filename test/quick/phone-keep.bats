@@ -17,7 +17,7 @@ setup() {
 
 teardown() {
   [ -n "${W:-}" ] || return 0
-  python3 "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
+  [ ! -e "$W/keep/firefox.json" ] || python3 "$BIDI" --stop "$W/keep" >/dev/null 2>&1 || true
   local p; for p in $(sed -n 's/^start //p' "$BIDI_FF_LOG" 2>/dev/null); do kill -9 "$p" 2>/dev/null || true; done
 }
 
@@ -27,7 +27,7 @@ alive() { kill -0 "$1" 2>/dev/null; }
 dead() { ! alive "$1"; }
 gone() { wait_until 3 dead "$1"; }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-mac-tool
 @test "PHONE_KEEP: three pictures come from one Firefox start, each with its own session and tab, and --stop ends it" {
   export PHONE_KEEP="$W/keep"
   for n in a b c; do
@@ -50,7 +50,7 @@ gone() { wait_until 3 dead "$1"; }
   [ ! -e "$prof" ] && [ ! -e "$W/keep/firefox.json" ]
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-mac-tool
 @test "PHONE_KEEP: a kept Firefox that died, or one started with other scroll bars, is replaced and the picture still comes" {
   export PHONE_KEEP="$W/keep"
   run shot a; assert_success
@@ -68,7 +68,7 @@ gone() { wait_until 3 dead "$1"; }
   assert_equal "$(ls -d "$W"/keep/phone-ff-* | wc -l | tr -d ' ')" 1
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-mac-tool
 @test "PHONE_KEEP: a page that fails leaves the kept Firefox for the next picture; without PHONE_KEEP none is left" {
   export PHONE_KEEP="$W/keep"
   run shot a; assert_success
@@ -86,7 +86,7 @@ gone() { wait_until 3 dead "$1"; }
   [ -z "$(ls -d "$W"/tmp/phone-ff-* "$W"/keep/phone-ff-* 2>/dev/null)" ]
 }
 
-# bats test_tags=feature:phone-pictures
+# bats test_tags=feature:phone-mac-tool
 @test "PHONE_KEEP: the tool run with no arguments names both of its forms, the picture and --stop" {
   run python3 "$BIDI"
   assert_equal "$status" 2

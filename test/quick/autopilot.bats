@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # not on Windows: autopilot starts detached jobs and needs git worktrees and a Unix process table
 # bats file_tags=feature:autopilot
 # The unattended workflow's script (skills/autopilot/scripts/autopilot.sh) driven the way the orchestrator drives
@@ -7,10 +6,11 @@
 load ../helpers/common
 load ../helpers/autopilot
 
-setup() { ap_setup; }
+# only the test that runs the script sets up a project (ap_setup); the others read the agent files
 teardown() { ap_teardown; }
 
 @test "init refuses a project with uncommitted changes" {
+  ap_setup
   echo more >> README
   run ap init
   assert_failure

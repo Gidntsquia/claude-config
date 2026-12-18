@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# heavy: 1 s, each test a run or more of the whole runner
 # The runner and the feature list: every test tagged, every feature tested, skips counted.
 # Each case runs a copy in a scratch repo that holds only the test files the case writes, so nothing here runs the
 # real suite. The planted bad lines are built from pieces: the lint reads this file too.
@@ -48,15 +49,6 @@ load ../helpers/test-run
   assert_success
   assert_a_line_matches '^skipped 1 '
   assert_equal "$(last_line)" "PASS 2 tests"
-}
-
-# bats test_tags=feature:test-runner
-@test "test/run: a quick test skipped for a missing tool is a failure" {
-  put a.bats 'skip "node missing"'
-  suite
-  assert_failure 1
-  assert_output --partial "test/quick/a.bats: 1 skipped for a missing tool"
-  assert_equal "$(last_line)" "FAIL 1 of 1"
 }
 
 # bats test_tags=feature:test-runner

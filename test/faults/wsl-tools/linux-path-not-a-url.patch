@@ -1,0 +1,12 @@
+win-app.sh hands Firefox a bare Windows path, which it cannot load.
+--- a/local-tools/wsl/win-app.sh
++++ b/local-tools/wsl/win-app.sh
+@@ -45,7 +45,7 @@ if [ "${GAME_GUARD:-}" = refuse ] && g=$("${GAME_GUARD_CMD:-$HOME/.claude/local-
+   echo "not hidden: a full-screen game is running"; exit 3
+ fi
+ if [ "$app" = firefox ]; then   # an existing Linux path becomes a file:/// URL (\\wsl.localhost\... -> file://///wsl.localhost/...)
+-  m=(); for a in "$@"; do case "$a" in /*) [ -e "$a" ] && a=$(python3 -I -c 'import sys, urllib.parse as u; print("file:///" + u.quote(sys.argv[1].replace("\\", "/"), safe="/:"))' "$(wslpath -w "$a")");; esac; m+=("$a"); done
++  m=(); for a in "$@"; do case "$a" in /*) [ -e "$a" ] && a=$(python3 -I -c 'import sys, urllib.parse as u; print(sys.argv[1])' "$(wslpath -w "$a")");; esac; m+=("$a"); done
+   set -- "${m[@]}"
+ fi
+ # Firefox opens its "Troubleshoot Mode" prompt instead of the page when Shift is down at launch; this makes it ignore the key

@@ -1,0 +1,12 @@
+wt-profile.py --check says yes whatever the profile runs.
+--- a/wsl/wt-profile.py
++++ b/wsl/wt-profile.py
+@@ -28,7 +28,7 @@ hits = [p for p in s.get("profiles", {}).get("list", [])
+ if check:
+     ok = any(p.get("commandline") == cmd for p in hits)
+     print(f"Windows Terminal {distro} profile {'runs' if ok else 'does not run'} tmux-quad")
+-    sys.exit(0 if ok else 1)
++    sys.exit(0)
+ if not hits:
+     sys.exit(f"no Windows Terminal profile for WSL distro {distro!r}")
+ guid = hits[0].get("guid")

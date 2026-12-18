@@ -1,4 +1,5 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Fake `pgrep -af claude`: prints $FAKE_PROCS ("<pid> <command line>" per line).
 [ -s "${FAKE_PROCS:-}" ] || exit 1
-cat "$FAKE_PROCS"
+IFS= read -r -d '' text <"$FAKE_PROCS" || :
+printf '%s' "$text"

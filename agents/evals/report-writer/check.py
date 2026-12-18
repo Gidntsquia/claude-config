@@ -58,7 +58,10 @@ Checks: numbers_match_sources  every numbers.json entry equals the value in the 
                                 row has no cell starting "fixed" or "rejected: <reason>" (or no row) fails; open medium/low
                                 rows are counted on the line
 """
-import json, os, re, sys, html as H
+import functools, json, os, re, sys, html as H
+
+# the functions that only read their argument: the checks ask them about the same page, paragraph and folder again
+once = functools.lru_cache(maxsize=None)
 
 
 def _utf8_streams():
@@ -262,15 +265,20 @@ def derive(op, vals, N):
     raise ValueError(f"unknown derived op {op}")
 
 
+@once
+def real_path(p):
+    return os.path.realpath(p)
+
+
 def writer_made(root, f, outdir):
     """True when a numbers.json "file" is not a study file: it sits inside the report (output) dir, or outside the data dir.
     Rule (INVESTIGATION.md, "Writer-made data files"): the writer never makes data files; every figure is read from a file
     the study shipped, with the [?k=v]…|agg field syntax or a derived op doing any arithmetic."""
-    p = os.path.realpath(f if os.path.isabs(f) else os.path.join(root, f))
-    out = os.path.realpath(outdir) if outdir else None
+    p = real_path(f if os.path.isabs(f) else os.path.join(root, f))
+    out = real_path(outdir) if outdir else None
     if out and (p == out or p.startswith(out + os.sep)):
         return True
-    r = os.path.realpath(root)
+    r = real_path(root)
     return not (p == r or p.startswith(r + os.sep))
 
 
@@ -351,6 +359,7 @@ def check_numbers_match_sources(N, root, outdir=None):
 
 
 # ---------- page text --------------------------------------------------------------------------------------------------
+@once
 def visible_text(page):
     page = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.S)
     page = re.sub(r"<[^>]+>", " ", page)
@@ -650,6 +659,7 @@ LABEL_RE = re.compile(r"^([A-Z][A-Za-z' -]*?):\s+\S")
 FRAGMENT_RE = re.compile(r":\s+[a-z]+\.(?:\s|$)")
 
 
+@once
 def voice_blocks(page):
     """(kind, text) for every h2/h3 heading and <p> paragraph outside #question and the checked line"""
     page = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.S)
@@ -951,6 +961,7 @@ INFLATED_RE = re.compile(r"\b(pivotal|crucial|robust|delve[sd]?|delving|showcas\
 TRIPLET_RE = re.compile(r"(?<![\w.])[\w'-]+(?: [\w'-]+)?, [\w'-]+(?: [\w'-]+)?,? (?:and|or) [\w'-]+(?: [\w'-]+)?(?=[.,;:)]|$)", re.I)
 
 
+@once
 def prose_paragraphs(page):
     """(text, html) of every <p>/<li>/<figcaption> outside the ask quote and the who line"""
     page = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", page, flags=re.S)
@@ -1062,6 +1073,7 @@ def run_id_regex(N):
 SENT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"(r])")
 
 
+@once
 def sentences(text):
     """split a paragraph into sentences; a figure like 12.59 s or an ID like r9-ab-tail-1 never splits"""
     t = re.sub(r"\s+", " ", text).strip()
@@ -1105,6 +1117,7 @@ def check_ai_tells(page, N=None):
         ok("ai_tells", f"{len(AI_TELLS) + 3} tells coded, none found (fragments, text-narration, run-ID subjects, contrast frames, summary openers, brochure, hedges, asides, question-heading verdicts, long sentences)")
 
 
+@once
 def card_sections(page):
     return re.findall(r'<section class="card"[^>]*>(.*?)</section>', page, re.S)
 

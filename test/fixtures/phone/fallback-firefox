@@ -1,14 +1,11 @@
-#!/usr/bin/env python3
-"""A stand-in for the Firefox of phone-shot.sh's fallback (PHONE_FALLBACK_FIREFOX): appends its arguments, one per
-line and then a line `--`, to FF_ARGS_LOG, and writes a 390x844 PNG header to the --screenshot path.
-FF_HANG=1: writes its pid to FF_ARGS_LOG.pid and never ends, like a Firefox waiting on a profile another one holds."""
-import os, struct, sys, threading
-
-a = sys.argv[1:]
-with open(os.environ['FF_ARGS_LOG'], 'a') as f: f.write('\n'.join(a) + '\n--\n')
-if os.environ.get('FF_HANG'):
-    with open(os.environ['FF_ARGS_LOG'] + '.pid', 'w') as f: f.write(str(os.getpid()))
-    threading.Event().wait()
-out = a[a.index('--screenshot') + 1]
-with open(out, 'wb') as f:
-    f.write(b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', 390, 844) + b'\x08\x02\x00\x00\x00')
+#!/bin/bash
+# A stand-in for the Firefox of phone-shot.sh's fallback (PHONE_FALLBACK_FIREFOX): appends its arguments, one per
+# line and then a line `--`, to FF_ARGS_LOG, and writes a 390x844 PNG header to the --screenshot path.
+# FF_HANG=1: writes its pid to FF_ARGS_LOG.pid and never ends, like a Firefox waiting on a profile another one holds.
+printf '%s\n' "$@" -- >> "$FF_ARGS_LOG"
+if [ -n "${FF_HANG:-}" ]; then
+  printf '%s' "$$" > "$FF_ARGS_LOG.pid"
+  exec sleep 3600
+fi
+while [ "$1" != --screenshot ]; do shift; done
+printf '\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\x01\x86\0\0\x03\x4c\x08\x02\0\0\0' > "$2"

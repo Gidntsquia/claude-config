@@ -2,7 +2,12 @@
 # not on Windows: run-agent needs tmux, which Windows Git Bash lacks
 # Where a typed /run-agent command would run: --cwd, -C, bare folder names, and what is printed outside tmux.
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/run-agent
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; ra_file_root; }
+teardown_file() { ra_file_root_stop; pyhost_stop; }
 
 setup() {
   ra_setup
@@ -11,7 +16,6 @@ setup() {
   WE="CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=3 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1"
   LAST_USAGE="                         bare name found nowhere, or a path that is a file); creates nothing"
 }
-teardown() { ra_teardown; }
 
 # bats file_tags=feature:run-agent
 
@@ -24,7 +28,7 @@ c() { echo "case: ${*:3}"; ra_check "$@"; }
   c 1 "cd '$T/sibling' && $WE claude --agent worker \".\" --name \"worker: sibling (sonnet)\"" worker -C ../sibling
   c 1 "cd '$T/my project' && $WE claude --agent worker \"go\" --model opus --name \"worker: my project (opus)\"" \
     worker go "--cwd=$T/my project" -- --model opus
-  c 1 "cd '$TEST_HOME' && $WE claude --agent worker \".\" --name \"worker: $(basename "$TEST_HOME") (sonnet)\"" worker --cwd "$TILDE_ALONE"
+  c 1 "cd '$TEST_HOME' && $WE claude --agent worker \".\" --name \"worker: ${TEST_HOME##*/} (sonnet)\"" worker --cwd "$TILDE_ALONE"
 }
 
 @test "/run-agent a bare folder name means the sibling of the start folder, unless the current folder has one" {

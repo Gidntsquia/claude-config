@@ -31,8 +31,9 @@
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
 [ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,25p "$0"; exit 2; }
-here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-mkdir -p "$(dirname "$base")"
+if [ -L "$0" ]; then here="$(readlink -f "$0")"; here="${here%/*}"; else here="$(CDPATH= cd "${0%/*}" && pwd -P)"; fi
+case "$base" in */*) basedir="${base%/*}" ;; *) basedir=. ;; esac
+[ -d "${basedir:-/}" ] || mkdir -p "$basedir"
 if [ "$kind" = set ]; then
   shift 3
   [ $# -gt 0 ] || { echo "not a set: no pictures named"; exit 1; }
@@ -48,7 +49,7 @@ open(out, "w", encoding="utf-8").write(
     '<!doctype html><meta charset="utf-8"><title>%s</title><style>body{margin:0;background:#888}'
     'img{display:block;width:390px;margin:12px auto;box-shadow:0 0 6px #333}</style>%s\n' % (html.escape(title), imgs))
 PY
-  echo "page: $(cd "$(dirname "$base")" && pwd)/$(basename "$base").html|$title"
+  echo "page: $(cd "${basedir:-/}" && pwd)/${base##*/}.html|$title"
   exit 0
 fi
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -61,7 +62,7 @@ wrap() {  # wrap <title> <body-html-file> -> $tmp/page.html
 # shoot <out-base> <url>: the picture(s) of a page; prints "png <path> WxH" per part
 shoot() {
   local base="$1" url="$2" bidi rc n FF out
-  if [ "$(uname -s)" = Darwin ]; then
+  if case "$OSTYPE" in darwin*) true ;; *) false ;; esac; then
     bidi="$here/phone-bidi.py"; [ -f "$bidi" ] || bidi="$here/../macos/phone-bidi.py"
     [ -f "$bidi" ] || { echo "phone-shot.sh: no picture: phone-bidi.py is not installed (run ./install.sh)"; return 1; }
     rc=0; python3 -I "$bidi" "$base" "$url" || rc=$?
@@ -100,7 +101,8 @@ shoot() {
   if [ "${url#file://}" != "$url" ] && [ "${FF#/mnt/c}" != "$FF" ]; then url="file:///$(wslpath -w "${url#file://}" | sed 's#\\#/#g')"; fi
   "${limit[@]}" "$FF" --headless --no-remote --profile "$prof" --screenshot "$( [ "${FF#/mnt/c}" != "$FF" ] && wslpath -w "$out" || echo "$out" )" --window-size=390,"${PHONE_FF_HEIGHT:-844}" "$url" >/dev/null 2>&1 || true
   [ -s "$out" ] || { echo "phone-shot.sh: firefox fallback produced no file"; return 1; }
-  python3 -c 'import struct,sys; b=open(sys.argv[1],"rb").read(24); print("png", sys.argv[1], "%dx%d" % struct.unpack(">II", b[16:24]))' "$out"
+  set -- $(od -An -v -tu1 -j16 -N8 "$out")   # a PNG's width and height: four bytes each, from byte 16
+  echo "png $out $(( $1 << 24 | $2 << 16 | $3 << 8 | $4 ))x$(( $5 << 24 | $6 << 16 | $7 << 8 | $8 ))"
 }
 # page <kind> <source> [arg]: sets url to the page of one item
 page() {
@@ -112,9 +114,9 @@ page() {
     python3 "$here/md2html.py" "$src" > "$tmp/body.html"
     # the page is written to a scratch folder: a picture the file links by relative path is looked up beside the file
     basehref="$(python3 -c 'import html, os, pathlib, sys; print("<base href=\"%s/\">" % html.escape(pathlib.Path(os.path.realpath(sys.argv[1])).parent.as_uri()))' "$src")"
-    wrap "$(basename "$src")" "$tmp/body.html"; url="file://$tmp/page.html" ;;
+    wrap "${src##*/}" "$tmp/body.html"; url="file://$tmp/page.html" ;;
   screens)
-    python3 "$here/md2screens.py" "$src" > "$tmp/page.html" || { head -1 "$tmp/page.html"; exit 1; }
+    python3 "$here/md2screens.py" "$src" > "$tmp/page.html" || { IFS= read -r why < "$tmp/page.html" || true; echo "$why"; exit 1; }
     url="file://$tmp/page.html" ;;
   text)
     range="${arg4:-}"
@@ -122,7 +124,7 @@ page() {
       if [ -n "$range" ]; then sed -n "${range%-*},${range#*-}p" "$src" | nl -ba -v "${range%-*}" -w4 -s'  ' | esc
       else nl -ba -w4 -s'  ' "$src" | esc; fi
       printf '</pre>'; } > "$tmp/body.html"
-    wrap "$(basename "$src")${range:+ lines $range}" "$tmp/body.html"; url="file://$tmp/page.html" ;;
+    wrap "${src##*/}${range:+ lines $range}" "$tmp/body.html"; url="file://$tmp/page.html" ;;
   tmux)
     tmux has-session -t "$src" 2>/dev/null || { echo "phone-shot.sh: no tmux session '$src'"; exit 1; }
     if [ "$arg4" = "--no-ansi" ]; then tmux capture-pane -p -t "$src" > "$tmp/pane.txt"; else tmux capture-pane -e -p -t "$src" > "$tmp/pane.txt"; fi
@@ -202,7 +204,7 @@ if [ "$kind" = card ]; then
       cuts="$tmp/content.cuts.json"; [ -f "$cuts" ] || cuts="" ;;
     *) echo "phone-shot.sh: unknown card content '$ckind' (png|html|md|tmux)"; exit 2 ;;
   esac
-  python3 "$here/md2screens.py" --card "$label" "$title" "$answer" "$of" "$cuts" ${pics[@]+"${pics[@]}"} > "$tmp/card.html" || { head -1 "$tmp/card.html"; exit 1; }
+  python3 "$here/md2screens.py" --card "$label" "$title" "$answer" "$of" "$cuts" ${pics[@]+"${pics[@]}"} > "$tmp/card.html" || { IFS= read -r why < "$tmp/card.html" || true; echo "$why"; exit 1; }
   url="file://$tmp/card.html"
 else
   page "$kind" "$src" "$arg4"

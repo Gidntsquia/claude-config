@@ -36,7 +36,7 @@ sess="${RS_SESSIONS:-}"
 if [ -z "$sess" ] && [ ${#pos[@]} -lt 2 ] && [ -z "${RS_PROJECTS:-}" ]; then sess="$HOME/.claude/sessions"; fi
 dir="${pos[1]:-${RS_PROJECTS:-$HOME/.claude/projects}}"
 [ -d "$dir" ] || { echo "find-sessions: no such projects dir: $dir" >&2; exit 2; }
-dir=$(realpath -- "$dir")   # absolute, so no path ever starts with '-'
+dir=$(CDPATH= cd -- "$dir" && pwd -P)   # absolute, so no path ever starts with '-'
 
 python3 -I - "$stop" "$dir" "$since" "$sess" <<'PY'
 import glob, json, os, re, sys, time

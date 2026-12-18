@@ -16,28 +16,38 @@ L=(); [ -n "${RS_TMUX_L:-}" ] && L=(-L "$RS_TMUX_L")
 
 # Raw facts per pane -> DIR/check.tsv (key pane_id target_now current_command capture_file)
 : > "$dir/check.tsv"
+# the session id planned for pane <key>, into $id (empty fields must stay apart, so no `read -r a b c d e`)
+planned_id() {
+  local line
+  id=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#*$'\t'}"; line="${line#*$'\t'}"; line="${line#*$'\t'}"$'\t'
+    [ "${line%%$'\t'*}" = "$1" ] || continue
+    line="${line#*$'\t'}"; id="${line%%$'\t'*}"; return 0
+  done < "$dir/plan.tsv"
+}
 while IFS=$'\t' read -r k p now planned; do
   cap="$dir/capture-${p#%}.txt"
   tmux "${L[@]}" capture-pane -p -J -S -300 -t "$p" > "$cap" 2>/dev/null || echo "(pane gone)" > "$cap"
   # Claude draws on the alternate screen; the shell line that started it is on the saved normal screen (-a).
   # A resize after the resume (Windows Terminal attaching) can cut that saved line; apply.sh kept a copy taken right
   # after the line was typed (sent-<pane>.txt), used when the live one lost the full id.
-  if [ "$(tmux "${L[@]}" display -p -t "$p" '#{alternate_on}' 2>/dev/null)" = 1 ]; then
+  state=$(tmux "${L[@]}" display -p -t "$p" '#{alternate_on} #{pane_current_command}' 2>/dev/null || echo "0 gone")
+  if [ "${state%% *}" = 1 ]; then
     tmux "${L[@]}" capture-pane -a -p -J -t "$p" > "${cap%.txt}-shell.txt" 2>/dev/null
   else
     cp "$cap" "${cap%.txt}-shell.txt"
   fi
-  sent="$dir/sent-${p#%}.txt"; id=$(awk -F'\t' -v k="$k" '$4 == k { print $5 }' "$dir/plan.tsv")
+  sent="$dir/sent-${p#%}.txt"; planned_id "$k"
   if [ -n "$id" ] && [ -f "$sent" ] && ! grep -qF "claude --resume $id" "${cap%.txt}-shell.txt"; then
     { echo "# shell screen saved by apply.sh right after the resume line (the live saved screen was cut by a resize):"
       cat "$sent"; } > "${cap%.txt}-shell.txt"
   fi
-  cmd=$(tmux "${L[@]}" display -p -t "$p" '#{pane_current_command}' 2>/dev/null || echo gone)
-  printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$p" "$now" "$cmd" "$cap" >> "$dir/check.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$p" "$now" "${state#* }" "$cap" >> "$dir/check.tsv"
 done < "$dir/panes-final.tsv"
 # Every pane of the touched windows, for the window x pane table.
 tmux -u "${L[@]}" list-panes -a -F '#{session_name}:#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}' > "$dir/after.tsv" 2>/dev/null
-tmux "${L[@]}" list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command} #{pane_pid}' > "$dir/after.txt" 2>/dev/null
+while IFS=$'\t' read -r w p id cmd pid; do printf '%s.%s %s %s\n' "$w" "$p" "$cmd" "$pid"; done < "$dir/after.tsv" > "$dir/after.txt"
 
 png=""
 if [ "$shot" = 1 ] && [ -x "$HOME/.claude/local-tools/screen-capture.sh" ]; then
@@ -48,7 +58,7 @@ if [ -s "$dir/wt.tsv" ] && [ -x "$HOME/.claude/local-tools/win.sh" ]; then
   cut -f3 "$dir/wt.tsv" | while read -r h; do [ -n "$h" ] && "$HOME/.claude/local-tools/win.sh" untop "$h" >/dev/null 2>&1; done
 fi
 
-python3 -I - "$dir" "$png" <<'PY' | tee "$dir/report.md"
+python3 -I - "$dir" "$png" > "$dir/report.md" <<'PY'
 import os, re, sys
 d, png = sys.argv[1], sys.argv[2]
 def tsv(n):
@@ -147,3 +157,4 @@ noag = ["%s: no agent in the transcript (/clear-ed session), came back without o
 for c in changed + noag: print("- " + c)
 if not changed and not noag: print("- none")
 PY
+printf '%s\n' "$(<"$dir/report.md")"

@@ -6,9 +6,9 @@
 load ../helpers/common
 
 setup() {
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks";;
-    Darwin) skip "on macOS phone-shot.sh draws with phone-bidi.py and has no fallback";;
+  case "$OSTYPE" in
+    msys*|cygwin*) skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks";;
+    darwin*) skip "on macOS phone-shot.sh draws with phone-bidi.py and has no fallback";;
   esac
   temp_home
   W="$TEST_HOME/w"; mkdir -p "$W/out"
@@ -36,7 +36,7 @@ profile_of() { awk -v n="$1" '$0 == "--" { k++; next } k == n - 1 && p { print; 
 
 # bats test_tags=feature:phone-pictures
 @test "a fallback Firefox that never ends is ended after PHONE_FF_WAIT seconds and the run says it has no picture" {
-  export FF_HANG=1 PHONE_FF_WAIT=1
+  export FF_HANG=1 PHONE_FF_WAIT=0.2
   run shot c
   assert_failure
   assert_output "phone-shot.sh: firefox fallback produced no file"

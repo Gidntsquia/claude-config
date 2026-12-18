@@ -1,10 +1,10 @@
 The usage request relies on python's own CA store; a python without one fails certificate checks.
 --- a/skills/run-agent/scripts/parse.py
 +++ b/skills/run-agent/scripts/parse.py
-@@ -142,7 +142,7 @@
-                 tok = oauth_token()
-                 if not tok:
+@@ -148,7 +148,7 @@
                      return None, "no OAuth token (credentials file and Keychain)"
+                 import ssl
+                 import urllib.request
 -                ctx = ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
 +                ctx = ssl.create_default_context()
                  req = urllib.request.Request(

@@ -62,7 +62,8 @@ USAGE='usage: run-agent.sh <agent> [prompt] [--cwd|-C <dir>] [--target split|win
                          bare name found nowhere, or a path that is a file); creates nothing'
 # Built-in subagents that `claude --agent` accepts (checked 2026-10-14; Bash and claude-code-guide are refused).
 BUILTINS=(claude general-purpose Explore Plan statusline-setup)
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${BASH_SOURCE[0]}" in */*) HERE="${BASH_SOURCE[0]%/*}" ;; *) HERE=. ;; esac
+HERE="$(cd "$HERE/" && pwd)"
 # a stripped environment (cron, launchd, env -i) has no Homebrew on PATH, and that is where tmux lives on a Mac
 command -v tmux >/dev/null 2>&1 || export PATH="${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin"
 # A worker's subagents are capped whatever the worker asks for (usage-guard R15, hooks/usage-guard/README.md): Sonnet,
@@ -154,7 +155,7 @@ list_agents() {
   [ -n "${RUN_AGENT_AGENTS_DIR:-}" ] && dirs=("$RUN_AGENT_AGENTS_DIR")   # tests: one fixed agents folder
   for d in "${dirs[@]}"; do
     [ -d "$d" ] || continue
-    for f in "$d"/*.md; do [ -f "$f" ] && basename "$f" .md; done
+    for f in "$d"/*.md; do [ -f "$f" ] || continue; f="${f##*/}"; echo "${f%.md}"; done   # no basename: one process per agent file
   done
   printf '%s\n' "${BUILTINS[@]}"
 }
@@ -466,7 +467,7 @@ while [ $i -lt ${#flags[@]} ]; do
   esac
   i=$((i+1))
 done
-folder=$(basename "$start")
+folder="${start%/}"; folder="${folder##*/}"; folder="${folder:-/}"
 model_default=""   # set when no --model was typed: the model the run gets anyway, shown as "(<model>, default)"
 [ -n "$model" ] || model_default=$(default_model "$agent")
 if [ "$has_name" = 0 ]; then

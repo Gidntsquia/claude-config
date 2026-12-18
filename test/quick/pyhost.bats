@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# bats file_tags=feature:test-runner
+# bats file_tags=feature:pyhost
 # test/fixtures/pyhost/server.py, the one long-lived Python a slow test file starts (test/helpers/pyhost.bash): a
 # `python3` call that goes through it gives what the real python3 gives.
 # not on Windows: the Python server forks and reads /proc
@@ -46,6 +46,13 @@ both() {
   printf 'def f():\n    return 1 / 0\nf()\n' >boom.py
   both boom.py
   both missing.py
+  PYTHONIOENCODING=cp1252 both -c 'import sys; print("é", sys.stdout.encoding, sys.stdout.errors, sys.stderr.encoding)'
+  PYTHONIOENCODING=cp1252 both -c 'print("✓")'
+  both -c $'def f():\n    return 1 / 0\nf()'
+  echo 'print(1 / 0)' >in.py
+  "$REAL_PY" - <in.py 2>want.err || true
+  python3 - <in.py 2>got.err || true
+  assert_equal "$(cat got.err)" "$(cat want.err)"
 }
 
 @test "pyhost: a program on standard input, piped input and a here-document are read" {
@@ -79,6 +86,8 @@ PY
 
 @test "pyhost: what the server does not take is run by the real python3, with the same result" {
   run python3 -I -c 'import os; print(os.getppid())'
+  assert_output "$SERVER_PID"
+  run env PYTHONIOENCODING=cp1252 python3 -c 'import os; print(os.getppid())'
   assert_output "$SERVER_PID"
   run python3 -I -m json.tool <<<'{"a": 1}'
   assert_success

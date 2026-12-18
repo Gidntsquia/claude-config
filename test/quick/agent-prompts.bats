@@ -2,6 +2,11 @@
 # The agent files: their frontmatter, and the repo files, scripts, tools and agents they send a session to.
 
 load ../helpers/common
+load ../helpers/pyhost
+
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; }
+teardown_file() { pyhost_stop; }
 
 AGENTS="planner worker evaluator researcher report-checker report-writer helper"
 

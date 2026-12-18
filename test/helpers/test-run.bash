@@ -5,15 +5,13 @@
 setup() {
   temp_home
   R="$BATS_TEST_TMPDIR/repo"
-  mkdir -p "$R/test/quick" "$R/test/helpers"
+  mkdir -p "$R/test/quick" "$R/test/helpers" "$R/bin/release" "$R/.claude"
   # the runner these cases exercise: this repo's, or the one `bin/release/faults test-runner` planted a fault in
   UNDER="${TEST_RUNNER_UNDER_TEST:-$REPO/test}"
   cp "$UNDER/run" "$R/test/run"
   cp -R "$UNDER/lib" "$R/test/lib"
-  mkdir -p "$R/bin/release"
   cp "$UNDER/../bin/release/faults" "$UNDER/../bin/release/repeat" "$UNDER/../bin/release/trust-report" "$R/bin/release/"
   # the records every run checks (test/quick/records.bats)
-  mkdir -p "$R/.claude"
   printf '## Decisions\n\n## Next\n' >"$R/ARCHITECTURE.md"
   echo "scratch" >"$R/.claude/CLAUDE.md"
 }
@@ -37,15 +35,15 @@ list() {
 # tool <faults|repeat|trust-report> [NAME=value ... --] [arguments]: the same for a release tool
 suite() {
   local bats vars=() engine=bats
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) engine=fast ;; esac
+  case "$OSTYPE" in msys*|cygwin*) engine=fast ;; esac
   while [ $# -gt 0 ]; do case "$1" in *=*) vars[${#vars[@]}]="$1"; shift ;; --) shift; break ;; *) break ;; esac; done
   bats="$REPO/test/vendor/bats-core/bin/bats"
   [ -f "$bats" ] || bats="$(PATH="${PATH#"$BATS_LIBEXEC:"}" command -v bats)"
   list
   # git and python3 are outside /usr/bin on Windows Git Bash (and python3 on some Macs)
   local t d tools=""
-  for t in git python3; do d="$(command -v "$t")" && tools="$tools:$(dirname "$d")"; done
-  run env -i PATH="$(dirname "$bats"):/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} TEST_CACHE=0 ${CI:+TEST_ENGINE=$engine} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
+  for t in git python3; do d="$(command -v "$t")" && tools="$tools:${d%/*}"; done
+  run env -i PATH="${bats%/*}:/usr/bin:/bin:/usr/sbin:/sbin$tools" ${SYSTEMROOT:+SYSTEMROOT="$SYSTEMROOT"} TMPDIR="$BATS_TEST_TMPDIR" HOME="$TEST_HOME" ${PYTHONPYCACHEPREFIX:+PYTHONPYCACHEPREFIX="$PYTHONPYCACHEPREFIX"} TEST_CACHE=0 ${CI:+TEST_ENGINE=$engine} ${vars[@]+"${vars[@]}"} bash "$R/${TOOL:-test/run}" "$@"
 }
 tool() { local TOOL="bin/release/$1"; shift; suite "$@"; }
 
@@ -91,3 +89,17 @@ fault() {
 # The verdicts of test/fixtures/test-engine/cases.bats, in order, as bats gives them (test/machine/test-engine.bats).
 ENGINE_CASES="ok not ok ok ok not ok not ok ok ok not ok not ok not ok ok ok ok "
 verdicts() { printf '%s\n' "$1" | grep -E '^(not )?ok ' | sed -E 's/ in [0-9]+ms//'; }
+
+# usage_for <arguments>...: test/run with each refuses with its usage line
+# (two tests use it, because 11 starts of test/run in one took 11.1 s of the 15 s a test has on Windows, run 50100928546)
+usage_for() {
+  put a.bats true
+  local args
+  for args in "$@"; do
+    echo "case: $args"
+    # shellcheck disable=SC2086
+    suite $args
+    assert_failure 2
+    assert_output --partial "usage: test/run "
+  done
+}

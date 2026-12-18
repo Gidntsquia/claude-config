@@ -83,7 +83,7 @@ detect() {
   elif [ -f Gemfile ] && grep -qi rspec Gemfile 2>/dev/null; then echo rspec
   elif any_file build.gradle build.gradle.kts; then echo gradle
   elif [ -f pom.xml ]; then echo maven
-  elif command -v pytest >/dev/null 2>&1 && any_file pyproject.toml pytest.ini setup.cfg tox.ini; then echo pytest
+  elif any_file pyproject.toml pytest.ini setup.cfg tox.ini && command -v pytest >/dev/null 2>&1; then echo pytest
   else echo unknown
   fi
 }

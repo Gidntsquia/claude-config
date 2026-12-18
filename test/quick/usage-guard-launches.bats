@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# core
 # The usage guard's launch rules, asked on every OS the way Claude Code asks them (one PreToolUse hook call each).
 # Its own suite: test/machine/usage-guard-cases.bats (one python process) and test/machine/usage-guard.bats (whole).
 
@@ -21,11 +20,17 @@ teardown() {
 # run that is live on this machine (two real ones made every launch here "3 parallel headless claude runs").
 # Where a namespace cannot be made (macOS, a container without the right) it runs as it is.
 alone() {
-  if [ "${GUARD_SEES_MACHINE:-0}" != 1 ] && unshare -Upfr --mount-proc true 2>/dev/null; then
+  if [ "${GUARD_SEES_MACHINE:-0}" != 1 ] && [ "$CAN_UNSHARE" = 1 ]; then
     unshare -Upfr --mount-proc "$@"
   else
     "$@"
   fi
+}
+
+setup_file() {
+  CAN_UNSHARE=0
+  if unshare -Upfr --mount-proc true 2>/dev/null; then CAN_UNSHARE=1; fi
+  export CAN_UNSHARE
 }
 
 both_live() { [ "$(wc -l < "$BATS_TEST_TMPDIR/live.pids")" -ge 2 ]; }
@@ -34,14 +39,11 @@ on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; ret
 
 # ask <agent type or -> <shell command>: one PreToolUse Bash hook call
 ask() {
-  python3 -c '
-import json, sys
-agent, cwd, cmd = sys.argv[1:]
-d = {"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": cwd, "tool_name": "Bash",
-     "tool_input": {"command": cmd}, "tool_use_id": "toolu_1"}
-if agent != "-":
-    d["agent_type"] = agent
-print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
+  local who=""
+  case "$P$2" in *['"\']*) echo "ask: this test writes the JSON by hand, so no quote or backslash" >&2; return 1 ;; esac
+  [ "$1" = - ] || who="\"agent_type\": \"$1\", "
+  printf '{%s"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": "%s", "tool_name": "Bash", "tool_input": {"command": "%s"}, "tool_use_id": "toolu_1"}\n' \
+    "$who" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
   run alone bash -c 'python3 "$1" < "$2"' _ "$REPO/hooks/usage-guard/usage_guard.py" "$BATS_TEST_TMPDIR/hook.json"
 }
 
@@ -80,34 +82,10 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
   done
 }
 
-# hooks: one line per hook in settings.json, `<event><TAB><command>`
-hooks() {
-  python3 -c '
-import json, sys
-for event, groups in json.load(open(sys.argv[1]))["hooks"].items():
-    for g in groups:
-        for h in g["hooks"]:
-            print(event + "\t" + h["command"].replace("\n", " "))' "$REPO/settings.json"
-}
-
-# with_nothing_installed <event>: run that event's commands in a home that holds none of the scripts
-with_nothing_installed() {
-  local event cmd n=0
-  while IFS="$(printf '\t')" read -r event cmd; do
-    [ "$event" = "$1" ] || continue
-    n=$((n + 1))
-    printf '{"session_id":"gone-%s","tool_name":"Bash","tool_input":{"command":"ls"}}' "$n" |
-      env HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR" /bin/sh -c "$cmd" >> "$BATS_TEST_TMPDIR/said" || return 1
-  done <<EOF
-$(hooks)
-EOF
-  [ "$n" -gt 0 ]
-}
-
 # bats test_tags=feature:usage-guard
 @test "usage-guard: the launch tests do not count the headless runs live on this machine" {
   [ "$(uname -s)" = Linux ] || skip "the process namespace is a Linux tool"
-  unshare -Upfr --mount-proc true 2>/dev/null || skip "no process namespace here"
+  [ "$CAN_UNSHARE" = 1 ] || skip "no process namespace here"
   # two stand-in runs: bash under the name claude, each waiting 30 s on a pipe nobody writes to
   cp "$(command -v bash)" "$TEST_HOME/bin/claude"
   mkfifo "$BATS_TEST_TMPDIR/quiet"

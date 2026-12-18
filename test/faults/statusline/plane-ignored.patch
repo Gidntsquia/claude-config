@@ -1,11 +1,11 @@
 --- a/statusline.sh
 +++ b/statusline.sh
-@@ -386,7 +386,7 @@
+@@ -387,7 +387,7 @@
  }
  
- theme=$(printf '%s' "${CLAUDE_STATUSLINE_THEME:-}" | tr '[:upper:]' '[:lower:]')
--[ "$theme" = plane ] || theme=squid
-+theme=squid
+ # case globs, not tr: a status line pays for every program it starts
+-case "${CLAUDE_STATUSLINE_THEME:-}" in [Pp][Ll][Aa][Nn][Ee]) theme=plane ;; *) theme=squid ;; esac
++case "${CLAUDE_STATUSLINE_THEME:-}" in [Pp][Ll][Aa][Nn][Ee]) theme=squid ;; *) theme=squid ;; esac
  
  if [ "${1:-}" = "--preview" ]; then
-   case "$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')" in
+   case "${2:-}" in

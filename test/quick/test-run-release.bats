@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# heavy: 1.4 s, each test a run or more of the whole runner
 # What keeps the suite fast: the long commands run only with --release (or in CI), a quick test or file over its
 # time limit fails the run, and the files run one at a time.
 # Each case runs a copy in a scratch repo that holds only the test files the case writes, so nothing here runs the

@@ -7,10 +7,14 @@
 #   tcases   <what is typed> => <when it runs, ET> | <the phrase kept> [| <how it was worked out> [| <other fields>]]
 # Add a case by adding a line to the list of the behaviour it belongs to.
 load ../helpers/common
+load ../helpers/pyhost
 load ../helpers/run-agent
 
+# one Python for the file: every python3 the tests start is a fork of it (test/helpers/pyhost.bash)
+setup_file() { pyhost_start; ra_file_root; }
+teardown_file() { ra_file_root_stop; pyhost_stop; }
+
 setup() { ra_setup; ra_clock; }
-teardown() { ra_teardown; }
 
 # bats file_tags=feature:run-agent
 AT9='"at":1792717200,"at_text":"at 9pm","at_shown":"9:00 PM ET (at 9pm, in 3h 0m)","run":"S worker . --at 1792717200 --at-text '"'"'at 9pm'"'"'"'

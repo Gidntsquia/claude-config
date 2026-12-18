@@ -18,11 +18,11 @@ Two streams are not the stand-in's own:
   stand-in copies it out when the program has ended, because writing through a second opening of the file would
   leave the shell's own place in it behind.
 """
-import atexit, errno, gc, io, os, pickle, re, select, signal, stat, sys, threading, time, traceback, types
+import atexit, errno, gc, hashlib, io, marshal, os, pickle, re, select, signal, stat, sys, threading, time, traceback, types
 
 FLAGS = {"-I", "-B", "-u"}
 # variables that change how an interpreter starts: a call that sets one goes to the real python3
-START_VARS = ("PYTHONHOME", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONHASHSEED", "PYTHONWARNINGS", "PYTHONSTARTUP",
+START_VARS = ("PYTHONHOME", "PYTHONUTF8", "PYTHONHASHSEED", "PYTHONWARNINGS", "PYTHONSTARTUP",
               "PYTHONINSPECT", "PYTHONOPTIMIZE", "PYTHONDEBUG", "PYTHONVERBOSE", "PYTHONUNBUFFERED",
               "PYTHONDEVMODE", "PYTHONSAFEPATH", "PYTHONNOUSERSITE", "PYTHONUSERBASE", "PYTHONTRACEMALLOC",
               "PYTHONFAULTHANDLER", "PYTHONCOERCECLOCALE", "PYTHONBREAKPOINT", "PYTHONPLATLIBDIR")
@@ -34,6 +34,7 @@ PRELOAD = ("json", "re", "argparse", "subprocess", "datetime", "pathlib", "hashl
            "_strptime", "calendar", "pickle", "traceback", "io", "contextlib", "typing", "dataclasses", "enum")
 PASS = 251          # the fork's exit status for "the real python3 takes this", with the file p.<pid> beside it
 CODES = {}          # (path, mtime, size) -> compiled program, kept across calls
+KEEP = [None]       # the folder that outlives this server (test/results/pyhost/<test file>): compiled programs, patterns
 KNOWN = set()       # the keys of `re`'s cache that every fork starts with
 
 
@@ -107,12 +108,61 @@ def compiled(path):
     key = (os.path.realpath(path), st.st_mtime_ns, st.st_size)
     if key not in CODES:
         with open(path, "rb") as f:
-            CODES[key] = compile(f.read(), path, "exec")
+            CODES[key] = kept(f.read(), path, KEEP[0])
     return CODES[key]
 
 
-def streams(unbuffered, strict):
-    enc = sys.__stdout__.encoding
+def kept(text, name, folder):
+    """`compile`, its result kept in <folder> under a hash of this Python, the program's name and its text: check.py
+    takes 43 ms to compile, and the same text compiles to the same code."""
+    if folder is None or len(text) < 1000:
+        return compile(text, name, "exec")
+    raw = text if isinstance(text, bytes) else text.encode("utf-8", "replace")
+    path = os.path.join(folder, "t." + hashlib.sha256(
+        b"\0".join((sys.version.encode(), name.encode("utf-8", "replace"), raw))).hexdigest())
+    try:
+        with open(path, "rb") as f:
+            return marshal.loads(f.read())
+    except (OSError, ValueError, EOFError, TypeError):
+        pass
+    code = compile(text, name, "exec")
+    put(path, marshal.dumps(code))
+    return code
+
+
+def put(path, data):
+    """Write <path> whole or not at all."""
+    try:
+        with open("%s.%d" % (path, os.getpid()), "wb") as f:
+            f.write(data)
+        os.rename("%s.%d" % (path, os.getpid()), path)
+    except OSError:
+        pass
+
+
+def keep_open(folder):
+    """Take <folder> as the one that outlives this server; its oldest programs go when it holds more than 60."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        old = sorted((os.stat(p).st_mtime, p) for p in (os.path.join(folder, n) for n in os.listdir(folder)))
+        for _, p in old[:-60]:
+            os.unlink(p)
+        KEEP[0] = folder
+    except OSError:
+        pass
+
+
+def known_patterns():
+    """The patterns the last run of this test file compiled, as work for the time before the first call."""
+    try:
+        with open(os.path.join(KEEP[0], "patterns"), "rb") as f:
+            return [p for p in pickle.load(f)][:300]
+    except Exception:
+        return []
+
+
+def streams(unbuffered, strict, enc=None):
+    enc = enc or sys.__stdout__.encoding
     err = "strict" if strict else sys.__stdout__.errors
     sys.stdin = sys.__stdin__ = io.TextIOWrapper(io.BufferedReader(io.FileIO(0, "r", closefd=False)),
                                                  encoding=enc, errors="strict" if strict else sys.__stdin__.errors)
@@ -154,9 +204,12 @@ def learn(folder, child):
         except Exception:
             pass
     KNOWN.update(getattr(re, "_cache", {}))
+    if KEEP[0]:
+        put(os.path.join(KEEP[0], "patterns"),
+            pickle.dumps([(k[1], int(k[2])) for k in KNOWN if isinstance(k[1], (str, bytes))]))
 
 
-def finish(status, folder):
+def finish(status, folder, pid):
     patterns(folder)
     try:
         threading._shutdown()
@@ -171,6 +224,8 @@ def finish(status, folder):
             s.flush()
         except Exception:
             status = status or 120
+    # told from here, with every file closed: the server hears of the end only once the memory is given back, 0.6 ms
+    # later. It finds the fifo gone then, which it takes as answered.
     os._exit(status & 255)
 
 
@@ -184,6 +239,9 @@ def work(folder, pid, plan, code, base_env, base_path):
     env = proc_env(pid)
     if not isolated and any(v in env for v in START_VARS):
         return "a variable that changes how python3 starts"
+    encoding = env.get("PYTHONIOENCODING") if not isolated else None
+    if encoding and not re.fullmatch(r"cp1252|utf-8|ascii", encoding):
+        return "an encoding this does not name as python3 does"
     relocate = any(env.get(v) != base_env.get(v) for v in LOCALE_VARS)
     if relocate and not sys.flags.utf8_mode:
         return "another locale"                       # only a server started in the C locale can stand in for it
@@ -231,11 +289,15 @@ def work(folder, pid, plan, code, base_env, base_path):
             if not utf8:
                 return "a locale that is not UTF-8"
             strict = True
-    streams(unbuffered, strict)
+    streams(unbuffered, strict or bool(encoding), encoding)
     sys.path[:] = base_path
     sys.dont_write_bytecode = no_bytecode or (not isolated and bool(env.get("PYTHONDONTWRITEBYTECODE")))
     if not isolated:
         sys.pycache_prefix = env.get("PYTHONPYCACHEPREFIX") or None
+        if sys.dont_write_bytecode:
+            # the caller wants no __pycache__ in its tree: a module it imports is compiled once for the test file
+            # and kept in the server's own folder, not compiled again by every call
+            sys.pycache_prefix, sys.dont_write_bytecode = os.path.join(folder, "pycache"), False
         extra = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
         sys.path[0:0] = [os.path.dirname(os.path.realpath(value)) if kind == "file" else ""] + extra
         import site
@@ -255,8 +317,11 @@ def work(folder, pid, plan, code, base_env, base_path):
                 code = compiled(value)                # no such file, or a syntax error: said as python3 says it
         else:
             sys.argv = ["-c" if kind == "code" else "-"] + rest
-            code = compile(value if kind == "code" else sys.stdin.read(),
-                           "<string>" if kind == "code" else "<stdin>", "exec")
+            text, name = (value, "<string>") if kind == "code" else (sys.stdin.read(), "<stdin>")
+            if kind == "code" and sys.version_info >= (3, 13):    # from 3.13 on an error in a -c program shows its lines
+                import linecache
+                linecache.cache[name] = (len(text), None, text.splitlines(True), name)
+            code = kept(text, name, KEEP[0] or folder)
         exec(code, main.__dict__)
     except SystemExit as e:
         if e.code is None:
@@ -276,7 +341,7 @@ def work(folder, pid, plan, code, base_env, base_path):
             status = shown()
     except BaseException:
         status = shown()
-    finish(status, folder)
+    finish(status, folder, pid)
 
 
 def shown():
@@ -339,15 +404,13 @@ def answer(folder, pid, text):
 
 def main():
     folder = sys.argv[1]
-    for name in PRELOAD:                              # read once here, there in every fork
-        try:
-            __import__(name)
-        except Exception:
-            pass
+    todo = list(PRELOAD)                              # read once here, there in every fork: one at a time below,
+                                                      # while no call waits, so the first calls are taken at 40 ms
+    if len(sys.argv) > 2:
+        keep_open(sys.argv[2])
+        todo += known_patterns()
     base_env, base_path = dict(os.environ), list(sys.path)
     KNOWN.update(getattr(re, "_cache", {}))
-    gc.collect()
-    gc.freeze()                                       # what is loaded now is never walked, so never copied, in a fork
     wake_r, wake_w = os.pipe()
     os.set_blocking(wake_r, False)
     os.set_blocking(wake_w, False)
@@ -360,9 +423,19 @@ def main():
     running, waiting, buf = {}, [], b""
     while True:
         try:
-            ready, _, _ = select.select([req, wake_r], [], [], 0.001 if waiting else 0.2)
+            ready, _, _ = select.select([req, wake_r], [], [], 0 if todo else 0.001 if waiting else 0.2)
         except InterruptedError:
             ready = []
+        if todo and not ready:
+            try:
+                one = todo.pop(0)
+                re.compile(*one) if isinstance(one, tuple) else __import__(one)
+            except Exception:
+                pass
+            if not todo:
+                KNOWN.update(getattr(re, "_cache", {}))
+                gc.collect()
+                gc.freeze()                           # what is loaded now is never walked, so never copied, in a fork
         if not ready and not waiting and not os.path.exists(fifo):
             return                                    # the test file is over (pyhost_stop, or its folder removed)
         if wake_r in ready:
