@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `statusline.sh` starts one `jq` where it started seven, and no `awk`, `tr`, `cat`, `basename` or `seq`; on bash 4.2+ it formats the day without `date`, and it asks git for the top folder once. A drawing took 86 ms here, now 20 ms, with the same output; `test/quick/statusline.bats` went from 1.8 s to 0.7 s, so a change to the status line runs in about 1.1 s.
 - `test/quick/report-writer.bats`: `replace` is a bash function, not a Python start (the file took about 1.3 s alone, now about 1.2 s).
 - `phone-shot.sh`: the headless Firefox it falls back to (Linux and WSL without Playwright) runs on a scratch profile with `--no-remote` and is ended after `PHONE_FF_WAIT` seconds (60). On the default profile two at once, or one beside an open Firefox, never ended.
 - `phone-bidi.py` with no arguments names `--stop <folder>` in its usage line.

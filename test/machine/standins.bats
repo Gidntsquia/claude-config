@@ -214,6 +214,14 @@ class ATest {
 }
 JAVA
   export MAVEN_OPTS="-Dmaven.repo.local=$W/m2" TMPDIR="$W"
+  # fetch the plugins and JUnit first, three tries: one download from Maven Central failing ended the measured run
+  # with EXIT=1 COUNT=0 (run 50217337119); the run under test then finds everything in the local repository
+  local i
+  for i in 1 2 3; do
+    mvn -B -q test -Dtest='ATest#quick' >"$W/warm.log" 2>&1 && break
+    [ "$i" = 3 ] && { tail -30 "$W/warm.log"; return 1; }
+  done
+  rm -rf target
   run bash "$REPO/skills/test-speedup/scripts/measure.sh" baseline 1
   assert_success
   assert_output --partial "RUNNER=maven"
