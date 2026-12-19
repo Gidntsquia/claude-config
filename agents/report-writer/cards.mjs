@@ -73,7 +73,8 @@ function hasBrowser(dir) {
 
 function findPlaywright() {
   const chosen = process.env.PLAYWRIGHT_DIR;
-  if (chosen && existsSync(chosen)) return chosen;
+  if (chosen && !existsSync(chosen)) fail(`cards.mjs: PLAYWRIGHT_DIR names no folder: ${chosen}`);
+  if (chosen) return chosen;
   const projects = projectsFolder();
   const installed = installedPlaywrights(projects);
   if (!installed.length) {
