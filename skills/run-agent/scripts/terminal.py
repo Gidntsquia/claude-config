@@ -10,6 +10,7 @@ from caller import agent_calls
 from calls import answer_of, start, tmux_guard
 from decide import IGNORED, Ask, Say, as_typed, decide, decide_group, group_question, place, question, split_runs
 from group import start_group
+from words import in_quotes
 
 
 def ask_in_popup(prompt):
@@ -38,7 +39,7 @@ def typed_line(words):
     def quoted(word):
         if word and not re.search(r"\s", word):
             return word
-        return f"'{word}'" if '"' in word else f'"{word}"'
+        return f"'{word}'" if '"' in word and not re.search("['’‘]", word) else in_quotes(word)
 
     return " ".join(map(quoted, words))
 

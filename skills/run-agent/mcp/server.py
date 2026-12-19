@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 sys.path.insert(0, SCRIPTS)
 from caller import claude_argv, environ_with_pane, flag_value  # noqa: E402
+from words import in_quotes  # noqa: E402
 
 RUN_AGENT = os.path.join(SCRIPTS, "run-agent.sh")
 # a bare clock in `at`: 10:08pm, 22:08, 9 am, "10:08 PM ET" (the form scheduled lines print), "1am tomorrow"
@@ -98,9 +99,9 @@ def run(
         return _run(args, env=env)
     words = [agent]
     if prompt:
-        words.append('"' + prompt.replace('"', "'") + '"')
+        words.append(in_quotes(prompt))
     if dir:
-        words += ["in", dir]
+        words += ["--cwd", in_quotes(dir)]
     words.append(_when(at))
     if dry:
         words.append("dry")

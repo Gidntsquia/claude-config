@@ -27,9 +27,9 @@ KNOWN = {
 CLOSING_QUOTES = {'"': '"”“', "“": '"”“', "'": "'’‘", "‘": "'’‘"}
 
 
-def cut(raw):
-    """[(text, quoted)]: cut at white space; a quoted span is one token."""
-    tokens, i = [], 0
+def spans(raw):
+    """[(start, end, quoted)]: where the text of each token stands. Cut at white space; a quoted span is one token."""
+    found, i = [], 0
     while i < len(raw):
         if raw[i].isspace():
             i += 1
@@ -39,9 +39,14 @@ def cut(raw):
         end = start
         while end < len(raw) and not (raw[end] in quotes if quotes else raw[end].isspace()):
             end += 1
-        tokens.append((raw[start:end], bool(quotes)))
+        found.append((start, end, bool(quotes)))
         i = end + 1
-    return tokens
+    return found
+
+
+def in_quotes(text):
+    """The text as one quoted token: a double quote inside, straight or curly, would end it and becomes a single one."""
+    return '"' + re.sub('["“”]', "'", text) + '"'
 
 
 def split_dashed(part):
@@ -86,7 +91,8 @@ def without_zone(tokens):
 def tokenize(raw):
     """[(word, quoted)], the loose forms resolved; a quoted span stays as typed."""
     tokens = []
-    for text, quoted in cut(raw):
+    for start, end, quoted in spans(raw):
+        text = raw[start:end]
         if quoted:
             tokens.append((text, True))
         else:

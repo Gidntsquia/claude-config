@@ -2,6 +2,7 @@
 
 from agent_defaults import DEFAULT_PROMPT_AGENTS
 from caller import claude_argv, flag_value
+from words import in_quotes
 
 
 def sentence(agent, prompt):
@@ -22,6 +23,5 @@ def print_next(agent="worker", prompt=None, *_):
     if prompt is None:
         prompt = "." if agent in DEFAULT_PROMPT_AGENTS else ""
     print(sentence(agent, prompt))
-    # a `"` inside would end the quoted prompt, and the rest would be read as folders and times
-    print(f"/run-agent {agent}" + (' "{}"'.format(prompt.replace('"', "'")) if prompt else ""))
+    print(f"/run-agent {agent}" + (f" {in_quotes(prompt)}" if prompt else ""))
     return 0
