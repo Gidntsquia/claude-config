@@ -150,9 +150,11 @@ def read_digits_span(words, i):
 
 
 def read_span(words, i):
-    """A span at words[i:], its first number in digits or as a word ("two hours", "an hour 30 min")."""
-    if i + 1 >= len(words) or words[i].lower() not in NUMBER_WORDS or not UNIT_RE.match(words[i + 1]):
+    """A span at words[i:], its first number in digits or as a word ("two hours", "half an hour", "an hour 30 min")."""
+    first = [word.lower() for word in words[i : i + 2]]
+    unit = i + (2 if first in (["half", "a"], ["half", "an"]) else 1)
+    if unit >= len(words) or first[0] not in NUMBER_WORDS or not UNIT_RE.match(words[unit]):
         return read_digits_span(words, i)
-    seconds = NUMBER_WORDS[words[i].lower()] * unit_seconds(words[i + 1])
-    more, n = read_digits_span(words, i + 2)
-    return seconds + (more or 0), 2 + n
+    seconds = NUMBER_WORDS[first[0]] * unit_seconds(words[unit])
+    more, n = read_digits_span(words, unit + 1)
+    return seconds + (more or 0), unit + 1 - i + n
