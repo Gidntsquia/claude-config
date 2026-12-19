@@ -156,8 +156,7 @@ check_flags() {
 # quoted <text>: in single quotes for a shell
 quoted() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
-# build_command: sets cmd (the claude command), shown (the same as one line to read) and model_default (the model the
-# run gets when no flag names one)
+# build_command: sets cmd (the claude command), shown and model_default (the model the run gets when no flag names one)
 build_command() {
   local flag previous="" model="" has_name=0
   for flag in ${flags[@]+"${flags[@]}"}; do
@@ -173,8 +172,13 @@ build_command() {
   [ "$has_name" = 1 ] || flags+=(--name "$agent: $folder (${model:-$model_default})")
 
   cmd=(claude --agent "$agent" ${prompt:+"$prompt"} "${flags[@]}")
-  shown="claude --agent $agent${prompt:+ \"$prompt\"}"
-  previous=""
+  show_command "\"$prompt\""
+}
+
+# show_command <the prompt in quotes>: sets shown, the command as one line to read
+show_command() {
+  local flag previous=""
+  shown="claude --agent $agent${prompt:+ $1}"
   for flag in "${flags[@]}"; do
     case "$previous" in
       --name | -n) shown+=" \"$flag\"" ;;
@@ -211,6 +215,9 @@ print_dry_run() {
 
 print_command() {
   echo "not inside tmux; run:"
+  case "$prompt" in
+    *[\"\$\`\\]*) show_command "$(quoted "$prompt")" ;; # inside double quotes a shell reads these
+  esac
   [ -z "$moved" ] || shown="cd $(quoted "$start") && $shown"
   [ "$agent" != worker ] || shown="${shown/claude --agent worker/$WORKER_ENV claude --agent worker}"
   echo "$shown"
