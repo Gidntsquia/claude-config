@@ -59,6 +59,9 @@ field() {
   run git grep --no-index -n -e 'push changes there' -e 'descent-of-essence' -e 'Wordbound' -- CLAUDE.md settings.json agents skills hooks bin scripts
   assert_failure 1
   assert_output ""
+  run git grep --no-index -n -e workout-visualizer -e pogo-gbl -- 'agents/*.md' hooks scripts local-tools wsl ':!agents/*/*'
+  assert_failure 1
+  assert_output ""
   run bash "$REPO/scripts/find-personal-paths.sh" "$REPO"
   assert_success
   no_line '^[^W]'   # a WARN line names an untracked file of yours
