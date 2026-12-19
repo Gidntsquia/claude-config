@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from caller import TEST
+from proc import on_test_socket
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN_AGENT = os.path.join(HERE, "run-agent.sh")
@@ -17,9 +18,7 @@ def tmux_guard(command):
     if not TEST:
         return
     socket = os.environ.get("TMUX", "").split(",")[0]
-    name, folder = os.path.basename(socket), os.environ.get("RUN_AGENT_TEST_DIR")
-    in_folder = folder and os.path.realpath(socket).startswith(os.path.realpath(folder) + os.sep)
-    if not socket or not (name == "run-agent-test" or name.startswith("run-agent-test-") or in_folder):
+    if not on_test_socket(socket):
         print(f"test mode: refusing tmux {command} on {socket or 'default server'}", file=sys.stderr)
         sys.exit(2)
 
@@ -46,19 +45,27 @@ def parse(line):
     return json.loads(r.stdout)
 
 
-def run_args(run, here=False):
-    """The run as arguments for run-agent.sh; <here> drops its --target, so it replaces this pane."""
+def run_args(run, *more, here=False):
+    """The run as arguments for run-agent.sh, with <more> options; <here> drops its --target, so it replaces this
+    pane. What follows `--` is claude's."""
     args = shlex.split(run["run"])[1:]
-    own = args[: args.index("--")] if "--" in args else args
+    end = args.index("--") if "--" in args else len(args)
+    own, flags = args[:end], args[end:]
     if here and "--target" in own:
         at = own.index("--target")
-        del args[at : at + 2]
-    return args
+        del own[at : at + 2]
+    return [*own, *more, *flags]
 
 
 def make_folder(run):
     if run.get("dir_state") == "missing":
         os.makedirs(run["dir"], exist_ok=True)
+
+
+def print_command(run):
+    """Outside tmux, where nothing can start, run-agent.sh prints the command to run; it makes no folder. Returns the
+    exit code."""
+    return subprocess.run([RUN_AGENT, *run_args(run)], check=False).returncode
 
 
 def start(run):

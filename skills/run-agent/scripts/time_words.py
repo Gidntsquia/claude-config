@@ -64,9 +64,9 @@ def weekday_offset(word, now):
 
 
 def at_clock(now, days, hour, minute=0):
-    """The epoch of hour:minute, <days> days after today."""
-    day = local(now) + timedelta(days=days)
-    return day.replace(hour=hour, minute=minute, second=0, microsecond=0).timestamp()
+    """The epoch of hour:minute, <days> days after today; hour 24 is the next day's 0."""
+    day = local(now) + timedelta(days=days + hour // 24)
+    return day.replace(hour=hour % 24, minute=minute, second=0, microsecond=0).timestamp()
 
 
 def clock_parts(text):
@@ -79,8 +79,9 @@ def clock_parts(text):
     return None
 
 
-def clock_hours(text, day, pm_hint):
-    """([the hours of the day the typed clock can mean], minute), or None when it is no clock."""
+def clock_hours(text, day, pm_hour):
+    """([the hours of the day the typed clock can mean], minute), or None when it is no clock. pm_hour: the hour that
+    `this afternoon` (15) or `tonight` (19) stands for, with which a bare clock is a pm one; 24 is the midnight ahead."""
     if text in ("noon", "midnight"):
         return [12 if text == "noon" else 0], 0
     parts = clock_parts(text)
@@ -93,16 +94,18 @@ def clock_hours(text, day, pm_hint):
         return ([hour % 12 + (12 if ampm == "pm" else 0)], minute) if 1 <= hour <= 12 else None
     if hour == 0 or hour > 12:
         return [hour], minute
+    if hour == 12 and pm_hour >= 18:
+        return [24], minute
     if hour == 12:
         return [0, 12] if day is None else [12], minute  # 12 tomorrow is noon
-    if pm_hint:  # "tonight at 9"
+    if pm_hour:  # "tonight at 9"
         return [hour + 12], minute
     return [hour, hour + 12], minute
 
 
-def clock_epoch(text, now, day=None, pm_hint=False):
+def clock_epoch(text, now, day=None, pm_hour=0):
     """The epoch of a typed clock: its next occurrence, or with <day> the one that many days after today."""
-    parts = clock_hours(text.lower().replace("a.m.", "am").replace("p.m.", "pm"), day, pm_hint)
+    parts = clock_hours(text.lower().replace("a.m.", "am").replace("p.m.", "pm"), day, pm_hour)
     if not parts:
         return None
     hours, minute = parts
@@ -113,12 +116,12 @@ def clock_epoch(text, now, day=None, pm_hint=False):
     return min(ahead or times[-1:])  # today with the bare hour already past means the evening one
 
 
-def read_clock(words, i, now, day=None, pm_hint=False):
+def read_clock(words, i, now, day=None, pm_hour=0):
     """A clock at words[i:], in one word or two ("9 pm"): (epoch, how many words), or (None, 0)."""
     for n in (2, 1):
         if i + n > len(words) or (n == 2 and not AMPM_RE.match(words[i + 1])):
             continue
-        ts = clock_epoch(" ".join(words[i : i + n]), now, day, pm_hint)
+        ts = clock_epoch(" ".join(words[i : i + n]), now, day, pm_hour)
         if ts is not None:
             return ts, n
     return None, 0
@@ -147,9 +150,11 @@ def read_digits_span(words, i):
 
 
 def read_span(words, i):
-    """A span at words[i:], its first number in digits or as a word ("two hours", "an hour 30 min")."""
-    if i + 1 >= len(words) or words[i].lower() not in NUMBER_WORDS or not UNIT_RE.match(words[i + 1]):
+    """A span at words[i:], its first number in digits or as a word ("two hours", "half an hour", "an hour 30 min")."""
+    first = [word.lower() for word in words[i : i + 2]]
+    unit = i + (2 if first in (["half", "a"], ["half", "an"]) else 1)
+    if unit >= len(words) or first[0] not in NUMBER_WORDS or not UNIT_RE.match(words[unit]):
         return read_digits_span(words, i)
-    seconds = NUMBER_WORDS[words[i].lower()] * unit_seconds(words[i + 1])
-    more, n = read_digits_span(words, i + 2)
-    return seconds + (more or 0), 2 + n
+    seconds = NUMBER_WORDS[first[0]] * unit_seconds(words[unit])
+    more, n = read_digits_span(words, unit + 1)
+    return seconds + (more or 0), unit + 1 - i + n

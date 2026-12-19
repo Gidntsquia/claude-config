@@ -8,14 +8,14 @@ import json
 import os
 import sys
 
+DEFAULT_PROMPT_AGENTS = ("worker", "evaluator", "helper")  # started with "." when none is given; also in run-agent.sh
 # kind: (the key in settings.json, the value when neither file has one)
 SETTINGS = {"model": ("model", "sonnet"), "effort": ("effortLevel", "default")}
 
 
 def agent_files(agent, folder):
     """The files that may define <agent>, the one claude takes first."""
-    places = [os.getcwd(), folder, os.path.expanduser("~")]
-    folders = [os.path.join(place, ".claude", "agents") for place in places if place]
+    folders = [os.path.join(place, ".claude", "agents") for place in (folder or os.getcwd(), os.path.expanduser("~"))]
     if os.environ.get("RUN_AGENT_AGENTS_DIR"):  # tests: one fixed agents folder
         folders = [os.environ["RUN_AGENT_AGENTS_DIR"]]
     return [os.path.join(place, f"{agent}.md") for place in folders]

@@ -7,11 +7,7 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" # where tmux is on a Mac, f
 projects_folder() {
   local config="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/claude-config.json"
   [ -f "$config" ] || return 0
-  python3 - "$config" << 'PY'
-import json, os, sys
-with open(sys.argv[1], encoding="utf-8") as f:
-    print(os.path.expanduser(json.load(f).get("projects", "")))
-PY
+  python3 -c 'import json, os, sys; print(os.path.expanduser(json.load(sys.stdin).get("projects", "")))' < "$config"
 }
 
 dir="$(projects_folder)"

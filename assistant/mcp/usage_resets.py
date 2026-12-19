@@ -74,7 +74,7 @@ def _window(usage: dict, key: str) -> tuple[float | None, float | None]:
 
 def _run_agents_cached_reset() -> float | None:
     try:
-        reset = _read_json(run_agent_usage.cache_path()).get("reset")
+        reset = _read_json(run_agent_usage.CACHE).get("reset")
     except (OSError, ValueError):
         return None
     return reset if reset and reset > time.time() else None

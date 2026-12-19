@@ -73,19 +73,29 @@ fire_waiting() {
 }
 
 # at_window_reset: the usage window's reset, asked for once and here: the runner never asks again. Moves run_at to it when
-# it is later and sets source (live | assumed). Never the cache or the session estimate: either can be early.
+# it is later and sets source (live | assumed, "" when unknown). Never the cache or the session estimate: either can be early. No answer
+# leaves a time the call brought alone: parse.py had asked for it.
 at_window_reset() {
-  IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset) || true
-  if [ -z "$reset" ]; then
-    reset=$(($(date +%s) + 18000))
-    source="assumed (now + 5 h)"
+  IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset)
+  if [ "$source" != live ] && [ "$run_at" -gt "$(date +%s)" ]; then
+    reset="$run_at" source=""
   fi
   [ "$reset" -le "$run_at" ] || run_at="$reset"
 }
 
+# skip_after_until: ends here, with a line in jobs.log, when the reset comes after the run's `until`
+skip_after_until() {
+  local line
+  [ -n "$until_at" ] && [ "$reset" -gt "$until_at" ] || return 0
+  line="skipped: reset $(fmt "$reset") is after until $(fmt "$until_at")"
+  echo "$line"
+  job log - "$line" "" "$shown" > /dev/null
+  exit 0
+}
+
 # schedule: save the run as a job and start its runner
 schedule() {
-  local reset="" source="" line id typed socket="${TMUX:-}" session="" server_pid="" optional=()
+  local reset="" source="" id typed socket="${TMUX:-}" session="" server_pid="" optional=()
   store_guard
   if [ "$need_tmux" = 1 ] && [ -z "${TMUX:-}" ]; then
     echo "not scheduled — not in tmux" >&2
@@ -95,13 +105,7 @@ schedule() {
   [ -n "$at_text" ] || at_text="at $(fmt "$run_at")"
   if [ "$window" = 1 ]; then
     at_window_reset
-    if [ -n "$until_at" ] && [ "$reset" -gt "$until_at" ]; then
-      line="skipped: reset $(fmt "$reset") is after until $(fmt "$until_at")"
-      echo "$line"
-      mkdir -p "$STATE"
-      printf '%s  #-  %s  %s\n' "$(fmt "$(date +%s)" '%Y-%m-%d %I:%M %p')" "$line" "$shown" >> "$STATE/jobs.log"
-      exit 0
-    fi
+    skip_after_until
   fi
   if [ -n "$socket" ]; then
     socket="${socket%%,*}"

@@ -5,7 +5,7 @@ Phone typing is loose: commas, `key=value`, `model+effort`, en and em dashes for
 
 import re
 
-from time_words import AMPM_RE, CLOCK_RE, HHMM_RE, WEEKDAYS
+from time_words import AMPM_RE, CLOCK_RE, HHMM_AMPM_RE, HHMM_RE, WEEKDAYS
 
 # These two and MODEL_ID_RE are every value a run passes on; any other is dropped and named on an `ignored:` line.
 MODELS = ["fable", "opus", "sonnet", "haiku"]
@@ -22,14 +22,14 @@ KNOWN = {
     *"hours hour min minutes noon midnight am pm split pane new tab".split(),
 }
 
-# Phone keyboards mix straight and curly quotes ("I'm on my phone” was logged), so any double quote closes any double
-# quote and any single quote closes any single quote.
+# Phone keyboards mix straight and curly quotes, so any double quote closes any double quote and any single quote closes
+# any single quote.
 CLOSING_QUOTES = {'"': '"”“', "“": '"”“', "'": "'’‘", "‘": "'’‘"}
 
 
-def cut(raw):
-    """[(text, quoted)]: cut at white space; a quoted span is one token."""
-    tokens, i = [], 0
+def spans(raw):
+    """[(start, end, quoted)]: where the text of each token stands. Cut at white space; a quoted span is one token."""
+    found, i = [], 0
     while i < len(raw):
         if raw[i].isspace():
             i += 1
@@ -39,9 +39,14 @@ def cut(raw):
         end = start
         while end < len(raw) and not (raw[end] in quotes if quotes else raw[end].isspace()):
             end += 1
-        tokens.append((raw[start:end], bool(quotes)))
+        found.append((start, end, bool(quotes)))
         i = end + 1
-    return tokens
+    return found
+
+
+def in_quotes(text):
+    """The text as one quoted token: a double quote inside, straight or curly, would end it and becomes a single one."""
+    return '"' + re.sub('["“”]', "'", text) + '"'
 
 
 def split_dashed(part):
@@ -77,7 +82,9 @@ def without_zone(tokens):
     kept = []
     for word, quoted in tokens:
         before = kept[-1][0].lower() if kept and not kept[-1][1] else ""
-        clock = before in ("noon", "midnight") or any(r.match(before) for r in (CLOCK_RE, HHMM_RE, AMPM_RE))
+        clock = before in ("noon", "midnight") or any(
+            r.match(before) for r in (CLOCK_RE, HHMM_RE, HHMM_AMPM_RE, AMPM_RE)
+        )
         if quoted or not clock or word.lower() not in ("et", "est", "edt"):
             kept.append((word, quoted))
     return kept
@@ -86,7 +93,8 @@ def without_zone(tokens):
 def tokenize(raw):
     """[(word, quoted)], the loose forms resolved; a quoted span stays as typed."""
     tokens = []
-    for text, quoted in cut(raw):
+    for start, end, quoted in spans(raw):
+        text = raw[start:end]
         if quoted:
             tokens.append((text, True))
         else:

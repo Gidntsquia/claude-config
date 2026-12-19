@@ -8,10 +8,10 @@ import re
 from typing import NamedTuple
 
 from calls import answer_of, parse
+from words import spans
 
 IGNORED = "ignored: agents replace their own pane"
 ALREADY_PAST = re.compile(r" \(already past\)$")
-CLOSING_QUOTE = {'"': '"', "'": "'", "“": "”"}
 
 
 class Say(NamedTuple):
@@ -33,24 +33,22 @@ class Ask(NamedTuple):
 
 def split_runs(line):
     """The line cut at each lone `+` or `;` outside quotes."""
-    parts, quote = [""], None
-    for word in re.findall(r"\S+|\s+", line):
-        if quote is None and word in ("+", ";"):
-            parts.append("")
-            continue
-        parts[-1] += word
-        for char in word:
-            if quote is None:
-                quote = CLOSING_QUOTE.get(char)
-            elif char == quote:
-                quote = None
-    return [part.strip() for part in parts if part.strip()] or [""]
+    cuts = [start for start, end, quoted in spans(line) if not quoted and line[start:end] in ("+", ";")]
+    parts = [line[start:end].strip() for start, end in zip([0, *(cut + 1 for cut in cuts)], [*cuts, len(line)])]
+    return [part for part in parts if part] or [""]
+
+
+LIST_WORDS = ("jobs", "list", "scheduled", "pending")
+
+
+def first_word(line):
+    return line.split()[0].lower() if line.strip() else ""
 
 
 def job_command(line):
-    """The step for `jobs`, `clean` and `cancel [<id>]`; None for a line that starts an agent."""
-    first = line.split()[0].lower() if line else ""
-    if first in ("jobs", "list", "scheduled", "pending"):
+    """The step for `jobs`, `clean` and `cancel [<id>]`, done here; None for a line that starts an agent."""
+    first = first_word(line)
+    if first in LIST_WORDS:
         return Say(answer_of("--jobs")[1])
     if first == "clean":
         return Say(answer_of("--clean")[1])
@@ -108,11 +106,11 @@ def decide_group(lines):
     """The one step for several runs."""
     runs = []
     for n, line in enumerate(lines, 1):
+        if first_word(line) in (*LIST_WORDS, "clean", "cancel"):
+            return Say(f"run {n}: jobs and cancel cannot be combined with other runs", 2)
         step = check(line)
         if isinstance(step, Say):
             return Say(f"run {n} ({line}): {step.text}", step.code or 2)
-        if isinstance(step, Ask) and step.kind == "cancel":
-            return Say(f"run {n}: jobs and cancel cannot be combined with other runs", 2)
         if isinstance(step, Ask) and step.kind in NOT_IN_A_GROUP:
             return Say(f"run {n} ({line}): {NOT_IN_A_GROUP[step.kind].format(step.detail)}", 2)
         runs += step.runs
@@ -187,7 +185,7 @@ def closing_lines(reset):
 
 
 def dry_lines(run):
-    target = {"split": ["opens in: a new pane"], "window": ["opens in: a new tmux window"]}.get(run.get("target"), [])
+    target = ["opens in: a new tmux window"] if run.get("target") else []
     return run_lines(run) + target + closing_lines(run["reset_shown"])
 
 
@@ -207,10 +205,24 @@ def as_typed(unsure):
     return ALREADY_PAST.sub("", unsure)
 
 
+def replaced(line, words, new):
+    """The line with <new> in place of <words>: not the inside of a longer word (the `5` of claude-opus-5-5) nor of a
+    quoted prompt, though a whole quoted text may be what could not be placed."""
+    before = r"(?<![\w.-])" if re.match(r"[\w.-]", words) else ""
+    after = r"(?![\w.-])" if re.search(r"[\w.-]$", words) else ""
+    in_quotes = [(start, end) for start, end, quoted in spans(line) if quoted]
+    for found in re.finditer(before + re.escape(words) + after, line):
+        start, end = found.span()
+        if (start, end) in in_quotes:
+            start, end = start - 1, end + 1
+        elif any(left <= start < right for left, right in in_quotes):
+            continue
+        return f"{line[:start]}{new}{line[end:]}"
+    return line
+
+
 def without(line, words):
-    """The line minus <words>, never the inside of a longer word (the `5` of claude-opus-5-5)."""
-    found = re.search(r"(?<![\w.-])" + re.escape(words) + r"(?![\w.-])", line)
-    return " ".join(f"{line[: found.start()]} {line[found.end() :]}".split()) if found else line
+    return re.sub(r"\s+", " ", replaced(line, words, "")).strip()
 
 
 def into_prompt(line, prompt, words):
@@ -229,4 +241,4 @@ def place(line, step, answer):
         return without(line, words)
     if answer.lower() in ("part of the prompt", "prompt", "p"):
         return into_prompt(line, step.runs[0]["prompt"], words)
-    return line.replace(words, answer, 1)
+    return replaced(line, words, answer)

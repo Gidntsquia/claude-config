@@ -16,15 +16,6 @@ START_WAIT_S=30 # how long claude may take to show up in the pane
 
 finish() { job "done" "$id" "$1" "${2:-}" > /dev/null; }
 
-wait_until() {
-  local left
-  while :; do
-    left=$(($1 - $(date +%s)))
-    [ "$left" -gt 0 ] || return 0
-    sleep "$left"
-  done
-}
-
 # wrap_recorded: sets wrap, the command the pane gets: claude as the job recorded it, with the PATH, HOME and shell of
 # the session that made it, so that a runner in a stripped environment starts it too (a job of an older version has
 # none of these). Its exit status goes to $exit_file, and a shell stays in the pane.
@@ -108,7 +99,6 @@ main() {
   read_job --pid "$$" "$id" run_at source socket pane session cwd agent folder shown target from_agent claude_bin \
     env.PATH env.HOME env.SHELL
   rm -f "$exit_file"
-  wait_until "$run_at"
   late=$(($(date +%s) - run_at))
   if [ "$late" -gt "$TOO_LATE_S" ]; then
     finish skipped "woke $((late / 60)) min late (was due $(fmt "$run_at"))"

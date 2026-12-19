@@ -25,14 +25,12 @@ KEEP_DAYS = 30
 
 def refuse_real_store():
     """Under RUN_AGENT_TEST=1 only a scratch store will do: RUN_AGENT_HOME set, and outside ~/.claude."""
+    if os.environ.get("RUN_AGENT_TEST") != "1":
+        return
     real = os.path.realpath(os.path.expanduser("~/.claude")) + os.sep
     if not os.environ.get("RUN_AGENT_HOME") or (os.path.realpath(HOME) + os.sep).startswith(real):
         print("test mode: refusing the real job store", file=sys.stderr)
         sys.exit(2)
-
-
-if os.environ.get("RUN_AGENT_TEST") == "1":
-    refuse_real_store()
 
 
 def ensure():
@@ -142,10 +140,9 @@ def state(job):
     return f"errored: {lines[-1]}" if lines else "dead"
 
 
-def log(jid, outcome, note=""):
-    """Add the run's line to jobs.log; returns it."""
+def log(jid, outcome, note="", shown=""):
+    """Add the run's line to jobs.log; returns it. A run that never became a job has no file, so it brings <shown>."""
     ensure()
-    shown = ""
     for path in (done_path(jid), job_path(jid)):
         with contextlib.suppress(FileNotFoundError):
             shown = read_json(path).get("shown", "")
@@ -156,14 +153,15 @@ def log(jid, outcome, note=""):
 
 
 def finish(jid, outcome, note=""):
-    """Move the job to done/, then log it: whoever reads `failed` in jobs.log finds the run ended, not pending."""
+    """Move the job to done/, then log it: whoever reads `failed` in jobs.log finds the run ended, not pending. What
+    the runner of a failed run printed stays, until clean()."""
     ensure()
     with contextlib.suppress(FileNotFoundError):  # ended already, by a cancel or by its runner
         job = {**load(jid), "outcome": outcome, "note": note, "finished": int(now_ts())}
         os.replace(write_beside(done_path(jid), job), done_path(jid))
         os.remove(job_path(jid))
     line = log(jid, outcome, note)
-    for ending in (".log", ".exit"):
+    for ending in (".exit",) if outcome.startswith("failed") else (".log", ".exit"):
         with contextlib.suppress(FileNotFoundError):
             os.remove(os.path.join(LOGS, f"{jid}{ending}"))
     return line

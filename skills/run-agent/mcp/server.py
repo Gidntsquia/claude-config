@@ -9,7 +9,6 @@ Each tool calls the run-agent.sh beside it and returns the text that prints. A r
 session that called the tool, as a typed /run-agent does. Why a server at all: an allow rule `mcp__run-agent__*`
 resolves before the auto-mode classifier reads the call, while a Bash rule only covers a command whose every part
 matches a rule. install.sh registers it for every session: `claude mcp add --transport stdio --scope user run-agent`.
-With RUN_AGENT_MCP_DEBUG=1 each start adds its environment to <RUN_AGENT_HOME>/mcp-env.txt.
 """
 
 from __future__ import annotations
@@ -18,20 +17,18 @@ import os
 import re
 import subprocess
 import sys
-import time
 
 from mcp.server.fastmcp import FastMCP
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 sys.path.insert(0, SCRIPTS)
-import job_store  # noqa: E402
-from caller import claude_argv, claude_environ, environ_with_pane, flag_value  # noqa: E402
+from caller import claude_argv, environ_with_pane, flag_value  # noqa: E402
+from words import in_quotes  # noqa: E402
 
-S = os.path.join(SCRIPTS, "run-agent.sh")
+RUN_AGENT = os.path.join(SCRIPTS, "run-agent.sh")
 # a bare clock in `at`: 10:08pm, 22:08, 9 am, "10:08 PM ET" (the form scheduled lines print), "1am tomorrow"
 BARE_CLOCK_RE = re.compile(r"^\d{1,2}(:\d{2})?\s*([ap]\.?m\.?)?(\s+et)?(\s+tomorrow)?$", re.I)
-T0 = time.time()
 
 mcp = FastMCP(
     "run-agent",
@@ -59,35 +56,10 @@ def _cwd() -> str:
 
 def _run(args: list[str], stdin: str | None = None, env: dict | None = None) -> str:
     r = subprocess.run(
-        [S, *args], check=False, capture_output=True, text=True, env=env or _env(), cwd=_cwd(), input=stdin
+        [RUN_AGENT, *args], check=False, capture_output=True, text=True, env=env or _env(), cwd=_cwd(), input=stdin
     )
     out = ((r.stdout or "") + (r.stderr or "")).rstrip("\n")
     return out or ("done" if r.returncode == 0 else f"exit {r.returncode}")
-
-
-def _since_claude_start_ms() -> int:
-    """ms between the parent claude process's start (/proc stat starttime) and now; -1 when unknown"""
-    try:
-        with open(f"/proc/{os.getppid()}/stat", encoding="utf-8") as f:
-            ticks = int(f.read().rsplit(")", 1)[1].split()[19])  # field 22, clock ticks since boot
-        with open("/proc/uptime", encoding="utf-8") as f:
-            uptime = float(f.read().split()[0])
-        return int((uptime - ticks / os.sysconf("SC_CLK_TCK")) * 1000)
-    except (OSError, ValueError, IndexError):
-        return -1
-
-
-def _record_env() -> None:
-    os.makedirs(job_store.HOME, exist_ok=True)
-    ce = claude_environ()
-    with open(os.path.join(job_store.HOME, "mcp-env.txt"), "a", encoding="utf-8") as f:
-        f.write(
-            f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} pid={os.getpid()} ppid={os.getppid()} "
-            f"own TMUX={os.environ.get('TMUX', '')!r} own TMUX_PANE={os.environ.get('TMUX_PANE', '')!r} "
-            f"claude TMUX_PANE={ce.get('TMUX_PANE', '')!r} CLAUDE_PROJECT_DIR={os.environ.get('CLAUDE_PROJECT_DIR', '')!r} "
-            f"cwd={os.getcwd()!r} ready_ms={int((time.time() - T0) * 1000)} "
-            f"since_claude_start_ms={_since_claude_start_ms()}\n"
-        )
 
 
 def _when(at: str) -> str:
@@ -127,9 +99,9 @@ def run(
         return _run(args, env=env)
     words = [agent]
     if prompt:
-        words.append('"' + prompt.replace('"', "'") + '"')
+        words.append(in_quotes(prompt))
     if dir:
-        words += ["in", dir]
+        words += ["--cwd", in_quotes(dir)]
     words.append(_when(at))
     if dry:
         words.append("dry")
@@ -174,6 +146,4 @@ def next(agent: str, prompt: str = "") -> str:
 
 
 if __name__ == "__main__":
-    if os.environ.get("RUN_AGENT_MCP_DEBUG") == "1":
-        _record_env()
     mcp.run()

@@ -10,6 +10,7 @@ jobs.py fields [--pid <pid>] <id> <key>...      several, each ended by a NUL; --
 jobs.py argv <id>                               the claude command, each word ended by a NUL
 jobs.py setpid <id> <pid> | set <id> <key> <value>
 jobs.py done <id> <outcome> [<note>] | log <id> <outcome> [<note>]          end a run | only log a line
+jobs.py log - <outcome> "" <shown>              log a run that was never saved
 jobs.py cancel [<id>] | clean                   stop a run | delete what ended over 30 days ago
 """
 
@@ -34,6 +35,7 @@ from job_store import (
     load,
     log,
     pending,
+    refuse_real_store,
     save,
     size_mb,
     state,
@@ -149,7 +151,7 @@ def fields(*args):
 def stop_runner(pid):
     try:
         os.killpg(pid, signal.SIGTERM)
-    except ProcessLookupError:  # no group of its own (a job of an older version), or just gone
+    except ProcessLookupError:  # cancelled before setsid made it a group of its own, or just gone
         with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGTERM)
 
@@ -164,10 +166,11 @@ def cancel(jid=None):
     if jid is None and not ids:
         print("no scheduled runs")
         return 2
-    jid = ids[0] if jid is None else int(jid.lstrip("#"))
-    if jid not in ids:
-        print(f"no scheduled run #{jid}")
+    typed = str(ids[0]) if jid is None else jid.lstrip("#")
+    if typed not in map(str, ids):
+        print(f"no scheduled run #{typed}")
         return 2
+    jid = int(typed)
     pid = load(jid).get("pid")
     if alive(pid):
         stop_runner(pid)
@@ -196,6 +199,7 @@ COMMANDS = {
 
 
 def main(argv):
+    refuse_real_store()
     command = COMMANDS.get(argv[0]) if argv else None
     if not command:
         print(__doc__)

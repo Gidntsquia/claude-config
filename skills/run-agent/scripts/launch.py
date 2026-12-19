@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 from caller import agent_calls, environ_with_pane
-from calls import RUN_AGENT, in_tmux, run_args, start
+from calls import RUN_AGENT, in_tmux, print_command, start
 from confirm import open_confirm, step
 from decide import IGNORED, Ask, Say, decide, decide_group, split_runs
 from group import start_group
@@ -42,8 +42,8 @@ def relaunch(line):
         return start(now.runs[0])
     if in_tmux():
         return open_confirm(line, now)
-    if now.kind == "confirm" and now.runs[0]["at"] == "":  # nothing can start here: this prints the command to run
-        return subprocess.run([RUN_AGENT, *run_args(now.runs[0])], check=False).returncode
+    if now.kind == "confirm" and now.runs[0]["at"] == "":
+        return print_command(now.runs[0])
     print(f"not inside tmux; run this in a terminal instead: run-agent {line}")
     return 1
 

@@ -64,14 +64,15 @@ find_caller() {
   if [ -n "${RUN_AGENT_HUMAN:-}" ]; then
     caller=""
   elif [ -z "$caller" ]; then
-    caller=$(python3 "$HERE/proc.py" from-agent)
+    caller=$(python3 "$HERE/caller.py")
   fi
 }
 
 # parse_args <agent> [<prompt>] [<option>...] [-- <claude flag>...]: sets a variable for each
 parse_args() {
   agent="$1" prompt="" dir="" target="" run_at="" at_text="" at_shown="" window=0 until_at="" need_tmux=0 ignored=""
-  local option value have_prompt=0 have_dir=0
+  have_prompt=0
+  local option value have_dir=0
   shift
   while [ $# -gt 0 ]; do
     option="$1"
@@ -156,8 +157,7 @@ check_flags() {
 # quoted <text>: in single quotes for a shell
 quoted() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
-# build_command: sets cmd (the claude command), shown (the same as one line to read) and model_default (the model the
-# run gets when no flag names one)
+# build_command: sets cmd (the claude command), shown and model_default (the model the run gets when no flag names one)
 build_command() {
   local flag previous="" model="" has_name=0
   for flag in ${flags[@]+"${flags[@]}"}; do
@@ -173,12 +173,22 @@ build_command() {
   [ "$has_name" = 1 ] || flags+=(--name "$agent: $folder (${model:-$model_default})")
 
   cmd=(claude --agent "$agent" ${prompt:+"$prompt"} "${flags[@]}")
-  shown="claude --agent $agent${prompt:+ \"$prompt\"}"
-  previous=""
+  show_command "\"$prompt\""
+}
+
+# show_command <the prompt in quotes>: sets shown, the command as one line to read
+show_command() {
+  local flag previous=""
+  shown="claude --agent $agent${prompt:+ $1}"
   for flag in "${flags[@]}"; do
     case "$previous" in
       --name | -n) shown+=" \"$flag\"" ;;
-      *) shown+=" $flag" ;;
+      *)
+        case "$flag" in
+          *[!A-Za-z0-9_@%+=:,./-]*) shown+=" $(quoted "$flag")" ;;
+          *) shown+=" $flag" ;;
+        esac
+        ;;
     esac
     previous="$flag"
   done
@@ -211,6 +221,9 @@ print_dry_run() {
 
 print_command() {
   echo "not inside tmux; run:"
+  case "$prompt" in
+    *[\"\$\`\\]*) show_command "$(quoted "$prompt")" ;; # inside double quotes a shell reads these
+  esac
   [ -z "$moved" ] || shown="cd $(quoted "$start") && $shown"
   [ "$agent" != worker ] || shown="${shown/claude --agent worker/$WORKER_ENV claude --agent worker}"
   echo "$shown"
@@ -266,7 +279,7 @@ run() {
   find_start
   check_agent "$agent" "$start"
   case "$agent" in
-    worker | evaluator | helper) prompt="${prompt:-.}" ;;
+    worker | evaluator | helper) [ "$have_prompt" = 1 ] && [ "$handoff" = 0 ] || prompt="${prompt:-.}" ;;
   esac
   if [ "$handoff" = 1 ]; then
     exec python3 "$HERE/handoff.py" "$start" "$BY_HAND" "$agent" ${prompt:+"$prompt"} ${dir:+--cwd "$dir"} \
@@ -290,9 +303,11 @@ main() {
   case "$mode" in
     --jobs | --clean | --failures | --health | --cancel) store_guard ;;
   esac
+  # not in --help: --step and --hook are launch.py's, for the confirm session and the hook; --open, --failures, --health
+  # and --reset-shown are for this folder's scripts and install.sh
   case "$mode" in
     --help | -h) echo "$USAGE" ;;
-    --list) list_agents ;;
+    --list) list_agents "$@" ;;
     --resolve)
       [ $# -eq 1 ] || usage_error
       resolve "$1"

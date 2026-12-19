@@ -1,8 +1,8 @@
 """The two lines an agent ends with: a sentence saying what to run next and when, then the /run-agent line."""
 
+from agent_defaults import DEFAULT_PROMPT_AGENTS
 from caller import claude_argv, flag_value
-
-PROMPTS = {"worker": ".", "evaluator": ".", "helper": "."}
+from words import in_quotes
 
 
 def sentence(agent, prompt):
@@ -18,10 +18,10 @@ def sentence(agent, prompt):
     return f"Next, start the {agent} agent here:"
 
 
-def print_next(agent="worker", prompt=None, *_):
+def print_next(agent="worker", *prompt_words):
     """No model or effort is named: each agent starts on its own default, never on the calling session's."""
-    prompt = PROMPTS.get(agent, "") if prompt is None else prompt
+    default = "." if agent in DEFAULT_PROMPT_AGENTS else ""
+    prompt = " ".join(prompt_words) if prompt_words else default
     print(sentence(agent, prompt))
-    # a `"` inside would end the quoted prompt, and the rest would be read as folders and times
-    print(f"/run-agent {agent}" + (' "{}"'.format(prompt.replace('"', "'")) if prompt else ""))
+    print(f"/run-agent {agent}" + (f" {in_quotes(prompt)}" if prompt else ""))
     return 0

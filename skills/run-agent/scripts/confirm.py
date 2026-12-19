@@ -14,7 +14,7 @@ import sys
 import uuid
 from typing import NamedTuple
 
-from caller import agent_calls
+from caller import AGENTS, agent_calls
 from calls import RUN_AGENT, answer_of, make_folder, run_args, tmux_guard, trust
 from clock import fmt_et, now_et
 from decide import (
@@ -33,10 +33,13 @@ from decide import (
 from group import start_group
 from time_words import timey_word
 from usage_window import resolve_reset
+from words import spans
 
 SEPARATOR = " | "
 MOST_ANSWERS = 3
 YES = ("y", "run", "run it", "schedule", "schedule it", "ok", "go")
+# a yes, or the label of the yes a question offers; "yes, but with opus" is more words for the line
+YES_RE = re.compile(r"yes(,? please|, schedule it|, replace this session|, start all \d+)?[.!]*")
 NO = ("no", "n", "stop", "nothing")
 REPLY = "Reply with exactly these lines and stop:\n"
 NOTHING_CHANGED = "Reply exactly `nothing changed` and stop."
@@ -66,13 +69,20 @@ def with_time(line, run, time):
     return f"{line} {time}"
 
 
+def is_yes(answer):
+    return answer in YES or bool(YES_RE.fullmatch(answer))
+
+
 def read_answer(line, step, answer):
     answer = answer.strip()
     low = answer.lower()
     if step.kind == "confirm":
-        if low.startswith("yes") or low in YES:
+        if is_yes(low):
             return Reading(line, "run")
-        return Reading(line, "stop") if low in (*NO, "cancel") else Reading(f"{line} {answer}")
+        if low in (*NO, "cancel"):
+            return Reading(line, "stop")
+        more = re.sub(r"^yes\b[\s,]*(but\b\s*)?", "", answer, flags=re.I)
+        return Reading(f"{line} {more}")
     if step.kind == "cancel":
         job = re.search(r"\d+", answer)
         return Reading(line, "cancel", job.group()) if job else Reading(line, "stop")
@@ -151,11 +161,12 @@ def tell_time(line, run, here):
 
 
 def tell_agent(line, step, here):
-    others = ", ".join(step.detail.split()[4:])
+    options = ", ".join(f'"{agent}"' for agent in AGENTS)
+    others = ", ".join(agent for agent in step.detail.split() if agent not in AGENTS)
     return ask_user(
         "Agent",
         f'question "Which agent? (also: {others})", ',
-        'options "planner", "worker", "evaluator", "helper".',
+        f"options {options}.",
         line,
         here,
         "the chosen agent name",
@@ -211,7 +222,7 @@ def run_confirmed(run, here):
     """Start the run, which replaces this pane, or schedule it; returns what haiku is to say."""
     make_folder(run)
     delete_transcript()
-    code, text = answer_of(*run_args(run, here))
+    code, text = answer_of(*run_args(run, here=here))
     return REPLY + (text or ("failed" if code else "started"))
 
 
@@ -223,18 +234,27 @@ def group_step(line, answers, here):
         header, text, yes = group_question(step.runs)
         options = f'   options: "{yes}" and "No".'
         return ask_user(header, f"question text exactly:\n{text}\n", options, line, here, "the answer")
-    if answers:
-        answer = answers[0].strip().lower()
-        if not (answer.startswith("yes") or answer in YES):
-            return NOTHING_CHANGED
+    if answers and not is_yes(answers[0].strip().lower()):
+        return NOTHING_CHANGED
     delete_transcript()
     return REPLY + ("failed" if start_group(step.runs, here) else "started")
+
+
+def line_and_answers(words):
+    """`<line> | <answer> | ...` cut at each ` | ` that stands in no quotes; a quote nobody closed holds none."""
+    closed = [(start, end) for start, end, quoted in spans(words) if quoted and end < len(words)]
+    parts, rest = [], 0
+    for found in re.finditer(re.escape(SEPARATOR), words):
+        if not any(start <= found.start() < end for start, end in closed):
+            parts.append(words[rest : found.start()])
+            rest = found.end()
+    return [*parts, words[rest:]]
 
 
 def step(words, here):
     """Apply the answers in `<line> | <answer> | ...`, then run, or say what haiku does next."""
     agent_calls()
-    line, *answers = words.split(SEPARATOR)
+    line, *answers = line_and_answers(words)
     line = line.strip()
     if len(split_runs(line)) > 1:
         return group_step(line, answers, here)
@@ -260,6 +280,12 @@ def step(words, here):
 
 
 # ---- its start
+
+
+def what_starts(asked, line):
+    if len(asked.runs) > 1:
+        return f"{len(asked.runs)} sessions"
+    return asked.runs[0]["command"] if asked.runs else line
 
 
 def names(asked):
@@ -310,7 +336,7 @@ def open_confirm(line, asked):
     )
     shell = os.environ.get("SHELL", "bash")
     wrapped = ["bash", "-c", script, "run-agent", f"/run-agent {line}", shell, session, *command]
-    shown = f"{len(asked.runs)} sessions" if len(asked.runs) > 1 else asked.runs[0]["command"] if asked.runs else line
+    shown = what_starts(asked, line)
     if new_window:
         place_shown, new = open_window(window_name, wrapped)
         print(f"opened new window {place_shown} ({new}): confirm there to start {shown}")

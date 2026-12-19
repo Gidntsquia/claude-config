@@ -16,8 +16,9 @@ start_of() {
 
 # normalize <absolute path>: `.`, `..` and repeated slashes taken out of the text; links stay as given
 normalize() {
-  local IFS=/ part out=()
-  for part in $1; do
+  local IFS=/ part parts out=()
+  read -r -d '' -a parts < <(printf '%s\0' "$1")
+  for part in ${parts[@]+"${parts[@]}"}; do
     case "$part" in
       "" | .) ;;
       ..) [ ${#out[@]} -eq 0 ] || unset 'out[${#out[@]}-1]' ;;
@@ -67,15 +68,18 @@ resolve() {
   fi
 }
 
-# list_agents [<start folder>]: each name once
+# list_agents [<start folder>]: the agents a run may name there (else in this folder), each once. An agent file opens
+# with `---`, which the README beside it does not.
 list_agents() {
-  local dir file
-  local dirs=("$HOME/.claude/agents" "$PWD/.claude/agents" ${1:+"$1/.claude/agents"})
+  local dir file first
+  local dirs=("$HOME/.claude/agents" "${1:-$PWD}/.claude/agents")
   [ -z "${RUN_AGENT_AGENTS_DIR:-}" ] || dirs=("$RUN_AGENT_AGENTS_DIR") # tests: one fixed agents folder
   {
     for dir in "${dirs[@]}"; do
       for file in "$dir"/*.md; do
         [ -f "$file" ] || continue
+        read -r first < "$file" || true
+        [[ $first == ---* ]] || continue
         file="${file##*/}"
         echo "${file%.md}"
       done

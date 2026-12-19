@@ -17,18 +17,16 @@ import subprocess
 import sys
 
 import startdir
-from agent_defaults import default_for, ignored_note
+from agent_defaults import DEFAULT_PROMPT_AGENTS, default_for, ignored_note
+from calls import RUN_AGENT
 from clock import fmt_et, fmt_in, fmt_short, with_note
 from request import Request
 from usage_window import resolve_reset, window_reset
 from words import accepted
 
-RUN_AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-agent.sh")
-DEFAULT_PROMPT_AGENTS = ("worker", "evaluator", "helper")  # started with "." when the line has no prompt
 
-
-def list_agents():
-    r = subprocess.run([RUN_AGENT, "--list"], stdout=subprocess.PIPE, text=True, timeout=10, check=True)
+def list_agents(folder):
+    r = subprocess.run([RUN_AGENT, "--list", folder], stdout=subprocess.PIPE, text=True, timeout=10, check=True)
     return [line.strip() for line in r.stdout.splitlines() if line.strip()]
 
 
@@ -122,7 +120,7 @@ def shown_command(block, flags, has_prompt):
     if has_prompt:
         shown += f' "{block["prompt"]}"'
     for before, flag in zip([""] + flags, flags):
-        shown += f' "{flag}"' if before in ("--name", "-n") else f" {flag}"
+        shown += f' "{flag}"' if before in ("--name", "-n") else f" {shlex.quote(flag)}"
     return shown
 
 
@@ -174,7 +172,7 @@ def has_prompt(request):
 
 def describe(line):
     """The JSON block of a line. A key that says something unusual is there only when it applies."""
-    agents = list_agents()
+    agents = list_agents(startdir.start_dir(startdir.here()))
     request = Request(line, agents)
     block = {
         "agent": request.agent,
