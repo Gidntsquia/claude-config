@@ -272,15 +272,20 @@ def fill_values(N, data):
             notes.append(f"{key}: {e['file']} → {e['field']}: {ex}")
             continue
         e["value"] = v
+    derived = {}
+    for key, e in N.items():
+        d = e.get("derived")
+        if not d:
+            continue
+        unknown = [k for k in d.get("of", []) if k not in N]
+        if unknown:
+            notes.append(f"{key}: derived of unknown key {unknown}")
+        else:
+            derived[key] = d
     for _ in range(6):  # derived of derived
-        for key, e in N.items():
-            d = e.get("derived")
-            if not d:
-                continue
-            vals = [to_number(N[k].get("value")) if k in N else None for k in d.get("of", [])]
-            if any(k not in N for k in d.get("of", [])):
-                notes.append(f"{key}: derived of unknown key {[k for k in d['of'] if k not in N]}")
-                continue
+        for key, d in derived.items():
+            e = N[key]
+            vals = [to_number(N[k].get("value")) for k in d.get("of", [])]
             if any(not isinstance(v, (int, float)) for v in vals):
                 continue
             v = derive(d["op"], vals)
