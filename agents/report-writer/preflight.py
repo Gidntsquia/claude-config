@@ -37,10 +37,8 @@ def main():
     except (OSError, subprocess.TimeoutExpired) as ex:
         blocked(f"`node {cards} --find` did not run ({ex.__class__.__name__}); fix node and rerun")
     if found.returncode != 0:
-        _, told, install = found.stderr.partition("install it:")
-        if not told:
-            sys.stderr.write(found.stderr)
-        blocked(install if told else "npm i -g playwright && npx playwright install chromium")
+        _, _, install = found.stderr.partition("install it:")
+        blocked(install or "npm i -g playwright && npx playwright install chromium")
 
 
 if __name__ == "__main__":
