@@ -3,7 +3,8 @@
 # may outlive its test.
 REPO="$BATS_TEST_DIRNAME"; until [ -f "$REPO/test/run" ]; do REPO="$(dirname "$REPO")"; done
 FIX="$REPO/test/fixtures"
-export REPO FIX TZ=UTC LC_ALL=C
+REAL_HOME="${REAL_HOME:-$HOME}"   # the home of the person running the suite; temp_home gives a test its own
+export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
 
 # ---- assertions: each prints what it saw when it fails ------------------------------------------------------------
 fail() { printf '%s\n' "${*:-failed}" >&2; return 1; }
@@ -47,10 +48,9 @@ saw() {
 # temp_home: a home under $BATS_TEST_TMPDIR, exported as HOME and TEST_HOME. No test reads or changes the home of the
 # person running the suite; REAL_HOME names it.
 temp_home() {
-  [ -n "${REAL_HOME:-}" ] || REAL_HOME="$HOME"
   mkdir -p "${1:-$BATS_TEST_TMPDIR/home}"
   TEST_HOME="$(cd "${1:-$BATS_TEST_TMPDIR/home}" && pwd -P)"
-  export REAL_HOME TEST_HOME HOME="$TEST_HOME"
+  export TEST_HOME HOME="$TEST_HOME"
   # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home
   case "${OSTYPE:-}" in darwin*) export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache" ;; esac
 }
