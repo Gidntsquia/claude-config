@@ -439,7 +439,9 @@ def png_size(path):
         return "unreadable"
 
 
-def kill_group(pid, wait=3.0):
+def kill_group(pid, child=None, wait=3.0):
+    """end a process group, with SIGKILL when SIGTERM has not done it in `wait` seconds; `child` is the group's
+    first process when this program started it: until it is polled a dead one still counts as alive"""
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(pid, sig)
@@ -447,6 +449,8 @@ def kill_group(pid, wait=3.0):
             return
         end = time.time() + wait
         while time.time() < end:
+            if child:
+                child.poll()
             try:
                 os.killpg(pid, 0)
             except OSError:
@@ -480,7 +484,7 @@ def run_command(cmd, cwd, env, outfile):
         try:
             return p.wait(timeout=CHECK_TIMEOUT), ""
         except subprocess.TimeoutExpired:
-            kill_group(p.pid)
+            kill_group(p.pid, p)
             return 124, f"no end after {int(CHECK_TIMEOUT)} s"
 
 
@@ -532,7 +536,7 @@ def run_checks(run, items, cwd, label):
                         r["screen_error"] = clip((s.stdout + s.stderr).strip().splitlines()[-1] if (s.stdout + s.stderr).strip() else "no picture", 200)
         finally:
             if server:
-                kill_group(server.pid)
+                kill_group(server.pid, server)
         r["seconds"] = round(time.time() - t0, 1)
         r["output"] = outfile if check else ""
         results.append(r)
@@ -1188,7 +1192,7 @@ def job_gallery(run, st, rnd, log):
                         note(f"g: item {i}: {(s.stdout + s.stderr).strip()[-300:]}")
             finally:
                 if server:
-                    kill_group(server.pid)
+                    kill_group(server.pid, server)
             recs.append(rec)
         drop_checkout(st, "gal")
     write_gallery(run, st, recs)
