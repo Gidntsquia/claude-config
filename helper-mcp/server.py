@@ -34,10 +34,10 @@ def _pages() -> list[Path]:
 
 def _page(name: str) -> Path:
     name = name.strip()
+    pages = {p.name: p for p in _pages()}
     for cand in (name, f"{name}.md", name.replace(" ", "-"), f"{name.replace(' ', '-')}.md"):
-        p = WIKI / cand
-        if p.is_file() and p.suffix == ".md":
-            return p
+        if cand in pages:
+            return pages[cand]
     raise FileNotFoundError(f"No wiki page '{name}'. Pages: {', '.join(p.stem for p in _pages())}")
 
 
@@ -122,6 +122,8 @@ def wiki_read(page: str) -> str:
 def wiki_search(query: str) -> str:
     """Case-insensitive search across all wiki pages. Returns matching lines as 'Page:line: text'."""
     q = query.strip().lower()
+    if not q:
+        raise ValueError("wiki_search needs a word to look for, e.g. wiki_search(query=\"evaluator\")")
     hits = []
     for p in _pages():
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
