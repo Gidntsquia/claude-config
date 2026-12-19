@@ -62,6 +62,7 @@ def _files_root() -> str:
         folder = native(HOME + folder[1:] if folder.startswith("~") else folder)
         if os.path.isdir(folder):
             return slashed(folder)
+        log.warning("`projects` in claude-config.json names no folder (%s); using ~/files", configured)
     return slashed(os.path.join(HOME, "files"))
 
 
