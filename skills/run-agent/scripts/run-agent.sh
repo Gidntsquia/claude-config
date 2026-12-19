@@ -80,7 +80,7 @@ STATE="${RUN_AGENT_HOME:-$HOME/.claude/run-agent}"
 # <start> (you were in <caller>)` when they differ, else empty). On any failure: the caller's folder, no note.
 start_of() {
   START=""; MOVED=""
-  IFS=$'\t' read -r START MOVED < <(python3 "$HERE/startdir.py" "$1" 2>/dev/null) || true
+  IFS=$'\t' read -r START MOVED < <(python3 "$HERE/startdir.py" "$1") || true
   [ -n "$START" ] && [ -d "$START" ] || { START="$1"; MOVED=""; }
 }
 # inside <path> <dir>: links resolved, <path> is <dir> or under it, whether or not it exists (BSD realpath has no -m)
@@ -251,7 +251,7 @@ from_agent() {
   if [ -n "${RUN_AGENT_FROM:-}" ]; then echo "$RUN_AGENT_FROM"; return; fi
   # test mode: a `claude` parent counts only when the test started it (its own environment carries the flag),
   # so no result depends on which session ran test.sh
-  python3 "$HERE/proc.py" from-agent 2>/dev/null
+  python3 "$HERE/proc.py" from-agent
 }
 
 # default_model <agent>: the model a `claude --agent <agent>` run gets with no --model: the agent file's
@@ -273,7 +273,7 @@ default_model() {
 claude_bin() { command -v claude 2>/dev/null || echo "$HOME/.local/bin/claude"; }
 
 # failures: jobs that failed or were skipped since a human last saw them, one line each; a human call marks them seen.
-show_failures() { python3 "$HERE/jobs.py" failures $([ -z "$(from_agent)" ] && echo --mark) 2>/dev/null || true; }
+show_failures() { python3 "$HERE/jobs.py" failures $([ -z "$(from_agent)" ] && echo --mark) || true; }
 
 
 # fire_waiting: an agent's scheduled job whose pane was gone at fire time waits (jobs.log `waiting: no pane`) for a
@@ -284,7 +284,7 @@ fire_waiting() {
   grep -qs '"waiting"' "$STATE"/jobs/*.json || return 0   # mostly none waits: no python start to find that out
   [ -z "$(from_agent)" ] || return 0
   socket="${TMUX%%,*}"
-  for id in $(python3 "$HERE/jobs.py" waiting "$socket" 2>/dev/null); do
+  for id in $(python3 "$HERE/jobs.py" waiting "$socket"); do
     cwd=$(python3 "$HERE/jobs.py" get "$id" cwd); agent=$(python3 "$HERE/jobs.py" get "$id" agent)
     folder=$(python3 "$HERE/jobs.py" get "$id" folder); shown=$(python3 "$HERE/jobs.py" get "$id" shown)
     [ -d "$cwd" ] || { start_of "$PWD"; cwd="$START"; }
@@ -306,7 +306,7 @@ case "${1:-}" in
   --parse) shift; exec python3 "$HERE/parse.py" "$@" ;;
   --relaunch|--cli|--group) fire_waiting; mode="${1#--}"; shift; show_failures; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
   --step|--next|--hook) mode="${1#--}"; shift; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
-  --reset-shown) r=$(python3 "$HERE/parse.py" --reset 2>/dev/null) && fmt "${r%.*}"; exit 0 ;;
+  --reset-shown) r=$(python3 "$HERE/parse.py" --reset) && fmt "${r%.*}"; exit 0 ;;
   --open) shift; open_target "$@"; exit $? ;;
   --jobs) store_guard; fire_waiting; exec python3 "$HERE/jobs.py" list ;;
   --clean) store_guard; exec python3 "$HERE/jobs.py" clean ;;
@@ -461,7 +461,7 @@ fi
 if [ ${#flags[@]} -gt 0 ]; then
   checked=()
   while IFS= read -r -d '' _w; do checked+=("$_w"); done \
-    < <(python3 "$HERE/parse.py" --check-flags "$agent" "$start" "${flags[@]}" 2>/dev/null)
+    < <(python3 "$HERE/parse.py" --check-flags "$agent" "$start" "${flags[@]}")
   if [ ${#checked[@]} -gt 0 ]; then
     [ -n "${checked[0]}" ] && ignored="${ignored:+$ignored, }${checked[0]}"
     flags=(); [ ${#checked[@]} -gt 1 ] && flags=("${checked[@]:1}")
@@ -514,7 +514,7 @@ if [ "$dry" = 1 ]; then
   else
     echo "run at: now"
   fi
-  echo "usage reset: $(python3 "$HERE/parse.py" --reset-shown 2>/dev/null || echo "not checked")"
+  echo "usage reset: $(python3 "$HERE/parse.py" --reset-shown || echo "not checked")"
   echo "dry run: nothing scheduled, nothing replaced"
   exit 0
 fi
@@ -531,7 +531,7 @@ if [ -n "$at" ]; then
   if [ "$window" = 1 ]; then
     # asked once, here; the runner fires at this time and never asks again. Live API answer rounded up to a
     # second, else now + 5 h. Never the cache or the session estimate: either can be early.
-    IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset 2>/dev/null) || true
+    IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset) || true
     [ -n "${reset:-}" ] || { reset=$(( $(date +%s) + 18000 )); source="assumed (now + 5 h)"; }
     [ "$reset" -gt "$at" ] && at="$reset"
     if [ -n "$until_at" ] && [ "$reset" -gt "$until_at" ]; then

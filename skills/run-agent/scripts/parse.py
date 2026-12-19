@@ -105,19 +105,19 @@ def oauth_token():
         tok = o.get("accessToken") or None
         exp = o.get("expiresAt")
         fresh = bool(tok) and (not exp or float(exp) / 1000 > time.time())
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, KeyError, TypeError):  # no file, or not the JSON claude writes: the Keychain is next
         pass
     if fresh:
         return tok
+    import subprocess   # only here and in two rarer calls below: every job-store start loads this file
     try:
-        import subprocess   # only here and in two rarer calls below: every job-store start loads this file
         r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"],
                            capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
         if r.returncode == 0:
             k = json.loads(r.stdout)["claudeAiOauth"].get("accessToken")
             if k:
                 return k
-    except Exception:  # noqa: BLE001
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):  # no `security` (not a Mac), or no such item
         pass
     return tok
 
@@ -164,7 +164,7 @@ def fetch_reset():
         return None, "no five_hour.resets_at in the reply (stale token?)"
     try:
         return datetime.fromisoformat(fh["resets_at"].replace("Z", "+00:00")).timestamp(), None
-    except Exception as e:  # noqa: BLE001
+    except (ValueError, AttributeError) as e:
         return None, f"bad resets_at {fh['resets_at']!r}: {e}"
 
 
@@ -172,7 +172,7 @@ def cached_reset():
     try:
         with open(cache_path(), encoding="utf-8") as f:
             return float(json.load(f)["reset"])
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -181,8 +181,8 @@ def save_reset(ts):
         os.makedirs(os.path.dirname(cache_path()), exist_ok=True)
         with open(cache_path(), "w", encoding="utf-8") as f:
             json.dump({"reset": int(ts), "saved": int(time.time())}, f)
-    except Exception:  # noqa: BLE001
-        pass
+    except OSError as e:
+        print(f"usage reset not saved: {e}", file=sys.stderr)
 
 
 def estimate_reset(now):
@@ -207,10 +207,10 @@ def estimate_reset(now):
                 if m:
                     try:
                         first = datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
-                    except Exception:  # noqa: BLE001
+                    except ValueError:
                         first = None
                 spans.append((first if first is not None else st.st_mtime, min(st.st_mtime, now)))
-    except Exception:  # noqa: BLE001
+    except FileNotFoundError:   # no session yet, or one deleted meanwhile
         return None
     if not spans:
         return None
@@ -234,6 +234,7 @@ def resolve_reset(now=None):
     if ts is not None:
         save_reset(ts)
         return ts, ""
+    print(f"usage API: {err}", file=sys.stderr)
     c = cached_reset()
     if c is not None and c > now:
         return c, "cached"
@@ -255,6 +256,7 @@ def window_reset(now=None):
     if ts is not None:
         save_reset(ts)
         return math.ceil(ts), "live"
+    print(f"usage API: {err}", file=sys.stderr)
     return math.ceil(now + WINDOW), ASSUMED
 
 
@@ -269,12 +271,9 @@ def edit_distance(a, b):
 
 
 def list_agents():
-    try:
-        import subprocess
-        out = subprocess.run([SCRIPT, "--list"], capture_output=True, text=True, timeout=10).stdout
-        return [l.strip() for l in out.splitlines() if l.strip()]
-    except Exception:  # noqa: BLE001
-        return []
+    import subprocess
+    out = subprocess.run([SCRIPT, "--list"], stdout=subprocess.PIPE, text=True, timeout=10, check=True).stdout
+    return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 # ---------------------------------------------------------------- tokenizer
@@ -1091,7 +1090,7 @@ def main():
         prompt = "."
     out["prompt"] = prompt if prompt is not None else ""
     # window / reset
-    need_reset = p.at is not None or p.dry or p.at_kind == "relwin"
+    need_reset = p.dry or p.at_kind in ("window", "relwin")
     if need_reset:
         if p.at_kind == "window":  # after window: live or now + 5 h, nothing in between
             reset, src = window_reset(p.now)

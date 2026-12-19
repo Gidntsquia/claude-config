@@ -96,8 +96,7 @@ def S(*args, capture=True):
 
 
 def parse(raw):
-    rc, out = S("--parse", raw)
-    return json.loads(out)
+    return json.loads(subprocess.run([S_REAL, "--parse", raw], stdout=subprocess.PIPE, text=True, check=True).stdout)
 
 
 IGNORED = "ignored: agents replace their own pane"

@@ -24,6 +24,7 @@ keys, stored under "env"), and --model-default <model> when the argv carries no 
 "(<model>, default)"). Jobs written without these fields (older versions) are run as before: `claude` from the
 runner's own PATH, no default-model note.
 """
+import contextlib
 import json
 import os
 import signal
@@ -373,11 +374,9 @@ def main():
         if alive(pid):
             try:
                 os.killpg(pid, signal.SIGTERM)
-            except Exception:  # noqa: BLE001
-                try:
+            except ProcessLookupError:   # no group of its own (a job of an older version), or just gone
+                with contextlib.suppress(ProcessLookupError):
                     os.kill(pid, signal.SIGTERM)
-                except Exception:  # noqa: BLE001
-                    pass
         print(finish(jid, "cancelled"))
     elif cmd == "done":
         print(finish(int(args[0]), args[1], args[2] if len(args) > 2 else ""))
