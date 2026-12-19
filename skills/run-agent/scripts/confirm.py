@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from caller import agent_calls
 from calls import RUN_AGENT, answer_of, make_folder, run_args, tmux_guard, trust
-from clock import fmt_et, now_et, with_note
+from clock import fmt_et, now_et
 from decide import (
     Ask,
     Say,
@@ -178,13 +178,13 @@ TELL = {"confirm": tell_confirm, "unsure": tell_unsure, "agent": tell_agent, "ca
 
 
 def first_prompt(line, here):
-    reset, note = resolve_reset()
+    reset, _ = resolve_reset()
     return (
         "You are the /run-agent confirm step, a short session that does exactly the steps below and nothing "
         "else. Tools: AskUserQuestion, and Bash only in the one form `run-agent.sh --step '<words>'` given to "
         "you; no file reads, no grep, no other commands, no commentary, no summary. You never print a guessed "
         'command, never offer "say run it", never read a word next to a time word as a flag.\n'
-        f"Current time: {now_et()}. The 5-hour usage window resets at {with_note(fmt_et(reset), note)}. "
+        f"Current time: {now_et()}. The 5-hour usage window resets at {fmt_et(reset)}. "
         "Read time words as the user "
         "would: tomorrow = the next calendar day even if that clock time is still ahead today; before the window "
         "= the reset time minus the span; after the window = the reset plus the span; tonight/this evening "
