@@ -1739,8 +1739,8 @@ def check_focus_findings(outdir):
     rows = {" ".join(r["heading"].split()) for r in (o["rows"] if o else [])}
     focus_notes = notes_section(outdir, "Focus")
     fp = os.path.join(outdir, "checker", "findings.json")
-    F = []
-    if os.path.exists(fp):
+    F, ran = [], os.path.exists(fp)
+    if ran:
         try:
             F = json.load(open(fp, encoding="utf-8"))
         except ValueError:
@@ -1797,7 +1797,7 @@ def check_focus_findings(outdir):
     else:
         ok("focus_findings", (f"{len(fe)} focus findings, {sum(1 for f in fe if f.get('focus') == 'advances')} advances"
                               + (f", cut on a finding: {', '.join(c[:30] for c in cut)}" if cut else "")) if fe
-           else ("no focus findings (checker off or not run)" if not F else "no focus entries in findings.json")
+           else ("no focus findings (checker off or not run)" if not ran else "no focus entries in findings.json")
            + ("" if built else "; not in the ledger, NOTES.md ## Focus not required"))
 
 
