@@ -11,7 +11,6 @@ from calls import answer_of, parse
 from words import spans
 IGNORED = "ignored: agents replace their own pane"
 ALREADY_PAST = re.compile(r" \(already past\)$")
-CLOSING_QUOTE = {'"': '"', "'": "'", "“": "”"}
 
 
 class Say(NamedTuple):
@@ -33,18 +32,9 @@ class Ask(NamedTuple):
 
 def split_runs(line):
     """The line cut at each lone `+` or `;` outside quotes."""
-    parts, quote = [""], None
-    for word in re.findall(r"\S+|\s+", line):
-        if quote is None and word in ("+", ";"):
-            parts.append("")
-            continue
-        parts[-1] += word
-        for char in word:
-            if quote is None:
-                quote = CLOSING_QUOTE.get(char)
-            elif char == quote:
-                quote = None
-    return [part.strip() for part in parts if part.strip()] or [""]
+    cuts = [start for start, end, quoted in spans(line) if not quoted and line[start:end] in ("+", ";")]
+    parts = [line[start:end].strip() for start, end in zip([0, *(cut + 1 for cut in cuts)], [*cuts, len(line)])]
+    return [part for part in parts if part] or [""]
 
 
 def job_command(line):
