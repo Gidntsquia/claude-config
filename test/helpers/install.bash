@@ -1,4 +1,4 @@
-# The scratch homes of test/install.bats. Nothing here touches the real home: each home gets its own HOME, and what
+# The scratch homes of test/install.bats: story_install (helpers/stories.bash). Nothing here touches the real home: each home gets its own HOME, and what
 # ignores HOME is stood in for.
 FLAGS=(--no-terminal --statusline squid --settings merge)
 
@@ -6,9 +6,8 @@ FLAGS=(--no-terminal --statusline squid --settings merge)
 safe_home() {
   temp_home "$1"
   mkdir -p "$HOME/.claude" "$HOME/.local/bin" "$HOME/.local/share" "$HOME/files"
-  # claude keeps its program under ~/.local/share and its state in ~/.claude.json
+  # claude keeps its program under ~/.local/share; its state, ~/.claude.json, it makes itself, as for a new user
   [ ! -d "$REAL_HOME/.local/share/claude" ] || ln -s "$REAL_HOME/.local/share/claude" "$HOME/.local/share/claude" || return 1
-  [ ! -f "$REAL_HOME/.claude.json" ] || cp "$REAL_HOME/.claude.json" "$HOME/.claude.json"
   export PATH="$HOME/.local/bin:$PATH"
   on_mac || return 0
   # macOS looks for keychains in $HOME/Library/Keychains. A home without one raises a "Keychain Not Found" dialog at
@@ -21,6 +20,10 @@ safe_home() {
 }
 # the person's own keychain search list and default keychain, read only
 real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1 && HOME="$REAL_HOME" security default-keychain 2>&1; }
+
+# quiet_claude: from here on `claude` in this home answers nothing and succeeds. The main home's first install and
+# --check have used the real one; its `doctor` takes a second of both processors.
+quiet_claude() { rm -f "$HOME/.local/bin/claude"; printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"; }
 
 inst() { (cd "$K" && ./install.sh "$@"); }                # install.sh of the clone $K
 broken_links() { find "$HOME/.claude" -maxdepth 2 -type l ! -exec test -e {} \; -print | grep -v /debug/; }
@@ -52,26 +55,27 @@ update_as_documented() {
     ( eval "$relink" )
 }
 
-# ---- the two stories: each is run once, in setup_file; the tests read what each step printed (`saw <step>`) ---------
-# main_story: one home. A fresh install, --check, --check over leftovers, an update from an old layout by UPDATING.md,
-# and the clone moved twice.
+# ---- the two homes: each is made once; the tests read what each step printed (`saw <step>`) --------------------------
+story_install() {
+  ! on_mac || real_keychains > "$BATS_FILE_TMPDIR/keychains"
+  origin && ( main_story ) && ( used_home_story )
+  ! on_mac || real_keychains > "$BATS_FILE_TMPDIR/keychains.after"
+}
+# origin: the repo as it is here, as a release both stories clone
+origin() {
+  temp_home "$BATS_FILE_TMPDIR/origin-home"; ORIGIN="$BATS_FILE_TMPDIR/Gidntsquia/claude-config"
+  copy_repo "$ORIGIN" && git -C "$ORIGIN" init -q && git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main && release v9.0.0
+}
+# main_story: one home. A fresh install, --check, an update from an old layout by UPDATING.md, the clone moved twice,
+# and --check over leftovers.
 main_story() {
   local f C N
   safe_home "$BATS_FILE_TMPDIR/home" || return 1
-  C="$HOME/.claude"; ORIGIN="$BATS_FILE_TMPDIR/Gidntsquia/claude-config"; K="$HOME/old place/claude-config"
-  copy_repo "$ORIGIN" && git -C "$ORIGIN" init -q && git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main && release v9.0.0 &&
-    git clone -q "$ORIGIN" "$K" || return 1
+  C="$HOME/.claude"; K="$HOME/old place/claude-config"
+  git clone -q "$ORIGIN" "$K" || return 1
   step fresh inst --projects '~/files' "${FLAGS[@]}" --agent-clash replace
   step check inst --check
   step clone-status git -C "$K" status --porcelain
-
-  # what --check has to name: leftovers of an older install, a tool of another system, a note of the user's
-  mkdir "$C/skills/old.pre-link"
-  f=macos/maclib.sh; ! on_mac || f=wsl/winctl.ps1
-  mkdir -p "$C/local-tools"; ln -s "$K/local-tools/$f" "$C/local-tools/${f#*/}"
-  printf 'kept from my old machine: %s\n' "/Us""ers/someone/notes" > "$K/my-kept-notes.md"
-  step check-leftovers inst --check
-  rm -rf "$C/skills/old.pre-link" "$C/local-tools/${f#*/}" "$K/my-kept-notes.md"
 
   # the layout of an install before v1.3 (whole folders linked), the user's own edits, a new release
   rm -rf "$C/agents" "$C/hooks"
@@ -99,7 +103,13 @@ main_story() {
   mv "$K" "$N"; K="$N"; rm -f "$C/claude-config.json"
   step moved-again inst
   step moved-again-broken broken_links
-  step last-check inst --check
+
+  # what --check has to name: leftovers of an older install, a tool of another system, a note of the user's
+  mkdir "$C/skills/old.pre-link"
+  f=macos/maclib.sh; ! on_mac || f=wsl/winctl.ps1
+  mkdir -p "$C/local-tools"; ln -s "$K/local-tools/$f" "$C/local-tools/${f#*/}"
+  printf 'kept from my old machine: %s\n' "/Us""ers/someone/notes" > "$K/my-kept-notes.md"
+  quiet_claude; step check-leftovers inst --check
 }
 
 # used_home_story: a second home, told it is Windows, where nothing can be linked and the user has files of their own.
@@ -108,8 +118,9 @@ used_home_story() {
   safe_home "$BATS_FILE_TMPDIR/used" || return 1
   export CLAUDE_CONFIG_INSTALL_OS=windows
   C="$HOME/.claude"; K="$HOME/clone"
-  copy_repo "$K" && git -C "$K" init -q && git -C "$K" add -A && git_as -C "$K" commit -qm base || return 1
+  git clone -q "$ORIGIN" "$K" || return 1
   printf '#!/bin/sh\necho "ln: Operation not permitted" >&2\nexit 1\n' > "$HOME/.local/bin/ln"; chmod +x "$HOME/.local/bin/ln"
+  quiet_claude
   mkdir -p "$C/skills/run-agent" "$HOME/my-mod"
   echo "my own run-agent" > "$C/skills/run-agent/SKILL.md"
   cp "$FIX/install/used-settings.json" "$C/settings.json"

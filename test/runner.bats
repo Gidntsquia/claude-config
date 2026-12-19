@@ -2,51 +2,21 @@
 # test/run itself, on a scratch project of two tests, and what CI does with it.
 load helpers/common
 
-# suite <test text...>: the scratch project's one .bats file holds these tests
-suite() { { printf '#!/usr/bin/env bats\n'; printf '%s\n' "$@"; } >test/a.bats; }
-one='@test "one" { true; }'
-two='@test "two" { true; }'
-new='@test "three is new" { true; }'
-
-setup_file() {
-  temp_home "$BATS_FILE_TMPDIR/home"
-  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
-  mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/bin"; cd "$BATS_FILE_TMPDIR/p"
-  cp "$REPO/test/run" test/run
-  printf '#!/bin/bash\necho hi\n' >tool.sh
-  printf 'def test_py():\n    pass\n' >test/test_x.py
-  # pytest stands in: the real one is started by the run this test is part of
-  mkdir "$BATS_FILE_TMPDIR/py"; printf 'print("1 passed in 0.01s")\n' >"$BATS_FILE_TMPDIR/py/pytest.py"
-  export PYTHONPATH="$BATS_FILE_TMPDIR/py" CI=
-  suite "$one" "$two"; echo 3 >test/ceiling.txt
-  git init -q -b main; git add .; git commit -qm start; git update-ref refs/remotes/origin/main HEAD
-  step same test/run
-  suite "$one" "$two" "$new"
-  step over test/run
-  echo 4 >test/ceiling.txt
-  step nowhy test/run --test three
-  suite "$one" "$two" "# why: bug 12 it broke" "$new"
-  step raised test/run --test three
-  suite "$one"; echo 3 >test/ceiling.txt; echo 'if then' >tool.sh
-  step lowered test/run
-  cp test/ceiling.txt "$BATS_FILE_TMPDIR/ceiling"
-}
+setup_file() { story runner; }
 
 # why: branch test/run:ceiling
 @test "smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there" {
   saw same; assert_success
   a_line '^PASS 3 tests$'; a_line '^time: [0-9.]+ s$'; a_line '^tests: 3 of 3; added 0, deleted 0, ceiling same$'
   saw over; assert_failure 1
-  assert_output "FAIL tests 4 over ceiling 3: delete a test or ask the user to raise test/ceiling.txt"
-  saw nowhy; assert_failure 1
-  a_line '^FAIL three is new: new since origin/main'
-  a_line '^FAIL 1 of 1$'
-  saw raised; assert_success
-  a_line '^tests: 4 of 4; added 1, deleted 0, ceiling raised from 3$'
+  assert_output "FAIL tests 5 over ceiling 3: delete a test or ask the user to raise test/ceiling.txt"
+  saw new; assert_failure 1
+  a_line '^FAIL three is new: new since origin/main'; refute_output --partial "four has a reason"
+  a_line '^FAIL 1 of 1$'; a_line '^tests: 5 of 5; added 2, deleted 0, ceiling raised from 3$'
   saw lowered; assert_failure 1
   a_line '^ceiling lowered to 2$'; a_line '^FAIL bash -n tool.sh$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
-  assert_equal "$(cat "$BATS_FILE_TMPDIR/ceiling")" 2
+  assert_equal "$(cat "$STORY/p/test/ceiling.txt")" 2
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release

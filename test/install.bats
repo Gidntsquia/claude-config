@@ -3,16 +3,9 @@
 # steps of those two stories printed and left. Git Bash spells the temp folder another way than install.sh prints it, so
 # a path is matched from the home on.
 load helpers/common
-load helpers/install
 
-setup_file() {
-  ! on_mac || real_keychains > "$BATS_FILE_TMPDIR/keychains"
-  ( used_home_story ) > "$BATS_FILE_TMPDIR/used.log" 2>&1 3>&- 4>&- &
-  ( main_story ) > "$BATS_FILE_TMPDIR/main.log" 2>&1
-  wait
-  ! on_mac || real_keychains > "$BATS_FILE_TMPDIR/keychains.after"
-}
-setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"; K="$H/third place/claude-config"; }
+setup_file() { story install; }
+setup() { H="$STORY/home"; C="$H/.claude"; U="$STORY/used"; K="$H/third place/claude-config"; }
 
 # why: branch install.sh:main
 @test "fresh install: install.sh exits 0 and install.sh --check passes" {
@@ -27,7 +20,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
 @test "macOS: a scratch home has a keychain of its own and the person's keychains stay as they were" {
   on_mac || skip "only macOS has keychains"
   assert_file_exist "$H/Library/Keychains/login.keychain-db"
-  assert_equal "$(cat "$BATS_FILE_TMPDIR/keychains.after")" "$(cat "$BATS_FILE_TMPDIR/keychains")"
+  assert_equal "$(cat "$STORY/keychains.after")" "$(cat "$STORY/keychains")"
 }
 
 # why: bug 1e (escape:1e) --check failed on untracked files the user kept
@@ -60,7 +53,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
   grep -q '"effortLevel": "low"' "$K/settings.json"
   grep -qx "my own rule" "$C/CLAUDE.md"
   assert_equal "$(cat "$K/my-notes.txt")" "my own notes"
-  saw last-check; a_line '^PASS skill zz-new-in-release'
+  saw check-leftovers; a_line '^PASS skill zz-new-in-release'
 }
 
 # why: bug 1c (escape:1c) a moved clone's broken links were counted as the user's own files
@@ -75,7 +68,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
   done
   saw moved-again; a_line '^  status line: squid$'
   ! grep -qE 'old place|new place' "$C/settings.json" || fail "the settings name an old path"
-  saw last-check; assert_success
+  saw check-leftovers; assert_output --partial "1 check(s) failed"   # the tool of another system, and nothing else
 }
 
 # why: branch bin/merge-settings.py:main

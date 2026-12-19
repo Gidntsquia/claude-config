@@ -2,7 +2,10 @@
 # The agent files and what they name, the two MCP servers, the settings merge, and the usage API.
 load helpers/common
 
+setup_file() { story servers; }
 setup() { temp_home; W="$BATS_TEST_TMPDIR"; }
+# listed <server>: what it answered to tools/list
+listed() { command -v uv >/dev/null 2>&1 || skip "uv missing"; saw "$1"; assert_success; }
 
 # field <file> <key>: the value of a one-line key in the frontmatter that opens the file
 field() {
@@ -48,50 +51,6 @@ field() {
   done
   assert_equal "$bad" ""
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
-}
-
-# the two servers with the real `mcp` package, spoken to over stdio as Claude Code does
-server_setup() {
-  command -v uv >/dev/null 2>&1 || skip "uv missing"
-  export UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)" PYTHONDONTWRITEBYTECODE=1
-  mkdir -p "$TEST_HOME/.claude/skills"
-  ln -s "$REPO/skills/run-agent" "$TEST_HOME/.claude/skills/run-agent"
-}
-tools() { run python3 "$FIX/mcp-list-tools.py" uv run --script --quiet "$1"; }
-
-# why: branch helper-mcp/server.py:mcp.tool
-@test "smoke helper: the wiki server lists its five tools, and stamp-wiki writes a stamp it reads as in step" {
-  server_setup
-  local c="$W/clone"
-  mkdir -p "$c/helper-mcp" "$c/wiki" "$c/agents"
-  cp "$REPO/helper-mcp/server.py" "$REPO/helper-mcp/stamp-wiki" "$c/helper-mcp/"
-  echo "I am the worker" | tee "$c/agents/planner.md" "$c/agents/worker.md" >"$c/agents/evaluator.md"
-  echo "usage" >"$c/agents/USAGE.txt"
-  printf '# Workflow\nThe planner writes the plan.\n' >"$c/wiki/Workflow.md"
-  tools "$c/helper-mcp/server.py"
-  a_line "^agent_read wiki_list wiki_read wiki_search workflow_status$"
-  run bash "$c/helper-mcp/stamp-wiki"
-  assert_success
-  PYTHONPATH="$FIX/mcp-stub" run python3 -c '
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
-s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
-print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
-  assert_output --partial "False []"
-}
-
-# why: branch assistant/hooks/guard.py:main
-@test "smoke assistant: the server lists its seven tools, and its hook blocks typing into a pane but not reading one" {
-  server_setup
-  tools "$REPO/assistant/mcp/server.py"
-  a_line "^assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send$"
-  local hook="$REPO/assistant/hooks/guard.py"
-  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux send-keys -t %1 hello Enter"}}'
-  assert_failure 2
-  assert_output --partial "assistant_send"
-  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux list-panes -a"}}'
-  assert_success
-  assert_output ""
 }
 
 # why: branch bin/find-personal-paths.sh:scan
@@ -202,4 +161,37 @@ parse.fetch_reset()' "$P"
   run python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset
   assert_success
   assert_output --partial "$(printf '1792714801\tlive')"   # rounded up to a whole second
+}
+
+# why: branch helper-mcp/server.py:mcp.tool
+@test "smoke helper: the wiki server lists its five tools, and stamp-wiki writes a stamp it reads as in step" {
+  local c="$W/clone"
+  mkdir -p "$c/helper-mcp" "$c/wiki" "$c/agents"
+  cp "$REPO/helper-mcp/server.py" "$REPO/helper-mcp/stamp-wiki" "$c/helper-mcp/"
+  echo "I am the worker" | tee "$c/agents/planner.md" "$c/agents/worker.md" >"$c/agents/evaluator.md"
+  echo "usage" >"$c/agents/USAGE.txt"
+  printf '# Workflow\nThe planner writes the plan.\n' >"$c/wiki/Workflow.md"
+  listed helper
+  a_line "^agent_read wiki_list wiki_read wiki_search workflow_status$"
+  run bash "$c/helper-mcp/stamp-wiki"
+  assert_success
+  PYTHONPATH="$FIX/mcp-stub" run python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
+s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
+print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
+  assert_output --partial "False []"
+}
+
+# why: branch assistant/hooks/guard.py:main
+@test "smoke assistant: the server lists its seven tools, and its hook blocks typing into a pane but not reading one" {
+  listed assistant
+  a_line "^assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send$"
+  local hook="$REPO/assistant/hooks/guard.py"
+  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux send-keys -t %1 hello Enter"}}'
+  assert_failure 2
+  assert_output --partial "assistant_send"
+  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux list-panes -a"}}'
+  assert_success
+  assert_output ""
 }

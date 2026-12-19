@@ -36,12 +36,23 @@ no_line() { if _a_line "$1"; then _show "an output line matches: $1"; fi; }
 assert_file_exist()     { [ -f "$1" ] || fail "no such file: $1"; }
 assert_file_not_exist() { [ ! -e "$1" ] || fail "file exists: $1"; }
 
-# ---- steps: run something once in setup_file, read it in several tests ---------------------------------------------
+# ---- steps and stories: run something once, read it in several tests ------------------------------------------------
 # step <name> <command...>: run it now and keep its output and status; saw <name>: they are $output and $status again
 step() { local n="$BATS_FILE_TMPDIR/step.$1" rc=0; shift; "$@" >"$n" 2>&1 </dev/null || rc=$?; echo "$rc" >"$n.rc"; }
 saw() {
-  [ -f "$BATS_FILE_TMPDIR/step.$1.rc" ] || { fail "setup_file never got as far as '$1'"; return 1; }
-  output="$(<"$BATS_FILE_TMPDIR/step.$1")"; status="$(<"$BATS_FILE_TMPDIR/step.$1.rc")"
+  local d="${STORY:-$BATS_FILE_TMPDIR}"
+  [ -f "$d/step.$1.rc" ] || { fail "never got as far as '$1': $(cat "$d.log" 2>/dev/null)"; return 1; }
+  output="$(<"$d/step.$1")"; status="$(<"$d/step.$1.rc")"
+}
+# story <name> (in setup_file): the long scenario helpers/stories.bash calls by that name; its steps are in "$STORY".
+# A full run has a folder for it in $TEST_STORIES and runs it beside the tests; this waits for its end.
+story() {
+  export STORY="${TEST_STORIES:-}/$1"
+  if [ ! -d "$STORY" ]; then
+    STORY="$BATS_FILE_TMPDIR/stories/$1"
+    bash "$REPO/test/helpers/stories.bash" "${STORY%/*}" "$1"
+  fi
+  wait_until 600 test -e "$STORY/end" || fail "the $1 story has not ended: $(cat "$STORY.log")"
 }
 
 # ---- the test's own home -----------------------------------------------------------------------------------------
