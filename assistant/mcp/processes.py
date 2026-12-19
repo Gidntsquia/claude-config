@@ -6,6 +6,7 @@ import subprocess
 from settings import run_agent_proc
 
 SHELLS = {"bash", "zsh", "sh", "fish", "dash"}
+SHELL_OPTIONS_WITH_VALUE = {"--rcfile", "--init-file", "-o", "+o", "-O", "+O"}
 
 Process = tuple[str, str, list[str]]  # pid, command name, argv
 
@@ -33,7 +34,26 @@ class ProcessTable:
 
 def only_shell_runs(pane_pid: str) -> bool:
     """True when nothing but a shell runs under the pane (the program exited, the prompt is back)"""
-    return not pane_pid or all(name in SHELLS for _, name, _ in ProcessTable().tree(pane_pid))
+    return not pane_pid or is_at_prompt(ProcessTable().tree(pane_pid))
+
+
+def is_at_prompt(processes: list[Process]) -> bool:
+    """True when only shells run and the innermost waits for a command: `bash deploy.sh` stopped at a `read` has
+    nothing but a shell's name either"""
+    if any(name not in SHELLS for _, name, _ in processes):
+        return False
+    return not processes or not _runs_a_script(processes[-1][2])
+
+
+def _runs_a_script(argv: list[str]) -> bool:
+    """`bash deploy.sh` and `bash -lc '…'` do; `-bash`, `bash -l` and `bash --rcfile x -i` do not"""
+    words = iter(argv[1:])
+    for word in words:
+        if word in SHELL_OPTIONS_WITH_VALUE:
+            next(words, None)
+        elif not word.startswith(("-", "+")) or ("c" in word and not word.startswith("--")):
+            return True
+    return False
 
 
 def _from_proc() -> list[tuple[str, str, str]]:

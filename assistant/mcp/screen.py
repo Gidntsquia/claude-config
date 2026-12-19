@@ -5,7 +5,7 @@ import re
 
 from ansi import drop_ghost, strip_ansi
 from menus import PROMPT, RULE, read_menu, unbox
-from processes import SHELLS, Process
+from processes import Process, is_at_prompt
 from settings import flag_value
 
 RUNNING = re.compile(r"esc to interrupt|⎿\s+Running…|^\s*[✻✶✳✢·✽⠂⠐⠒⠈⠁⠄⠠⠐]\s\S.*…", re.M)
@@ -57,7 +57,7 @@ def classify(text: str, processes: list[Process]) -> dict:
     claude = next((argv for _, name, argv in processes if _is_claude(name, argv)), None)
     text = "\n".join(lines)
     if claude is None and not CLAUDE_UI.search(text):
-        return {**info, **_without_claude([name for _, name, _ in processes])}
+        return {**info, **_without_claude(processes)}
 
     agent, model = _agent_and_model(claude or [], text, written)
     info.update(process="claude", agent=agent, model=model)
@@ -94,13 +94,12 @@ def _is_claude(name: str, argv: list[str]) -> bool:
     return name == "claude" or bool(argv and os.path.basename(argv[0]) == "claude")
 
 
-def _without_claude(names: list[str]) -> dict:
+def _without_claude(processes: list[Process]) -> dict:
     """a shell with nothing running is idle-bash; a foreground program (vim, ssh, a build, sleep) counts as running"""
-    if any(name not in SHELLS for name in names):
-        state = "running"
-    else:
-        state = "idle-bash" if names else "other"
-    return {"state": state, "process": (names[-1] if names else "") or "?"}
+    if not processes:
+        return {"state": "other", "process": "?"}
+    _, innermost, _ = processes[-1]
+    return {"state": "idle-bash" if is_at_prompt(processes) else "running", "process": innermost or "?"}
 
 
 def _first_group(pattern: re.Pattern, text: str) -> str:
