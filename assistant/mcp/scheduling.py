@@ -30,8 +30,8 @@ def schedule(agent: str, prompt: str, project: str, flags: str, at: str, pane_id
             'assistant_schedule(agent="worker", at="after window", pane_id="%7")'
         )
     match = resolve_project(project)
-    if match.candidates:
-        note = f"{match.note}; candidates: {', '.join(match.candidates)}"
+    if match.note:
+        note = match.note + (f"; candidates: {', '.join(match.candidates)}" if match.candidates else "")
         return ScheduleResult(scheduled=False, line="", note=note)
     folder = match.path or _folder_of(pane_id)
     parsed = _parse(agent, prompt, at)

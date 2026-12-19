@@ -12,7 +12,7 @@ WORD = re.compile(r"[A-Za-z0-9]+")
 
 
 class ProjectMatch(NamedTuple):
-    path: str = ""  # '' when nothing was named, or the user has to choose among `candidates`
+    path: str = ""  # '' when nothing was given, or `note` asks which project is meant
     siblings: tuple[str, ...] = ()  # the repos the phrase names as examples
     candidates: tuple[str, ...] = ()
     note: str = ""  # what to ask the user
@@ -32,7 +32,7 @@ def resolve_project(project: str) -> ProjectMatch:
     if spelled:
         return ProjectMatch("", siblings, tuple(spelled), "two repos spell this idea; ask which one")
     if not words:
-        return ProjectMatch("", siblings)
+        return ProjectMatch("", siblings, note=f"{project!r} names no project; ask what it is called")
     separator = _separator(siblings, words)
     path = os.path.join(FILES, separator.join(words))
     if not os.path.isdir(path) or is_repo(path) or not os.listdir(path):
@@ -40,7 +40,7 @@ def resolve_project(project: str) -> ProjectMatch:
     other = "-" if separator == "_" else "_"
     candidates = (path, f"{path}{separator}2", os.path.join(FILES, other.join(words)))
     note = f"{path} exists with unrelated content (not a git repo); ask which folder to use"
-    return ProjectMatch(path, siblings, candidates, note)
+    return ProjectMatch("", siblings, candidates, note)
 
 
 def _words_and_siblings(phrase: str) -> tuple[list[str], tuple[str, ...]]:

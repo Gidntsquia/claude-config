@@ -57,7 +57,7 @@ def launch(
             'assistant_launch(agent="planner", project="a new badminton simulator")'
         )
     match = resolve_project(project)
-    if match.candidates:
+    if match.note:
         return _not_launched(match, done=False, candidates=list(match.candidates), note=match.note)
     folder = match.path or os.getcwd()
     flag_list = shlex.split(flags or "")
