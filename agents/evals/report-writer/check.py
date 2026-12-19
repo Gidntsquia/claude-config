@@ -1140,7 +1140,9 @@ def golden_values():
         GOLDEN_VALUES = {}
         return
     saved = (list(out_lines), list(fails))
-    question, QUESTION = QUESTION, ""   # the question is this study's, and names other arms than the golden's
+    question = QUESTION   # this study's, which names other arms than the golden's
+    with open(os.path.join(os.path.dirname(GOLDEN_MD), "question.txt"), encoding="utf-8") as f:
+        QUESTION = f.read()
     gp = open(GOLDEN_HTML, encoding="utf-8").read()
     gn = json.load(open(os.path.join(os.path.dirname(GOLDEN_MD), "numbers.json"), encoding="utf-8"))
     STYLE_VALUES.clear()
