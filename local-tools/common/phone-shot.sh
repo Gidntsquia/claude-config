@@ -104,6 +104,9 @@ shoot() {
 # page <kind> <source> [arg]: sets url to the page of one item
 page() {
   local kind="$1" src="$2" arg4="${3:-}"
+  case "$kind" in html|md|text)
+    if [ ! -r "$src" ] || [ -d "$src" ]; then echo "phone-shot.sh: no picture: no file $src"; exit 1; fi ;;
+  esac
   case "$kind" in
   url)  url="$src" ;;
   html) url="file://$(readlink -f "$src")" ;;
