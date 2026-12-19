@@ -317,8 +317,8 @@ def drop_ghost(raw: str) -> tuple[str, str]:
                 g = _grey(params, i)
                 if g is not None:
                     grey = g
-                    if p == "38":
-                        i += 4 if i + 1 < len(params) and params[i + 1] == "2" else 2
+                if p in ("38", "48"):
+                    i += 4 if i + 1 < len(params) and params[i + 1] == "2" else 2
             i += 1
     chunk = raw[pos:]
     if chunk:
