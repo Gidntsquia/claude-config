@@ -3701,12 +3701,12 @@ def _recent_jobs(n: int = 8) -> list[str]:
     return [ln[:260] for ln in lines[-n:]]
 
 
-@mcp.tool(name="assistant_jobs", annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+@mcp.tool(name="assistant_jobs", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                                                              openWorldHint=False, idempotentHint=True))
 def assistant_jobs(action: Literal["list", "cancel"] = Field(default="list", description="list pending scheduled runs, or cancel one"),
                    job_id: str = Field(default="", description="for cancel: the job number from a `scheduled #N` line, e.g. '12' or '#12'")) -> JobsResult:
     """Pending run-agent jobs (the `scheduled #N` runs) as run-agent's --jobs shows them, with pane/cwd/agent per job;
-    action="cancel" with job_id removes one (readOnly only applies to list). Times are US Eastern. `recent` holds the
+    action="cancel" with job_id removes one. Times are US Eastern. `recent` holds the
     last lines of jobs.log (what was scheduled, fired or cancelled, and when): "the scheduled run" or "the 9 PM job"
     is found there. `five_hour_reset_et` and `weekly_reset_et` are the usage limits' reset times: read them here
     before asking the user when a limit resets.
