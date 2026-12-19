@@ -781,11 +781,12 @@ def cmd_check(loop):
         score, err = loop.metric()
         if err:
             raise Stop(f"check: {err}")
+        printed = num(-score if loop.sec["direction"] == "higher" else score)
         code, _ = loop.sh(loop.sec["guard"])
         if code:
-            raise Stop(f"check: the metric prints {num(abs(score))} but Guard exits {code} on the tree as it is")
+            raise Stop(f"check: the metric prints {printed} but Guard exits {code} on the tree as it is")
         save(loop.checked, {"mode": "number", "time": now_et()})
-        return f"check: number mode, the metric prints {num(abs(score))} and Guard exits 0"
+        return f"check: number mode, the metric prints {printed} and Guard exits 0"
     os.makedirs(loop.dir, exist_ok=True)
     for src, dst in (("judge.txt", loop.prompt), ("filter.txt", loop.filter)):
         if not os.path.exists(dst):
