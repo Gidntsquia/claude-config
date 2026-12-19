@@ -227,6 +227,12 @@ end_item_before() {
   if [ "$(item_get "$before" state)" = shown ]; then item_set "$before" state closed; fi
 }
 
+# still_shown <id>: 1 = not shown yet, or the user has quit its Firefox since
+still_shown() {
+  [ "$(item_get "$1" state)" = shown ] || return 1
+  [ "$(item_get "$1" mode)" != firefox ] || [ -n "$(firefox_pid "$1")" ]
+}
+
 say_shown() {
   echo "shown: $1 $2 mode=$(item_get "$1" mode)"
   echo "shown-at $(et)"
@@ -241,7 +247,7 @@ show_item() {
     echo "not shown: no window matches '$title' (this session recorded no item under that title)"
     return 1
   }
-  if [ "$(item_get "$id" state)" = shown ]; then
+  if still_shown "$id"; then
     say_shown "$id" "$title"
     return
   fi
