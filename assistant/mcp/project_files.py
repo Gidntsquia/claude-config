@@ -12,7 +12,7 @@ PAUSED_HEADINGS = ("Stopped at usage limit", "Waiting")
 CHECKED = re.compile(r"^[-*] \[[xX]\]")
 UNCHECKED = re.compile(r"^[-*] \[ \]")
 SAYS_MET = re.compile(r"^[-*] .*\b(met|verified|done)\b", re.I)
-SAYS_NOT_MET = re.compile(r"\bnot (?:\w+ ){0,2}(met|done|verified)\b", re.I)
+SAYS_NOT_MET = re.compile(r"^[-*] .*\bnot (?:\w+ ){0,2}(met|done|verified)\b", re.I)
 VERDICT = re.compile(r"\bverdict\b\s*[:\-—]?\s*(.+)", re.I)
 SENDS_TO_WORKER = re.compile(
     r"re-?run (the )?worker|doesn.?t work|does not work|(?<!\bno )(?<!\b0 )\bfail|(?<!\bnothing to )\bfix\b", re.I
@@ -121,9 +121,9 @@ def _criteria_counts(notes: list[str]) -> tuple[int, int]:
     """(met, unmet), from checkboxes and from list lines that say `met`, `verified` or `done`, or not"""
     met = unmet = 0
     for line in map(str.strip, notes):
-        if CHECKED.match(line) or (SAYS_MET.match(line) and not SAYS_NOT_MET.search(line)):
+        if CHECKED.match(line) or (SAYS_MET.match(line) and not SAYS_NOT_MET.match(line)):
             met += 1
-        elif UNCHECKED.match(line) or SAYS_NOT_MET.search(line):
+        elif UNCHECKED.match(line) or SAYS_NOT_MET.match(line):
             unmet += 1
     return met, unmet
 
