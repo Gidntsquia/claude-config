@@ -30,7 +30,6 @@ import json
 import os
 import signal
 import sys
-import time
 from datetime import datetime
 
 HOME = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")

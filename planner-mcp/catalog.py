@@ -439,7 +439,7 @@ def cmd_notes(a):
             continue
         got = parse_notes(text, len(batch))
         NOTES.parent.mkdir(parents=True, exist_ok=True)
-        with open(NOTES, "a") as f:
+        with open(NOTES, "a", encoding="utf-8") as f:
             for i, r in enumerate(batch, 1):
                 if i in got:
                     f.write(f"{r['sha']}\t{r['path']}\t{got[i]}\n")

@@ -8,7 +8,7 @@ ET = zoneinfo.ZoneInfo("America/New_York")
 H = os.environ.get("EVSHOW_TOOLS") or os.path.expanduser("~/.claude/local-tools")
 os.environ["EVSHOW_STATE"] = D
 def log(s):
-    with open(os.path.join(D, "log"), "a") as f: f.write(s + "\n")
+    with open(os.path.join(D, "log"), "a", encoding="utf-8") as f: f.write(s + "\n")
 def et(ts):
     try:
         import re
@@ -39,16 +39,16 @@ while True:
                 # The transcript gets this line together with the answer, so the capture while the question is open comes from
                 # evshow.sh's gate loop; here we record when the question was emitted (= when it appeared in the terminal).
                 q = et(d.get("timestamp", ""))
-                with open(os.path.join(D, "question-ts"), "w") as f: f.write(q)
-                try: shown = open(os.path.join(D, "last-shown")).read().strip()
+                with open(os.path.join(D, "question-ts"), "w", encoding="utf-8") as f: f.write(q)
+                try: shown = open(os.path.join(D, "last-shown"), encoding="utf-8").read().strip()
                 except OSError: shown = ""
                 if shown:
                     dt = (datetime.datetime.strptime(q[:12], "%H:%M:%S.%f") - datetime.datetime.strptime(shown[:12], "%H:%M:%S.%f")).total_seconds()
                     log(f"question emitted {q} ET; previous item shown-at {shown}; shown -> question {dt:.2f} s")
-                    with open(os.path.join(D, "history"), "a") as f: f.write(f"question emitted {q} ET (shown -> question {dt:.2f} s)\n")
+                    with open(os.path.join(D, "history"), "a", encoding="utf-8") as f: f.write(f"question emitted {q} ET (shown -> question {dt:.2f} s)\n")
                 else:
                     log(f"question emitted {q} ET (readiness question)")
-                    with open(os.path.join(D, "history"), "a") as f: f.write(f"question emitted {q} ET (readiness question)\n")
+                    with open(os.path.join(D, "history"), "a", encoding="utf-8") as f: f.write(f"question emitted {q} ET (readiness question)\n")
                 if mode == "last": sys.exit(0)   # last item: only its question time was wanted
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in ask_ids:
                 cc = b.get("content")
@@ -57,7 +57,7 @@ while True:
                 if mode == "first" and '="Yes"' not in cc:
                     log(f"watcher: answer was not Yes ({cc[:80]!r}), waiting"); continue
                 a = et(d.get("timestamp", ""))
-                with open(os.path.join(D, "answer"), "w") as f: f.write(a)
+                with open(os.path.join(D, "answer"), "w", encoding="utf-8") as f: f.write(a)
                 log(f"watcher: answer seen {a} (detected {datetime.datetime.now(ET).strftime('%H:%M:%S.%f')[:12]})")
                 subprocess.call([os.path.join(H, "evshow.sh"), "fired", a])
                 sys.exit(0)

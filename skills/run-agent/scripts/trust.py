@@ -116,7 +116,7 @@ def lock():
         import fcntl
         d = os.environ.get("RUN_AGENT_HOME") or os.path.expanduser("~/.claude/run-agent")
         os.makedirs(d, exist_ok=True)
-        f = open(os.path.join(d, "trust.lock"), "a")
+        f = open(os.path.join(d, "trust.lock"), "a", encoding="utf-8")
         fcntl.flock(f, fcntl.LOCK_EX)
         return f
     except (OSError, ImportError):

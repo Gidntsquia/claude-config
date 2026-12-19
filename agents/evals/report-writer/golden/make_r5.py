@@ -324,14 +324,14 @@ def measure(outdir, mode):
     r = subprocess.run(["node", CARDS_MJS, outdir, mode], capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"cards.mjs failed: {r.stderr}")
-    return json.load(open(os.path.join(outdir, "cards", "measure.json"))), r.stdout.strip()
+    return json.load(open(os.path.join(outdir, "cards", "measure.json"), encoding="utf-8")), r.stdout.strip()
 
 
 def build(name):
     outdir = os.path.join(HERE, "r5", name)
     src = open(os.path.join(outdir, "source.md"), encoding="utf-8").read()
     data = os.path.join(RW, "fixture", "data")
-    base = json.load(open(os.path.join(BUILD, "numbers.json")))
+    base = json.load(open(os.path.join(BUILD, "numbers.json"), encoding="utf-8"))
     N = {**base, **NUMBERS}
     fill_values(N, data)
     blocks = parse(src)
@@ -378,7 +378,7 @@ def build(name):
     for _ in range(4):
         for k in list(keep):
             keep |= set(N[k].get("derived", {}).get("of", []))
-    json.dump({k: N[k] for k in N if k in keep}, open(os.path.join(outdir, "numbers.json"), "w"), indent=1, ensure_ascii=False)
+    json.dump({k: N[k] for k in N if k in keep}, open(os.path.join(outdir, "numbers.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     m2, summary = measure(outdir, "phone")
     heights = ", ".join(f"{c['slug']} {c['css_height_px']}" for c in m2["cards"])
     print(f"{name}: {len(named)} cards ({heights}); {len(keep)} figures; {summary}")

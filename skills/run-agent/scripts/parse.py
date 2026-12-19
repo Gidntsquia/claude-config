@@ -570,7 +570,6 @@ class Parse:
         quoted = [q for _, q in flat]
         i = 0
         pending_dir = False
-        after_window = False
         while i < len(words):
             w, q = words[i], quoted[i]
             lw = w.lower()
@@ -783,7 +782,6 @@ class Parse:
         lw = words[i].lower() if not quoted[i] else ""
         head = lead or lw
         # window phrases
-        j = i if lead else i
         seq = [w.lower() for w in words[i:i + 4]]
         if lead is None:
             n = self.take_day_phrase(words, quoted, i)
@@ -858,8 +856,6 @@ class Parse:
         def lw(k):
             return words[k].lower() if k < len(words) and not quoted[k] else ""
         w0 = lw(i)
-        head = i
-        skip_at = 1 if lead == "at" else 0
         # <clock> tomorrow
         if w0 not in ("tomorrow", "tonight", "today", "this", "noon", "midnight", "next") and self.weekday_offset(w0) is None:
             ts, n = self.parse_clock(words, i)

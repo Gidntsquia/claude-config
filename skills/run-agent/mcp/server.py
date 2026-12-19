@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -66,9 +65,9 @@ def _run(args: list[str], stdin: str | None = None, env: dict | None = None) -> 
 def _since_claude_start_ms() -> int:
     """ms between the parent claude process's start (/proc stat starttime) and now; -1 when unknown"""
     try:
-        st = open(f"/proc/{os.getppid()}/stat").read().rsplit(")", 1)[1].split()
+        st = open(f"/proc/{os.getppid()}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()
         ticks = int(st[19])  # field 22, clock ticks since boot
-        up = float(open("/proc/uptime").read().split()[0])
+        up = float(open("/proc/uptime", encoding="utf-8").read().split()[0])
         return int((up - ticks / os.sysconf("SC_CLK_TCK")) * 1000)
     except (OSError, ValueError, IndexError):
         return -1
@@ -77,7 +76,7 @@ def _since_claude_start_ms() -> int:
 def _record_env() -> None:
     os.makedirs(jobs_mod.HOME, exist_ok=True)
     ce = claude_environ()
-    with open(os.path.join(jobs_mod.HOME, "mcp-env.txt"), "a") as f:
+    with open(os.path.join(jobs_mod.HOME, "mcp-env.txt"), "a", encoding="utf-8") as f:
         f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} pid={os.getpid()} ppid={os.getppid()} "
                 f"own TMUX={os.environ.get('TMUX', '')!r} own TMUX_PANE={os.environ.get('TMUX_PANE', '')!r} "
                 f"claude TMUX_PANE={ce.get('TMUX_PANE', '')!r} CLAUDE_PROJECT_DIR={os.environ.get('CLAUDE_PROJECT_DIR', '')!r} "

@@ -184,7 +184,7 @@ def _proc_tree(root: str) -> list[tuple[str, str, list[str]]]:
     for n in os.listdir("/proc"):
         if n.isdigit():
             try:
-                st = open(f"/proc/{n}/stat").read().rsplit(")", 1)[1].split()
+                st = open(f"/proc/{n}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()
                 kids.setdefault(st[1], []).append(n)
             except OSError:
                 pass
@@ -192,7 +192,7 @@ def _proc_tree(root: str) -> list[tuple[str, str, list[str]]]:
     while todo:
         p = todo.pop()
         try:
-            comm = open(f"/proc/{p}/comm").read().strip()
+            comm = open(f"/proc/{p}/comm", encoding="utf-8").read().strip()
             argv = [a.decode(errors="replace") for a in open(f"/proc/{p}/cmdline", "rb").read().split(b"\0") if a]
         except OSError:
             comm, argv = "", []
@@ -1383,7 +1383,7 @@ def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) 
         tm("send-keys", "-t", pane_id, "C-u")
         time.sleep(0.15)
     if "\n" in text:
-        with tempfile.NamedTemporaryFile("w", delete=False, prefix="assistant-", suffix=".txt") as f:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False, prefix="assistant-", suffix=".txt") as f:
             f.write(text)
         try:
             tm("load-buffer", "-b", "assistant", f.name)

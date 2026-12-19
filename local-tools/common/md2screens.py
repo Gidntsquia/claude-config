@@ -291,7 +291,7 @@ def card(label, title, answer, of, cuts_file, pics):
     cuts = []
     if cuts_file:
         try:
-            cuts = [float(c) for c in json.load(open(cuts_file)).get("cuts", [])]
+            cuts = [float(c) for c in json.load(open(cuts_file, encoding='utf-8')).get("cuts", [])]
         except (OSError, ValueError):
             cuts = []
     elif len(pics) == 1 and heights[0] > room:

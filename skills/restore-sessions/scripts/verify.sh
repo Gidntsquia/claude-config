@@ -28,7 +28,7 @@ planned_id() {
 }
 # Every pane, asked once: for the window x pane table, and what each resumed pane runs. `state` is "<1 when Claude's
 # alternate screen is up> <command>", "0 gone" for a pane that is no longer there.
-tmux -u "${L[@]}" list-panes -a -F '#{session_name}:#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}	#{alternate_on}' > "$dir/after.tsv" 2>/dev/null
+tmux -u ${L[@]+"${L[@]}"} list-panes -a -F '#{session_name}:#{window_index}	#{pane_index}	#{pane_id}	#{pane_current_command}	#{pane_pid}	#{alternate_on}' > "$dir/after.tsv" 2>/dev/null
 pane_state() {
   local w p id cmd pid alt
   state="0 gone"
@@ -36,13 +36,13 @@ pane_state() {
 }
 while IFS=$'\t' read -r k p now planned; do
   cap="$dir/capture-${p#%}.txt"
-  tmux "${L[@]}" capture-pane -p -J -S -300 -t "$p" > "$cap" 2>/dev/null || echo "(pane gone)" > "$cap"
+  tmux ${L[@]+"${L[@]}"} capture-pane -p -J -S -300 -t "$p" > "$cap" 2>/dev/null || echo "(pane gone)" > "$cap"
   # Claude draws on the alternate screen; the shell line that started it is on the saved normal screen (-a).
   # A resize after the resume (Windows Terminal attaching) can cut that saved line; apply.sh kept a copy taken right
   # after the line was typed (sent-<pane>.txt), used when the live one lost the full id.
   pane_state "$p"
   if [ "${state%% *}" = 1 ]; then
-    tmux "${L[@]}" capture-pane -a -p -J -t "$p" > "${cap%.txt}-shell.txt" 2>/dev/null
+    tmux ${L[@]+"${L[@]}"} capture-pane -a -p -J -t "$p" > "${cap%.txt}-shell.txt" 2>/dev/null
   else
     printf '%s\n' "$(<"$cap")" > "${cap%.txt}-shell.txt"
   fi

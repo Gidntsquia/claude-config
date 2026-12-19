@@ -652,7 +652,7 @@ def relaunch(raw):
 def ask_line(prompt):
     """one line from the user: the terminal, else a tmux popup; None when neither exists"""
     try:
-        with open("/dev/tty", "w") as out, open("/dev/tty") as tty:  # not "r+": a tty is not seekable (3.14)
+        with open("/dev/tty", "w", encoding="utf-8") as out, open("/dev/tty", encoding="utf-8") as tty:  # not "r+": a tty is not seekable (3.14)
             out.write(prompt); out.flush()
             return tty.readline().strip()
     except OSError:
@@ -664,7 +664,7 @@ def ask_line(prompt):
         subprocess.run(["tmux", "display-popup", "-E", "-w", "90%", "-h", "5", "-T", " run-agent ",
                         "bash -c " + shlex.quote(script) + " run-agent " + shlex.quote(prompt) + " " + shlex.quote(f)])
         try:
-            return open(f).read().strip()
+            return open(f, encoding="utf-8").read().strip()
         finally:
             os.unlink(f)
     return None

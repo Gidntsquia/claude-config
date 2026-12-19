@@ -150,7 +150,7 @@ def kept_drop(keep, k):
 def keep_lock(keep):
     import fcntl
     os.makedirs(keep, exist_ok=True)
-    f = open(os.path.join(keep, 'lock'), 'w')
+    f = open(os.path.join(keep, 'lock'), 'w', encoding='utf-8')
     fcntl.flock(f, fcntl.LOCK_EX)
     return f
 
@@ -192,7 +192,7 @@ def main():
             if kept is None: kept_drop(keep, k)
         if kept is None:
             prof = tempfile.mkdtemp(prefix='phone-ff-', dir=keep)   # a kept Firefox's profile outlives this run's TMPDIR
-            with open(os.path.join(prof, 'user.js'), 'w') as f:
+            with open(os.path.join(prof, 'user.js'), 'w', encoding='utf-8') as f:
                 f.write(''.join('user_pref("%s", %s);\n' % kv for kv in (
                     ('browser.shell.checkDefaultBrowser', 'false'), ('app.update.auto', 'false'), ('app.update.enabled', 'false'),
                     ('datareporting.policy.dataSubmissionEnabled', 'false'), ('toolkit.telemetry.reportingpolicy.firstRun', 'false'),

@@ -66,7 +66,7 @@ def ppid(pid):
     """the parent of <pid>, 0 when unknown"""
     try:
         if LINUX:
-            return int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+            return int(open(f"/proc/{pid}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()[1])
         out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout
         return int(out.strip())
     except (OSError, ValueError, IndexError):
@@ -133,7 +133,7 @@ def claude_under(root):
         for n in os.listdir("/proc"):
             if n.isdigit():
                 try:
-                    st = open(f"/proc/{n}/stat").read().rsplit(")", 1)[1].split()
+                    st = open(f"/proc/{n}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()
                     kids.setdefault(st[1], []).append(n)
                 except (OSError, IndexError):
                     pass
@@ -149,7 +149,7 @@ def claude_under(root):
         for c in kids.get(p, []):
             if LINUX:
                 try:
-                    if open(f"/proc/{c}/comm").read().strip() == "claude":
+                    if open(f"/proc/{c}/comm", encoding="utf-8").read().strip() == "claude":
                         return True
                 except OSError:
                     pass
