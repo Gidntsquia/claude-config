@@ -18,10 +18,10 @@ def sentence(agent, prompt):
     return f"Next, start the {agent} agent here:"
 
 
-def print_next(agent="worker", prompt=None, *_):
+def print_next(agent="worker", *prompt_words):
     """No model or effort is named: each agent starts on its own default, never on the calling session's."""
-    if prompt is None:
-        prompt = "." if agent in DEFAULT_PROMPT_AGENTS else ""
+    default = "." if agent in DEFAULT_PROMPT_AGENTS else ""
+    prompt = " ".join(prompt_words) if prompt_words else default
     print(sentence(agent, prompt))
     print(f"/run-agent {agent}" + (f" {in_quotes(prompt)}" if prompt else ""))
     return 0
