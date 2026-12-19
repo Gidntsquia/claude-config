@@ -73,13 +73,12 @@ fire_waiting() {
 }
 
 # at_window_reset: the usage window's reset, asked for once and here: the runner never asks again. Moves run_at to it when
-# it is later and sets source (live | assumed). Never the cache or the session estimate: either can be early. No answer
-# now leaves the time of a typed line alone: parse.py asked too, and at_shown says when that time was assumed.
+# it is later and sets source (live | assumed, "" when unknown). Never the cache or the session estimate: either can be early. No answer
+# leaves a time the call brought alone: parse.py had asked for it.
 at_window_reset() {
   IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset)
-  if [ "$source" != live ] && [ -n "$at_shown" ] && [[ $at_shown != *"$source"* ]]; then
-    reset="$run_at"
-    source=live
+  if [ "$source" != live ] && [ "$run_at" -gt "$(date +%s)" ]; then
+    reset="$run_at" source=""
   fi
   [ "$reset" -le "$run_at" ] || run_at="$reset"
 }
