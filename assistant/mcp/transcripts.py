@@ -43,7 +43,8 @@ def _summary(file: str) -> dict | None:
                 last_time = entry.get("timestamp") or last_time
             elif kind == "assistant":
                 message = entry.get("message") or {}
-                model = message.get("model") or model
+                if message.get("model") != "<synthetic>":  # Claude Code's own words, such as an API error
+                    model = message.get("model") or model
                 last_time = entry.get("timestamp") or last_time
                 last_line = _last_line(message.get("content") or []) or last_line
     except OSError:
