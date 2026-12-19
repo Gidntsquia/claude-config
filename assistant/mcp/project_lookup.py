@@ -26,7 +26,7 @@ def resolve_project(project: str) -> ProjectMatch:
     if project.startswith(("/", "~")):
         return ProjectMatch(os.path.abspath(os.path.expanduser(project)))
     words, siblings = _words_and_siblings(project)
-    spelled = [r for r in project_folders() if re.sub(r"[-_]", "", os.path.basename(r).lower()) == "".join(words)]
+    spelled = [r for r in project_folders() if _spells(project, words, os.path.basename(r).lower())]
     if len(spelled) == 1:
         return ProjectMatch(spelled[0], siblings)
     if spelled:
@@ -52,9 +52,19 @@ def _words_and_siblings(phrase: str) -> tuple[list[str], tuple[str, ...]]:
         hits = [r for r in folders if word in (_first_word(r), os.path.basename(r).lower())]
         if len(hits) == 1 and hits[0] not in siblings:
             siblings.append(hits[0])
-    words = [w for w in WORD.findall(re.sub(r"\([^)]*\)", " ", phrase).lower()) if w not in FILLER]
+    spoken = re.sub(r"\([^)]*\)", " ", phrase).lower().split()
+    words = [w for part in spoken for w in WORD.findall(part) if w != part or w not in FILLER]
     own = [w for w in words if not any(os.path.basename(r).lower().startswith(w) for r in siblings)]
     return own or words, tuple(siblings)
+
+
+def _spells(phrase: str, words: list[str], repo: str) -> bool:
+    """the phrase's words are the repo's name, or they are but for a filler word of it that the phrase has too"""
+    of_repo = WORD.findall(repo)
+    if "".join(of_repo) == "".join(words):
+        return True
+    without_filler = [w for w in of_repo if w not in FILLER]
+    return bool(words) and without_filler == words and set(of_repo) <= set(WORD.findall(phrase.lower()))
 
 
 def _first_word(repo: str) -> str:
