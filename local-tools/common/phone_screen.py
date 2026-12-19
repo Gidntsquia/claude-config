@@ -1,10 +1,12 @@
-"""How much text fits on one phone screen: the screens that md2screens.py and an unattended run's report draw.
+"""How much fits on one phone screen, and where a picture may be cut: for the screens that md2screens.py and an unattended
+run's report draw.
 
 The heights are in css px and never under what a browser gives the page, because a row is counted with fewer characters
 than fit in it: a screen filled by these numbers is at most one phone screen tall."""
 
 import struct
 import textwrap
+import zlib
 
 SCREEN_H = 844
 ROW_H = 25  # a row of 18px text
@@ -92,3 +94,70 @@ def png_size(path):
     if len(start) < 24 or not start.startswith(PNG_START):
         return 0, 0
     return struct.unpack(">II", start[16:24])
+
+
+def plain_rows(path, limit=60_000_000):
+    """the rows of a PNG (8-bit RGB or RGBA) that hold one colour only, where a card may end without cutting through
+    anything; [] for a picture of another kind or one too large to read here"""
+    header, pixels = read_png(path)
+    if header is None:
+        return []
+    width, height, depth, colour_type, _, _, interlaced = header
+    if depth != 8 or colour_type not in (2, 6) or interlaced:
+        return []
+    bytes_per_pixel = 3 if colour_type == 2 else 4
+    stride = width * bytes_per_pixel
+    if stride * height > limit:
+        return []
+    raw, previous, plain = zlib.decompress(pixels), bytearray(stride), []
+    for number in range(height):
+        start = number * (stride + 1)
+        row = unfiltered(raw[start], raw[start + 1 : start + 1 + stride], previous, bytes_per_pixel)
+        if row == row[:bytes_per_pixel] * width:
+            plain.append(number)
+        previous = row
+    return plain
+
+
+def read_png(path):
+    """(the fields of its IHDR chunk or None, its compressed pixels)"""
+    with open(path, "rb") as file:
+        data = file.read()
+    header, pixels, at = None, [], len(PNG_START)
+    while at + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[at : at + 8])
+        chunk = data[at + 8 : at + 8 + length]
+        at += 12 + length
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", chunk[:13])
+        elif kind == b"IDAT":
+            pixels.append(chunk)
+    return header, b"".join(pixels)
+
+
+def unfiltered(method, filtered, above, step):
+    """one row of a PNG as bytes: each byte was stored as its distance from the byte `step` to the left (method 1), from the
+    one above (2), from their mean (3) or from the Paeth prediction (4); 0 = as it is"""
+    row = bytearray(filtered)
+    if method == 1:
+        for i in range(step, len(row)):
+            row[i] = (row[i] + row[i - step]) & 255
+    elif method == 2:
+        row = bytearray((byte + up) & 255 for byte, up in zip(row, above))
+    elif method == 3:
+        for i, up in enumerate(above):
+            left = row[i - step] if i >= step else 0
+            row[i] = (row[i] + (left + up) // 2) & 255
+    elif method == 4:
+        for i, up in enumerate(above):
+            left, corner = (row[i - step], above[i - step]) if i >= step else (0, 0)
+            row[i] = (row[i] + paeth(left, up, corner)) & 255
+    return row
+
+
+def paeth(left, up, corner):
+    """the neighbour nearest to left + up - corner"""
+    to_left, to_up, to_corner = abs(up - corner), abs(left - corner), abs(left + up - 2 * corner)
+    if to_left <= to_up and to_left <= to_corner:
+        return left
+    return up if to_up <= to_corner else corner
