@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 from calls import answer_of, parse
 from words import spans
+
 IGNORED = "ignored: agents replace their own pane"
 ALREADY_PAST = re.compile(r" \(already past\)$")
 

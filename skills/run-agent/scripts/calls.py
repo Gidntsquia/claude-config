@@ -45,14 +45,16 @@ def parse(line):
     return json.loads(r.stdout)
 
 
-def run_args(run, here=False):
-    """The run as arguments for run-agent.sh; <here> drops its --target, so it replaces this pane."""
+def run_args(run, *more, here=False):
+    """The run as arguments for run-agent.sh, with <more> options; <here> drops its --target, so it replaces this
+    pane. What follows `--` is claude's."""
     args = shlex.split(run["run"])[1:]
-    own = args[: args.index("--")] if "--" in args else args
+    end = args.index("--") if "--" in args else len(args)
+    own, flags = args[:end], args[end:]
     if here and "--target" in own:
         at = own.index("--target")
-        del args[at : at + 2]
-    return args
+        del own[at : at + 2]
+    return [*own, *more, *flags]
 
 
 def make_folder(run):

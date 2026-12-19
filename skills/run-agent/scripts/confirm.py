@@ -221,7 +221,7 @@ def run_confirmed(run, here):
     """Start the run, which replaces this pane, or schedule it; returns what haiku is to say."""
     make_folder(run)
     delete_transcript()
-    code, text = answer_of(*run_args(run, here))
+    code, text = answer_of(*run_args(run, here=here))
     return REPLY + (text or ("failed" if code else "started"))
 
 

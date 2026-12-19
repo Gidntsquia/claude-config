@@ -10,7 +10,7 @@ from calls import RUN_AGENT, answer_of, in_tmux, make_folder, run_args, tmux_gua
 def print_commands(runs):
     print("not inside tmux; run each in its own terminal:")
     for run in runs:
-        lines = answer_of(*run_args(run, here=True), "--dry-run")[1].splitlines()
+        lines = answer_of(*run_args(run, "--dry-run", here=True))[1].splitlines()
         shown = [line[len("command: ") :] for line in lines if line.startswith("command: ")]
         print(shown[0] if shown else run["command"])
 
@@ -18,7 +18,7 @@ def print_commands(runs):
 def open_first(run):
     """(the pane of a new window with the run in it, exit code); the pane is None when it did not open."""
     r = subprocess.run(
-        [RUN_AGENT, *run_args(run, here=True), "--target", "window"], check=False, capture_output=True, text=True
+        [RUN_AGENT, *run_args(run, "--target", "window", here=True)], check=False, capture_output=True, text=True
     )
     if r.stdout.strip():
         print(r.stdout.rstrip("\n"), flush=True)
@@ -41,7 +41,7 @@ def start_group(runs, here=False):
         return code
     for run in runs[1:]:
         code = subprocess.run(
-            [RUN_AGENT, *run_args(run, here=True), "--target", f"into:{pane}"], check=False
+            [RUN_AGENT, *run_args(run, "--target", f"into:{pane}", here=True)], check=False
         ).returncode
         if code:
             return code

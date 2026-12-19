@@ -82,7 +82,9 @@ def without_zone(tokens):
     kept = []
     for word, quoted in tokens:
         before = kept[-1][0].lower() if kept and not kept[-1][1] else ""
-        clock = before in ("noon", "midnight") or any(r.match(before) for r in (CLOCK_RE, HHMM_RE, HHMM_AMPM_RE, AMPM_RE))
+        clock = before in ("noon", "midnight") or any(
+            r.match(before) for r in (CLOCK_RE, HHMM_RE, HHMM_AMPM_RE, AMPM_RE)
+        )
         if quoted or not clock or word.lower() not in ("et", "est", "edt"):
             kept.append((word, quoted))
     return kept
