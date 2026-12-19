@@ -64,9 +64,9 @@ tmux kill-session -t demo-1"
   assert_success
   assert_output --partial "Windows Terminal Ubuntu profile now runs tmux-quad in Test Nerd Font"
   run python3 -c 'import json,sys
-p = {x["guid"]: x for x in json.load(open(sys.argv[1], encoding="utf-8"))["profiles"]["list"]}
-print(p["{ubuntu-guid}"]["commandline"], "commandline" in p["{debian-guid}"], p["{impostor-guid}"]["commandline"])' "$wt"
-  assert_output --partial "wsl.exe -d Ubuntu -- tmux-quad False cmd.exe"
+s = json.load(open(sys.argv[1], encoding="utf-8")); p = {x["guid"]: x for x in s["profiles"]["list"]}
+print(s["defaultProfile"], p["{ubuntu-guid}"]["commandline"], "commandline" in p["{debian-guid}"], p["{impostor-guid}"]["commandline"])' "$wt"
+  assert_output --partial "{powershell-guid} wsl.exe -d Ubuntu -- tmux-quad False cmd.exe"
 }
 
 # why: branch bin/tmux-quad:new-session

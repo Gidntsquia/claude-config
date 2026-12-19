@@ -108,7 +108,7 @@ RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${@:8}"; echo $? > "$4"; exec "$2"' run-ag
     # or have ended with 0, before the run counts as fired. The two waits are RUN_AGENT_POLL_S (between looks,
     # 1 s) and RUN_AGENT_CONFIRM_S (after claude is seen, 2 s); the tests set shorter ones.
     while [ "$SECONDS" -lt "$end" ]; do
-      if [ -f "$state_dir/logs/$id.exit" ]; then
+      if [ -s "$state_dir/logs/$id.exit" ]; then   # -s: the file is there a moment before its text
         rc=$(cat "$state_dir/logs/$id.exit"); [ "$rc" = 0 ] && break
         err=$("${TM[@]}" capture-pane -p -J -t "$p" 2>/dev/null | sed '1d' | grep -v '^$' | head -n1)
         log "failed: claude did not start" "${err:-exit $rc}${where:+, $where}"; return 1
@@ -118,7 +118,7 @@ RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${@:8}"; echo $? > "$4"; exec "$2"' run-ag
       then found=1; sleep "${RUN_AGENT_CONFIRM_S:-2}"; continue; fi
       sleep "${RUN_AGENT_POLL_S:-1}"
     done
-    if [ -z "$found" ] && [ ! -f "$state_dir/logs/$id.exit" ]; then
+    if [ -z "$found" ] && [ ! -s "$state_dir/logs/$id.exit" ]; then
       err=$("${TM[@]}" capture-pane -p -J -t "$p" 2>/dev/null | sed '1d' | grep -v '^$' | head -n1)
       log "failed: claude did not start" "${err:-no claude process after 30 s}${where:+, $where}"; return 1
     fi

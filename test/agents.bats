@@ -43,6 +43,9 @@ field() {
       sed -n 's/^tools:.*Agent(\([^)]*\)).*/\1/p' "${md[@]}" | tr -d ' ' | tr ',' '\n'; } | sort -u); do
     n=$((n + 1)); [ -f "$REPO/agents/$a.md" ] || bad="$bad agent:$a"
   done
+  for p in $(grep -lE '(Agent tool starts|those Agent calls|with the Agent tool)' "${md[@]}"); do   # one told to start agents has the tool for it
+    n=$((n + 1)); case ",$(field "$p" tools | tr -d ' ')," in *,Agent,* | *,Agent\(*) ;; *) bad="$bad no-Agent-tool:${p##*/}" ;; esac
+  done
   assert_equal "$bad" ""
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
