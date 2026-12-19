@@ -145,12 +145,15 @@ def cached_reset():
 
 
 def session_span(entry, now):
-    """(first timestamp, last write) of one transcript, or None when it is too old to matter"""
-    changed = entry.stat().st_mtime
-    if not now - 3 * WINDOW <= changed <= now + 60:
+    """(first timestamp, last write) of one transcript, or None when it is too old to matter or deleted meanwhile"""
+    try:
+        changed = entry.stat().st_mtime
+        if not now - 3 * WINDOW <= changed <= now + 60:
+            return None
+        with open(entry.path, "rb") as f:
+            found = FIRST_TIMESTAMP.search(f.read(65536).decode("utf-8", "replace"))
+    except FileNotFoundError:
         return None
-    with open(entry.path, "rb") as f:
-        found = FIRST_TIMESTAMP.search(f.read(65536).decode("utf-8", "replace"))
     try:
         first = iso_epoch(found.group(1)) if found else changed
     except ValueError:
@@ -166,7 +169,7 @@ def estimate_reset(now):
         for project in os.scandir(os.path.join(os.path.expanduser("~"), ".claude", "projects")):
             if project.is_dir():
                 spans += [session_span(e, now) for e in os.scandir(project.path) if e.name.endswith(".jsonl")]
-    except FileNotFoundError:  # no session yet, or one deleted meanwhile
+    except FileNotFoundError:  # no session yet
         return None
     start = None
     for first, last in sorted(span for span in spans if span):
