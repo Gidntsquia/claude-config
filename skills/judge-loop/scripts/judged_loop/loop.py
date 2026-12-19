@@ -16,6 +16,7 @@ from judged_loop.files import (
     pieces_of,
     read_json,
     read_text,
+    short_hash,
     unreadable,
     write_json,
 )
@@ -108,6 +109,8 @@ class Loop:
         if not self.judged:
             return {"prompt": "-", "filter": "-"}
         hashes = {"prompt": file_hash(self.judge_prompt), "filter": file_hash(self.filter_prompt)}
+        given = [self.section.wanted, *(file_hash(path) for _, path in self.section.references)]
+        hashes["given"] = short_hash("\n".join(given).encode())
         if self.section.person_hash:  # absent without such lines, so a loop started before them reads as unchanged
             hashes["person"] = self.section.person_hash
         return hashes
@@ -121,6 +124,8 @@ class Loop:
         hashes = self.hashes()
         if any(checked.get(name) != hashes[name] for name in ("prompt", "filter")):
             raise Stop(f"{who}: the prompts changed since the clean check: run check first, then baseline")
+        if checked.get("given") != hashes["given"]:
+            raise Stop(f"{who}: Wanted: or a reference changed since the clean check: run check first, then baseline")
         if checked.get("person") != hashes.get("person"):
             raise Stop(
                 f"{who}: the Rejected: and Accepted: lines changed since the clean check: run check first, "
