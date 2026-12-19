@@ -16,6 +16,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))  # the real file, also when run through a link
+# SERVER and load_server keep their names: the assistant project's own check of this guard reads both
 SERVER = os.path.join(HERE, "..", "mcp", "server.py")
 
 TMUX_READS = set("display-message display capture-pane capturep ls lsp lsw lsc lsb lsk lscm".split())

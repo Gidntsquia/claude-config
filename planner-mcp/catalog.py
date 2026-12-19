@@ -46,7 +46,7 @@ CACHE = HOME / ".cache" / "research-catalog" / "research.tsv"
 # Notes cost one model call per batch of files, so they are kept in the data folder, where no cache cleaner looks.
 NOTES = HOME / ".local" / "share" / "research-catalog" / "notes.tsv"
 MODEL = "sonnet"
-# with 5, the expected file was 4th in two of three trials
+# more than a planner opens: the file it needs is not always among the first three
 PICKS = 10
 # Three catalog orders (as built, then two fixed shuffles): a model favours lines by position, and merging a few
 # orders cancels that; fixed seeds make a pick repeatable. Each order is one call, so three keeps a pick at 3 calls.

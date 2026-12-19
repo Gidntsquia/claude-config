@@ -71,7 +71,7 @@ def _refusal(session: str) -> str:
         return "wt.exe not found: no terminal window opened"
     code, guard = _run([GAME_GUARD, f"assistant: open session {session}"])
     if code == 0:
-        return f"deferred: {guard.split(chr(10))[0] or 'a game is running'}; not shown on screen"
+        return f"deferred: {guard.partition('\n')[0] or 'a game is running'}; not shown on screen"
     return ""
 
 
