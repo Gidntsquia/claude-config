@@ -6,8 +6,12 @@ setup_file() { story docker; }
 
 # why: branch install.sh:main
 @test "docker: a fresh ubuntu:24.04 container with nothing but git, python3, tmux and Claude Code installs, and --check passes" {
-  saw docker-there; [ "$status" = 0 ] || skip "no docker, or no image claude-config-install-test: bin/release/docker-image.sh builds it"
+  command -v docker >/dev/null 2>&1 || skip "no docker"
   saw docker
+  case "$output" in
+    *"No such image: claude-config-install-test"*) skip "no image claude-config-install-test: bin/release/docker-image.sh builds it" ;;
+    "failed to connect to the docker API"*|"Cannot connect to the Docker daemon"*) skip "docker is not running" ;;
+  esac
   assert_success
   assert_output --partial "all checks passed"
   no_line '^FAIL'

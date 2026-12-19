@@ -23,14 +23,12 @@ story_servers() {
   done
 }
 
-# an install in a container that has nothing but git, python3, tmux and Claude Code
+# an install in a container that has nothing but git, python3, tmux and Claude Code; without the image docker says so
 story_docker() {
-  local img=claude-config-install-test
-  step docker-there docker image inspect "$img"
-  [ "$(cat "$BATS_FILE_TMPDIR/step.docker-there.rc")" = 0 ] || return 0
+  command -v docker >/dev/null 2>&1 || return 0
   copy_repo "$BATS_FILE_TMPDIR/clone" && chmod -R a+rX "$BATS_FILE_TMPDIR/clone"   # the container has a user of its own
-  step docker docker run --rm --init -v "$BATS_FILE_TMPDIR/clone:/src:ro" "$img" bash -lc '
-    rm -rf ~/claude-config && cp -R /src ~/claude-config && cd ~/claude-config && git init -q && git add -A . &&
+  step docker docker run --pull never --rm --init -v "$BATS_FILE_TMPDIR/clone:/src:ro" claude-config-install-test bash -lc '
+    cp -R /src ~/clone && cd ~/clone && git init -q && git -c core.looseCompression=0 add -A . &&
     ./install.sh --projects ~/files --no-terminal --statusline squid --settings merge && ./install.sh --check'
 }
 
