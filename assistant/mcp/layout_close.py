@@ -121,5 +121,7 @@ def _end(pane: dict, reset: bool, outcome: Outcome) -> None:
     if pane["process"] == "claude":
         outcome.say.append(f"{whose(pane)} is closed")
         outcome.losses += loss_clauses(pane)
+    else:
+        outcome.say.append(f"the pane that ran {pane['process']} is closed")
     outcome.closed.append(f"{mention(pane)} {'reset' if reset else 'closed'} ({route})")
     log.info("layout %s %s (%s)", "reset" if reset else "close", pane["id"], route)
