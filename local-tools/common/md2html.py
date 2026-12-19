@@ -7,14 +7,20 @@ import html, re, sys
 
 def inline(t):
     t = html.escape(t, quote=False)
-    t = re.sub(r'`([^`]+)`', lambda m: '<code>%s</code>' % m.group(1), t)
+    spans = []
+
+    def keep(m):
+        spans.append('<code>%s</code>' % m.group(1))
+        return '\x01%d\x02' % (len(spans) - 1)
+
+    t = re.sub(r'`([^`]+)`', keep, t)   # code is set aside: emphasis and links inside it are plain text
     t = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', t)
     t = re.sub(r'(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)', r'<em>\1</em>', t)
     t = re.sub(r'(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)', r'<em>\1</em>', t)
     t = re.sub(r'~~(.+?)~~', r'<del>\1</del>', t)
     t = re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)', r'<img alt="\1" src="\2">', t)
     t = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', r'<a href="\2">\1</a>', t)
-    return t
+    return re.sub('\x01(\\d+)\x02', lambda m: spans[int(m.group(1))], t)
 
 def cells(line):
     line = line.strip()
