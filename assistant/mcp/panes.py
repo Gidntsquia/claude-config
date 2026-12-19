@@ -3,15 +3,8 @@
 from folders import project_name, tilde
 from pane_meaning import pane_meaning
 from sessions import apply_session, claude_sessions
-from settings import log
+from settings import PETS, log
 from tmux import inspect_panes, self_pane, tm
-
-THEMES = {
-    "squid": ["squid", "kelp", "coral", "oyster"],
-    "cat": ["cat", "yarn", "lazer", "catnip"],
-    "dog": ["dog", "bone", "fetch", "kennel"],
-    "capybara": ["capybara", "melon", "mud", "yuzu"],
-}
 
 
 def list_panes(session: str = "") -> list[dict]:
@@ -45,9 +38,9 @@ def _name_panes(panes: list[dict]) -> None:
                 log.warning("@name %s: %s", pane["id"], e)
 
 
-def quarter_names(pet: dict) -> list[str]:
+def quarter_names(pet: dict) -> tuple[str, ...]:
     """the four names a window's panes take from the pet pane in its top-left"""
-    return THEMES.get(pet["pet"], THEMES["squid"])
+    return PETS.get(pet["pet"], PETS["squid"])
 
 
 def window_panes(panes: list[dict], session: str, window: int) -> list[dict]:

@@ -2,6 +2,7 @@
 
 import re
 
+from settings import PETS
 from tmux import canonical_session
 
 IN_WINDOW = r"(?:\s*(?:@|in|/)\s*(?:window\s*)?(\d+))?"
@@ -10,7 +11,7 @@ PANE_ADDRESS = re.compile(r"^([\w-]+):(\d+\.\d+)$")
 WINDOW_ADDRESS = re.compile(r"^([\w-]+):(\d+)$")
 PANE_NAME = re.compile(rf"^([\w-]+){IN_WINDOW}{IN_SESSION}$", re.I)
 WINDOW_NUMBER = re.compile(rf"^(?:window\s+)?(\d+){IN_SESSION}$", re.I)
-PET_WINDOW = re.compile(rf"^(?:the\s+)?(squid|cat|dog|capybara)\s+window{IN_SESSION}$", re.I)
+PET_WINDOW = re.compile(rf"^(?:the\s+)?({'|'.join(PETS)})\s+window{IN_SESSION}$", re.I)
 
 
 def find_pane(panes: list[dict], target: str, session: str = "") -> dict | None | list[dict]:

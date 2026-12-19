@@ -79,7 +79,12 @@ WT_EXE = os.environ.get("ASSISTANT_WT") or ""  # '' = wt.exe on PATH (WSL)
 WT_PROFILE = os.environ.get("ASSISTANT_WT_PROFILE") or os.environ.get("TERM_OPEN_PROFILE") or "Ubuntu"
 WT_WAIT = float(os.environ.get("ASSISTANT_WT_WAIT") or 15)  # seconds to wait for the new terminal to attach / show up
 PROJECTS = os.environ.get("ASSISTANT_PROJECTS") or os.path.join(HOME, ".claude", "projects")  # Claude Code transcripts
-PETS = ["squid", "cat", "dog", "capybara"]  # one of each across every tmux session
+PETS = {  # one of each across every tmux session, with the names of its window's four quarters
+    "squid": ("squid", "kelp", "coral", "oyster"),
+    "cat": ("cat", "yarn", "lazer", "catnip"),
+    "dog": ("dog", "bone", "fetch", "kennel"),
+    "capybara": ("capybara", "melon", "mud", "yuzu"),
+}
 STATES = ("running", "done", "idle", "waiting", "trust", "error", "idle-bash", "pet", "other")
 
 
