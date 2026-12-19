@@ -1,216 +1,495 @@
 #!/bin/bash
-# Shows evaluator items the instant the user's AskUserQuestion answer lands, without waiting for the model's next command.
-# It watches THIS session's transcript (~/.claude/projects/<cwd slug>/<session id>.jsonl). ALL items are opened HIDDEN
-# (win-app.sh --hidden / term-open.sh: hooked at creation, off-screen + alpha 0, no taskbar button) before
-# arming; nothing is launched after the readiness answer.
-#   evshow.sh arm first "<title1>" ["<title2>" ...]   -> before the readiness question. Queue of every item's unique title,
-#        in asking order, all already opened hidden. Starts the watcher and a gate-capture loop (captures the screen every
-#        ~2.5 s while the question is open). On the answer "Yes": fginfo + place terminal 0 0 1020 1400 + show "<title1>"
-#        1030 0 1530 1400 + capture, in ONE PowerShell process; picks the last gate capture finished while the question was open.
-#   evshow.sh wait [timeout-s]        -> the FIRST command after every answer. Blocks until the show (and its capture) is done,
-#        prints the log: answer time, shown:, elapsed s, capture path; copies the capture to <state>/shown.png (and the
-#        gate capture to <state>/gate.png after the readiness answer). Then it auto-arms the NEXT title of the queue
-#        (on that answer: untop+close the current item, show the next, capture). If the watcher did not fire within 1.5 s it
-#        fires the show itself. Exit 1 on "not shown". Ask the item question right after `shown:`; read the captures only
-#        on `not shown` or an answer other than Works.
-#   evshow.sh arm next <oldHWND> "<title>"  -> manual re-arm (e.g. after a reopen with a fresh title); 0 = nothing to close.
-#   evshow.sh end                     -> after the last answer: untop+close the current item, restore the terminal with the
-#        saved fginfo line (prints the `now` line), disarm, list-topmost.
-#   evshow.sh path shown|gate|zlog|dir -> this session's shown.png / gate.png / zlog (100 ms z-order samples) / state dir path
-#   evshow.sh noflash                 -> "no-flash: PASS (...)" or "no-flash: FAIL (...)": no run window un-cloaked and on-screen in
-#        the zlog before its own show-start, every hidden: line's exposure (hidden-ms - visible-ms) <= 16 (exit 1 on FAIL); quote it in EVAL.md
-#   evshow.sh disarm | status | history
-# State is PER SESSION: ~/.claude/local-tools/evshow.state/<session id>/ (EVSHOW_STATE=<dir> overrides; see evsession.sh).
-# wait / next / end act only on windows in that session's launched.txt and restore only that session's terminal;
-# with nothing armed for this session they print `no session` and exit 1.
-# Geometry: terminal 0 0 1020 1400, item 1030 0 1530 1400 (EVSHOW_TERM="X Y W H" EVSHOW_ITEM="X Y W H" override);
-# EVSHOW_TRANSCRIPTS=<dir> takes the newest *.jsonl there as the transcript (eval harness); EVSHOW_BEHIND=1 = windows
-# go to the very bottom of the z-order (see win.sh). EVSHOW_TERMHWND=<HWND> uses that window as the terminal (tests).
-# This file is the same on every OS; the window work is in win.sh, of which each install has its own OS's (wsl/ or macos/).
-# EVOS: wsl = whole-display captures, gate loop, z-order sampler, pixel geometry above; mac = the item opens as a
-# page in a Firefox of its own (win.sh: `shown: <id> <title> mode=firefox`), no geometry is used, there is no picture
-# (`path shown` prints `no picture (macOS)`), `noflash` is not measured, and `end` prints `now unchanged`: the terminal is never moved.
-case "$(uname -s)" in Darwin) EVOS=mac;; *) if grep -qi microsoft /proc/version 2>/dev/null; then EVOS=wsl; else EVOS=other; fi;; esac
-EVOS=${EVSHOW_OS:-$EVOS}   # EVSHOW_OS=wsl|mac|other (tests)
-T="${EVSHOW_TOOLS:-$HOME/.claude/local-tools}"   # EVSHOW_TOOLS=<dir> = where the tools are (tests run them from the repo)
-if [ "$EVOS" = other ] && [ -z "${EVSHOW_WIN:-}" ]; then echo "evshow.sh: no window tools for this OS (this is $(uname))" >&2; exit 1; fi
-set -u
-. "$T/evsession.sh"
-[ "$EVOS" = wsl ] && . "$T/winenv.sh"
-W="${EVSHOW_WIN:-$T/win.sh}"   # EVSHOW_WIN=<script> stands in for win.sh (tests)
-PY="$T/evshow_watch.py"
-CAP="$T/screen-capture.sh"
-case "$(date +%N 2>/dev/null)" in
-  ''|*[!0-9]*) et() { python3 -I -c 'import datetime,zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York")).strftime("%H:%M:%S.%f")[:12])'; };;
-  *) et() { TZ=America/New_York date +%T.%N | cut -c1-12; };;
-esac
-if [ "$EVOS" = wsl ]; then IDW=HWND; SLOW="Windows is slow to start the helper"; SLOW2="Windows did not run the helper"
-else IDW=id; SLOW="the show is slow"; SLOW2="the helper did not finish"; fi
-SETSID=$(command -v setsid 2>/dev/null || true)
-# one show at a time: flock where it exists (Linux), else a lock folder (macOS has no flock)
-lock() { if command -v flock >/dev/null 2>&1; then exec 9>"$D/lock"; flock -n 9 || { exec 9>&-; return 1; }; else mkdir "$D/lock.d" 2>/dev/null || return 1; fi; }
-unlock() { if command -v flock >/dev/null 2>&1; then exec 9>&-; else rmdir "$D/lock.d" 2>/dev/null; fi; }
-secs() { python3 -I -c "
-import sys,datetime as d
-f=lambda s:d.datetime.strptime(s[:12],'%H:%M:%S.%f')
-a,b=f(sys.argv[1]),f(sys.argv[2]); print(round((b-a).total_seconds(),2))" "$1" "$2"; }
-TERMG=${EVSHOW_TERM:-"0 0 1020 1400"}; ITEMG=${EVSHOW_ITEM:-"1030 0 1530 1400"}
-hist() { local x; for x in "$@"; do [ -n "$x" ] && printf '%s\n' "$x" | tee -a "$D/history" >> "$D/log"; done; }
-need_session() {  # wait/next/end/fired/gateloop: something must be armed for this session
-  if [ -z "$D" ] || [ ! -e "$D/mode" ]; then echo "no session: nothing armed for this session (state dir ${D:-none}); run evshow.sh arm first ... first"; exit 1; fi; }
+# Shows evaluator items the instant the user's AskUserQuestion answer lands, without waiting for the model's next command:
+# a watcher (evshow_watch.py) follows this session's transcript and runs `evshow.sh fired`. Every item is opened hidden before
+# it is armed (win-app.sh --hidden, term-open.sh), so a show only has to move a window. State is per session: evsession.sh.
+#
+# The window work is in win.sh, of which each install has its own OS's. On WSL the show is followed by a capture of the
+# display; while the readiness question is open a loop captures it too, and a sampler notes the order of the windows (noflash).
+# On a Mac the item opens as a page in a Firefox of its own: no capture, no places, and the terminal is never moved.
+#
+# Settings: EVSHOW_TERM and EVSHOW_ITEM = "X Y W H", where the terminal and the item go. For tests: EVSHOW_OS=wsl|mac|other,
+# EVSHOW_TOOLS=<folder of the tools>, EVSHOW_WIN=<stand-in for win.sh>, EVSHOW_TERMHWND=<window taken for the terminal>,
+# EVSHOW_TRANSCRIPTS=<folder>, EVSHOW_BEHIND=1 (windows stay under all others).
 
-pick_gate() {  # the last gate capture finished before the answer; says whether the question was already on screen
-  local ans ask best="" bestt="" t p
-  ans=$(cat "$D/answer" 2>/dev/null); ask=$(cat "$D/question-ts" 2>/dev/null)
-  [ -s "$D/gates" ] || { hist "gate-capture: none taken"; return; }
-  while read -r t p; do [ "$t" \< "$ans" ] && { best=$p; bestt=$t; }; done < "$D/gates"
-  [ -n "$best" ] || { hist "gate-capture: none finished before the answer"; return; }
-  cp "$best" "$D/gate.png" 2>/dev/null; echo "$D/gate.png" > "$D/gate-capture"
-  if [ -n "$ask" ] && [ "$bestt" \> "$ask" ]; then
-    hist "gate-capture $D/gate.png (finished $bestt ET, question emitted $ask, answered $ans: taken while the question was open)"
-  else
-    hist "gate-capture $D/gate.png (finished $bestt ET, question emitted ${ask:-?}, answered $ans: finished BEFORE the question appeared; the question was open for less than one capture period)"
-  fi; }
-
-fire() {  # runs the armed show once (lock), logs, marks $D/done. $1 = who fired, $2 = answer time (ET) or ""
-  lock || return 0
-  [ -e "$D/done" ] && { unlock; return 0; }
-  local mode title old out rc t0 t1 capw capl g
-  et > "$D/started"   # `wait` reads this: a show that has started but not finished is waited for, not reported as "nothing fired"
-  mode=$(cat "$D/mode"); title=$(cat "$D/title"); old=$(cat "$D/old" 2>/dev/null || echo 0)
-  if [ -e "$D/gatepid" ]; then kill -- -"$(cat "$D/gatepid")" 2>/dev/null; pkill -P "$(cat "$D/gatepid")" 2>/dev/null; rm -f "$D/gatepid"; fi
-  if [ "$EVOS" = wsl ]; then capl="$WIN_HOME/evshow-shown-$SID8-$(date +%s).png"; capw="$WIN_HOME_W\\$(basename "$capl")"
-  else capl=""; capw=""; TERMG="0 0 0 0"; ITEMG="0 0 0 0"; fi   # mac: no picture, no geometry (the item opens in a Firefox of its own)
-  t0=$(et); read -r ix iy iw ih <<<"$ITEMG"; read -r tx ty tw th <<<"$TERMG"
-  local term try
-  for try in 1 2; do
-    term=${EVSHOW_TERMHWND:-$(cut -d' ' -f1 "$D/term" 2>/dev/null)}   # the terminal `win.sh me` found; `start` with none takes the foreground window
-    if [ "$mode" = first ]; then
-      out=$("$W" start "$title" "$ix" "$iy" "$iw" "$ih" 5 "$tx" "$ty" "$tw" "$th" "$term" "$capw"); rc=$?
-      local fg; fg=$(printf '%s\n' "$out" | grep '^fginfo ' | cut -d' ' -f2-); [ -n "$fg" ] && echo "$fg" > "$D/term"
-    else   # the terminal's place goes along: a terminal lying over the item's place (maximized after a failed first show) is moved first
-      out=$("$W" next "$old" "$title" "$ix" "$iy" "$iw" "$ih" 5 "$term" "$capw" "$tx" "$ty" "$tw" "$th"); rc=$?
-    fi
-    # the saved terminal window is gone (the tab moved to another window, the session was resumed elsewhere): find it again, once
-    if [ "$try" = 1 ] && [ -n "$term" ] && [ -z "${EVSHOW_TERMHWND:-}" ] && printf '%s\n' "$out" | grep -q "window $term no longer exists"; then
-      hist "terminal $term no longer exists; looking for it again: $("$W" me 2>&1 | tail -1)"
-      [ "$(cut -d' ' -f1 "$D/term" 2>/dev/null)" != "$term" ] && continue
-    fi
-    break
-  done
-  local tdone; tdone=$(et); t1=""
-  # shown-at = when the capture file was created (the capture starts right after the show checks pass); else process end
-  if [ "$EVOS" = wsl ]; then
-    if printf '%s\n' "$out" | grep -q '^shown: ' && [ -f "$capl" ]; then t1=$(TZ=America/New_York stat -c %y "$capl" | cut -d' ' -f2 | cut -c1-12); fi
-  else t1=$(printf '%s\n' "$out" | sed -n 's/^shown-at //p' | head -1); fi   # win.sh says when the window was in place
-  [ -n "$t1" ] || t1=$tdone
-  hist "fired-by $1" "${2:+answer $2 (transcript timestamp, ET)}" "show-start $t0" "shown-at $t1 (process done $tdone)"
-  [ -n "$2" ] && hist "elapsed $(secs "$2" "$t1") s (answer -> shown)"
-  hist "$out" "rc $rc"
-  [ "$rc" -ne 0 ] && hist "$("$W" close-cloaked "$title" 2>&1)"   # not shown: the cloaked window of this attempt is closed; the other queued items stay
-  if printf '%s\n' "$out" | grep -q '^shown: '; then
-    printf '%s\n' "$out" | grep '^shown: ' | cut -d' ' -f2 > "$D/current"; echo "$t1" > "$D/last-shown"
-    if [ "$EVOS" = wsl ]; then [ -f "$capl" ] && { cp "$capl" "$D/shown.png"; hist "capture $D/shown.png (copy of $capl, taken after shown)"; }
-    fi
-  fi
-  [ "$mode" = first ] && [ "$EVOS" = wsl ] && pick_gate
-  echo "$rc" > "$D/done"; unlock
+usage() {
+  cat << 'HELP'
+usage: evshow.sh <command>     shows the evaluator's items, each the moment the user answers the question before it
+  arm first "<title1>" ["<title2>" ...]   before the readiness question, with every item already opened hidden, in the
+                              order they are asked: the answer "Yes" shows the first one
+  wait [seconds]              the first command after every answer: waits for the show, prints its log ("shown: ...",
+                              exit 1 "not shown: ...") and arms the next title
+  end                         after the last answer: closes the current item and puts the terminal back
+  arm next <old id> "<title>" arms one title by hand, after an item was opened again; <old id> 0 = nothing to close
+  path shown|gate|zlog|dir    where this session's picture after a show, picture of the open question, window samples or
+                              state folder is
+  noflash                     "no-flash: PASS (...)", or "no-flash: FAIL (...)" and exit 1: did a window show too early?
+  disarm | status | history
+With nothing armed for this session: "no session", exit 1.
+HELP
 }
 
-arm() {  # arm first|next <title> <oldHWND>; sets per-item state and starts the watcher on this session's transcript
-  local mode=$1 title=$2 old=$3
-  "$0" disarm >/dev/null 2>&1
-  rm -f "$D"/{log,done,lock,started,mode,title,old,answer,pid,question-ts,gates,gatepid}; rmdir "$D/lock.d" 2>/dev/null
-  if [ "$mode" = first ] || [ ! -s "$D/transcript" ]; then
-    local tr; tr=$(ev_pick_transcript); [ -n "$tr" ] || { echo "no transcript found in $(ev_transcripts_dir)"; exit 1; }
-    echo "$tr" > "$D/transcript"
+set -u
+TOOLS="${EVSHOW_TOOLS:-$HOME/.claude/local-tools}"
+WIN="${EVSHOW_WIN:-$TOOLS/win.sh}"
+. "$TOOLS/evsession.sh"
+
+if [ -n "${EVSHOW_OS:-}" ]; then
+  EVOS=$EVSHOW_OS
+elif [ "$(uname -s)" = Darwin ]; then
+  EVOS=mac
+elif is_wsl; then
+  EVOS=wsl
+else
+  EVOS=other
+fi
+if [ "$EVOS" = other ] && [ -z "${EVSHOW_WIN:-}" ]; then
+  echo "evshow.sh: no window tools for this OS (this is $(uname))" >&2
+  exit 1
+fi
+if [ "$EVOS" = wsl ]; then
+  . "$TOOLS/winenv.sh"
+  ID_WORD=HWND
+  TERM_PLACE=${EVSHOW_TERM:-"0 0 1020 1400"}
+  ITEM_PLACE=${EVSHOW_ITEM:-"1030 0 1530 1400"}
+else
+  ID_WORD=id
+  TERM_PLACE="0 0 0 0"
+  ITEM_PLACE="0 0 0 0"
+fi
+
+# ---- the session's state folder (STATE) --------------------------------------------------------------------------------
+
+use_session() {
+  STATE=$(ev_state_dir) || {
+    echo "no session"
+    exit 1
+  }
+  export EVSHOW_STATE="$STATE"
+}
+
+# the same for a command that works on armed items
+use_armed_session() {
+  STATE=$(ev_state_dir) || STATE=""
+  if [ -z "$STATE" ] || [ ! -e "$STATE/mode" ]; then
+    echo "no session: nothing armed for this session (state dir ${STATE:-none}); run evshow.sh arm first ... first"
+    exit 1
   fi
-  echo "$mode" > "$D/mode"; printf '%s' "$title" > "$D/title"; echo "$old" > "$D/old"
-  echo "$(et) armed $mode '$title'" > "$D/log"; echo "$(et) armed $mode '$title'" >> "$D/history"
-  nohup python3 -I "$PY" "$(cat "$D/transcript")" "$mode" "$title" "$D" >> "$D/watch.err" 2>&1 &
-  echo $! > "$D/pid"
-  if [ "$mode" = first ] && [ "$EVOS" = wsl ]; then $SETSID "$0" gateloop >/dev/null 2>&1 & echo $! > "$D/gatepid"
-    $SETSID "$W" zlog 1800 > "$D/zlog" 2>/dev/null & echo $! > "$D/zpid"; fi   # 100 ms z-order sampler until `end`
-  echo "armed $mode '$title' (watcher pid $(cat "$D/pid"), transcript $(cat "$D/transcript"), state $D)"
+  export EVSHOW_STATE="$STATE"
+}
+
+# state <file>: what the state file holds, nothing when it is not there
+state() { cat "$STATE/$1" 2> /dev/null; }
+
+# the start of the session's id, for the names of its pictures
+short_id() { basename "$STATE" | cut -c1-8; }
+
+# hist <line>...: each line that is not empty, in the history of the run and in the log of this show
+hist() {
+  local line
+  for line in "$@"; do
+    [ -n "$line" ] && printf '%s\n' "$line" | tee -a "$STATE/history" >> "$STATE/log"
+  done
+}
+
+# One show at a time: flock where there is one (Linux), else a lock folder (macOS).
+lock() {
+  if command -v flock > /dev/null 2>&1; then
+    exec 9> "$STATE/lock"
+    flock -n 9 && return
+    exec 9>&-
+    return 1
+  fi
+  mkdir "$STATE/lock.d" 2> /dev/null
+}
+
+unlock() {
+  if command -v flock > /dev/null 2>&1; then exec 9>&-; else rmdir "$STATE/lock.d" 2> /dev/null; fi
+}
+
+# milliseconds from clock time $1 to $2 (HH:MM:SS.mmm), the short way round: 23:59:59 to 00:00:01 is 2000, not -86398000
+ms_between() {
+  local from to
+  from=$(((10#${1:0:2} * 3600 + 10#${1:3:2} * 60 + 10#${1:6:2}) * 1000 + 10#${1:9:3}))
+  to=$(((10#${2:0:2} * 3600 + 10#${2:3:2} * 60 + 10#${2:6:2}) * 1000 + 10#${2:9:3}))
+  echo $(((to - from + 129600000) % 86400000 - 43200000))
+}
+
+secs() { python3 -I -c 'import sys; print(round(int(sys.argv[1]) / 1000, 2))' "$(ms_between "$1" "$2")"; }
+
+# ---- what runs beside a question ---------------------------------------------------------------------------------------
+
+# in_background <command>...: in a process group of its own where the OS has setsid, so the group can be ended at once
+in_background() {
+  if command -v setsid > /dev/null 2>&1; then setsid "$@" & else "$@" & fi
+}
+
+# stop <pid file>: ends the process named in the file, its children and its group
+stop() {
+  local file="$1" pid
+  [ -e "$STATE/$file" ] || return 0
+  pid=$(state "$file")
+  pkill -P "$pid" 2> /dev/null
+  kill -- "-$pid" 2> /dev/null
+  kill "$pid" 2> /dev/null
+  rm -f "${STATE:?}/${file:?}"
+}
+
+# start_watcher <first|next|last>: follows the transcript until the answer (last: until the question)
+start_watcher() {
+  TZ="$EASTERN" nohup python3 -I "$TOOLS/evshow_watch.py" "$(state transcript)" "$1" "$STATE" >> "$STATE/watch.err" 2>&1 &
+  echo $! > "$STATE/pid"
+}
+
+# Pictures of the screen while the question is open, the last four kept. It ends with the answer, with the session's
+# watcher, or after 30 minutes, so that an unanswered question does not leave it running.
+gateloop() {
+  local i=0 start=$SECONDS watcher picture
+  watcher=$(state pid)
+  while [ ! -e "$STATE/answer" ] && [ ! -e "$STATE/done" ] && [ $((SECONDS - start)) -lt 1800 ]; do
+    [ -z "$watcher" ] || kill -0 "$watcher" 2> /dev/null || return 0
+    if picture=$("$TOOLS/screen-capture.sh" "evshow-gate-$(short_id)-$((i % 4))"); then
+      echo "$(et) $picture" >> "$STATE/gates"
+      i=$((i + 1))
+    fi
+    sleep 1
+  done
+}
+
+# the last of those pictures that was finished before the answer; says whether it shows the question
+pick_gate() {
+  local answer question best="" finished="" time picture note
+  answer=$(state answer)
+  question=$(state question-ts)
+  [ -s "$STATE/gates" ] || {
+    hist "gate-capture: none taken"
+    return
+  }
+  while read -r time picture; do
+    if [ -n "$answer" ] && [ "$(ms_between "$time" "$answer")" -gt 0 ]; then
+      best=$picture
+      finished=$time
+    fi
+  done < "$STATE/gates"
+  [ -n "$best" ] || {
+    hist "gate-capture: none finished before the answer"
+    return
+  }
+  cp "$best" "$STATE/gate.png" 2> /dev/null
+  echo "$STATE/gate.png" > "$STATE/gate-capture"
+  note="finished BEFORE the question appeared; the question was open for less than one capture period"
+  if [ -n "$question" ] && [ "$(ms_between "$question" "$finished")" -gt 0 ]; then
+    note="taken while the question was open"
+  fi
+  hist "gate-capture $STATE/gate.png (finished $finished ET, question emitted ${question:-?}, answered $answer: $note)"
+}
+
+# ---- one show ----------------------------------------------------------------------------------------------------------
+
+# the terminal `win.sh me` found, if any
+terminal() { echo "${EVSHOW_TERMHWND:-$(cut -d' ' -f1 "$STATE/term" 2> /dev/null)}"; }
+
+# open_item <first|next> <title> <old id> <path for the picture>: sets SHOW_OUT, win.sh's lines, and SHOW_RC
+open_item() {
+  local mode=$1 title=$2 old=$3 picture=$4 window in_front
+  local ix iy iw ih tx ty tw th
+  read -r ix iy iw ih <<< "$ITEM_PLACE"
+  read -r tx ty tw th <<< "$TERM_PLACE"
+  window=$(terminal)
+  if [ "$mode" = first ]; then
+    SHOW_OUT=$("$WIN" start "$title" "$ix" "$iy" "$iw" "$ih" 5 "$tx" "$ty" "$tw" "$th" "$window" "$picture")
+    SHOW_RC=$?
+    in_front=$(printf '%s\n' "$SHOW_OUT" | sed -n 's/^fginfo //p')
+    if [ -n "$in_front" ]; then echo "$in_front" > "$STATE/term"; fi
+  else # with the terminal's place: one maximized since may lie over the item's
+    SHOW_OUT=$("$WIN" next "$old" "$title" "$ix" "$iy" "$iw" "$ih" 5 "$window" "$picture" "$tx" "$ty" "$tw" "$th")
+    SHOW_RC=$?
+  fi
+}
+
+# The saved terminal window is gone when its tab moved to another window or the session was resumed elsewhere.
+terminal_found_again() {
+  local before
+  before=$(terminal)
+  [ -n "$before" ] && [ -z "${EVSHOW_TERMHWND:-}" ] || return 1
+  printf '%s\n' "$SHOW_OUT" | grep -q "window $before no longer exists" || return 1
+  hist "terminal $before no longer exists; looking for it again: $("$WIN" me 2>&1 | tail -1)"
+  [ "$(terminal)" != "$before" ]
+}
+
+# shown_at <picture> <time the helper ended>: when the item was in place. The picture is taken right after the checks of the
+# show pass, so its file has the time; on a Mac win.sh says it.
+shown_at() {
+  local at=""
+  if [ "$EVOS" != wsl ]; then
+    at=$(printf '%s\n' "$SHOW_OUT" | sed -n 's/^shown-at //p' | head -1)
+  elif was_shown && [ -f "$1" ]; then
+    at=$(TZ="$EASTERN" stat -c %y "$1" | cut -d' ' -f2 | cut -c1-12)
+  fi
+  echo "${at:-$2}"
+}
+
+was_shown() { printf '%s\n' "$SHOW_OUT" | grep -q '^shown: '; }
+
+# fire <who> <answer time or "">: runs the armed show once, whoever asks first, and writes its exit code to <state>/done
+fire() {
+  local who=$1 answer=$2 mode title old started ended at picture="" win_picture=""
+  lock || return 0
+  if [ -e "$STATE/done" ]; then
+    unlock
+    return 0
+  fi
+  et > "$STATE/started" # `wait` waits for a show that has started
+  mode=$(state mode)
+  title=$(state title)
+  old=$(state old || echo 0)
+  stop gatepid
+  if [ "$EVOS" = wsl ]; then
+    picture="$WIN_HOME/evshow-shown-$(short_id)-$(date +%s).png"
+    win_picture="$WIN_HOME_W\\$(basename "$picture")"
+  fi
+  started=$(et)
+  open_item "$mode" "$title" "$old" "$win_picture"
+  if terminal_found_again; then open_item "$mode" "$title" "$old" "$win_picture"; fi
+  ended=$(et)
+  at=$(shown_at "$picture" "$ended")
+
+  hist "fired-by $who" "${answer:+answer $answer (transcript timestamp, ET)}" "show-start $started" \
+    "shown-at $at (process done $ended)" "${answer:+elapsed $(secs "$answer" "$at") s (answer -> shown)}" \
+    "$SHOW_OUT" "rc $SHOW_RC"
+  # the window of a failed show is closed; the other items stay
+  if [ "$SHOW_RC" -ne 0 ]; then hist "$("$WIN" close-cloaked "$title" 2>&1)"; fi
+  if was_shown; then
+    printf '%s\n' "$SHOW_OUT" | sed -n 's/^shown: \([^ ]*\).*/\1/p' > "$STATE/current"
+    echo "$at" > "$STATE/last-shown"
+    if [ -f "$picture" ]; then
+      cp "$picture" "$STATE/shown.png"
+      hist "capture $STATE/shown.png (copy of $picture, taken after shown)"
+    fi
+  fi
+  if [ "$mode" = first ] && [ "$EVOS" = wsl ]; then pick_gate; fi
+  echo "$SHOW_RC" > "$STATE/done"
+  unlock
+}
+
+# arm <first|next> <title> <old id>: the files of one show, and the watcher that runs it
+arm() {
+  local mode=$1 title=$2 old=$3 transcript
+  disarm
+  rm -f "${STATE:?}"/{log,done,lock,started,mode,title,old,answer,question-ts,gates}
+  rmdir "${STATE:?}/lock.d" 2> /dev/null
+  if [ "$mode" = first ] || [ ! -s "$STATE/transcript" ]; then
+    transcript=$(ev_pick_transcript)
+    [ -n "$transcript" ] || {
+      echo "no transcript found in $(ev_transcripts_dir)"
+      exit 1
+    }
+    echo "$transcript" > "$STATE/transcript"
+  fi
+  echo "$mode" > "$STATE/mode"
+  printf '%s' "$title" > "$STATE/title"
+  echo "$old" > "$STATE/old"
+  hist "$(et) armed $mode '$title'"
+  start_watcher "$mode"
+  if [ "$mode" = first ] && [ "$EVOS" = wsl ]; then
+    in_background "$0" gateloop > /dev/null 2>&1
+    echo $! > "$STATE/gatepid"
+    in_background "$WIN" zlog 1800 > "$STATE/zlog" 2> /dev/null
+    echo $! > "$STATE/zpid"
+  fi
+  echo "armed $mode '$title' (watcher pid $(state pid), transcript $(state transcript), state $STATE)"
+}
+
+disarm() {
+  stop pid
+  stop gatepid
+}
+
+# ---- the commands ------------------------------------------------------------------------------------------------------
+
+arm_command() {
+  STATE=$(ev_state_dir create) || {
+    echo "no session: no transcript for this cwd (set EVSHOW_STATE or run inside a Claude Code session)"
+    exit 1
+  }
+  export EVSHOW_STATE="$STATE"
+  local mode=${1:-}
+  [ $# -gt 0 ] && shift
+  case "$mode" in
+    first)
+      [ $# -ge 1 ] || {
+        echo "usage: arm first \"<title1>\" [\"<title2>\" ...]"
+        exit 1
+      }
+      stop zpid
+      # <state>/term, from `win.sh me`, stays
+      rm -f "${STATE:?}"/{history,queue,idx,current,last-shown,gate.png,shown.png,gate-capture,transcript,zlog}
+      printf '%s\n' "$@" > "$STATE/queue"
+      echo 1 > "$STATE/idx"
+      echo "queue: $# item(s) (session $(basename "$STATE"))"
+      arm first "$1" 0
+      ;;
+    next)
+      [ $# -ge 2 ] || {
+        echo "usage: arm next <oldHWND> \"<title>\""
+        exit 1
+      }
+      [ -e "$STATE/queue" ] || {
+        echo "no session: nothing armed for this session ($STATE)"
+        exit 1
+      }
+      arm next "$2" "$1"
+      ;;
+    *)
+      echo "usage: arm first|next ..."
+      exit 1
+      ;;
+  esac
+}
+
+path_command() {
+  use_session
+  case "${1:-}" in
+    shown) if [ "$EVOS" = mac ]; then echo "no picture (macOS)"; else echo "$STATE/shown.png"; fi ;;
+    gate) echo "$STATE/gate.png" ;;
+    zlog) echo "$STATE/zlog" ;;
+    dir | "") echo "$STATE" ;;
+    *)
+      echo "usage: path shown|gate|zlog|dir"
+      exit 1
+      ;;
+  esac
+}
+
+# wait_for_show <seconds>: until the show is done, and runs it itself after 1.5 s without the watcher. A show that has
+# started is given EVSHOW_SLOW_S seconds (100; Windows once took 78 to start the helper): opening the item again now would
+# leave two windows, the first of which still shows itself later.
+wait_for_show() {
+  local seconds=$1 limit=${EVSHOW_SLOW_S:-100} tenths=0 called
+  local slow="the show is slow" unfinished="the helper did not finish"
+  if [ "$EVOS" = wsl ]; then
+    slow="Windows is slow to start the helper"
+    unfinished="Windows did not run the helper"
+  fi
+  called=$(et)
+  while [ ! -e "$STATE/done" ] && [ $tenths -lt $((seconds * 10)) ]; do
+    sleep 0.1
+    tenths=$((tenths + 1))
+    if [ $tenths -ge 15 ] && [ ! -e "$STATE/done" ]; then
+      fire "wait-fallback (watcher did not fire by $called)" "$(state answer)"
+    fi
+  done
+  echo "wait-called $called (session $(basename "$STATE"))"
+  state log
+  if [ ! -e "$STATE/done" ] && [ -e "$STATE/started" ]; then
+    echo "wait: show started $(state started) is still running after ${seconds}s ($slow); waiting up to ${limit}s in all"
+    while [ ! -e "$STATE/done" ] && [ $tenths -lt $((limit * 10)) ]; do
+      sleep 0.1
+      tenths=$((tenths + 1))
+    done
+    [ -e "$STATE/done" ] || {
+      echo "not shown: show started $(state started) did not finish within ${limit}s ($unfinished)"
+      exit 1
+    }
+    tail -n +2 "$STATE/log" 2> /dev/null
+  fi
+  [ -e "$STATE/done" ] || {
+    echo "not shown: nothing fired within ${seconds}s"
+    exit 1
+  }
+}
+
+wait_command() {
+  local current index count title
+  use_armed_session
+  wait_for_show "${1:-8}"
+  grep -q '^shown: ' "$STATE/log" || exit "$(state "done")"
+  current=$(state current)
+  index=$(state idx || echo 0)
+  count=$(grep -c '' "$STATE/queue" 2> /dev/null)
+  [ -s "$STATE/term" ] && echo "terminal (saved fginfo): $(state term)"
+  if [ "$index" -gt 0 ] && [ "$index" -lt "${count:-0}" ]; then
+    title=$(sed -n "$((index + 1))p" "$STATE/queue")
+    echo $((index + 1)) > "$STATE/idx"
+    arm next "$title" "$current"
+    echo "item $index of $count shown ($ID_WORD $current); next item $((index + 1)) armed: on the answer it closes $current" \
+      "and shows '$title'. Ask this item's question NOW (no capture read)."
+  else
+    # only to log how soon the last item's question came
+    if [ -s "$STATE/transcript" ]; then start_watcher last; fi
+    echo "item $index of ${count:-0} shown ($ID_WORD $current); LAST item: ask its question NOW; after its answer run:" \
+      "evshow.sh end"
+  fi
+}
+
+end_command() {
+  local current window left top width height maximized
+  use_armed_session
+  disarm
+  current=$(state current)
+  if [ -n "$current" ]; then
+    "$WIN" untop "$current"
+    "$WIN" close "$current"
+    rm -f "${STATE:?}/current"
+  fi
+  stop zpid
+  "$WIN" close-cloaked
+  if [ "$EVOS" = mac ]; then
+    echo "now unchanged" # the terminal was never moved
+  else
+    if [ -s "$STATE/term" ]; then
+      read -r window left top width height maximized < "$STATE/term"
+      echo "saved $window $left $top $width $height $maximized"
+      "$WIN" setwin "$window" "$left" "$top" "$width" "$height" "$maximized"
+    fi
+    sleep 1 # the moved terminal settles
+  fi
+  echo "list-topmost:"
+  "$WIN" list-topmost
+  echo "ended $(et)" >> "$STATE/history"
+  rm -f "${STATE:?}/mode"
 }
 
 case "${1:-}" in
   arm)
-    D=$(ev_state_dir create) || { echo "no session: no transcript for this cwd (set EVSHOW_STATE or run inside a Claude Code session)"; exit 1; }
-    export EVSHOW_STATE="$D"; SID8=$(basename "$D" | cut -c1-8)
-    shift; mode=${1:-}; shift
-    case "$mode" in
-      first) [ $# -ge 1 ] || { echo "usage: arm first \"<title1>\" [\"<title2>\" ...]"; exit 1; }
-        rm -f "$D"/{history,queue,idx,current,last-shown,gate.png,shown.png,gate-capture,transcript,zlog,zpid}   # term (win.sh me) is kept
-        printf '%s\n' "$@" > "$D/queue"; echo 1 > "$D/idx"; echo "queue: $# item(s) (session $(basename "$D"))"; arm first "$1" 0;;
-      next) [ $# -ge 2 ] || { echo "usage: arm next <oldHWND> \"<title>\""; exit 1; }; [ -e "$D/queue" ] || { echo "no session: nothing armed for this session ($D)"; exit 1; }; arm next "$2" "$1";;
-      *) echo "usage: arm first|next ..."; exit 1;;
-    esac;;
-  path)
-    D=$(ev_state_dir) || { echo "no session"; exit 1; }
-    case "${2:-}" in shown) if [ "$EVOS" = mac ]; then echo "no picture (macOS)"; else echo "$D/shown.png"; fi;; gate) echo "$D/gate.png";; zlog) echo "$D/zlog";; dir|"") echo "$D";; *) echo "usage: path shown|gate|zlog|dir"; exit 1;; esac;;
-  noflash) D=$(ev_state_dir) || { echo "no session"; exit 1; }
-    [ "$EVOS" = mac ] && { echo "no-flash: not measured (macOS)"; exit 0; }   # nothing opens before its show there: the openers only record
-    python3 -I "$T/evshow_noflash.py" "$D";;
-  gateloop)  # captures the screen every ~2.5 s until the answer (30 min at most); rotates 4 files; records finish time (ET) + path
-    D=$(ev_state_dir); export EVSHOW_STATE="$D"; SID8=$(basename "$D" | cut -c1-8)
-    # also stops when the session's watcher is gone or after 30 min: an unanswered question once left three loops capturing for a day
-    i=0; t0=$SECONDS; wp=$(cat "$D/pid" 2>/dev/null)
-    while [ ! -e "$D/answer" ] && [ ! -e "$D/done" ] && [ $((SECONDS - t0)) -lt 1800 ] && { [ -z "$wp" ] || kill -0 "$wp" 2>/dev/null; }; do
-      p=$("$CAP" "evshow-gate-$SID8-$((i % 4))") || { sleep 1; continue; }
-      echo "$(et) $p" >> "$D/gates"; i=$((i+1)); sleep 1
-    done;;
-  fired) D=$(ev_state_dir); export EVSHOW_STATE="$D"; SID8=$(basename "$D" | cut -c1-8); need_session; fire watcher "${2:-}";;      # called by the watcher
-  wait)
-    D=$(ev_state_dir) || D=""; need_session; export EVSHOW_STATE="$D"; SID8=$(basename "$D" | cut -c1-8)
-    to=${2:-8}; t=$(et); n=0
-    while [ ! -e "$D/done" ] && [ $n -lt $((to*10)) ]; do
-      sleep 0.1; n=$((n+1))
-      if [ $n -ge 15 ] && [ ! -e "$D/done" ]; then fire "wait-fallback (watcher did not fire by $t)" "$(cat "$D/answer" 2>/dev/null)"; fi
-    done
-    echo "wait-called $t (session $(basename "$D"))"; cat "$D/log" 2>/dev/null
-    # a show that started but is still running (Windows was slow to start the helper: 78 s seen once) is waited for, up to 100 s in all;
-    # reopening the item now would leave two windows and the first would still show itself later
-    if [ ! -e "$D/done" ] && [ -e "$D/started" ]; then
-      echo "wait: show started $(cat "$D/started") is still running after ${to}s ($SLOW); waiting up to ${EVSHOW_SLOW_S:-100}s in all"
-      while [ ! -e "$D/done" ] && [ $n -lt $((${EVSHOW_SLOW_S:-100}*10)) ]; do sleep 0.1; n=$((n+1)); done
-      [ -e "$D/done" ] || { echo "not shown: show started $(cat "$D/started") did not finish within ${EVSHOW_SLOW_S:-100}s ($SLOW2)"; exit 1; }
-      tail -n +2 "$D/log" 2>/dev/null
+    shift
+    arm_command "$@"
+    ;;
+  wait) wait_command "${2:-}" ;;
+  end) end_command ;;
+  fired) # by the watcher, with the time of the answer
+    use_armed_session
+    fire watcher "${2:-}"
+    ;;
+  gateloop) # by `arm first`
+    use_session
+    gateloop
+    ;;
+  path) path_command "${2:-}" ;;
+  noflash)
+    use_session
+    if [ "$EVOS" = mac ]; then
+      echo "no-flash: not measured (macOS)" # nothing opens there before its show
+    else
+      python3 -I "$TOOLS/evshow_noflash.py" "$STATE"
     fi
-    [ -e "$D/done" ] || { echo "not shown: nothing fired within ${to}s"; exit 1; }
-    rc=$(cat "$D/done")
-    if grep -q '^shown: ' "$D/log"; then
-      cur=$(cat "$D/current"); idx=$(cat "$D/idx" 2>/dev/null || echo 0); n=$(wc -l < "$D/queue" 2>/dev/null || echo 0); n=$((n + 0))
-      [ -s "$D/term" ] && echo "terminal (saved fginfo): $(cat "$D/term")"
-      if [ "$idx" -gt 0 ] && [ "$idx" -lt "$n" ]; then
-        nxt=$(sed -n "$((idx+1))p" "$D/queue"); echo $((idx+1)) > "$D/idx"
-        arm next "$nxt" "$cur"; echo "item $idx of $n shown ($IDW $cur); next item $((idx+1)) armed: on the answer it closes $cur and shows '$nxt'. Ask this item's question NOW (no capture read)."
-      else
-        if [ -s "$D/transcript" ]; then  # watch only for the last item's question so its shown -> question line is logged too
-          nohup python3 -I "$PY" "$(cat "$D/transcript")" last "" "$D" >> "$D/watch.err" 2>&1 &
-          echo $! > "$D/pid"
-        fi
-        echo "item $idx of $n shown ($IDW $cur); LAST item: ask its question NOW; after its answer run: evshow.sh end"
-      fi
-      exit 0
-    fi
-    exit "${rc:-1}";;
-  end)
-    D=$(ev_state_dir) || D=""; need_session; export EVSHOW_STATE="$D"
-    "$0" disarm >/dev/null 2>&1
-    cur=$(cat "$D/current" 2>/dev/null); [ -n "$cur" ] && { "$W" untop "$cur"; "$W" close "$cur"; rm -f "$D/current"; }
-    [ -e "$D/zpid" ] && { kill "$(cat "$D/zpid")" 2>/dev/null; pkill -P "$(cat "$D/zpid")" 2>/dev/null; rm -f "$D/zpid"; }
-    "$W" close-cloaked   # a cloaked (never shown) window is never left behind
-    if [ "$EVOS" = mac ]; then echo "now unchanged"   # the terminal was never moved
-    elif [ -s "$D/term" ]; then read -r h l t w ht mx < "$D/term"; echo "saved $h $l $t $w $ht $mx"; "$W" setwin "$h" "$l" "$t" "$w" "$ht" "$mx"; fi
-    [ "$EVOS" = mac ] || sleep 1   # the moved terminal settles; on a Mac nothing was moved
-    echo "list-topmost:"; "$W" list-topmost; echo "ended $(et)" >> "$D/history"; rm -f "$D/mode";;
+    ;;
   disarm)
-    D=$(ev_state_dir) || { echo "no session"; exit 1; }
-    [ -e "$D/pid" ] && { kill "$(cat "$D/pid")" 2>/dev/null; rm -f "$D/pid"; }
-    [ -e "$D/gatepid" ] && { kill -- -"$(cat "$D/gatepid")" 2>/dev/null; pkill -P "$(cat "$D/gatepid")" 2>/dev/null; rm -f "$D/gatepid"; }
-    echo "disarmed ($(basename "$D"))";;
-  status) D=$(ev_state_dir) || { echo "no session"; exit 1; }; echo "state $D"; ls -la "$D"; cat "$D/log" 2>/dev/null;;
-  history) D=$(ev_state_dir) || { echo "no session"; exit 1; }; cat "$D/history" 2>/dev/null;;
-  *) sed -n '2,26p' "$0"; exit 1;;
+    use_session
+    disarm
+    echo "disarmed ($(basename "$STATE"))"
+    ;;
+  status)
+    use_session
+    echo "state $STATE"
+    ls -la "$STATE"
+    state log
+    ;;
+  history)
+    use_session
+    state history
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
 esac

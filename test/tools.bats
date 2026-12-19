@@ -15,7 +15,7 @@ as_wsl() {
   ln -s "$REPO"/local-tools/wsl/* "$REPO/local-tools/common/evsession.sh" "$T/"
   local d path="" IFS=:
   for d in $PATH; do case "$d" in /mnt/?/*) ;; *) path="$path:$d" ;; esac; done
-  unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_GUARD_CMD GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
+  unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
   unset WSLENV WIN_HOME WIN_HOME_W WIN_LOCALAPPDATA WIN_PROGRAMFILES TMUX TMUX_PANE EVSHOW_TERMHWND CLAUDE_CODE_SESSION_ID
   export PATH="$WFX/bin$path" STUB_WSL=1 STUB_MNT="$W/mnt/c" STUB_LOG="$W/stub.log"
   : >"$STUB_LOG"
@@ -42,10 +42,10 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   assert_success
   said; assert_output --partial "app-arg file:///W:$W/my%20page.html"
   export EVSHOW_STATE="$W/state"
-  STUB_PS_OUT="closed 123" STUB_PS_EXIT=7 run /bin/bash "$T/win.sh" close 123 -4 "two words"
+  STUB_PS_OUT="closed 123" STUB_PS_EXIT=7 run /bin/bash "$T/win.sh" close 123 -4 "two | words"
   assert_failure 7
   assert_output --partial "closed 123"
-  said; assert_output --partial "WINCTL_LINE=close|123|-4|two words"
+  said; assert_output --partial "WINCTL_LINE=close"$'\x1f'123$'\x1f'-4$'\x1f'"two | words"
   ln -sf "$WFX/win-app.sh" "$T/win-app.sh"
   run /bin/bash "$T/term-open.sh" demo-1 "$W" echo hello world
   assert_output "opened demo-1 HWND=4242 (hidden: 4242 10 10 stub-title (create 5 12))"
@@ -53,7 +53,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   ln -sf "$WFX/win.sh" "$T/win.sh"
   run /bin/bash "$T/term-close.sh" demo-1 4242
   said; assert_output "win.sh close 4242
-tmux kill-session -t demo-1"
+tmux kill-session -t =demo-1"
 }
 
 # why: branch wsl/wt-profile.py:main
@@ -162,7 +162,7 @@ a_line_in() { grep -q -- "$2" "$1" || fail "no line in $1 holds: $2: $(cat "$1")
   # both picture takers (node, and on a Mac phone-bidi.py beside the tool) are stand-ins that keep the page they get
   printf '#!/bin/bash\ncp "${3#file://}" "$2.html"\n' >"$W/bin/node"; chmod +x "$W/bin/node"
   if on_mac; then
-    cap="$W/cap"; mkdir "$cap"; cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$c/phone_screen.py" "$cap/"
+    cap="$W/cap"; mkdir "$cap"; cp "$c"/*.sh "$c"/*.py "$cap/"
     printf 'import shutil, sys\nshutil.copy(sys.argv[2][len("file://"):], sys.argv[1] + ".html")\n' >"$cap/phone-bidi.py"
   fi
   printf '# Run\n\n![screen 1](report/01.png)\n' >"$W/REPORT.md"

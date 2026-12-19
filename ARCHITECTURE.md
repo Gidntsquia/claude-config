@@ -54,4 +54,3 @@ to this repo.
 <!-- At most 10 lines. Delete a finished one. -->
 - Fix test-speedup naming the class, not the test, for Maven and Gradle, and `unknown` for Gradle- or pytest-only projects.
 - Fix restore-sessions dropping a correction to a missing pane without saying so.
-- Remove `win.sh geom` from the evaluator, or give the Windows-side tool one (`agents/evaluator.md`).

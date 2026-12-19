@@ -1,64 +1,152 @@
 #!/usr/bin/env python3
-# Watches ONE session transcript for the AskUserQuestion answer and fires evshow.sh fired <answer-time-ET>.
-# argv: <transcript path> <mode first|next> <title> <state dir>     (the path is this session's own transcript,
-# chosen once by evshow.sh at `arm first`; the watcher never looks at any other file)
-import sys, os, time, json, subprocess, datetime, zoneinfo
-path, mode, title, D = sys.argv[1:5]
-ET = zoneinfo.ZoneInfo("America/New_York")
-H = os.environ.get("EVSHOW_TOOLS") or os.path.expanduser("~/.claude/local-tools")
-os.environ["EVSHOW_STATE"] = D
-def log(s):
-    with open(os.path.join(D, "log"), "a", encoding="utf-8") as f: f.write(s + "\n")
-def et(ts):
+"""Follows one session's transcript until the user answers an AskUserQuestion, then runs `evshow.sh fired <answer time>`.
+usage: evshow_watch.py <transcript> <first|next|last> <state folder>
+  first   only the answer "Yes" counts; next: any answer does; last: ends when the question is asked, only to log its time
+evshow.sh starts it with TZ set to US Eastern; times are written as HH:MM:SS.mmm. Files it writes in the state folder: log and
+history (lines), question-ts and answer (a time each)."""
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+IDLE_LIMIT_S = 3600
+CLOCK = "%H:%M:%S.%f"
+
+
+def clock_time(timestamp):
+    """a transcript's UTC timestamp as the local clock shows it"""
+    six_digits = re.sub(r"\.(\d{1,6})\d*", lambda match: "." + match.group(1).ljust(6, "0"), timestamp)
+    moment = datetime.datetime.fromisoformat(six_digits.replace("Z", "+00:00"))
+    return moment.astimezone().strftime(CLOCK)[:12]
+
+
+def seconds_between(start, end):
+    """from one clock time to another, the short way round midnight"""
+    span = datetime.datetime.strptime(end, CLOCK) - datetime.datetime.strptime(start, CLOCK)
+    return (span.total_seconds() + 43200) % 86400 - 43200
+
+
+def lines_written_later(path, start):
+    """every line added to the file after byte `start`; ends after an hour with nothing new"""
+    position, unfinished, last_change = start, b"", time.time()
+    while time.time() - last_change <= IDLE_LIMIT_S:
+        try:
+            size = os.path.getsize(path)
+        except FileNotFoundError:  # between two names while Claude Code rewrites it
+            time.sleep(0.2)
+            continue
+        if size <= position:
+            time.sleep(0.05)
+            continue
+        last_change = time.time()
+        with open(path, "rb") as file:
+            file.seek(position)
+            unfinished += file.read(size - position)
+        position = size
+        *lines, unfinished = unfinished.split(b"\n")
+        yield from lines
+
+
+def content_blocks(line):
+    """(timestamp, block) for each content block of one transcript line"""
     try:
-        import re
-        ts = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1).ljust(6, "0"), ts)   # at most 6 fraction digits
-        t = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(ET)
-        return t.strftime("%H:%M:%S.%f")[:12]
-    except Exception: return ts
-if not os.path.exists(path): log(f"watcher: transcript {path} does not exist"); sys.exit(1)
-pos = os.path.getsize(path)   # before the line below says it follows: a question written right after that line is read
-log(f"watcher: following {os.path.basename(path)} for the {mode} answer")
-ask_ids = set(); buf = b""; idle_since = time.time()
-while True:
-    try: size = os.path.getsize(path)
-    except OSError: time.sleep(0.2); continue
-    if size <= pos:
-        if time.time() - idle_since > 3600: log("watcher: idle 1 h, exiting"); sys.exit(0)
-        time.sleep(0.05); continue
-    idle_since = time.time()
-    with open(path, "rb") as fh: fh.seek(pos); buf += fh.read(size - pos); pos = size
-    while b"\n" in buf:
-        line, buf = buf.split(b"\n", 1)
-        try: d = json.loads(line)
-        except Exception: continue
-        c = d.get("message", {}).get("content")
-        if not isinstance(c, list): continue
-        for b in c:
-            if b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
-                ask_ids.add(b.get("id"))
-                # The transcript gets this line together with the answer, so the capture while the question is open comes from
-                # evshow.sh's gate loop; here we record when the question was emitted (= when it appeared in the terminal).
-                q = et(d.get("timestamp", ""))
-                with open(os.path.join(D, "question-ts"), "w", encoding="utf-8") as f: f.write(q)
-                try: shown = open(os.path.join(D, "last-shown"), encoding="utf-8").read().strip()
-                except OSError: shown = ""
-                if shown:
-                    dt = (datetime.datetime.strptime(q[:12], "%H:%M:%S.%f") - datetime.datetime.strptime(shown[:12], "%H:%M:%S.%f")).total_seconds()
-                    log(f"question emitted {q} ET; previous item shown-at {shown}; shown -> question {dt:.2f} s")
-                    with open(os.path.join(D, "history"), "a", encoding="utf-8") as f: f.write(f"question emitted {q} ET (shown -> question {dt:.2f} s)\n")
-                else:
-                    log(f"question emitted {q} ET (readiness question)")
-                    with open(os.path.join(D, "history"), "a", encoding="utf-8") as f: f.write(f"question emitted {q} ET (readiness question)\n")
-                if mode == "last": sys.exit(0)   # last item: only its question time was wanted
-            elif b.get("type") == "tool_result" and b.get("tool_use_id") in ask_ids:
-                cc = b.get("content")
-                if isinstance(cc, list): cc = " ".join(x.get("text", "") for x in cc if isinstance(x, dict))
-                cc = str(cc)
-                if mode == "first" and '="Yes"' not in cc:
-                    log(f"watcher: answer was not Yes ({cc[:80]!r}), waiting"); continue
-                a = et(d.get("timestamp", ""))
-                with open(os.path.join(D, "answer"), "w", encoding="utf-8") as f: f.write(a)
-                log(f"watcher: answer seen {a} (detected {datetime.datetime.now(ET).strftime('%H:%M:%S.%f')[:12]})")
-                subprocess.call([os.path.join(H, "evshow.sh"), "fired", a])
-                sys.exit(0)
+        entry = json.loads(line)
+    except ValueError:
+        return
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, list):
+        for block in content:
+            yield entry.get("timestamp", ""), block
+
+
+def answer_text(block):
+    content = block.get("content")
+    if isinstance(content, list):
+        return " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return str(content)
+
+
+class Watcher:
+    def __init__(self, mode, state):
+        self.mode = mode
+        self.state = state
+        self.questions = set()
+
+    def write(self, name, text):
+        with open(os.path.join(self.state, name), "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def add_line(self, name, line):
+        with open(os.path.join(self.state, name), "a", encoding="utf-8") as file:
+            file.write(line + "\n")
+
+    def last_shown(self):
+        path = os.path.join(self.state, "last-shown")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as file:
+            return file.read().strip()
+
+    def question_asked(self, block, timestamp):
+        """The transcript gets the question together with its answer, so this is too late for a picture of the open question
+        (evshow.sh's gateloop takes those); it only notes when the question appeared in the terminal."""
+        self.questions.add(block.get("id"))
+        asked = clock_time(timestamp)
+        self.write("question-ts", asked)
+        shown = self.last_shown()
+        if shown:
+            wait = f"shown -> question {seconds_between(shown[:12], asked):.2f} s"
+            self.add_line("log", f"question emitted {asked} ET; previous item shown-at {shown}; {wait}")
+            self.add_line("history", f"question emitted {asked} ET ({wait})")
+        else:
+            for name in ("log", "history"):
+                self.add_line(name, f"question emitted {asked} ET (readiness question)")
+
+    def answered(self, block, timestamp):
+        """runs the armed show; False when the answer is not the one waited for"""
+        answer = answer_text(block)
+        if self.mode == "first" and '="Yes"' not in answer:
+            self.add_line("log", f"watcher: answer was not Yes ({answer[:80]!r}), waiting")
+            return False
+        moment = clock_time(timestamp)
+        self.write("answer", moment)
+        now = datetime.datetime.now().strftime(CLOCK)[:12]
+        self.add_line("log", f"watcher: answer seen {moment} (detected {now})")
+        tools = os.environ.get("EVSHOW_TOOLS") or os.path.expanduser("~/.claude/local-tools")
+        environment = {**os.environ, "EVSHOW_STATE": self.state}
+        subprocess.run([os.path.join(tools, "evshow.sh"), "fired", moment], env=environment, check=False)
+        return True
+
+    def follow(self, transcript):
+        start = os.path.getsize(
+            transcript
+        )  # before the log says it follows: a question written right after that is read
+        self.add_line("log", f"watcher: following {os.path.basename(transcript)} for the {self.mode} answer")
+        for line in lines_written_later(transcript, start):
+            for timestamp, block in content_blocks(line):
+                if block.get("type") == "tool_use" and block.get("name") == "AskUserQuestion":
+                    self.question_asked(block, timestamp)
+                    if self.mode == "last":
+                        return
+                is_answer = block.get("type") == "tool_result" and block.get("tool_use_id") in self.questions
+                if is_answer and self.answered(block, timestamp):
+                    return
+        self.add_line("log", "watcher: idle 1 h, exiting")
+
+
+def main():
+    transcript, mode, state = sys.argv[1:4]
+    watcher = Watcher(mode, state)
+    if not os.path.exists(transcript):
+        watcher.add_line("log", f"watcher: transcript {transcript} does not exist")
+        return 1
+    watcher.follow(transcript)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

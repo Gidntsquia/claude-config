@@ -1,32 +1,63 @@
 #!/bin/bash
-# usage: term-open.sh <Title> <dir> <command...>   (Title must be unique; random suffix advised)
-# Opens a NEW, HIDDEN Windows Terminal window titled <Title> (win-app.sh --hidden), attached to a tmux session <Title> you own,
-# runs <command>, prints "opened <Title> HWND=<hwnd> (hidden: ...)". Exit 1 if the window did not appear hidden.
-# Drive it only via: tmux send-keys -t <Title> ...   Place/show it with: win.sh show "<Title>" X Y W H
-# The window is registered in THIS session's launched.txt (evsession.sh).
-# The window uses the Windows Terminal profile $TERM_OPEN_PROFILE (default Ubuntu) for its font and colors;
-# without -p, wt.exe gives a bare command line the base settings (no Nerd Font: icons show as blanks).
-set -e
-# WSL only: needs wt.exe, wsl.exe and win.sh (PowerShell window control); Windows and macOS have none of these.
-grep -qi microsoft /proc/version 2>/dev/null || { echo "term-open.sh: WSL only (this is $(uname))"; exit 1; }
-t="$1"; dir="$2"; shift 2
-"$HOME/.claude/local-tools/game-guard.sh" "term-open.sh $t $dir $*" >/dev/null && { echo "not opened: a full-screen game is running (game-guard.sh)"; exit 3; }
-W="$HOME/.claude/local-tools/win.sh"
-tmux new-session -d -s "$t" -c "$dir" -x 200 -y 50
-# Opened hidden (win-app.sh --hidden: layered alpha 0 + off-screen before the first paint, registered in launched.txt);
-# win.sh show "<Title>" X Y W H un-hides and places it. EVSHOW_WT=<path> overrides wt.exe (tests).
-out=$(EVSHOW_HIDE_TIMEOUT="${EVSHOW_HIDE_TIMEOUT:-20}" bash "$HOME/.claude/local-tools/win-app.sh" --hidden --title "$t" wt -w new -p "${TERM_OPEN_PROFILE:-Ubuntu}" \
-  --title "$t" --suppressApplicationTitle wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" -- tmux attach -t "$t") \
-  || { echo "$out" | grep -v '^hide-log'; tmux kill-session -t "$t" 2>/dev/null; exit 1; }
-hidden=$(printf '%s\n' "$out" | grep '^hidden: ' | head -1)
-for i in $(seq 1 30); do [ "$(tmux list-clients -t "$t" 2>/dev/null | wc -l)" -gt 0 ] && break; sleep 0.5; done
-[ "$(tmux list-clients -t "$t" | wc -l)" -gt 0 ] || { echo "window never attached"; tmux kill-session -t "$t" 2>/dev/null; exit 1; }
-hwnd=$(printf '%s\n' "$hidden" | awk '{print $2}')
-if [ -z "$hwnd" ]; then
-  found=""
-  for i in $(seq 1 20); do out=$("$W" find "$t") && { found=1; break; }; sleep 0.5; done
-  [ -n "$found" ] || { echo "$out"; tmux kill-session -t "$t" 2>/dev/null; exit 1; }
-  hwnd=${out%% *}; "$W" reg "$hwnd" "$t" >/dev/null
+# usage: term-open.sh <Title> <dir> [command...]   (a title of its own: end it with a random number)
+# Opens a new, HIDDEN Windows Terminal window attached to a tmux session <Title> of yours, types <command> into it, and prints
+# "opened <Title> HWND=<hwnd> (hidden: ...)"; exit 1 if no hidden window appeared. Drive it with `tmux send-keys -t <Title>`,
+# put it on screen with `win.sh show "<Title>" X Y W H`, end it with term-close.sh.
+# TERM_OPEN_PROFILE is the Windows Terminal profile for the font and the colours (Ubuntu): without one, a bare command line gets
+# the base settings, whose font has no icons.
+TOOLS="$HOME/.claude/local-tools"
+. "$TOOLS/evsession.sh"
+wsl_only term-open.sh
+[ $# -ge 2 ] || {
+  echo 'usage: term-open.sh <Title> <dir> [command...]' >&2
+  exit 2
+}
+title="$1"
+dir="$2"
+shift 2
+
+# no_window <why>: ends without a window, and without its tmux session
+no_window() {
+  echo "$1"
+  tmux kill-session -t "$title" 2> /dev/null
+  exit 1
+}
+
+attached() { [ -n "$(tmux list-clients -t "$title" 2> /dev/null)" ]; }
+
+# try <times> <command...>: until it succeeds, half a second apart
+try() {
+  local times=$1 _
+  shift
+  for _ in $(seq 1 "$times"); do
+    "$@" && return
+    sleep 0.5
+  done
+  return 1
+}
+
+find_window() { found=$("$TOOLS/win.sh" find "$title"); }
+
+if "$TOOLS/game-guard.sh" "term-open.sh $title $dir $*" > /dev/null; then
+  echo "not opened: a full-screen game is running (game-guard.sh)"
+  exit 3
 fi
-if [ $# -gt 0 ]; then tmux send-keys -t "$t" C-u; tmux send-keys -t "$t" -l "$*"; tmux send-keys -t "$t" Enter; fi
-echo "opened $t HWND=$hwnd${hidden:+ ($hidden)}"
+tmux new-session -d -s "$title" -c "$dir" -x 200 -y 50 || exit 1
+out=$(bash "$TOOLS/win-app.sh" --hidden --title "$title" wt -w new -p "${TERM_OPEN_PROFILE:-Ubuntu}" \
+  --title "$title" --suppressApplicationTitle wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" -- tmux attach -t "$title") ||
+  no_window "$(printf '%s\n' "$out" | grep -v '^hide-log')"
+try 30 attached || no_window "window never attached"
+hidden=$(printf '%s\n' "$out" | grep '^hidden: ' | head -1)
+if [ -n "$hidden" ]; then
+  hwnd=$(printf '%s\n' "$hidden" | awk '{print $2}')
+else
+  try 20 find_window || no_window "$found"
+  hwnd=${found%% *}
+  "$TOOLS/win.sh" reg "$hwnd" "$title" > /dev/null
+fi
+if [ $# -gt 0 ]; then
+  tmux send-keys -t "$title" C-u
+  tmux send-keys -t "$title" -l "$*"
+  tmux send-keys -t "$title" Enter
+fi
+echo "opened $title HWND=$hwnd${hidden:+ ($hidden)}"
