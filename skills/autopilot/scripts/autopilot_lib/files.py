@@ -57,7 +57,8 @@ def append(path, text):
 
 
 def git(cwd, *args, check=True):
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    # a file in another encoding shows in a diff, and its bytes are no reason to fail
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", check=False)
     if check and done.returncode != 0:
         raise GitFailed(f"git {' '.join(args)}: {(done.stderr or done.stdout).strip()}")
     return done.stdout.strip()
