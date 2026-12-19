@@ -23,8 +23,6 @@ def pretrust(path: str) -> dict:
     if not raw:
         return _untouched(f"{CLAUDE_JSON} missing or unreadable")
     data = json.loads(raw)
-    if json.loads(json.dumps(data)) != data:
-        return _untouched("round-trip check failed; file left alone")
     projects = data.setdefault("projects", {})
     asks_about_hooks = any(isinstance(entry, dict) and HOOKS_TRUSTED in entry for entry in projects.values())
     wanted = [TRUSTED, HOOKS_TRUSTED] if asks_about_hooks else [TRUSTED]

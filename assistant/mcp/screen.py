@@ -72,7 +72,7 @@ def pet_kind(argv: list[str]) -> str:
 
 
 def _blank() -> dict:
-    words = "agent model process last_message next_line next_agent prompt_text ends_with error reset_text pet why"
+    words = "agent model process next_line next_agent prompt_text ends_with error reset_text pet why"
     return {
         **dict.fromkeys(words.split(), ""),
         "suggestion": "",
@@ -167,7 +167,7 @@ def _state_from_transcript(transcript: list[str], below_box: list[str], prompt_t
         return {"state": "waiting"}
     done = next((i for i in range(len(transcript) - 1, -1, -1) if DONE_LINE.match(transcript[i])), len(transcript))
     last = transcript[:done][-6:]
-    facts = {"last_message": "\n".join(last[-3:])}
+    facts = {}
     background = _background(transcript, below_box)
     if background:
         return {**facts, "state": "running", "why": background}

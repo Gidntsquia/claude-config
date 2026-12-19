@@ -6,7 +6,6 @@ import subprocess
 import tempfile
 import time
 
-from ansi import strip_ansi
 from menus import PROMPT, is_judgement
 from processes import ProcessTable
 from screen import classify
@@ -20,7 +19,6 @@ PANE_FORMAT = {
     "cwd": "pane_current_path",
     "pane_pid": "pane_pid",
     "title": "pane_title",
-    "window_panes": "window_panes",
     "dead": "pane_dead",
     "command": "pane_current_command",
     "top": "pane_top",
@@ -31,10 +29,9 @@ PANE_FORMAT = {
     "width": "pane_width",
     "height": "pane_height",
     "win_id": "window_id",
-    "win_active": "window_active",
     "attached": "session_attached",
 }
-NUMBERS = ("window", "index", "window_panes", "top", "left", "win_w", "win_h", "width", "height")
+NUMBERS = ("window", "index", "top", "left", "win_w", "win_h", "width", "height")
 TITLE = re.compile(r"^\s*\S*\s*(\w[\w-]*):\s.*\((\w[\w.-]*)\)\s*$")  # "✳ worker: project (sonnet)"
 
 
@@ -109,7 +106,6 @@ def _pane_row(line: str) -> dict:
     row["pane"] = f"{row['session']}:{row['window']}.{row['index']}"
     row["dead"] = row["dead"] == "1"
     row["win_id"] = int(row["win_id"].lstrip("@") or 0)
-    row["win_active"] = row["win_active"] == "1"
     row["attached"] = row["attached"] not in ("", "0")
     return row
 
@@ -184,7 +180,7 @@ def inspect_pane(row: dict, lines: int = 120, processes: ProcessTable | None = N
 
 
 def visible_text(pane_id: str) -> str:
-    return strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
+    return tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60")
 
 
 def press(pane_id: str, *keys: str) -> None:
@@ -233,7 +229,7 @@ def _still_in_box(screen: str, first_line: str) -> bool:
     return bool(first_line) and any(p and p.group(1).strip() == first_line for p in prompts)
 
 
-def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) -> dict:
+def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) -> bool:
     """type the text (after Ctrl-U when `clear`) and press Enter a moment later, as its own key, then say whether the
     pane took it: the screen changed and the text is not still in the box"""
     before = visible_text(pane_id)
@@ -245,9 +241,7 @@ def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) 
         tm("send-keys", "-t", pane_id, "Enter")
         time.sleep(0.4)
     after = visible_text(pane_id)
-    changed = after != before
-    stuck = enter and _still_in_box(after, text.split("\n")[0].strip())
-    return {"accepted": changed and not stuck, "screen_changed": changed}
+    return after != before and not (enter and _still_in_box(after, text.split("\n")[0].strip()))
 
 
 def read_pane(pane_id: str, lines: int = 60) -> dict | None:

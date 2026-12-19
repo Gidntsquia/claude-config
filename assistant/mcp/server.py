@@ -158,7 +158,7 @@ def assistant_send(
     assistant_schedule one job per pane at the reset time instead. Every send and answer is appended to
     ~/.cache/assistant-agent/launches.tsv (time ET, pane, agent, dir, text): a log, never read as truth.
     Example: assistant_send(pane_ids=["%5"], text='/run-agent evaluator "phone"')."""
-    return sending.send(pane_ids, text, enter, allow_running, self, answer)
+    return sending.send(pane_ids, text, enter, allow_running, answer)
 
 
 @mcp.tool(

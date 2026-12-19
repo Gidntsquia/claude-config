@@ -16,7 +16,7 @@ STARTS_AGENT = re.compile(r"^\s*/run-agent\b")
 BARE_RUN_AGENT = re.compile(r"^\s*/run-agent\s+([\w.-]+)\s*(?:\"[^\"]*\"|'[^']*')?\s*$")  # names no model or effort
 
 
-def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool, self: bool, answer: str) -> SendResult:
+def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool, answer: str) -> SendResult:
     if isinstance(pane_ids, str):
         pane_ids = re.findall(r"[^\s,]+", pane_ids)
     if not pane_ids or not isinstance(pane_ids, list) or not all(isinstance(p, str) and p for p in pane_ids):
@@ -128,10 +128,10 @@ def _type(pane: dict, text: str, enter: bool, note: str) -> SendItem:
     """type the line, over whatever the user left unsent in the box"""
     unsent = pane["prompt_text"]
     line, reused = _with_last_model(text, pane["cwd"])
-    typed = type_into(pane["id"], line, enter, clear=bool(unsent))
+    accepted = type_into(pane["id"], line, enter, clear=bool(unsent))
     log_launch(pane["id"], pane["agent"] or "send", pane["cwd"], line)
     say = _typed_clause(pane, text)
-    if enter and not typed["accepted"]:
+    if enter and not accepted:
         say = f"{whose(pane)} did not take the line; it is still in its box"
     if unsent:
         say += f', and your unsent text "{unsent[:80]}" was cleared from its box'
@@ -139,7 +139,7 @@ def _type(pane: dict, text: str, enter: bool, note: str) -> SendItem:
         pane,
         state_before=pane["state"],
         sent=True,
-        accepted=typed["accepted"],
+        accepted=accepted,
         cleared=unsent,
         note="; ".join(filter(None, [note, f"cleared: {unsent}" if unsent else "", reused])),
         typed=line if line != text else "",
