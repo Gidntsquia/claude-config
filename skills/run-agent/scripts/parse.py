@@ -620,18 +620,11 @@ class Parse:
                     self.set_flag("--dangerously-skip-permissions"); i += 1; continue
                 if f in ("--resume", "--continue", "-c") and (nl is None or nl.startswith("-") or nl in self.known):
                     self.set_flag("--continue"); i += 1; continue
-                if f == "--at":
-                    n = self.take_time(words, quoted, i + 1, "at")
+                if f in ("--at", "--in", "--after"):
+                    n = self.take_time(words, quoted, i + 1, f[2:])
                     if n:
                         i += 1 + n; continue
-                if f == "--in":
-                    n = self.take_time(words, quoted, i + 1, "in")
-                    if n:
-                        i += 1 + n; continue
-                if f == "--after":
-                    n = self.take_time(words, quoted, i + 1, "after")
-                    if n:
-                        i += 1 + n; continue
+                    self.unsure.append(w); i += 1; continue
                 if f == "--until":
                     n = self.take_until(words, i + 1)
                     if n:
