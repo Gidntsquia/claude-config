@@ -148,15 +148,17 @@ handing_off() {
 
 # why: bug 3 (escape:3) a job scheduled after a usage window ran late or was skipped
 @test "a window run fires at its stored time although the API moved on" {
-  local R u W
+  local R due u W
   W="$(cat "$BATS_FILE_TMPDIR/window.T")"
   wait_until 30 test -e "$W/moved-on" || fail "$(cat "$BATS_FILE_TMPDIR/window.log")"
   export RUN_AGENT_HOME="$W/home" RA_OUT="$W/claude.out"; LOG="$RUN_AGENT_HOME/jobs.log"
   export RUN_AGENT_TZ=America/New_York; R="$(cat "$W/R")"
   assert_equal "$(cat "$W/run_at")" "$R $R"
+  due="$(TZ=America/New_York python3 -c 'import sys, time
+print(time.strftime("%I:%M:%S %p ET", time.localtime(int(sys.argv[1]))).lstrip("0"))' "$R")"
   for u in 1 2; do
     logged 60 "  #$u  "
-    fhas "$LOG" "  #$u  fired  $SHOWN  (due $(python3 "$RA_SRC/parse.py" --fmt-s "$R") live, woke 1\{0,1\}[0-9] s after)\$"
+    fhas "$LOG" "  #$u  fired  $SHOWN  (due $due live, woke 1\{0,1\}[0-9] s after)\$"
   done
   wait_until 15 grep -q -- 'arg=worker: repo (fable)' "$RA_OUT" || fail "fake claude record: $(cat "$RA_OUT")"
 }

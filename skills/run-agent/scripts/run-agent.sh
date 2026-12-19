@@ -140,7 +140,7 @@ normalize() {
 
 # resolve <token>: sets RESOLVED (absolute) and RES_STATE (exists|missing), or prints the error and exits 2.
 resolve() {
-  local t="$1" p base sib
+  local t="$1" p sib
   [ -n "$t" ] || { echo "$USAGE" >&2; exit 2; }
   case "$t" in
     "~") p="$HOME" ;;
@@ -304,9 +304,7 @@ case "${1:-}" in
   --parse) shift; exec python3 "$HERE/parse.py" "$@" ;;
   --relaunch|--cli|--group) fire_waiting; mode="${1#--}"; shift; show_failures; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
   --step|--next|--hook) mode="${1#--}"; shift; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
-  --from-agent) from_agent; exit 0 ;;
   --reset-shown) r=$(python3 "$HERE/parse.py" --reset 2>/dev/null) && fmt "${r%.*}"; exit 0 ;;
-  --fire-waiting) store_guard; fire_waiting; exit 0 ;;
   --open) shift; open_target "$@"; exit $? ;;
   --jobs) store_guard; fire_waiting; exec python3 "$HERE/jobs.py" list ;;
   --clean) store_guard; exec python3 "$HERE/jobs.py" clean ;;
@@ -550,8 +548,8 @@ if [ -n "$at" ]; then
   # at_text in the job carries the derivation ("two hours before window 8:20 PM") so `jobs` names it the same way
   # optional arguments as an array: bash 3.2 (macOS) expands the redirection below with IFS=tab, so an unquoted
   # ${x:+--flag "$x"} stayed one word there and the job lost its until time and its directory
-  opt=(); [ -n "$until_at" ] && opt+=(--until "$until_at"); [ -n "${source:-}" ] && opt+=(--source "$source"); [ -n "$at_shown" ] && opt+=(--at-text-raw "$at_text")
-  IFS=$'\t' read -r id jobfile < <(python3 "$HERE/jobs.py" write --run-at "$at" --at-text "$([ -n "$at_shown" ] && sed 's/^[^(]*(//; s/, in [^,]*)$//' <<<"$at_shown" || printf %s "$at_text")" --window "$window" \
+  opt=(); [ -n "$until_at" ] && opt+=(--until "$until_at"); [ -n "${source:-}" ] && opt+=(--source "$source")
+  IFS=$'\t' read -r id _ < <(python3 "$HERE/jobs.py" write --run-at "$at" --at-text "$([ -n "$at_shown" ] && sed 's/^[^(]*(//; s/, in [^,]*)$//' <<<"$at_shown" || printf %s "$at_text")" --window "$window" \
     ${opt[@]+"${opt[@]}"} --cwd "$start" --target "$target" --pane "$pane" --session "$session" --socket "$socket" \
     --server-pid "$server_pid" --from-agent "$([ -n "$caller_agent" ] && echo 1 || echo 0)" \
     --shown "$shown" --agent "$agent" --folder "$folder" --claude-bin "$(claude_bin)" --path "${PATH:-}" --home "$HOME" \

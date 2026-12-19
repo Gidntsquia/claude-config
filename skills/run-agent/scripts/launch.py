@@ -139,13 +139,6 @@ def run_args(d, here=False):
     return a
 
 
-def run_line(d, here=False):
-    line = s_path() + " " + " ".join(shlex.quote(x) for x in run_args(d, here))
-    if d.get("dir_state") == "missing":
-        line = "mkdir -p " + shlex.quote(d["dir"]) + " && " + line
-    return line
-
-
 def start_of(d):
     """the folder the run starts in: the named dir, else the parse's start folder (startdir.py), else here"""
     return d.get("dir") or d.get("start") or os.getcwd()
@@ -313,10 +306,6 @@ def group_question(ds):
     return "Run?", q, f"Yes, start all {len(ds)}"
 
 
-def group_line(raw, here):
-    return f"{s_path()} --group{' --here' if here else ''} {sq(raw)}"
-
-
 def run_group(raw, here):
     """launch every run of raw (no confirm): a new window with run 1, the rest split into it, tiled"""
     if agent_mode():
@@ -357,23 +346,6 @@ def run_group(raw, here):
     tmux_guard("rename-window")
     subprocess.run(["tmux", "rename-window", "-t", first, f"{len(ds)} agents"], capture_output=True)
     return 0
-
-
-# ----------------------------------------------------------------- haiku instructions
-def instructions(raw, here):
-    if len(split_runs(raw)) > 1:
-        st = decide_group(split_runs(raw))
-        if st[0] == "say":
-            return "Reply with exactly these lines and stop:\n" + st[1]
-        if st[0] == "run":
-            return f"Run this Bash command exactly, then reply with its output and stop:\n{group_line(raw, here)}"
-        header, q, yes = group_question(st[2])
-        return (f'1. Call AskUserQuestion once: header "{header}", question text exactly:\n{q}\n'
-                f'   options: "{yes}" and "No".\n'
-                f"2. {yes}: run this Bash command exactly, then stop (this session ends when it works; if it prints "
-                f"an error, reply with that output):\n{group_line(raw, here)}\n"
-                "   No, or anything else: reply exactly `nothing changed` and stop.")
-    return step(raw, here)
 
 
 ANSWER_SEP = " | "

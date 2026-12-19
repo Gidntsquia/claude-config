@@ -2,13 +2,12 @@
 """parse.py: turn the raw /run-agent $ARGUMENTS string into one JSON block (agent, prompt, dir, flags, confirm,
 run time, corrections, unsure, dry). Called by `run-agent.sh --parse '<raw>'`. Stdlib only.
 
-Also: `parse.py --reset` prints the 5-hour window reset epoch (or `error: ...`, exit 2), and
-`parse.py --fmt <epoch>` prints it as `9:40 PM ET` (`--fmt-s`: with seconds). `parse.py --window-reset` prints
+Also: `parse.py --reset` prints the 5-hour window reset epoch, and `parse.py --window-reset` prints
 `<epoch>\t<source>` for an "after window" run: the live reset rounded up to a second (`live`), else now + 5 h
 (`assumed (now + 5 h)`); the cache and the session estimate never set it.
 
 Env: RUN_AGENT_NOW (epoch, "now" for tests), RUN_AGENT_USAGE_FILE (JSON file standing in for the usage API, or
-`status:429` for an HTTP error), RUN_AGENT_PROJECTS (transcript root for the window estimate), RUN_AGENT_NO_RETRY,
+`status:429` for an HTTP error), RUN_AGENT_NO_RETRY,
 RUN_AGENT_HOME (state dir), RUN_AGENT_TZ (zone name; default the machine's local zone).
 """
 import json
@@ -37,10 +36,6 @@ WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 WEEKDAY_SHORT = {"mon": 0, "tue": 1, "tues": 1, "wed": 2, "thu": 3, "thur": 3, "thurs": 3, "fri": 4, "sat": 5, "sun": 6}
 NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
                 "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "half": 0.5}
-# words the haiku fallback may resolve itself when the parser cannot (time-ish words next to an unsure one)
-TIMEY = set(TIME_WORDS) | set(WEEKDAYS) | set(WEEKDAY_SHORT) | set(NUMBER_WORDS) | {
-    "hours", "hour", "hr", "hrs", "h", "min", "mins", "minute", "minutes", "m", "noon", "midnight", "am", "pm",
-    "morning", "afternoon", "night", "week", "day", "later", "o'clock", "oclock", "early", "late", "around", "by"}
 KEYWORDS = ["effort", "model", "dry", "run", "using", "with", "on", "resume", "continue", "yolo", "claude",
             "permissions", "skipped", "skip", "confirm", "no", "hours", "hour", "min",
             "minutes", "noon", "midnight", "am", "pm", "split", "pane", "new", "tab"] + WEEKDAYS
@@ -194,7 +189,7 @@ def save_reset(ts):
 def estimate_reset(now):
     """Estimate the window from session transcripts: each session is [first timestamp, mtime]; a window starts at
     the first activity after the previous one ended. Returns the reset epoch, or None when no window is open."""
-    root = os.environ.get("RUN_AGENT_PROJECTS") or os.path.join(os.path.expanduser("~"), ".claude", "projects")
+    root = os.path.join(os.path.expanduser("~"), ".claude", "projects")
     spans = []
     try:
         for d in os.scandir(root):
@@ -410,7 +405,7 @@ class Parse:
         if value is not None:
             self.flags.append(value)
 
-    def set_model(self, tok, typed=None):
+    def set_model(self, tok):
         """--model <alias or full id>; a value that is neither, even after the nearest-word correction, is not
         passed: it goes to self.ignored, and the run starts on the agent's default model"""
         if MODEL_ID_RE.match(tok.lower()):
@@ -1064,11 +1059,6 @@ def main():
     if argv and argv[0] == "--window-reset":  # "<epoch>\t<live | assumed (now + 5 h)>"
         ts, src = window_reset()
         print(f"{ts}\t{src}"); return
-    if argv and argv[0] == "--fmt-s":  # 8:16:40 PM ET
-        d = local(float(argv[1]))
-        print(f"{d.strftime('%I').lstrip('0')}:{d.strftime('%M:%S %p')} ET"); return
-    if argv and argv[0] == "--fmt":
-        print(fmt_et(float(argv[1]))); return
     if argv and argv[0] == "--check-flags":
         check_flags(argv[1:]); return
     raw = " ".join(argv)

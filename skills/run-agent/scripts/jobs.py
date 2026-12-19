@@ -9,8 +9,6 @@
   fields <id> <key>...                       -> prints those fields, each ended by a NUL
   list                                       -> the --jobs listing (id, command, time, runner state)
   pending                                    -> ids of pending jobs, one per line
-  state <id>                                 -> runner state: sleeping (pid N) | dead | errored: <last logs/<id>.log line>
-                                                | waiting: no pane (an agent's job whose pane was gone at fire time)
   health                                     -> one line per pending job; exit 1 when any runner is dead or errored
   waiting [<socket>]                         -> ids of waiting jobs (on that tmux server)
   stale                                      -> "<id>\tfuture|overdue" for pending jobs whose runner is gone (not waiting)
@@ -20,7 +18,6 @@
   log <id> <outcome> [note]                  -> appends to jobs.log only
   failures [--mark]                          -> one line per job that failed or was skipped since the last --mark
   clean                                      -> deletes done/*.json and logs/* older than 30 days
-  size                                       -> "state dir N MB, trim with run-agent clean" when the dir is over 50 MB
 
 write also records how to start claude at fire time: --claude-bin (absolute path), --path, --home, --shell (the env
 keys, stored under "env"), and --model-default <model> when the argv carries no --model (the list then shows
@@ -58,7 +55,8 @@ def ensure():
 
 
 def state(job):
-    """the runner's state as the listing shows it"""
+    """the runner's state as the listing shows it: sleeping (pid N), waiting: no pane (an agent's job whose pane was
+    gone at fire time), errored: <last line of its log>, or dead"""
     if str(job.get("waiting", "")) == "1":
         return "waiting: no pane"
     pid = job.get("pid")
@@ -320,8 +318,6 @@ def main():
             j = load(jid)
             if str(j.get("waiting", "")) != "1" and not alive(j.get("pid")):
                 print(f"{jid}\t{'future' if j['run_at'] > now_ts() else 'overdue'}")
-    elif cmd == "state":
-        print(state(load(int(args[0]))))
     elif cmd == "waiting":
         for jid in pending():
             j = load(jid)
@@ -361,10 +357,6 @@ def main():
             print(line)
     elif cmd == "clean":
         print(f"removed {clean()} file(s) older than {KEEP_DAYS} days from {DONE} and {LOGS}")
-    elif cmd == "size":
-        big = size_line()
-        if big:
-            print(big)
     elif cmd == "cancel":
         ids = pending()
         if args:
@@ -391,10 +383,6 @@ def main():
                 except Exception:  # noqa: BLE001
                     pass
         print(finish(jid, "cancelled"))
-        try:
-            os.remove(os.path.join(LOGS, f"{jid}.log"))
-        except OSError:
-            pass
     elif cmd == "done":
         print(finish(int(args[0]), args[1], args[2] if len(args) > 2 else ""))
     elif cmd == "log":

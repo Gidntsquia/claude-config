@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.8"
-# dependencies = []
-# ///
 """trust.py <dir>: mark <dir> trusted in Claude Code's config before run-agent starts a session there, so the
 "Quick safety check" trust dialog never waits for a key in a pane nobody is watching. Stdlib only.
 

@@ -4,7 +4,6 @@
 Used by run-agent.sh, runner.sh, jobs.py and launch.py. Standard library only.
   proc.py from-agent          the --agent name of the nearest parent claude, or nothing
   proc.py claude-under <pid>  exit 0 when a claude process runs below <pid>
-  proc.py argv <pid>          one argument per line
 """
 import ctypes
 import os
@@ -167,8 +166,6 @@ def main():
             print(a[a.index("--agent") + 1])
     elif cmd == "claude-under":
         sys.exit(0 if claude_under(sys.argv[2]) else 1)
-    elif cmd == "argv":
-        print("\n".join(argv(sys.argv[2])))
     else:
         sys.exit(2)
 
