@@ -125,6 +125,9 @@ def wiki_read(page: str) -> str:
     return f"# file: wiki/{p.name}\n" + p.read_text(encoding="utf-8")
 
 
+MAX_HITS = 200
+
+
 @mcp.tool()
 def wiki_search(query: str) -> str:
     """Case-insensitive search across all wiki pages. Returns matching lines as 'Page:line: text'."""
@@ -136,7 +139,10 @@ def wiki_search(query: str) -> str:
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if q in line.lower():
                 hits.append(f"{p.stem}:{i}: {line.strip()}")
-    return "\n".join(hits[:200]) if hits else f"No lines match '{query}' in the wiki."
+    if not hits:
+        return f"No lines match '{query}' in the wiki."
+    cut = [f"({len(hits) - MAX_HITS} more lines match; search for a longer phrase)"] if len(hits) > MAX_HITS else []
+    return "\n".join(hits[:MAX_HITS] + cut)
 
 
 @mcp.tool()
