@@ -282,6 +282,12 @@ def step(words, here):
 # ---- its start
 
 
+def what_starts(asked, line):
+    if len(asked.runs) > 1:
+        return f"{len(asked.runs)} sessions"
+    return asked.runs[0]["command"] if asked.runs else line
+
+
 def names(asked):
     """(the session's name, its window's name) for what it asks about"""
     if len(asked.runs) > 1:
@@ -330,7 +336,7 @@ def open_confirm(line, asked):
     )
     shell = os.environ.get("SHELL", "bash")
     wrapped = ["bash", "-c", script, "run-agent", f"/run-agent {line}", shell, session, *command]
-    shown = f"{len(asked.runs)} sessions" if len(asked.runs) > 1 else asked.runs[0]["command"] if asked.runs else line
+    shown = what_starts(asked, line)
     if new_window:
         place_shown, new = open_window(window_name, wrapped)
         print(f"opened new window {place_shown} ({new}): confirm there to start {shown}")

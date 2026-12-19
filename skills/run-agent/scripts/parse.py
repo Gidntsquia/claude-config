@@ -18,12 +18,11 @@ import sys
 
 import startdir
 from agent_defaults import DEFAULT_PROMPT_AGENTS, default_for, ignored_note
+from calls import RUN_AGENT
 from clock import fmt_et, fmt_in, fmt_short, with_note
 from request import Request
 from usage_window import resolve_reset, window_reset
 from words import accepted
-
-RUN_AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-agent.sh")
 
 
 def list_agents(folder):

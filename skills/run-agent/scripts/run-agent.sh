@@ -298,8 +298,8 @@ main() {
   case "$mode" in
     --jobs | --clean | --failures | --health | --cancel) store_guard ;;
   esac
-  # not in --help: --relaunch, --cli, --group, --step, --next and --hook are launch.py's, for the slash command, the hook,
-  # bin/run-agent and the agents; --open, --reset-shown and --revive are for this folder's scripts and install.sh
+  # not in --help: --step and --hook are launch.py's, for the confirm session and the hook; --open, --failures, --health
+  # and --reset-shown are for this folder's scripts and install.sh
   case "$mode" in
     --help | -h) echo "$USAGE" ;;
     --list) list_agents "$@" ;;

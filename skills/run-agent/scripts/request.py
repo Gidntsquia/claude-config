@@ -48,10 +48,6 @@ class Request:
             self.unsure.append("in")
         self.time.drop_until()
 
-    def plain(self, i):
-        """The word at i in lower case, or "" when there is none or it is quoted."""
-        return self.words[i].lower() if i < len(self.words) and not self.quoted[i] else ""
-
     def take(self, i):
         """Read what stands at word i; returns how many words that was."""
         word = self.words[i]
@@ -131,7 +127,7 @@ class Request:
     # ---- flags
 
     def take_flag(self, i):
-        flag, following = self.words[i].lower(), self.plain(i + 1)
+        flag, following = self.words[i].lower(), self.time.plain(i + 1)
         if flag == "--":  # `<words> -- --model opus`, from the MCP tool: flags follow
             return 1
         if flag == "--agent" and i + 1 < len(self.words):
@@ -184,16 +180,16 @@ class Request:
     # ---- words, in the order take() asks
 
     def take_model_id(self, i):
-        if not MODEL_ID_RE.match(self.plain(i)) or self.plain(i) in self.agents:
+        if not MODEL_ID_RE.match(self.time.plain(i)) or self.time.plain(i) in self.agents:
             return 0
         self.set_value("model", self.words[i])
         return 1
 
     def take_effort_before(self, i):
         """`extreme effort`: an unknown word before `effort` is an effort claude refuses, not a second agent"""
-        word = self.plain(i)
+        word = self.time.plain(i)
         other = not self.agent or re.search(r"[\d/]|^~", word) or nearest(word, self.known)
-        if other or not self.plain(i + 1) or not self.correct(self.words[i + 1], ["effort"]):
+        if other or not self.time.plain(i + 1) or not self.correct(self.words[i + 1], ["effort"]):
             return 0
         self.set_value("effort", self.words[i])
         return 2
@@ -201,7 +197,7 @@ class Request:
     def take_target(self, i):
         """split | pane | window | tab, each with or without `new`. A bare `window` is this one; the usage window needs
         after, next, when or the before it."""
-        word, following = nearest(self.words[i], self.known), self.plain(i + 1)
+        word, following = nearest(self.words[i], self.known), self.time.plain(i + 1)
         new = word == "new"
         if not new and word not in TARGETS:
             return 0
@@ -213,7 +209,7 @@ class Request:
         return 2 if new else 1
 
     def take_until(self, i):
-        return self.time.read_until(i) if self.plain(i) == "until" else 0
+        return self.time.read_until(i) if self.time.plain(i) == "until" else 0
 
     def take_path(self, i):
         if "/" not in self.words[i] and not self.words[i].startswith("~"):
@@ -234,7 +230,7 @@ class Request:
 
     def take_in(self, i):
         """in <span> | in <folder>"""
-        if not self.plain(i + 1):
+        if not self.time.plain(i + 1):
             return self.ask(self.words[i])
         n = self.time.read_delay(i + 1, self.words[i])
         self.folder_next = not n
@@ -242,19 +238,19 @@ class Request:
 
     def take_with(self, i):
         """using | with | on <model>"""
-        if not self.plain(i + 1) or not accepted("model", self.words[i + 1]):
+        if not self.time.plain(i + 1) or not accepted("model", self.words[i + 1]):
             return self.ask(self.words[i])
         self.set_value("model", self.words[i + 1])
         return 2
 
     def take_model(self, i):
-        if not self.plain(i + 1) or not self.may_be_value(self.plain(i + 1)):
+        if not self.time.plain(i + 1) or not self.may_be_value(self.time.plain(i + 1)):
             return self.ask(self.words[i])
         self.set_value("model", self.words[i + 1])
         return 2
 
     def take_effort(self, i):
-        word = self.plain(i + 1)
+        word = self.time.plain(i + 1)
         is_model = MODEL_ID_RE.match(word) or nearest(word, self.known) in MODELS
         if not word or is_model or not self.may_be_value(word):
             return self.ask(self.words[i])
@@ -267,11 +263,11 @@ class Request:
 
     def take_effort_name(self, i):
         self.set_value("effort", nearest(self.words[i], self.known))
-        return 2 if self.plain(i + 1) and self.correct(self.words[i + 1], ["effort"]) else 1
+        return 2 if self.time.plain(i + 1) and self.correct(self.words[i + 1], ["effort"]) else 1
 
     def take_skip(self, i):
         """permissions skipped | skip permissions"""
-        if self.plain(i + 1) not in ("skipped", "permissions"):
+        if self.time.plain(i + 1) not in ("skipped", "permissions"):
             return self.ask(self.words[i])
         self.flags.append(SKIP_PERMISSIONS)
         return 2
@@ -291,14 +287,14 @@ class Request:
     def take_no(self, i):
         """`no confirm` means nothing here: both words are asked about."""
         self.ask(self.words[i])
-        return 1 + (self.ask(self.words[i + 1]) if self.plain(i + 1) == "confirm" else 0)
+        return 1 + (self.ask(self.words[i + 1]) if self.time.plain(i + 1) == "confirm" else 0)
 
     def take_now(self, _):
         return 1
 
     def take_dry(self, i):
         self.dry = 1
-        return 2 if self.plain(i + 1) == "run" else 1
+        return 2 if self.time.plain(i + 1) == "run" else 1
 
 
 READERS = {
