@@ -30,11 +30,14 @@ def inline(text):
     def code(match):
         return set_aside(f"<code>{match.group(1)}</code>")
 
+    def attribute(text):
+        return put_back(text).replace('"', "&quot;")
+
     def image(match):
-        return set_aside(f'<img alt="{put_back(match.group(1))}" src="{match.group(2)}">')
+        return set_aside(f'<img alt="{attribute(match.group(1))}" src="{attribute(match.group(2))}">')
 
     def link(match):
-        return set_aside(f'<a href="{match.group(2)}">') + match.group(1) + "</a>"
+        return set_aside(f'<a href="{attribute(match.group(2))}">') + match.group(1) + "</a>"
 
     text = html.escape(text, quote=False)
     text = re.sub(r"`([^`]+)`", code, text)  # emphasis and links inside code are plain text
