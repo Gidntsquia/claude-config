@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # install.sh, run for real in two scratch homes that are built once (helpers/install.bash); every test reads what the
-# steps of those two stories printed and left.
+# steps of those two stories printed and left. Git Bash spells the temp folder another way than install.sh prints it, so
+# a path is matched from the home on.
 load helpers/common
 load helpers/install
 
@@ -33,7 +34,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
 @test "--check fails on a tool of another system and names a leftover .pre-link folder and the user's own untracked notes" {
   saw check-leftovers; assert_failure
   a_line '^FAIL local-tools/(maclib.sh|winctl.ps1) is a (macos|wsl) tool'
-  a_line "^WARN leftover from an older install, safe to delete: $C/skills/old.pre-link"
+  a_line '^WARN leftover from an older install, safe to delete: .*home/\.claude/skills/old\.pre-link$'
   a_line '^WARN personal paths in untracked files.*my-kept-notes.md'
   assert_output --partial "1 check(s) failed"
 }
@@ -65,7 +66,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
   local s was="old place"
   for s in moved moved-again; do
     saw "$s"; assert_success
-    assert_output --partial "  relinked $C/skills/run-agent (was $H/$was/claude-config/skills/run-agent, now missing)"
+    a_line "^  relinked .*home/\.claude/skills/run-agent \(was .*/$was/claude-config/skills/run-agent, now missing\)\$"
     no_line 'clash|kept yours|you have your own'
     saw "$s-broken"; assert_output ""
     was="new place"
@@ -78,7 +79,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
 # why: branch bin/merge-settings.py:main
 @test "existing settings: your model, status line, deny list, plugin folders and skill stay, the repo's are added" {
   saw used; assert_success
-  assert_output --partial "  kept yours: $U/.claude/skills/run-agent (repo's not installed)"
+  a_line "^  kept yours: .*used/\.claude/skills/run-agent \(repo's not installed\)\$"
   assert_equal "$(cat "$U/.claude/skills/run-agent/SKILL.md")" "my own run-agent"
   saw used-settings
   run python3 -c '
