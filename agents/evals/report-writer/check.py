@@ -789,7 +789,8 @@ def mark_re(m):
 def check_ending(page):
     """the ending (last body paragraphs before the sources line) names the microcosm's unit again"""
     marks = microcosm_markers(page)
-    paras = [t for t, _ in prose_paragraphs(page) if t.strip() and not t.startswith("📚") and not t.startswith("checker:")]
+    paras = [t.strip() for t, _ in prose_paragraphs(page)]
+    paras = [t for t in paras if t and not t.startswith("📚") and not t.startswith("checker:")]
     if not marks:
         bad("ending", "could not find the microcosm's identifiers on card 1 (an [[ident]], a run ID in parentheses or a clock time)")
         return
