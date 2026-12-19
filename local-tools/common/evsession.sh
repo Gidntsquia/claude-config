@@ -9,7 +9,10 @@
 # Per-session files: launched.txt (window registry), term, history, log, queue, current, shown.png, gate.png, watcher pid,
 # gate-capture loop pid, transcript (the one transcript the watcher follows).
 EVROOT="$HOME/.claude/local-tools/evshow.state"
-ev_transcripts_dir() { local slug; slug=$(pwd | tr '/' '-'); echo "${EVSHOW_TRANSCRIPTS:-$HOME/.claude/projects/$slug}"; }
+ev_transcripts_dir() {
+  local here; here=$(pwd)
+  echo "${EVSHOW_TRANSCRIPTS:-$HOME/.claude/projects/${here//[^A-Za-z0-9]/-}}"
+}
 ev_pick_transcript() {  # the transcript of this session: by id when known, else the newest .jsonl of this cwd
   local dir; dir=$(ev_transcripts_dir)
   if [ -z "${EVSHOW_TRANSCRIPTS:-}" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$dir/$CLAUDE_CODE_SESSION_ID.jsonl" ]; then
