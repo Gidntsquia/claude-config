@@ -11,7 +11,9 @@ MENU_FOOT = re.compile(r"Enter to (select|confirm)|Esc to cancel|Tab to amend|â†
 FREE_OPTION = re.compile(r"type something|^other\b|tell claude what to do|chat about this", re.I)
 YES_NO_OPTION = re.compile(r"^(yes|no|y|n)\b", re.I)
 PERMISSION = re.compile(
-    r"Do you want to proceed|Allow (once|always)|Yes, allow|don't ask again|Yes, and|permission", re.I
+    r"Do you want to proceed|Allow (once|always)|Yes, allow|don't ask again|Yes, and|"
+    r"permissions? (to (use|run|read|write|edit|fetch)|rule)\b",
+    re.I,
 )
 PROCEED = re.compile(r"\b(ready|proceed|continue|go ahead|start|ok to)\b", re.I)
 YES_NO_LINE = re.compile(r"\((y/n|Y/n|y/N)\)|\[(y/N|Y/n|y/n)\]", re.I)
