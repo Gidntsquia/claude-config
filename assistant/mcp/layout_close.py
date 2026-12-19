@@ -97,6 +97,12 @@ def _refusal(order: Order, pane: dict | list[dict] | None) -> Outcome | None:
         )
     if pane["state"] == "pet":
         return Outcome(False, f"{mention(pane)} is the window's pet: never closed alone (close the window instead)")
+    if pane["id"] == self_pane() and not order.include_self:
+        return Outcome(
+            False,
+            f"{mention(pane)} is my own pane: this closes me too. Ask yes/no once (only if the order named me "
+            "outright), then include_self=True; in a sweep it is skipped",
+        )
     if order.needs_force(pane):
         why = f" — {pane['why']}" if pane["why"] else ""
         return Outcome(
@@ -104,12 +110,6 @@ def _refusal(order: Order, pane: dict | list[dict] | None) -> Outcome | None:
             f"{mention(pane)} is {pane['state']}{why}; last line: {last_line(pane, 160)}. An order that names it is "
             "the yes: force=True, confirmed=True, and say what was cut off",
             needs_force=True,
-        )
-    if pane["id"] == self_pane() and not order.include_self:
-        return Outcome(
-            False,
-            f"{mention(pane)} is my own pane: this closes me too. Ask yes/no once (only if the order named me "
-            "outright), then include_self=True; in a sweep it is skipped",
         )
     if is_shell(pane) and in_full_window(pane, order.panes):
         return Outcome(False, f"{mention(pane)} is already an idle shell (an empty quarter); nothing to close")
