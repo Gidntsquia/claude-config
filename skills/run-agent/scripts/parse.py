@@ -841,7 +841,7 @@ class Parse:
                     ts = self.clock_to_epoch(" ".join(words[i:i + n]).lower(), day=1)
                     self.set_at(ts, "at " + " ".join(words[i:i + n + 1]), "clock"); return n + 1
                 self.set_at(ts, "at " + " ".join(words[i:i + n]), "clock"); return n
-            secs, n = self.parse_delay(words, i)
+            secs, n = self.parse_span(words, i)
             if n:
                 self.set_at(self.now + secs, "in " + " ".join(words[i:i + n]), "delay"); return n
             if bare:
