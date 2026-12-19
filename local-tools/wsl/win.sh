@@ -55,7 +55,8 @@ if [ "${1:-}" = me ]; then
     [ -n "$ptty" ] && printf '\033]0;%s\007' "$m" > "$ptty" 2>/dev/null
     [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 6000 "$m" 2>/dev/null
     sleep 0.4
-    out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="me|$m" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$P" | tr -d '\r'); rc=$?
+    out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="me|$m" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$P"); rc=$?
+    out=${out//$'\r'/}
     [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 1 "" 2>/dev/null
     [ $rc -eq 0 ] && break; [ $try -lt 3 ] && echo "retry $try: $out" >&2
   done
