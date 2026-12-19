@@ -3,13 +3,15 @@
 import html
 import os
 import re
-import textwrap
+import sys
 
-from .captures import png_size
 from .files import read_json
+from .settings import LOCAL_TOOLS
 from .wording import flat
 
-SCREEN_H = 844  # one phone screen, css px
+sys.path.append(LOCAL_TOOLS)
+import phone_screen  # noqa: E402 - one module for the two tools that draw such screens
+
 SCREENS_MAX = 16
 PIC_TOP = 8  # css px of the margin and rule over a screen's picture
 MORE_H = 98  # css px of the sentence under a picture
@@ -31,29 +33,6 @@ p.ans b{{color:#1f3a5f}}
 """
 
 
-# How tall PAGE draws a thing, in css px, never under what a browser gives it: the characters per row are fewer than
-# fit, so a screen filled by these numbers is at most one phone screen. The report checks the picture that comes back.
-def _rows(text, width):
-    return max(1, len(textwrap.wrap(str(text), width)))
-
-
-def banner_height(name):
-    return 28 + 26 * _rows(f"{name} - {SCREENS_MAX} of {SCREENS_MAX}", 26)
-
-
-def title_height(title):
-    return 36 + 33 * _rows(title, 18)
-
-
-def answer_height(answer):
-    # its label is bold, so a row holds fewer characters than a line's
-    return 13 + 25 * _rows(f"Answer: {answer}", 29)
-
-
-def _line_height(line):
-    return 13 + 25 * _rows(line, 32)
-
-
 def page(name, number, total, screen):
     """the HTML of one screen (a report.Screen)"""
     body = [f'<p class="ans"><b>Answer:</b> {html.escape(screen.answer)}</p>']
@@ -73,56 +52,20 @@ def page(name, number, total, screen):
     )
 
 
-def pages(title, lines, top):
-    """[(title, lines)]: lines split into screens no taller than a phone screen (`top`: the height over the lines that
-    every screen has), between lines; a line taller than a whole screen goes on, after a clause, on the next. Nothing
-    is cut."""
-    room = SCREEN_H - top - title_height(f"{title} (9)")
-    screens, current, used = [], [], 0
-    for line in map(flat, lines):
-        while line:
-            height = _line_height(line)
-            if used + height <= room:
-                current.append(line)
-                used += height
-                break
-            free_rows = (room - used - 13) // 25
-            if height > room and free_rows >= 3:
-                head, line = _cut_line(line, free_rows)
-                current.append(head)
-            screens.append(current)
-            current, used = [], 0
-    if current or not screens:
-        screens.append(current)
-    return [(f"{title} ({number})" if number > 1 else title, page) for number, page in enumerate(screens, 1)]
+def pages(title, answer, lines, top):
+    """[(title, lines)]: the lines split into screens no taller than a phone screen (`top`: the banner's height)"""
+    plain = [("p", "", flat(line)) for line in lines]
+    return [(heading, [text for _, _, text in shown]) for heading, shown in phone_screen.pages(title, answer, plain, top)]
 
 
-def _cut_line(line, free_rows):
-    """(what of a line stands on this screen, the rest for the next)"""
-    words = line.split()
-    fitting = len(" ".join(textwrap.wrap(line, 32)[:free_rows]).split()) - 1
-    cut = _clause_end(words, max(1, fitting))
-    return " ".join(words[:cut]), " ".join(["Continued:", *words[cut:]])
-
-
-def _clause_end(words, room):
-    """how many of the words to keep where `room` fit: up to the last sentence end, else the last semicolon or colon,
-    else the last comma, in the second half of the room; else all that fit"""
-    for marks in (".!?", ";:", ","):
-        for number in range(min(room, len(words)), max(1, room // 2) - 1, -1):
-            if words[number - 1][-1] in marks:
-                return number
-    return room
-
-
-def fit(title, lines, room, more, top, tail=()):
+def fit(title, answer, lines, room, more, top, tail=()):
     """pages() of lines then tail, held to `room` screens: the lines that do not fit become one line, more(count),
     above the tail"""
-    found = pages(title, [*lines, *tail], top)
+    found = pages(title, answer, [*lines, *tail], top)
     keep = len(lines)
     while len(found) > room and keep > 0:
         keep -= 1
-        found = pages(title, [*lines[:keep], more(len(lines) - keep), *tail], top)
+        found = pages(title, answer, [*lines[:keep], more(len(lines) - keep), *tail], top)
     return found
 
 
@@ -131,7 +74,7 @@ def picture_fit(pictures, room):
     `room` css px left. The capture tool measured where the output may end without slicing a line or a table row
     (<n>.cuts.json beside the picture); a capture without those numbers ends where the room does."""
     first = pictures[0]
-    width, height = png_size(first)
+    width, height = phone_screen.png_size(first)
     if not width:
         return room, False
     part = height * 390.0 / width

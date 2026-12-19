@@ -18,12 +18,13 @@ sentence: a `- ` line, a `1. ` line (drawn with its number), a `- [x]` or `- [ ]
 plain line; a line that is not blank and has no mark of its own goes on the line above. HTML comments are not drawn, and
 an id (b1, k2, c13, R4) outside them is refused. A screen too tall for a phone goes on in "<title> (2)", which opens with
 the same Answer."""
-import html, json, os, pathlib, re, struct, sys, textwrap, zlib
+import html, json, os, pathlib, re, struct, sys, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from md2html import inline  # noqa: E402
+# line_h: scripts outside this repo load this file and measure their screens with the same names
+from phone_screen import SCREEN_H, ans_h, bar_h, line_h, pages, png_size, title_h  # noqa: E402, F401
 
-SCREEN_H = 844                                         # one phone screen, css px
 ID = re.compile(r'\b[bkcR][0-9]+\b')                   # a builder, a kept build, a check or a requirement number
 OPEN = re.compile(r'^(?:`|["“‘\'*_(\[]*[A-Z0-9])')    # a sentence starts with a capital or a figure, or with a name in code
 END = re.compile(r'[.!?]["”’\'`)\]*_]*$')              # and ends with a full stop, after which only quotes may close
@@ -51,64 +52,6 @@ code{{font-size:16px}}
 def no(why):
     print(f"not screens: {why}")
     sys.exit(1)
-
-
-# How tall the page draws a thing, in css px, never under what a browser gives it (the same numbers as the run report's
-# screens in autopilot.py): the characters per row are fewer than fit, so a screen filled by them is at most one phone
-# screen.
-def rows(text, per):
-    return max(1, len(textwrap.wrap(str(text), per)))
-
-
-def bar_h(label):
-    return 28 + 26 * rows(f"{label} - 99 of 99", 26)
-
-
-def title_h(title):
-    return 36 + 33 * rows(title, 18)
-
-
-def ans_h(answer):
-    return 13 + 25 * rows("Answer: " + answer, 29)
-
-
-def line_h(kind, text):
-    return 13 + 25 * rows(text, 32 if kind == "p" else 29)
-
-
-def clause_cut(w, n):
-    """how many of the words w to keep on a full screen of n free words: up to the last sentence end, else the last
-    semicolon or colon, else the last comma, in the second half of the room; else n"""
-    for marks in (".!?", ";:", ","):
-        for i in range(min(n, len(w)), max(1, n // 2) - 1, -1):
-            if w[i - 1][-1] in marks:
-                return i
-    return n
-
-
-def pages(title, answer, lines, top):
-    """a screen's lines as screens no taller than a phone: between lines, and a line taller than a whole screen goes on,
-    after a clause, on the next as "Continued: ..." """
-    room = SCREEN_H - top - title_h(title + " (9)") - ans_h(answer)
-    out, cur, used = [], [], 0
-    for kind, mark, text in lines:
-        while text:
-            h = line_h(kind, text)
-            if used + h <= room:
-                cur.append((kind, mark, text))
-                used += h
-                break
-            free = (room - used - 13) // 25
-            if h > room and free >= 3:
-                w = text.split()
-                cut = clause_cut(w, max(1, len(" ".join(textwrap.wrap(text, 29)[:free]).split()) - 1))
-                cur.append((kind, mark, " ".join(w[:cut])))
-                kind, mark, text = "p", "", " ".join(["Continued:"] + w[cut:])
-            out.append(cur)
-            cur, used = [], 0
-    if cur or not out:
-        out.append(cur)
-    return [(title if i == 0 else f"{title} ({i + 1})", p) for i, p in enumerate(out)]
 
 
 def sentence(text):
@@ -219,14 +162,6 @@ def no_card(why):
     sys.exit(1)
 
 
-def png_size(path):
-    with open(path, "rb") as f:
-        b = f.read(26)
-    if len(b) < 24 or b[:8] != b"\x89PNG\r\n\x1a\n":
-        no_card(f"{path} is not a PNG picture")
-    return struct.unpack(">II", b[16:24])
-
-
 def plain_rows(path, limit=60_000_000):
     """the rows of a PNG (8-bit RGB or RGBA) that hold one colour only, where a card may end without cutting through
     anything; [] for a picture of another kind or one too large to read here"""
@@ -286,6 +221,9 @@ def card(label, title, answer, of, cuts_file, pics):
         no_card("the title and the Answer leave no room for the content; shorten them")
     # each picture is drawn at half its pixels (they are taken at 2x), never wider than the card
     sizes = [png_size(p) for p in pics]
+    for path, size in zip(pics, sizes):
+        if size == (0, 0):
+            no_card(f"{path} is not a PNG picture")
     widths = [min(390.0, w / 2) for w, h in sizes]
     heights = [h * dw / w for (w, h), dw in zip(sizes, widths)]
     cuts = []

@@ -4,7 +4,6 @@ import glob
 import os
 import re
 import shlex
-import struct
 import subprocess
 
 from .settings import LOCAL_TOOLS
@@ -40,12 +39,3 @@ def pictures(base):
     """phone-shot.sh's pictures for the output name `base`, in order: <base>.png, or <base>-p1.png and so on"""
     of_base = re.compile(re.escape(base) + r"(-p\d+)?\.png")
     return sorted((path for path in glob.glob(glob.escape(base) + "*.png") if of_base.fullmatch(path)), key=natural)
-
-
-def png_size(path):
-    """a picture's (width, height) in pixels; (0, 0) when it cannot be read"""
-    try:
-        with open(path, "rb") as file:
-            return struct.unpack(">II", file.read(24)[16:24])
-    except (OSError, struct.error):
-        return 0, 0

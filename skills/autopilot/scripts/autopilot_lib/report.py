@@ -7,7 +7,7 @@ import shlex
 import shutil
 import time
 
-from .captures import NO_TOOL, capture, phone_shot, png_size
+from .captures import NO_TOOL, capture, phone_shot
 from .checks import load_results
 from .costs import figures
 from .criteria import load_criteria
@@ -16,15 +16,12 @@ from .files import Refused, read_json, read_lines, write
 from .findings import best_build, build_says, findings, open_findings
 from .layout import (
     PIC_TOP,
-    SCREEN_H,
     SCREENS_MAX,
-    answer_height,
-    banner_height,
     fit,
     page,
     pages,
+    phone_screen,
     picture_fit,
-    title_height,
 )
 from .naming import Names
 from .runs import find_run, job_file, job_says, kept_in, load, phase_of, save, stopped_phase
@@ -68,7 +65,7 @@ class Subject:
         kept = st.get("kept") or kept_in(run, self.rnd)
         self.k = int(kept[1:]) if kept else best_build(run, st, self.rnd)
         self.names = Names(run, st, self.items)
-        self.banner = banner_height(os.path.basename(st["project"]))
+        self.banner = phone_screen.bar_h(os.path.basename(st["project"]))
         label = f"main.r{self.rnd}" if st.get("merged") else f"b{self.k}.r{self.rnd}"
         self.results_file = f"results/{label}.json"
         good = {result["id"] for result in load_results(run, label) or [] if result["pass"]}
@@ -96,8 +93,10 @@ class Subject:
 
     def screens(self, title, answer, lines, look="", sources=(), tail=(), room=0, more=None):
         """the lines as screens of one title, each opening with the same Answer"""
-        top = self.banner + answer_height(answer)
-        split = fit(title, lines, room, more, top, tail) if room else pages(title, [*lines, *tail], top)
+        if room:
+            split = fit(title, answer, lines, room, more, self.banner, tail)
+        else:
+            split = pages(title, answer, [*lines, *tail], self.banner)
         return [Screen(name, answer, part, look=look, sources=list(sources)) for name, part in split]
 
 
@@ -182,7 +181,8 @@ def _gallery_screens(subject):
             screen.answer = f'Given "{given}", the app\'s output could not be captured.'
             continue
         screen.answer = f'Given "{given}", the app produced this.'
-        room = SCREEN_H - subject.banner - title_height(title) - answer_height(screen.answer) - PIC_TOP
+        heading = phone_screen.title_h(title) + phone_screen.ans_h(screen.answer)
+        room = phone_screen.SCREEN_H - subject.banner - heading - PIC_TOP
         screen.picture = item["pictures"][0]
         screen.picture_height, goes_on = picture_fit(item["pictures"], room)
         if goes_on:
@@ -274,7 +274,7 @@ def report(args):
     save(run, st)
     if wrong:
         raise Refused(
-            f"report: {len(shown)} screens, but not one picture 780 px wide and at most {2 * SCREEN_H} tall: "
+            f"report: {len(shown)} screens, but not one picture 780 px wide and at most {2 * phone_screen.SCREEN_H} tall: "
             f"{', '.join(wrong)}"
         )
     return (
@@ -297,8 +297,8 @@ def _draw(tool, folder, name, shown):
         if os.path.exists(f"{base}.cuts.json"):  # measured for pictures that are cut, which these are not
             os.remove(f"{base}.cuts.json")
         pictures.append(taken[0])
-        width, height = png_size(taken[0])
-        if len(taken) != 1 or width != 780 or height > 2 * SCREEN_H:
+        width, height = phone_screen.png_size(taken[0])
+        if len(taken) != 1 or width != 780 or height > 2 * phone_screen.SCREEN_H:
             parts = f" in {len(taken)} parts" if len(taken) != 1 else ""
             wrong.append(f"{os.path.basename(taken[0])} {width}x{height}{parts}")
     return pictures, wrong
