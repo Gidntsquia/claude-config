@@ -82,7 +82,7 @@ def graceful_close(pane: dict, reset: bool) -> str:
         ended = _wait(lambda: _program_left(pane_id, shell_pid), deadline)
     elif pane["state"] != "idle-bash" and not only_shell_runs(shell_pid):
         press(pane_id, "C-c")
-        time.sleep(0.25)
+        ended = _wait(lambda: _program_left(pane_id, shell_pid), deadline, every=0.25)
     if not reset and ended and pane_alive(pane_id):
         press(pane_id, "C-u")
         type_line(pane_id, "exit")
