@@ -1,29 +1,42 @@
 #!/usr/bin/env python3
 """Check that every blockquoted line in wiki/Workflow.md appears verbatim in the agent file its section names.
 Prints one line per quoted line: OK or MISSING, and exits 1 if any is missing."""
-import re, sys
+
+import re
+import sys
 from pathlib import Path
-R = Path(__file__).resolve().parent.parent
-wf = (R / "wiki" / "Workflow.md").read_text().splitlines()
-files = {"planner": "planner.md", "worker": "worker.md", "evaluator": "evaluator.md", "USAGE": "USAGE.txt"}
-agent_text = {k: (R / "agents" / v).read_text() for k, v in files.items()}
-# normalise whitespace so a wrapped quote still matches
-norm = lambda s: re.sub(r"\s+", " ", s).strip()
-agent_norm = {k: norm(v) for k, v in agent_text.items()}
-current, missing, total = None, 0, 0
-for line in wf:
-    m = re.match(r"^## .*\(`agents/(\w+)\.(?:md|txt)`\)", line)
-    if m:
-        current = m.group(1)
-        continue
-    if line.startswith("> ") or line == ">":
-        q = norm(line[2:])
-        if not q or current is None:
+
+ROOT = Path(__file__).resolve().parent.parent
+SECTION = re.compile(r"^## .*\(`agents/([\w-]+)\.(?:md|txt)`\)")
+
+
+def one_line(text: str) -> str:
+    """a quote wrapped in the agent file still matches"""
+    return " ".join(text.split())
+
+
+def main() -> int:
+    agents = {
+        p.stem: one_line(p.read_text(encoding="utf-8"))
+        for p in (ROOT / "agents").iterdir()
+        if p.suffix in {".md", ".txt"}
+    }
+    agent, missing, total = None, 0, 0
+    for line in (ROOT / "wiki" / "Workflow.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            section = SECTION.match(line)
+            agent = section.group(1) if section else None
+            continue
+        quote = one_line(line[2:]) if line.startswith("> ") else ""
+        if not quote or agent is None:
             continue
         total += 1
-        ok = q in agent_norm[current]
-        missing += 0 if ok else 1
-        print(("OK      " if ok else "MISSING ") + f"[{current}] {q[:90]}")
-    # inline code quotes marked with backticks after "It only talks" etc. are not checked
-print(f"{total - missing}/{total} quoted lines found verbatim")
-sys.exit(1 if missing else 0)
+        found = quote in agents.get(agent, "")
+        missing += not found
+        print(f"{'OK     ' if found else 'MISSING'} [{agent}] {quote[:90]}")
+    print(f"{total - missing}/{total} quoted lines found verbatim")
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

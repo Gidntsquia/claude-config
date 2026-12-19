@@ -1,1 +1,3 @@
 # Commits that only changed the layout. Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# the MCP servers, with ruff
+23bd35fba5df81302d24d5717d800b7d4bb0d5e8

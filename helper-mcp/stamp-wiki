@@ -2,15 +2,30 @@
 # Rewrite the `Last synced` stamp in wiki/Workflow.md with today's date and the current agent-file hashes.
 # Run after editing Workflow.md so workflow_status() reports stale: false.
 set -euo pipefail
-R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WF="$R/wiki/Workflow.md"
-[ -f "$WF" ] || { echo "missing $WF"; exit 1; }
-# one sha256sum for the four files: a line each, the hash first
-{ read -r p _; read -r w _; read -r e _; read -r u _; } < <(sha256sum "$R/agents/planner.md" "$R/agents/worker.md" "$R/agents/evaluator.md" "$R/agents/USAGE.txt")
-stamp="<!-- Last synced: $(date +%F) | planner=${p:0:12}, worker=${w:0:12}, evaluator=${e:0:12}, USAGE=${u:0:12} -->"
-if grep -q '^<!-- Last synced:' "$WF"; then
-  tmp="$(mktemp)"; awk -v s="$stamp" '/^<!-- Last synced:/ && !done {print s; done=1; next} {print}' "$WF" > "$tmp" && mv "$tmp" "$WF"
-else
-  printf '%s\n%s' "$stamp" "$(cat "$WF")" > "$WF"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+page="$repo/wiki/Workflow.md"
+if [ ! -f "$page" ]; then
+  echo "missing $page" >&2
+  exit 1
 fi
+# one sha256sum for the four files: a line each, the hash first
+{
+  read -r planner _
+  read -r worker _
+  read -r evaluator _
+  read -r usage _
+} < <(sha256sum "$repo/agents/planner.md" "$repo/agents/worker.md" "$repo/agents/evaluator.md" "$repo/agents/USAGE.txt")
+stamp="<!-- Last synced: $(date +%F) | planner=${planner:0:12}, worker=${worker:0:12}, evaluator=${evaluator:0:12}, USAGE=${usage:0:12} -->"
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+if grep -q '^<!-- Last synced:' "$page"; then
+  awk -v s="$stamp" '/^<!-- Last synced:/ && !done {print s; done=1; next} {print}' "$page" > "$tmp"
+else
+  {
+    printf '%s\n' "$stamp"
+    cat "$page"
+  } > "$tmp"
+fi
+# written into the page, not moved over it: mktemp's file is readable by its owner only
+cat "$tmp" > "$page"
 echo "$stamp"

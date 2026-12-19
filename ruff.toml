@@ -9,10 +9,7 @@ extend-exclude = [
     "test/fixtures", # stand-ins, kept as small as they are
     # not cleaned yet
     "agents",
-    "assistant",
-    "helper-mcp",
     "local-tools",
-    "planner-mcp",
     "bin",
     "scripts",
     "skills",
@@ -29,6 +26,9 @@ extend-exclude = [
 explicit-preview-rules = true
 select = ["E4", "E7", "E9", "F", "I", "B", "BLE", "C4", "PIE", "PLW", "PLW1514", "S110", "S112", "SIM", "UP", "RUF100"]
 ignore = ["SIM105", "SIM108", "SIM905", "UP031", "PLW2901", "PLW0603"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["pydantic.Field"]
 
 [format]
 preview = false

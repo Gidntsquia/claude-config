@@ -9,12 +9,14 @@ Declared inline under `mcpServers:` in agents/helper.md, so it loads for the hel
 Tools: wiki_list, wiki_read, wiki_search, agent_read, workflow_status.
 Run `helper-mcp/stamp-wiki` after a wiki edit to refresh the `Last synced` stamp in Workflow.md.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -25,7 +27,10 @@ AGENTS = ROOT / "agents"
 AGENT_FILES = {"planner": "planner.md", "worker": "worker.md", "evaluator": "evaluator.md", "USAGE": "USAGE.txt"}
 STAMP_RE = re.compile(r"^<!--\s*Last synced:\s*(?P<date>\S+)\s*\|\s*(?P<hashes>.*?)\s*-->\s*$", re.M)
 
-mcp = FastMCP("helper-wiki", instructions="Read-only access to the claude-config wiki pages and the planner/worker/evaluator agent files.")
+mcp = FastMCP(
+    "helper-wiki",
+    instructions="Read-only access to the claude-config wiki pages and the planner/worker/evaluator agent files.",
+)
 
 
 def _pages() -> list[Path]:
@@ -34,10 +39,10 @@ def _pages() -> list[Path]:
 
 def _page(name: str) -> Path:
     name = name.strip()
+    pages = {p.name: p for p in _pages()}
     for cand in (name, f"{name}.md", name.replace(" ", "-"), f"{name.replace(' ', '-')}.md"):
-        p = WIKI / cand
-        if p.is_file() and p.suffix == ".md":
-            return p
+        if cand in pages:
+            return pages[cand]
     raise FileNotFoundError(f"No wiki page '{name}'. Pages: {', '.join(p.stem for p in _pages())}")
 
 
@@ -45,27 +50,26 @@ def _hash(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()[:12]
 
 
-def _commit_date(p: Path) -> str:
+def _git(p: Path, *args: str) -> str:
+    """what git prints about one file; raises OSError or subprocess.SubprocessError when git cannot say"""
+    command = ["git", "-C", str(p.parent), *args, "--", p.name]
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=10).stdout.strip()
+
+
+def _git_state(p: Path) -> dict:
     try:
-        out = subprocess.run(["git", "-C", str(p.parent), "log", "-1", "--format=%cs", "--", p.name],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
-        return out or "uncommitted"
-    except Exception:
-        return "unknown"
+        return {
+            "last_commit": _git(p, "log", "-1", "--format=%cs") or "uncommitted",
+            "uncommitted_changes": bool(_git(p, "status", "--porcelain")),
+        }
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"last_commit": "unknown", "uncommitted_changes": False, "git_error": str(e)}
 
 
 def agent_hashes() -> dict[str, dict]:
-    return {n: {"file": f"agents/{f}", "hash": _hash(AGENTS / f), "last_commit": _commit_date(AGENTS / f),
-                "uncommitted_changes": _dirty(AGENTS / f)} for n, f in AGENT_FILES.items()}
-
-
-def _dirty(p: Path) -> bool:
-    try:
-        out = subprocess.run(["git", "-C", str(p.parent), "status", "--porcelain", "--", p.name],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
-        return bool(out)
-    except Exception:
-        return False
+    return {
+        n: {"file": f"agents/{f}", "hash": _hash(AGENTS / f), **_git_state(AGENTS / f)} for n, f in AGENT_FILES.items()
+    }
 
 
 def read_stamp() -> dict | None:
@@ -86,23 +90,26 @@ def read_stamp() -> dict | None:
 def status() -> dict:
     agents = agent_hashes()
     stamp = read_stamp()
-    differing = []
-    if stamp is None:
-        differing = list(agents)
-    else:
-        for n, info in agents.items():
-            if stamp["hashes"].get(n) != info["hash"]:
-                differing.append(n)
+    stamped = stamp["hashes"] if stamp else {}
+    differing = [n for n, info in agents.items() if stamped.get(n) != info["hash"]]
     return {
         "stale": bool(differing),
         "wiki_stamp": stamp,
         "agents": agents,
         "differing": differing,
-        "summary": ("Wiki is in step with the agent files." if not differing else
-                    "Guide may be behind the agents: " + ", ".join(
-                        f"{n} changed {agents[n]['last_commit']}" + (" (uncommitted edits)" if agents[n]['uncommitted_changes'] else "")
-                        for n in differing) + (f"; guide stamped {stamp['date']}" if stamp else "; Workflow.md has no stamp")),
+        "summary": _summary(agents, stamp, differing),
     }
+
+
+def _summary(agents: dict[str, dict], stamp: dict | None, differing: list[str]) -> str:
+    if not differing:
+        return "Wiki is in step with the agent files."
+    changed = [
+        f"{n} changed {agents[n]['last_commit']}" + (" (uncommitted edits)" if agents[n]["uncommitted_changes"] else "")
+        for n in differing
+    ]
+    stamped = f"guide stamped {stamp['date']}" if stamp else "Workflow.md has no stamp"
+    return f"Guide may be behind the agents: {', '.join(changed)}; {stamped}"
 
 
 @mcp.tool()
@@ -118,16 +125,24 @@ def wiki_read(page: str) -> str:
     return f"# file: wiki/{p.name}\n" + p.read_text(encoding="utf-8")
 
 
+MAX_HITS = 200
+
+
 @mcp.tool()
 def wiki_search(query: str) -> str:
     """Case-insensitive search across all wiki pages. Returns matching lines as 'Page:line: text'."""
     q = query.strip().lower()
+    if not q:
+        raise ValueError('wiki_search needs a word to look for, e.g. wiki_search(query="evaluator")')
     hits = []
     for p in _pages():
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if q in line.lower():
                 hits.append(f"{p.stem}:{i}: {line.strip()}")
-    return "\n".join(hits[:200]) if hits else f"No lines match '{query}' in the wiki."
+    if not hits:
+        return f"No lines match '{query}' in the wiki."
+    cut = [f"({len(hits) - MAX_HITS} more lines match; search for a longer phrase)"] if len(hits) > MAX_HITS else []
+    return "\n".join(hits[:MAX_HITS] + cut)
 
 
 @mcp.tool()
@@ -148,7 +163,6 @@ def workflow_status() -> str:
 
 
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) > 1 and sys.argv[1] == "--status":
         print(json.dumps(status(), indent=2))
     else:
