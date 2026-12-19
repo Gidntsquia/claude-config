@@ -14,7 +14,9 @@ UNCHECKED = re.compile(r"^[-*] \[ \]")
 SAYS_MET = re.compile(r"^[-*] .*\b(met|verified|done)\b", re.I)
 SAYS_NOT_MET = re.compile(r"\bnot (?:\w+ ){0,2}(met|done|verified)\b", re.I)
 VERDICT = re.compile(r"\bverdict\b\s*[:\-—]?\s*(.+)", re.I)
-SENDS_TO_WORKER = re.compile(r"re-?run (the )?worker|doesn.?t work|does not work|\bfail|\bfix\b", re.I)
+SENDS_TO_WORKER = re.compile(
+    r"re-?run (the )?worker|doesn.?t work|does not work|(?<!\bno )(?<!\b0 )\bfail|(?<!\bnothing to )\bfix\b", re.I
+)
 SENDS_TO_PLANNER = re.compile(r"re-?plan|not what i meant", re.I)
 PASSED = re.compile(r"\bpass|\bworks\b|\baccept|\bship", re.I)
 
