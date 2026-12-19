@@ -37,4 +37,4 @@ stand-ins in `test/fixtures/`. A test works in a throwaway home (`temp_home`), n
 ## What a pass means
 
 Each feature answered one real call, the install worked in a scratch home, and the bugs that once reached a real
-machine are not back. It does not cover a signed-in Claude Code (`bin/release/rehearsal.sh` does, on a Mac).
+machine are not back. It does not cover a signed-in Claude Code (`scripts/release/rehearsal.sh` does, on a Mac).

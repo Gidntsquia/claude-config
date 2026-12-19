@@ -1,4 +1,4 @@
-# What bin/release/rehearsal.sh installs with: a throwaway home made safe, and the checks that count.
+# What scripts/release/rehearsal.sh installs with: a throwaway home made safe, and the checks that count.
 # Source it with REAL_HOME set to the home of the person running the tests; TERMFLAG may be set first
 # (--terminal or --no-terminal). It defines functions and variables and installs the INT/TERM cleanup; it runs
 # no install. Every throwaway home is made safe by home_setup before install.sh or claude runs in it.

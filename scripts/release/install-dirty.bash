@@ -1,5 +1,5 @@
 # Updating an install that has the user's own edits: the "dirty" start state and its checks (the dirty scenario
-# of bin/release/rehearsal.sh). Source install-lib.bash first.
+# of scripts/release/rehearsal.sh). Source install-lib.bash first.
 GITID=(-c user.name=test -c user.email=test@example.com)
 # target_commit <scratch dir>: prints a commit that holds this clone's HEAD plus its uncommitted files (the release
 # under test), made in a scratch clone so nothing is written to this one.
@@ -56,7 +56,7 @@ update_steps() {
   expect "update: the current install.sh, no flags, exits 0 (got $rc)" test "$rc" = 0
 }
 
-# The start state for `dirty` and for bin/release/rehearsal.sh: the start commit's own install.sh, then four things the
+# The start state for `dirty` and for scripts/release/rehearsal.sh: the start commit's own install.sh, then four things the
 # user did since. dirty_setup <home> <clone> <start commit> <target repo> <target commit>
 MINE_RULE="- my own rule: say which file you changed"
 MINE_NOTE="My own note for the helper: I work in Eastern time."

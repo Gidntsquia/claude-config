@@ -53,27 +53,27 @@ field() {
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
 
-# why: branch bin/find-personal-paths.sh:scan
+# why: branch scripts/find-personal-paths.sh:scan
 @test "smoke installed-text: no installed file names the author's projects or home, and one that does is named" {
   cd "$REPO"
-  run git grep --no-index -n -e 'push changes there' -e 'descent-of-essence' -e 'Wordbound' -- CLAUDE.md settings.json agents skills hooks bin
+  run git grep --no-index -n -e 'push changes there' -e 'descent-of-essence' -e 'Wordbound' -- CLAUDE.md settings.json agents skills hooks bin scripts
   assert_failure 1
   assert_output ""
-  run bash "$REPO/bin/find-personal-paths.sh" "$REPO"
+  run bash "$REPO/scripts/find-personal-paths.sh" "$REPO"
   assert_success
   no_line '^[^W]'   # a WARN line names an untracked file of yours
   git init -q "$W/clone"
   printf 'see %s\n' "/Us""ers/somebody/notes" >"$W/clone/notes.md"
   git -C "$W/clone" add notes.md
-  run bash "$REPO/bin/find-personal-paths.sh" "$W/clone"
+  run bash "$REPO/scripts/find-personal-paths.sh" "$W/clone"
   assert_failure 1
   assert_output "notes.md"
 }
 
-# why: branch bin/merge-settings.py:main
+# why: branch scripts/merge-settings.py:main
 @test "smoke context-trims: a new user gets every trim, and a user's own choices win over the repo's" {
   local fx="$FIX/context-trims" out="$W/out.json"
-  merge() { python3 "$REPO/bin/merge-settings.py" "$fx/repo.json" "$1" "$out"; }
+  merge() { python3 "$REPO/scripts/merge-settings.py" "$fx/repo.json" "$1" "$out"; }
   run merge "$W/absent.json"
   assert_output --partial "settings merge: kept 0 of your keys, added 7"
   cp "$out" "$W/new-user.json"

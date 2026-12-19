@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# usage: bin/release/rehearsal.sh [out dir]      (default out dir: ./rehearsal-out, which git ignores)
+# usage: scripts/release/rehearsal.sh [out dir]      (default out dir: ./rehearsal-out, which git ignores)
 # The dress rehearsal of an update on a machine that has been lived in. It runs on this Mac, in Docker (Colima:
-# `brew install colima docker && colima start`), and nowhere on GitHub. In the image that bin/release/docker-image.sh
+# `brew install colima docker && colima start`), and nowhere on GitHub. In the image that scripts/release/docker-image.sh
 # builds, it makes the start state of the `dirty` scenario (the install.sh of an older release; then two commits of
 # his own on main and a side branch, lines added to CLAUDE.md and an agent, a notes file, an edit to the settings
 # file on a line the release changed, a skill link replaced with his own folder, session files, history.jsonl and
@@ -34,19 +34,19 @@ if [ "${1:-}" != --inside ]; then
       echo "Make the token once and save it (the second command asks for the token; paste it there):"
       echo "    claude setup-token"
       echo "    security add-generic-password -U -s $KC_SERVICE -a \"\$USER\" -w"
-      echo "Then run: bin/release/rehearsal.sh"
+      echo "Then run: scripts/release/rehearsal.sh"
     } >&2
     exit 2
   fi
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || { echo "rehearsal.sh: docker is not answering (brew install colima docker && colima start)" >&2; exit 2; }
-  IMG="$(bash "$R/bin/release/docker-image.sh")" || { echo "rehearsal.sh: the image did not build" >&2; exit 2; }
+  IMG="$(bash "$R/scripts/release/docker-image.sh")" || { echo "rehearsal.sh: the image did not build" >&2; exit 2; }
   rc=0
   for FROM in ${REHEARSAL_FROM:-v1.2.1 v1.3.0-beta.5}; do
     O="$OUT/$FROM"; rm -rf "$O"; mkdir -p "$O"; chmod 777 "$O"
     echo "== rehearsal from $FROM -> $O"
     CLAUDE_CODE_OAUTH_TOKEN="$TOK" docker run --rm -e CLAUDE_CODE_OAUTH_TOKEN -e REHEARSAL_FROM="$FROM" \
       -e REHEARSAL_BUDGET_USD="${REHEARSAL_BUDGET_USD:-5}" -e REHEARSAL_MAX_TURNS="${REHEARSAL_MAX_TURNS:-80}" \
-      -v "$O:/out" "$IMG" bash -lc 'cd ~/claude-config && bash bin/release/rehearsal.sh --inside /out' || rc=1
+      -v "$O:/out" "$IMG" bash -lc 'cd ~/claude-config && bash scripts/release/rehearsal.sh --inside /out' || rc=1
     # the token must be in no saved file
     if grep -rqF -- "$TOK" "$O" 2>/dev/null; then
       echo "FAIL rehearsal: a saved file holds the token" | tee -a "$O/results.txt"; echo "FAIL" >> "$O/summary.txt"; rc=1
@@ -62,7 +62,7 @@ OUT="${2:-$R/rehearsal-out}"; mkdir -p "$OUT"
 ( : > "$OUT/.w" ) 2>/dev/null && rm -f "$OUT/.w" || { echo "rehearsal.sh: cannot write to $OUT (with Colima the out dir must be under your home folder, which is what it shares with the container)" >&2; exit 2; }
 FROM="${REHEARSAL_FROM:-v1.2.1}"
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "rehearsal.sh: CLAUDE_CODE_OAUTH_TOKEN is not set" >&2; exit 2; }
-REAL_HOME="$HOME"; TERMFLAG=--terminal; . "$R/bin/release/install-lib.bash"; . "$R/bin/release/install-dirty.bash"
+REAL_HOME="$HOME"; TERMFLAG=--terminal; . "$R/scripts/release/install-lib.bash"; . "$R/scripts/release/install-dirty.bash"
 SENTENCE="$(sed -n 's/^To update, tell Claude: "\(.*\)"\. The steps.*/\1/p' "$R/README.md")"
 [ -n "$SENTENCE" ] || { echo "rehearsal.sh: README.md has no 'To update, tell Claude: \"...\"' line" >&2; exit 2; }
 H="$(mktemp -d "${TMPDIR:-/tmp}/cc-rehearsal.XXXX")"; H="$(cd "$H" && pwd -P)"; CUR_H="$H"

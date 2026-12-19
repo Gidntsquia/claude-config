@@ -9,7 +9,7 @@ setup_file() { story docker; }
   command -v docker >/dev/null 2>&1 || skip "no docker"
   saw docker
   case "$output" in
-    *"No such image: claude-config-install-test"*) skip "no image claude-config-install-test: bin/release/docker-image.sh builds it" ;;
+    *"No such image: claude-config-install-test"*) skip "no image claude-config-install-test: scripts/release/docker-image.sh builds it" ;;
     "failed to connect to the docker API"*|"Cannot connect to the Docker daemon"*) skip "docker is not running" ;;
   esac
   assert_success

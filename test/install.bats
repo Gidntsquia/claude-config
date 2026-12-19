@@ -71,7 +71,7 @@ setup() { H="$STORY/home"; C="$H/.claude"; U="$STORY/used"; K="$H/third place/cl
   saw check-leftovers; assert_output --partial "1 check(s) failed"   # the tool of another system, and nothing else
 }
 
-# why: branch bin/merge-settings.py:main
+# why: branch scripts/merge-settings.py:main
 @test "existing settings: your model, status line, deny list, plugin folders and skill stay, the repo's are added" {
   saw used; assert_success
   a_line "^  kept yours: .*used/\.claude/skills/run-agent \(repo's not installed\)\$"
