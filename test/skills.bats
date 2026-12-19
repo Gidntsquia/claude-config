@@ -84,7 +84,9 @@ setup() { temp_home; W="$BATS_TEST_TMPDIR"; }
     a_line "^name: ${d##*/}$"
     a_line "^description: .{40}"
   done
-  [ "$n" -ge 8 ] || fail "only $n skills found"
+  [ "$n" -ge 9 ] || fail "only $n skills found"
+  run sed -n '2,/^---$/p' "$REPO/skills/code-cleanup/SKILL.md"
+  a_line "^disable-model-invocation: true$"
 }
 
 # why: branch mods/defer-artifact/hooks:describe
