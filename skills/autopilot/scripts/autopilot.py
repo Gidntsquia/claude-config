@@ -452,8 +452,10 @@ def kill_group(pid, child=None, wait=3.0):
 
 
 def start_server(serve, screen, cwd, env, logfile):
-    """start a criterion's or gallery item's `serve` command and wait until its url answers, with an error page too (30 s at most)"""
-    import urllib.error   # here, because it takes 40 ms of every other call
+    """start a criterion's or gallery item's `serve` command and wait until its url answers, with an error page too:
+    (the server, "" or that it gave no answer in 30 s)"""
+    import http.client   # here, because it takes 40 ms of every other call
+    import urllib.error
     import urllib.request
     server = subprocess.Popen(["bash", "-c", serve], cwd=cwd, stdin=subprocess.DEVNULL, env=env,
                               stdout=open(logfile, "wb"), stderr=subprocess.STDOUT, start_new_session=True)
@@ -462,14 +464,15 @@ def start_server(serve, screen, cwd, env, logfile):
     while url and time.time() < end:
         try:
             urllib.request.urlopen(url, timeout=2).close()
-            break
+            return server, ""
         except urllib.error.HTTPError:
-            break
-        except Exception:  # noqa: BLE001
+            return server, ""
+        except (OSError, http.client.HTTPException):
             time.sleep(0.5 * WAIT)
-    if not url:
-        time.sleep(1 * WAIT)
-    return server
+    if url:
+        return server, f"no answer from {url} in 30 s"
+    time.sleep(1 * WAIT)
+    return server, ""
 
 
 def run_command(cmd, cwd, env, outfile):
@@ -496,9 +499,9 @@ def run_checks(run, items, cwd, label):
         outfile = os.path.join(out_dir, f"{label}.{cid}.txt")
         env = dict(os.environ, AUTOPILOT_RUN_DIR=run)
         t0 = time.time()
-        server = None
+        server, unanswered = None, ""
         if serve:
-            server = start_server(serve, screen, cwd, env, outfile + ".serve")
+            server, unanswered = start_server(serve, screen, cwd, env, outfile + ".serve")
         try:
             if check:
                 # a check that asks a model is run up to 3 times and passes on 2, so one unlucky answer decides nothing
@@ -516,7 +519,9 @@ def run_checks(run, items, cwd, label):
                 if r["exit"] in (126, 127) or (r["exit"] == 2 and "syntax error" in text):
                     r["error"] = r["tail"] or f"exit {r['exit']}"
                 r["pass"] = r["exit"] == 0
-            if screen and r["pass"]:
+            if screen and r["pass"] and unanswered:
+                r["pass"], r["screen_error"] = False, unanswered
+            elif screen and r["pass"]:
                 tool = phone_shot()
                 kind, src = screen.split(" ", 1)
                 if not tool:
@@ -1165,7 +1170,7 @@ def job_gallery(run, st, rnd, log):
             screen, serve, cmd = (str(g.get(k) or "").strip() for k in ("screen", "serve", "run"))
             rec = {"title": " ".join(str(g["title"]).split()), "input": " ".join(str(g["input"]).split()), "pictures": [], "error": ""}
             base = os.path.join(d, str(i))
-            server = start_server(serve, screen, co, env, base + ".serve.txt") if serve else None
+            server, unanswered = start_server(serve, screen, co, env, base + ".serve.txt") if serve else (None, "")
             try:
                 if cmd:
                     code, err = run_command(cmd, co, env, base + ".run.txt")
@@ -1173,6 +1178,8 @@ def job_gallery(run, st, rnd, log):
                         rec["error"] = "the command that makes this output failed" + (f" ({err})" if err else "")
                 if not tool:
                     rec["error"] = "phone-shot.sh is not installed"
+                if unanswered:
+                    rec["error"] = unanswered
                 if not rec["error"]:
                     kind, src = screen.split(" ", 1)
                     s = subprocess.run([tool, base, kind, *shlex.split(src)], cwd=co, capture_output=True, text=True)
