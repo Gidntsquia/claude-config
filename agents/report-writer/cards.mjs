@@ -1,119 +1,207 @@
 // Measures a report-writer page at 390 css px and, in phone mode, shoots one PNG per <section class="card">.
 //
-//   node cards.mjs <outdir> desktop|phone      (called by build.py; PLAYWRIGHT_DIR overrides the playwright install)
+//   node cards.mjs <outdir> desktop|phone [<page>]   called by build.py
+//   node cards.mjs --find                            called by preflight.py: prints the playwright a run would use, or one
+//                                                    line saying what to install
 //
-// Writes <outdir>/cards/measure.json: per card {index, slug, css_height_px, scroll_width_px, png, png_width_px, png_height_px, scale},
+// Writes <outdir>/cards/measure.json: per card {index, slug, css_height_px, scroll_width_px, png, png_width_px, png_height_px},
 // per block (::bars/::table/::split/::pair) {card, kind, css_height_px, scroll_width_px, right_px}, per paragraph
-// {card, text, lines}, ellipsis count, page_scroll_width_px, horizontal_scroll. Phone PNGs: <outdir>/cards/NN-<slug>.png at
-// SCALE x device pixels (2x by default: 780 px wide for 390 css px, sharp on a phone). Exit 1 if playwright is missing.
-import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+// {card, box, text, lines}, ellipsis count, page_scroll_width_px, horizontal_scroll, overflow. Phone PNGs:
+// <outdir>/cards/NN-<slug>.png at CARD_SCALE device pixels per css pixel (2 by default: 780 px wide, sharp on a phone).
+// PLAYWRIGHT_DIR names the playwright to use. Exit 1 when there is none.
 import { execSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 
-const [outdir, mode = 'desktop', page_name = 'report.html'] = process.argv.slice(2);
-const FIND = outdir === '--find';  // preflight.py: print the playwright this run would use, or one line saying what to install
-if (!outdir) { console.error('usage: node cards.mjs <outdir> desktop|phone'); process.exit(2); }
-const SCALE = +(process.env.CARD_SCALE ?? 2);
-// Where playwright may be: $PLAYWRIGHT_DIR, ./node_modules, any project in the projects folder chosen at install
-// ("projects" in ~/.claude/claude-config.json), then the global npm root.
-const projectsDir = (() => {
-  try { return JSON.parse(readFileSync(`${process.env.CLAUDE_CONFIG_DIR || `${process.env.HOME}/.claude`}/claude-config.json`, 'utf8')).projects; }
-  catch { return null; }
-})();
-// On Windows a value in the form Git Bash writes (/c/...) is no folder to node: cygpath -m gives the C:/ form.
-const native = (p) => {
-  if (process.platform !== 'win32' || typeof p !== 'string' || !p.startsWith('/') || existsSync(p)) return p;
-  try { return execSync(`cygpath -m "${p}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || p; } catch { return p; }
-};
-const projectsRoot = native(projectsDir);
-const inProjects = projectsRoot && existsSync(projectsRoot)
-  ? readdirSync(projectsRoot).map((d) => `${projectsRoot}/${d}/node_modules/playwright`) : [];
-const npmRoot = (() => { try { return execSync('npm root -g', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })();
-const candidates = [process.env.PLAYWRIGHT_DIR, resolve(process.cwd(), 'node_modules/playwright'), ...inProjects,
-  npmRoot && `${npmRoot}/playwright`].filter(Boolean);
-// A playwright whose headless Chromium build is not downloaded fails at launch ("Executable doesn't exist"), so the first
-// candidate whose chromium-headless-shell revision (playwright-core/browsers.json) is in the browser cache wins.
-const browsersDir = process.env.PLAYWRIGHT_BROWSERS_PATH || `${process.env.HOME}/.cache/ms-playwright`;
-const hasBrowser = (d) => {
-  for (const b of [`${d}/../playwright-core/browsers.json`, `${d}/node_modules/playwright-core/browsers.json`]) {
-    try {
-      const shell = JSON.parse(readFileSync(b, 'utf8')).browsers.find((x) => x.name === 'chromium-headless-shell');
-      if (shell) return existsSync(`${browsersDir}/chromium_headless_shell-${shell.revision}`);
-    } catch { /* no browsers.json here */ }
-  }
-  return false;
-};
-// older playwrights have no chromium-headless-shell entry and launch the full chromium build
-const hasAnyBrowser = (d) => hasBrowser(d) || [`${d}/../playwright-core/browsers.json`, `${d}/node_modules/playwright-core/browsers.json`].some((b) => {
+const SCALE = Number(process.env.CARD_SCALE ?? 2);
+const PHONE = { width: 390, height: 844 };
+const TALL_CARD = 1500; // css px
+const LONG_PARAGRAPH = 3; // lines
+
+function fail(message, code = 1) {
+  console.error(message);
+  process.exit(code);
+}
+
+// ---------- which playwright ----------
+
+function readJson(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+// The command's output, null when it fails or prints nothing.
+function outputOf(command) {
   try {
-    const c = JSON.parse(readFileSync(b, 'utf8')).browsers;
-    return !c.some((x) => x.name === 'chromium-headless-shell') && existsSync(`${browsersDir}/chromium-${c.find((x) => x.name === 'chromium').revision}`);
-  } catch { return false; }
-});
-const present = candidates.filter((d) => existsSync(d));
-const pwDir = (process.env.PLAYWRIGHT_DIR && existsSync(process.env.PLAYWRIGHT_DIR)) ? process.env.PLAYWRIGHT_DIR : (present.find(hasBrowser) || present[0]);
-if (!pwDir) { console.error(`cards.mjs: playwright not found (looked in $PLAYWRIGHT_DIR, ./node_modules, ${projectsDir || 'the projects folder'}/*/node_modules, npm root -g); install it: npm i -g playwright && npx playwright install chromium`); process.exit(1); }
-if (FIND) {
-  if (!hasAnyBrowser(pwDir)) { console.error(`cards.mjs: the Chromium build that ${pwDir} launches is not downloaded; install it: node "${pwDir}/cli.js" install chromium`); process.exit(1); }
-  console.log(pwDir); process.exit(0);
-}
-const { chromium } = createRequire(import.meta.url)(pwDir);
-
-const dir = resolve(outdir, 'cards');
-mkdirSync(dir, { recursive: true });
-for (const f of readdirSync(dir)) if (/\.png$/.test(f)) unlinkSync(`${dir}/${f}`);
-const page_path = resolve(outdir, page_name);
-const html = readFileSync(page_path, 'utf8').replace(/<body data-mode="[^"]*"/, '<body data-mode="phone"');
-const tmp = resolve(dir, 'phone-view.html');
-writeFileSync(tmp, html);
-
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SCALE });
-await page.goto(`file://${tmp}`);
-await page.waitForLoadState('load');
-await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
-const info = await page.evaluate(() => {
-  const cards = [...document.querySelectorAll('section.card')].map((c, i) => ({ index: i + 1, slug: c.id, css_height_px: Math.ceil(c.getBoundingClientRect().height),
-    scroll_width_px: Math.max(c.scrollWidth, ...[...c.querySelectorAll('*')].map((e) => Math.ceil(e.getBoundingClientRect().right - document.documentElement.getBoundingClientRect().left))) }));
-  // every ::bars/::table/::split/::pair block: its card, kind, height and widest extent (css px)
-  const blocks = [...document.querySelectorAll('section.card [data-block]')].map((b) => ({ card: b.closest('section.card').id, kind: b.dataset.block,
-    css_height_px: Math.ceil(b.getBoundingClientRect().height), scroll_width_px: Math.ceil(Math.max(b.scrollWidth, ...[...b.querySelectorAll('*')].map((e) => e.scrollWidth))) ,
-    right_px: Math.ceil(Math.max(b.getBoundingClientRect().right, ...[...b.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right))) }));
-  const lineHeight = (el) => { const lh = parseFloat(getComputedStyle(el).lineHeight); return isNaN(lh) ? parseFloat(getComputedStyle(el).fontSize) * 1.4 : lh; };
-  const paragraphs = [...document.querySelectorAll('section.card p:not(.question), section.card li')].map((p) => {
-    const card = p.closest('section.card');
-    // a quoted ask is the user's own words: only the "why" line after it is the writer's prose; an Evidence item is a
-    // claim plus reference rows: only the claim is prose
-    const m = (p.matches('.problem.quoted') && p.querySelector('.why')) || (p.closest('#evidence') && p.querySelector('.claim')) || p;
-    const r = m.getBoundingClientRect();
-    const box = p.closest('#wrong-or-missing') ? 'wrong-or-missing' : (p.id || '');
-    return { card: card ? card.id : '', box, text: m.textContent.trim().slice(0, 80), lines: Math.round(r.height / lineHeight(m)) };
-  });
-  const text = document.body.innerText;
-  const ellipsis = (text.match(/…/g) ?? []).length + (text.match(/\.\.\./g) ?? []).length;
-  const page_scroll_width_px = document.documentElement.scrollWidth;
-  const horizontal_scroll = page_scroll_width_px > document.documentElement.clientWidth + 1;
-  // text past its box: any element whose scrollWidth exceeds its clientWidth and that is not a scroll container
-  const overflow = [...document.querySelectorAll('p, li, td, th, h1, h2, figcaption')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'auto').map((e) => e.textContent.trim().slice(0, 60));
-  return { cards, blocks, paragraphs, ellipsis, page_scroll_width_px, horizontal_scroll, overflow };
-});
-const out = { mode, scale: SCALE, css_width_px: 390, phone_viewport_px: 844, ...info };
-if (mode === 'phone') {
-  const sections = await page.$$('section.card');
-  for (let i = 0; i < sections.length; i++) {
-    const slug = info.cards[i].slug;
-    const name = `${String(i + 1).padStart(2, '0')}-${slug}.png`;
-    await sections[i].screenshot({ path: `${dir}/${name}` });
-    const buf = readFileSync(`${dir}/${name}`);
-    out.cards[i].png = `cards/${name}`;
-    out.cards[i].png_width_px = buf.readUInt32BE(16);
-    out.cards[i].png_height_px = buf.readUInt32BE(20);
+    return execSync(command, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    return null;
   }
 }
-await browser.close();
-unlinkSync(tmp);
-writeFileSync(resolve(dir, 'measure.json'), JSON.stringify(out, null, 1));
-const tall = out.cards.filter((c) => c.css_height_px > 1500).length;
-const long = out.paragraphs.filter((p) => p.lines > 3).length;
-console.log(`cards.mjs: ${out.cards.length} cards at 390 css px (${SCALE}x), ${tall} over 1500 css px tall, ${long} paragraphs over 3 lines, ${out.ellipsis} ellipses, horizontal scroll ${out.horizontal_scroll ? 'YES' : 'no'}, ${out.overflow.length} overflowing boxes${mode === 'phone' ? `, PNGs in ${dir}` : ''}`);
+
+// The projects folder chosen at install, null when the install wrote none.
+function projectsFolder() {
+  const config = `${process.env.CLAUDE_CONFIG_DIR || `${process.env.HOME}/.claude`}/claude-config.json`;
+  return existsSync(config) ? readJson(config).projects : null;
+}
+
+// On Windows a path in the form Git Bash writes (/c/...) is no folder to node: cygpath -m gives the C:/ form.
+function native(path) {
+  if (process.platform !== 'win32' || !path?.startsWith('/') || existsSync(path)) return path;
+  return outputOf(`cygpath -m "${path}"`) ?? path;
+}
+
+function installedPlaywrights(projects) {
+  const root = native(projects);
+  const inProjects = root && existsSync(root) ? readdirSync(root).map((name) => `${root}/${name}/node_modules`) : [];
+  const folders = [resolve('node_modules'), ...inProjects, outputOf('npm root -g')].filter(Boolean);
+  return folders.map((folder) => `${folder}/playwright`).filter((dir) => existsSync(dir));
+}
+
+// True when the Chromium build that this playwright launches is downloaded. Without it a launch fails.
+function hasBrowser(dir) {
+  const lists = [`${dir}/../playwright-core/browsers.json`, `${dir}/node_modules/playwright-core/browsers.json`];
+  const list = lists.find((path) => existsSync(path));
+  if (!list) return false;
+  const revisions = Object.fromEntries(readJson(list).browsers.map(({ name, revision }) => [name, revision]));
+  const shell = revisions['chromium-headless-shell'];
+  // older playwrights have no chromium-headless-shell entry and launch the full chromium build
+  const build = shell ? `chromium_headless_shell-${shell}` : `chromium-${revisions.chromium}`;
+  return existsSync(`${process.env.PLAYWRIGHT_BROWSERS_PATH || `${process.env.HOME}/.cache/ms-playwright`}/${build}`);
+}
+
+function findPlaywright() {
+  const chosen = process.env.PLAYWRIGHT_DIR;
+  if (chosen && existsSync(chosen)) return chosen;
+  const projects = projectsFolder();
+  const installed = installedPlaywrights(projects);
+  if (!installed.length) {
+    const looked = `$PLAYWRIGHT_DIR, ./node_modules, ${projects || 'the projects folder'}/*/node_modules, npm root -g`;
+    const install = 'npm i -g playwright && npx playwright install chromium';
+    fail(`cards.mjs: playwright not found (looked in ${looked}); install it: ${install}`);
+  }
+  return installed.find(hasBrowser) ?? installed[0];
+}
+
+function printPlaywright() {
+  const dir = findPlaywright();
+  if (!hasBrowser(dir)) {
+    const install = `node "${dir}/cli.js" install chromium`;
+    fail(`cards.mjs: the Chromium build that ${dir} launches is not downloaded; install it: ${install}`);
+  }
+  console.log(dir);
+}
+
+// ---------- the page ----------
+
+// Runs inside the page.
+function measurePage() {
+  const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const box = (el) => el.getBoundingClientRect();
+  const left = box(document.documentElement).left;
+
+  function cardSize(card, i) {
+    const extents = all('*', card).map((el) => Math.ceil(box(el).right - left));
+    return {
+      index: i + 1,
+      slug: card.id,
+      css_height_px: Math.ceil(box(card).height),
+      scroll_width_px: Math.max(card.scrollWidth, ...extents),
+    };
+  }
+
+  function blockSize(block) {
+    const parts = [block, ...all('*', block)];
+    return {
+      card: block.closest('section.card').id,
+      kind: block.dataset.block,
+      css_height_px: Math.ceil(box(block).height),
+      scroll_width_px: Math.ceil(Math.max(...parts.map((el) => el.scrollWidth))),
+      right_px: Math.ceil(Math.max(...parts.map((el) => box(el).right))),
+    };
+  }
+
+  function lineHeight(el) {
+    const style = getComputedStyle(el);
+    return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
+  }
+
+  function paragraphLines(p) {
+    return {
+      card: p.closest('section.card').id,
+      box: p.id,
+      text: p.textContent.trim().slice(0, 80),
+      lines: Math.round(box(p).height / lineHeight(p)),
+    };
+  }
+
+  function runsPastItsBox(el) {
+    return el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'auto';
+  }
+
+  const pageWidth = document.documentElement.scrollWidth;
+  return {
+    cards: all('section.card').map(cardSize),
+    blocks: all('section.card [data-block]').map(blockSize),
+    paragraphs: all('section.card p:not(.question), section.card li').map(paragraphLines),
+    ellipsis: (document.body.innerText.match(/…|\.\.\./g) ?? []).length,
+    page_scroll_width_px: pageWidth,
+    horizontal_scroll: pageWidth > document.documentElement.clientWidth + 1,
+    overflow: all('p, li, td, th, h1, h2, figcaption').filter(runsPastItsBox).map((el) => el.textContent.trim().slice(0, 60)),
+  };
+}
+
+// Adds each card's picture to its entry.
+async function shootCards(page, cards, dir) {
+  const sections = await page.$$('section.card');
+  for (const [i, card] of cards.entries()) {
+    const name = `${String(card.index).padStart(2, '0')}-${card.slug}.png`;
+    const png = await sections[i].screenshot({ path: `${dir}/${name}` });
+    card.png = `cards/${name}`;
+    card.png_width_px = png.readUInt32BE(16);
+    card.png_height_px = png.readUInt32BE(20);
+  }
+}
+
+function summary({ cards, paragraphs, ellipsis, horizontal_scroll, overflow }) {
+  const tall = cards.filter((card) => card.css_height_px > TALL_CARD).length;
+  const long = paragraphs.filter((p) => p.lines > LONG_PARAGRAPH).length;
+  return [
+    `cards.mjs: ${cards.length} cards at ${PHONE.width} css px (${SCALE}x)`,
+    `${tall} over ${TALL_CARD} css px tall`,
+    `${long} paragraphs over ${LONG_PARAGRAPH} lines`,
+    `${ellipsis} ellipses`,
+    `horizontal scroll ${horizontal_scroll ? 'YES' : 'no'}`,
+    `${overflow.length} overflowing boxes`,
+  ].join(', ');
+}
+
+async function measure(outdir, mode, pageName) {
+  const { chromium } = createRequire(import.meta.url)(findPlaywright());
+  const dir = resolve(outdir, 'cards');
+  mkdirSync(dir, { recursive: true });
+  for (const name of readdirSync(dir)) {
+    if (name.endsWith('.png')) unlinkSync(`${dir}/${name}`);
+  }
+  // the sizes are a phone's in both modes
+  const phoneView = `${dir}/phone-view.html`;
+  const html = readFileSync(resolve(outdir, pageName), 'utf8');
+  writeFileSync(phoneView, html.replace(/<body data-mode="[^"]*"/, '<body data-mode="phone"'));
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: PHONE, deviceScaleFactor: SCALE });
+  await page.goto(`file://${phoneView}`);
+  const sizes = await page.evaluate(measurePage);
+  if (mode === 'phone') await shootCards(page, sizes.cards, dir);
+  await browser.close();
+  unlinkSync(phoneView);
+
+  const result = { mode, scale: SCALE, css_width_px: PHONE.width, phone_viewport_px: PHONE.height, ...sizes };
+  writeFileSync(`${dir}/measure.json`, JSON.stringify(result, null, 1));
+  console.log(summary(sizes) + (mode === 'phone' ? `, PNGs in ${dir}` : ''));
+}
+
+const [outdir, mode = 'desktop', pageName = 'report.html'] = process.argv.slice(2);
+if (!outdir) fail('usage: node cards.mjs <outdir> desktop|phone', 2);
+if (outdir === '--find') printPlaywright();
+else await measure(outdir, mode, pageName);
