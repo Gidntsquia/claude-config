@@ -55,6 +55,8 @@ def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool,
 def _send_to(pane: dict, text: str, enter: bool, allow_running: bool, answer: str) -> SendItem:
     if pane["state"] in ("waiting", "trust") and (pane["options"] or pane["question"]):
         return _answer(pane, text, answer) if answer else _on_a_dialog(pane)
+    if answer:
+        return _no_dialog(pane, answer)
     if not _takes_text(pane, allow_running):
         return _takes_no_text(pane)
     note = ""
@@ -108,6 +110,16 @@ def _answer(pane: dict, text: str, answer: str) -> SendItem:
         answered=result["answered"],
         note=result["note"],
         say=f"{whose(pane)} had its {kind} prompt answered",
+    )
+
+
+def _no_dialog(pane: dict, answer: str) -> SendItem:
+    return _item(
+        pane,
+        state_before=pane["state"],
+        sent=False,
+        reason=f"pane is {pane['state']} with no dialog on screen for answer={answer!r}; nothing typed",
+        say=f"{whose(pane)} has no question open and got no answer",
     )
 
 
