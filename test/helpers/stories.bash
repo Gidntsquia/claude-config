@@ -15,8 +15,12 @@ story_servers() {
   export UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)"
   mkdir -p "$TEST_HOME/.claude/skills"
   ln -s "$REPO/skills/run-agent" "$TEST_HOME/.claude/skills/run-agent"
-  step assistant python3 "$FIX/mcp-list-tools.py" uv run --script --quiet "$REPO/assistant/mcp/server.py"
-  step helper python3 "$FIX/mcp-list-tools.py" uv run --script --quiet "$REPO/helper-mcp/server.py"
+  # --script makes an environment for each path, 1 s in every new clone, and leaves it in the user's uv cache; this reads
+  # the same packages out of the server's first lines and makes one for that list
+  local s
+  for s in assistant/mcp helper-mcp; do
+    step "${s%%[/-]*}" python3 "$FIX/mcp-list-tools.py" uv run --no-project --python '>=3.12' --quiet --with-requirements "$REPO/$s/server.py" python "$REPO/$s/server.py"
+  done
 }
 
 # an install in a container that has nothing but git, python3, tmux and Claude Code

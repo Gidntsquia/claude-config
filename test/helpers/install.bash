@@ -26,7 +26,7 @@ real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1 && HOM
 quiet_claude() { rm -f "$HOME/.local/bin/claude"; printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"; }
 
 inst() { (cd "$K" && ./install.sh "$@"); }                # install.sh of the clone $K
-broken_links() { find "$HOME/.claude" -maxdepth 2 -type l ! -exec test -e {} \; -print | grep -v /debug/; }
+broken_links() { find -L "$HOME/.claude" -maxdepth 2 -type l | grep -v /debug/; }   # -L: a link that leads nowhere stays one
 set_effort() { sed -i.old "s/^  \"effortLevel\": .*/  \"effortLevel\": \"$2\",/" "$1/settings.json" && rm "$1/settings.json.old"; }
 release() { git -C "$ORIGIN" add -A && git_as -C "$ORIGIN" commit -qm "$1" && git -C "$ORIGIN" tag "$1"; }
 
