@@ -146,7 +146,7 @@ class Request:
             return 1 + n if n else self.ask(self.words[i])
         if flag == "--until":
             return self.time.read_until(i)
-        return self.take_plain_flag(flag) or self.pass_flag(i, flag, following)
+        return self.take_plain_flag(flag) or self.pass_flag(i, following)
 
     def take_plain_flag(self, flag):
         """A flag of run-agent's own that has no value."""
@@ -162,19 +162,21 @@ class Request:
             return 0
         return 1
 
-    def pass_flag(self, i, flag, following):
-        """A flag of claude's, with the next word as its value unless that is a word of run-agent's."""
+    def pass_flag(self, i, following):
+        """A flag of claude's, as typed (`--allowedTools` is its spelling), with the next word as its value unless that
+        is a word of run-agent's."""
+        flag = self.words[i].lower()
         if flag in ("--resume", "--continue", "-c") and (
             not following or following[0] == "-" or following in self.known
         ):
             self.flags.append("--continue")
             return 1
-        flag = "--name" if flag == "-n" else flag
+        typed = "--name" if flag == "-n" else self.words[i]
         last = i + 1 >= len(self.words)
         if flag in NO_VALUE_FLAGS or last or following.startswith("-") or following in self.known:
-            self.flags.append(flag)
+            self.flags.append(typed)
             return 1
-        self.flags += [flag, self.words[i + 1]]
+        self.flags += [typed, self.words[i + 1]]
         return 2
 
     # ---- words, in the order take() asks
