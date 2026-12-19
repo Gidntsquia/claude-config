@@ -3,12 +3,7 @@
 # so this waits (idle, event-driven) for that, sets $Level, and exits.
 param([int]$Level = 18, [string]$Process = 'WindowsTerminal')
 Add-Type -TypeDefinition @"
-using System;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Threading;
-
-// The slots of these COM interfaces are found by position: a method that is not used only holds its place.
+using System; using System.Runtime.InteropServices; using System.Diagnostics; using System.Threading;
 [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), ComImport] class MMDeviceEnumerator {}
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceEnumerator { int NotImpl1(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ep); }
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDevice { int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
@@ -17,56 +12,26 @@ using System.Threading;
 [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioSessionEnumerator { int GetCount(out int c); int GetSession(int i, out IAudioSessionControl2 s); }
 [Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioSessionControl2 { int a(); int b(); int c(); int d(); int e(); int f(); int g(); int h(); int i(); int j(); int k(); int GetProcessId(out uint pid); }
 [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISimpleAudioVolume { int SetMasterVolume(float l, ref Guid g); }
-[ComVisible(true)] public class TerminalVolume : IAudioSessionNotification {
-  const int Playback = 0, Multimedia = 1, EveryContext = 23;
-  readonly string process;
-  readonly float level;
-  readonly ManualResetEvent done = new ManualResetEvent(false);
-
-  TerminalVolume(string process, float level) { this.process = process; this.level = level; }
-
-  static string ProcessName(uint id) {
-    try { return Process.GetProcessById((int)id).ProcessName; }
-    catch (ArgumentException) { return null; } // it has ended
-    catch (InvalidOperationException) { return null; } // it ended just now
+[ComVisible(true)] public class TermVol : IAudioSessionNotification {
+  string proc; float level; ManualResetEvent done = new ManualResetEvent(false);
+  TermVol(string p, float l) { proc = p; level = l; }
+  bool TrySet(object o) {
+    var s = (IAudioSessionControl2)o; uint pid; s.GetProcessId(out pid);
+    try { if (Process.GetProcessById((int)pid).ProcessName != proc) return false; } catch { return false; }
+    var g = Guid.Empty; ((ISimpleAudioVolume)s).SetMasterVolume(level, ref g); return true;
   }
-
-  void SetIfTerminal(object audioSession) {
-    uint id;
-    ((IAudioSessionControl2)audioSession).GetProcessId(out id);
-    if (ProcessName(id) != process) return;
-    var noContext = Guid.Empty;
-    ((ISimpleAudioVolume)audioSession).SetMasterVolume(level, ref noContext);
-    done.Set();
-  }
-
-  public int OnSessionCreated(object audioSession) { SetIfTerminal(audioSession); return 0; }
-
-  static IAudioSessionManager2 SessionManager() {
-    IMMDevice speakers;
-    ((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(Playback, Multimedia, out speakers);
-    var wanted = typeof(IAudioSessionManager2).GUID;
-    object manager;
-    speakers.Activate(ref wanted, EveryContext, IntPtr.Zero, out manager);
-    return (IAudioSessionManager2)manager;
-  }
-
-  public static void Run(string process, float level) {
-    var volume = new TerminalVolume(process, level);
-    var manager = SessionManager();
-    manager.RegisterSessionNotification(volume);
-    IAudioSessionEnumerator sessions;
-    manager.GetSessionEnumerator(out sessions);
-    int count;
-    sessions.GetCount(out count);
-    for (int i = 0; i < count; i++) {
-      IAudioSessionControl2 audioSession;
-      sessions.GetSession(i, out audioSession);
-      volume.SetIfTerminal(audioSession);
-    }
-    volume.done.WaitOne();
-    manager.UnregisterSessionNotification(volume);
+  public int OnSessionCreated(object s) { try { if (TrySet(s)) done.Set(); } catch {} return 0; }
+  public static void Run(string proc, float level) {
+    var me = new TermVol(proc, level);
+    var en = (IMMDeviceEnumerator)(new MMDeviceEnumerator()); IMMDevice dev; en.GetDefaultAudioEndpoint(0, 1, out dev);
+    var iid = typeof(IAudioSessionManager2).GUID; object o; dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+    var mgr = (IAudioSessionManager2)o;
+    mgr.RegisterSessionNotification(me);
+    IAudioSessionEnumerator se; mgr.GetSessionEnumerator(out se); int n; se.GetCount(out n);
+    for (int i = 0; i < n; i++) { IAudioSessionControl2 s; se.GetSession(i, out s); if (me.TrySet(s)) me.done.Set(); }
+    me.done.WaitOne();
+    mgr.UnregisterSessionNotification(me);
   }
 }
 "@
-[TerminalVolume]::Run($Process, $Level / 100.0)
+[TermVol]::Run($Process, $Level / 100.0)
