@@ -88,7 +88,8 @@ def read_projects(response_format: ResponseFormat) -> ProjectsResult:
     panes = list_panes() if in_tmux() else []
     projects = []
     for repo in project_folders():
-        inside = [p for p in panes if p["cwd"] == repo or p["cwd"].startswith(repo + "/")]
+        root = os.path.join(os.path.realpath(repo), "")
+        inside = [p for p in panes if os.path.join(os.path.realpath(p["cwd"]), "").startswith(root)]
         project = _project(repo, inside)
         if detailed or inside or project.stage != "no-plan":
             projects.append(project)
