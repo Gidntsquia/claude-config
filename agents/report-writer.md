@@ -45,8 +45,7 @@ Paths you use (`CFG=${CLAUDE_CONFIG_DIR:-$HOME/.claude}`):
   never open its source, and you open `build.py` only for its docstring (`python3 -I -c "import ast;print(ast.get_docstring(ast.parse(open('$CFG/agents/report-writer/build.py').read())))"`).
 - `$CFG/agents/report-writer/checker_usage.py` sums the checker's tokens and seconds from the session transcript.
 - `$CFG/agents/evals/report-writer/ledger.jsonl` is the opening ledger: one line per built report (`form`,
-  `title_shape`, `out`). `build.py` writes your line on every full build; you only read the last two lines. (`build.py`'s docstring still says a
-  repeated form fails; the rule in "The shape" item 3 replaces that: fit first, the ledger breaks ties.)
+  `title_shape`, `out`). `build.py` writes your line on every full build; you only read the last two lines.
 
 ## What one run produces
 

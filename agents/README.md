@@ -20,9 +20,9 @@ One markdown file per agent (`claude --agent <name>`); `USAGE.txt` has the hand-
 - `report-checker.md`: the writer's second set of eyes, a cold verdict then a read of every figure (Opus medium), plus
   a `focus` finding per middle section (advances, restates, tours, mechanism, data-shape) the writer must act on.
 - `report-writer/`: `preflight.py` (the writer's first command: silent when `build.py`, `check.py`, node and a playwright
-  with its browser are there, else one line `blocked: <what to run>`), `build.py` (Markdown + `numbers.json` → page and phone cards; blocks `::bars`, `::table`, `::split`,
+  with its browser are there, else one line `blocked: <what to run>`), `build.py` (Markdown + `numbers.json` → page and phone cards, with one module per job beside it: `figures.py`, `printing.py`, `blocks.py`, `charts.py`, `page.py` + `page.css`, `ledger.py`, `report_text.py`; blocks `::bars`, `::table`, `::split`,
   `::pair`; per-section prose `words` in `cards/measure.json`; appends each built report's opening form and title shape to the ledger), `cards.mjs`, `checker_usage.py`, `cases/focus` (golden r5/B plus one tour section with no outline row; `outline_match` must FAIL), `cases/slips` (the 2026-11-06 19:53 ET base-context report; the four slip checks must FAIL).
-- `evals/report-writer/`: `check.py` (the mechanical gate, `--prose` for the essay form, `style` for the golden's shape
+- `evals/report-writer/`: `check.py` (the mechanical gate; the checks are in `checks/`, one file per subject, `--prose` for the essay form, `style` for the golden's shape
   and voice, `visuals` for blocks in middle sections, `opening_ledger` against repeated openings, the `focus` group against `outline.md`: `outline_present`, `outline_match`,
   `outline_budget`, `unasked_once`, `focus_findings`, then `length_from_ask` and the four slip checks `doubled_unit`,
   `split_sliver`, `machinery_aside`, `opening_subject`), `run.sh`, the golden

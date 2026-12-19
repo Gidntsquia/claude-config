@@ -8,7 +8,6 @@ extend-exclude = [
     "hooks/usage-guard", # the user's to change
     "test/fixtures", # stand-ins, kept as small as they are
     # not cleaned yet
-    "agents",
     "local-tools",
     "bin",
     "scripts",

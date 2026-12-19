@@ -8,6 +8,7 @@ Playwright is looked up by cards.mjs itself (`node cards.mjs --find`), so this n
 $REPORT_WRITER_HOME overrides the folder holding build.py and cards.mjs (default: this file's folder); check.py is
 ../evals/report-writer/check.py beside it.
 """
+
 import os
 import shutil
 import subprocess
@@ -22,22 +23,22 @@ def blocked(what):
 
 
 def main():
-    need = [os.path.join(HERE, "build.py"), os.path.join(HERE, "cards.mjs"),
-            os.path.join(HERE, "..", "evals", "report-writer", "check.py")]
-    missing = [os.path.normpath(p) for p in need if not os.path.isfile(p)]
+    cards = os.path.join(HERE, "cards.mjs")
+    need = [os.path.join(HERE, "build.py"), cards, os.path.join(HERE, "..", "evals", "report-writer", "check.py")]
+    missing = [os.path.normpath(path) for path in need if not os.path.isfile(path)]
     if missing:
         blocked(f"rerun claude-config's install.sh; missing {', '.join(missing)}")
     if not shutil.which("node"):
         blocked("install Node.js so `node` is on PATH (the cards are drawn by cards.mjs)")
     try:
-        r = subprocess.run(["node", os.path.join(HERE, "cards.mjs"), "--find"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        found = subprocess.run(
+            ["node", cards, "--find"], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False
+        )
     except (OSError, subprocess.TimeoutExpired) as ex:
-        blocked(f"`node {os.path.join(HERE, 'cards.mjs')} --find` did not run ({ex.__class__.__name__}); fix node and rerun")
-    if r.returncode != 0:
-        err = (r.stderr or r.stdout).strip().splitlines()
-        last = err[-1] if err else ""
-        fix = last.split("install it:", 1)[1].strip() if "install it:" in last else "npm i -g playwright && npx playwright install chromium"
-        blocked(fix)
+        blocked(f"`node {cards} --find` did not run ({ex.__class__.__name__}); fix node and rerun")
+    if found.returncode != 0:
+        _, _, install = found.stderr.partition("install it:")
+        blocked(install or "npm i -g playwright && npx playwright install chromium")
 
 
 if __name__ == "__main__":
