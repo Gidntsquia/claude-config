@@ -62,6 +62,12 @@ def make_folder(run):
         os.makedirs(run["dir"], exist_ok=True)
 
 
+def print_command(run):
+    """Outside tmux, where nothing can start, run-agent.sh prints the command to run; it makes no folder. Returns the
+    exit code."""
+    return subprocess.run([RUN_AGENT, *run_args(run)], check=False).returncode
+
+
 def start(run):
     """Start or schedule the run, its output to this terminal; returns the exit code."""
     make_folder(run)
