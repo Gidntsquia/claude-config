@@ -132,9 +132,9 @@ class Watcher:
                     self.question_asked(block, timestamp)
                     if self.mode == "last":
                         return
-                elif block.get("type") == "tool_result" and block.get("tool_use_id") in self.questions:
-                    if self.answered(block, timestamp):
-                        return
+                is_answer = block.get("type") == "tool_result" and block.get("tool_use_id") in self.questions
+                if is_answer and self.answered(block, timestamp):
+                    return
         self.add_line("log", "watcher: idle 1 h, exiting")
 
 
