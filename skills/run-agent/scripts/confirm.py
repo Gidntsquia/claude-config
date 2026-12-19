@@ -81,7 +81,8 @@ def read_answer(line, step, answer):
             return Reading(line, "run")
         if low in (*NO, "cancel"):
             return Reading(line, "stop")
-        return Reading(f"{line} {re.sub(r'^yes\b[\s,]*(but\b\s*)?', '', answer, flags=re.I)}")
+        more = re.sub(r"^yes\b[\s,]*(but\b\s*)?", "", answer, flags=re.I)
+        return Reading(f"{line} {more}")
     if step.kind == "cancel":
         job = re.search(r"\d+", answer)
         return Reading(line, "cancel", job.group()) if job else Reading(line, "stop")
@@ -233,9 +234,8 @@ def group_step(line, answers, here):
         header, text, yes = group_question(step.runs)
         options = f'   options: "{yes}" and "No".'
         return ask_user(header, f"question text exactly:\n{text}\n", options, line, here, "the answer")
-    if answers:
-        if not is_yes(answers[0].strip().lower()):
-            return NOTHING_CHANGED
+    if answers and not is_yes(answers[0].strip().lower()):
+        return NOTHING_CHANGED
     delete_transcript()
     return REPLY + ("failed" if start_group(step.runs, here) else "started")
 
