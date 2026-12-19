@@ -1293,11 +1293,8 @@ def notes_section(outdir, name):
 
 
 def middle_sections(src):
-    """report.md → [(heading, body)] for every ## section after the --- answer except the last (the ending)"""
-    after = src.split("\n---\n", 1)[1] if "\n---\n" in src else src
-    secs = re.split(r"^## ", after, flags=re.M)[1:]
-    out = [(x.splitlines()[0].strip(), "\n".join(x.splitlines()[1:])) for x in secs]
-    return out[:-1]
+    """report.md → [(heading, body)] for every ## section except the last (the ending)"""
+    return report_sections(src)[1:-1]
 
 
 def check_visuals(outdir):
