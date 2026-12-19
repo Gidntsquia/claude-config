@@ -33,11 +33,12 @@ class Seat:
 
 def find_seat(folder: str, session: str, prefer: str, window: str, may_take: bool) -> Seat:
     """One project has one agent: the project's own pane gives its quarter up, when `may_take`. Otherwise the first
-    empty quarter; with every quarter full a new window, or with no pet left for one a finished pane."""
+    empty quarter, unless a new window is asked for and a pet is left for one; with every quarter full a new window, or
+    with no pet left a finished pane."""
     own = _replace_own_panes(folder, may_take)
     if own.slot:
         seat = Seat("bash", own.slot["id"], held_before(own.slot))
-    elif window == "auto":
+    elif window == "auto" or not free_pet():
         slot = pick_slot(session, folder, prefer)
         seat = Seat(slot.kind, slot.target, refused=slot.skipped)
     else:
