@@ -39,16 +39,16 @@ jobs:
           path: ~/Library/Caches/Homebrew/downloads
           key: brew-tmux-bats-${{ runner.os }}-${{ runner.arch }}-${{ matrix.os }}-1
 
-      - uses: astral-sh/setup-uv@v5   # for pytest, and for the MCP servers' own tests
+      - uses: astral-sh/setup-uv@v5   # for pytest, the linters and the MCP servers' own tests
 
-      - name: Install tmux, bats, shellcheck and ruff
+      - name: Install tmux and bats
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           case "$RUNNER_OS" in
             macOS)   brew install tmux bats-core ;;
-            Linux)   sudo apt-get update && sudo apt-get install -y tmux bats shellcheck && uv tool install ruff ;;
+            Linux)   sudo apt-get update && sudo apt-get install -y tmux bats ;;
             Windows) npm install -g bats ;;
           esac
 
@@ -91,7 +91,7 @@ jobs:
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build the image
-        run: bin/release/docker-image.sh
+        run: scripts/release/docker-image.sh
       - name: The tests
         run: test/run
 
@@ -157,5 +157,5 @@ jobs:
         run: as-tester 'cd ~/claude-config && test/run'
 
   # The update rehearsal (an older, lived-in install, then README's update sentence typed into claude -p) does not
-  # run here: it needs a Claude login, and none is stored on GitHub. bin/release/rehearsal.sh runs it in Docker on the
+  # run here: it needs a Claude login, and none is stored on GitHub. scripts/release/rehearsal.sh runs it in Docker on the
   # maintainer's Mac before a release.
