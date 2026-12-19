@@ -19,7 +19,7 @@ HELP
 absolute_file() {
   local file=$1
   case "$file" in
-    "~/"*) file="$HOME/${file#\~/}" ;;
+    \~/*) file="$HOME/${file#\~/}" ;;
   esac
   [ -e "$file" ] || return 1
   echo "$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
@@ -41,13 +41,13 @@ record_hidden() {
     exit 1
   }
   case "$target" in
-    /* | "~/"* | ./* | ../*)
+    /* | \~/* | ./* | ../*)
       file=$(absolute_file "$target") || {
         echo "not hidden: no such file: $target"
         exit 1
       }
       target=$file
-      if [ -s "$target.src" ]; then kind=file; fi # a page file-page.sh built
+      if [ -s "$target.src" ]; then kind="file"; fi # a page file-page.sh built
       ;;
   esac
   line="hidden: $(item_new "$kind" "$title" "$target") 0 0 $title (deferred)"

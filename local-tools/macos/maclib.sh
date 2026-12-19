@@ -10,9 +10,12 @@ MAC_TOOLS="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 . "$MAC_TOOLS/../common/evsession.sh"
 
 # stand-ins for tests: EVSHOW_TMUX and EVSHOW_OPEN are scripts, EVSHOW_FIREFOX_APP a folder (a missing one = no Firefox)
+# shellcheck disable=SC2034  # used by the scripts that source this file
 TMUX_BIN="${EVSHOW_TMUX:-tmux}"
+# shellcheck disable=SC2034
 OPEN_BIN="${EVSHOW_OPEN:-open}"
 FF_APP="${EVSHOW_FIREFOX_APP:-/Applications/Firefox.app}"
+# shellcheck disable=SC2034
 FF_BIN="$FF_APP/Contents/MacOS/firefox"
 
 # sets STATE, this session's state folder; 1 = no session
@@ -54,7 +57,7 @@ item_exists() {
 # items_titled <text>: the ids, newest first, of the items not closed whose title holds the text
 items_titled() {
   local id
-  for id in $(ls "$STATE/item" 2>/dev/null | grep -E '^[0-9]+$' | sort -rn); do
+  for id in $( (cd "$STATE/item" 2>/dev/null && printf '%s\n' *) | grep -E '^[0-9]+$' | sort -rn); do
     [ "$(item_get "$id" state)" = closed ] && continue
     case "$(item_get "$id" title)" in
       *"$1"*) echo "$id" ;;

@@ -402,7 +402,7 @@ wait_command() {
   local current index count title
   use_armed_session
   wait_for_show "${1:-8}"
-  grep -q '^shown: ' "$STATE/log" || exit "$(state done)"
+  grep -q '^shown: ' "$STATE/log" || exit "$(state "done")"
   current=$(state current)
   index=$(state idx || echo 0)
   count=$(grep -c '' "$STATE/queue" 2>/dev/null)
