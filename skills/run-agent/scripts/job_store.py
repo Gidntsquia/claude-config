@@ -25,14 +25,12 @@ KEEP_DAYS = 30
 
 def refuse_real_store():
     """Under RUN_AGENT_TEST=1 only a scratch store will do: RUN_AGENT_HOME set, and outside ~/.claude."""
+    if os.environ.get("RUN_AGENT_TEST") != "1":
+        return
     real = os.path.realpath(os.path.expanduser("~/.claude")) + os.sep
     if not os.environ.get("RUN_AGENT_HOME") or (os.path.realpath(HOME) + os.sep).startswith(real):
         print("test mode: refusing the real job store", file=sys.stderr)
         sys.exit(2)
-
-
-if os.environ.get("RUN_AGENT_TEST") == "1":
-    refuse_real_store()
 
 
 def ensure():

@@ -22,8 +22,8 @@ KNOWN = {
     *"hours hour min minutes noon midnight am pm split pane new tab".split(),
 }
 
-# Phone keyboards mix straight and curly quotes ("I'm on my phone” was logged), so any double quote closes any double
-# quote and any single quote closes any single quote.
+# Phone keyboards mix straight and curly quotes, so any double quote closes any double quote and any single quote closes
+# any single quote.
 CLOSING_QUOTES = {'"': '"”“', "“": '"”“', "'": "'’‘", "‘": "'’‘"}
 
 

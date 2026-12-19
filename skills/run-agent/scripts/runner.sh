@@ -16,29 +16,20 @@ START_WAIT_S=30 # how long claude may take to show up in the pane
 
 finish() { job "done" "$id" "$1" "${2:-}" > /dev/null; }
 
-wait_until() {
-  local left
-  while :; do
-    left=$(($1 - $(date +%s)))
-    [ "$left" -gt 0 ] || return 0
-    sleep "$left"
-  done
-}
-
 # wrap_recorded: sets wrap, the command the pane gets: claude as the job recorded it, with the PATH, HOME and shell of
-# the session that made it, so that a runner in a stripped environment starts it too (a job of an older version has
-# none of these). Its exit status goes to $exit_file, and a shell stays in the pane.
+# the session that made it, so that a runner in a stripped environment starts it too. Its exit status goes to
+# $exit_file, and a shell stays in the pane.
 wrap_recorded() {
   local script
   # $1 first line, $2 shell, $3 agent, $4 exit file, $5 claude, $6 PATH, $7 HOME, then claude's arguments
   # shellcheck disable=SC2016
-  script='printf "%s\n" "$1"; export SHELL="$2"; [ -n "$6" ] && export PATH="$6"; [ -n "$7" ] && export HOME="$7"
+  script='printf "%s\n" "$1"; export SHELL="$2" PATH="$6" HOME="$7"
 bin="${5:-claude}"
 if ! command -v "$bin" >/dev/null 2>&1; then printf "%s: command not found\n" "$bin" >&2; echo 127 > "$4"; exec "$2"; fi
 '"$WORKER_ENV_SH"'
 RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${@:8}"; echo $? > "$4"; exec "$2"'
   wrap=(bash -c "$script" run-agent "scheduled run #$id fired at $(fmt "$(date +%s)"): $shown"
-    "${env_SHELL:-${SHELL:-bash}}" "$agent" "$exit_file" "$claude_bin" "$env_PATH" "$env_HOME" "${cmd[@]:1}")
+    "$env_SHELL" "$agent" "$exit_file" "$claude_bin" "$env_PATH" "$env_HOME" "${cmd[@]:1}")
 }
 
 # open_pane: start it where the job says; sets new, the pane it runs in, and where, what the log says of a new one
@@ -108,7 +99,6 @@ main() {
   read_job --pid "$$" "$id" run_at source socket pane session cwd agent folder shown target from_agent claude_bin \
     env.PATH env.HOME env.SHELL
   rm -f "$exit_file"
-  wait_until "$run_at"
   late=$(($(date +%s) - run_at))
   if [ "$late" -gt "$TOO_LATE_S" ]; then
     finish skipped "woke $((late / 60)) min late (was due $(fmt "$run_at"))"
@@ -119,7 +109,7 @@ main() {
 
   tmux_on "$socket"
   wrap_recorded
-  [ -z "$cwd" ] || HOME="${env_HOME:-$HOME}" trust_dir "$cwd" # claude reads the ~/.claude.json of the recorded HOME
+  [ -z "$cwd" ] || HOME="$env_HOME" trust_dir "$cwd" # claude reads the ~/.claude.json of the recorded HOME
   if ! open_pane; then
     finish failed "tmux could not start the command"
     return 1

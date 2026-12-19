@@ -10,10 +10,10 @@ A folder named in the call is used as named, without this rule. The start folder
 handoff writes its note and commits, and is stored in a scheduled job.
 
 startdir.py <caller dir>    <start folder> TAB <note>: `started in <start> (you were in <caller>)`, empty when equal
-startdir.py --banned <dir>  exit 0 when <dir> is ~/files or above it: never a start folder, trust key or commit target
 """
 
 import os
+import subprocess
 import sys
 
 
@@ -37,8 +37,6 @@ def banned(d):
 
 def git_root(d):
     """The root of <d>'s repo, "" outside one or without git."""
-    import subprocess  # here, because jobs.py loads this file at every start and most starts never ask git
-
     command = ["git", "-C", d, "rev-parse", "--show-toplevel"]
     try:
         r = subprocess.run(command, check=False, capture_output=True, text=True)
@@ -102,10 +100,8 @@ def note(start, caller):
 
 
 def main(argv):
-    if len(argv) == 2 and argv[0] == "--banned":
-        return 0 if banned(argv[1]) else 1
     if len(argv) != 1 or not argv[0]:
-        print("usage: startdir.py <caller dir> | --banned <dir>", file=sys.stderr)
+        print("usage: startdir.py <caller dir>", file=sys.stderr)
         return 2
     caller = os.path.abspath(argv[0])
     start = start_dir(caller)

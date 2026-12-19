@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Looks up other processes: in /proc on Linux, with sysctl and ps on macOS.
 
-proc.py from-agent          the --agent name of the nearest parent claude, or nothing
 proc.py claude-under <pid>  exit 0 when a claude process runs below <pid>
 """
 
@@ -89,18 +88,13 @@ def is_claude(args):
     return len(args) > 1 and os.path.basename(args[0]) in SHELLS and os.path.basename(args[1]) == "claude"
 
 
-def _on_test_socket(tmux_argv):
-    """Does this tmux command line name one of the tests' own sockets?"""
-    test_dir = os.environ.get("RUN_AGENT_TEST_DIR", "")
-    for option, value in zip(tmux_argv, tmux_argv[1:]):
-        if option == "-L" and value.startswith("run-agent-test"):
-            return True
-        if option == "-S":
-            if os.path.basename(value).startswith("run-agent-test"):
-                return True
-            if test_dir and os.path.realpath(value).startswith(os.path.realpath(test_dir) + os.sep):
-                return True
-    return False
+def on_test_socket(socket):
+    """Is this tmux socket, a path or a bare `-L` name, one of the tests' own?"""
+    folder = os.environ.get("RUN_AGENT_TEST_DIR")
+    if os.path.basename(socket).startswith("run-agent-test"):
+        return True
+    in_folder = folder and os.path.realpath(socket).startswith(os.path.realpath(folder) + os.sep)
+    return bool(in_folder and os.path.isabs(socket))
 
 
 def test_made(pid):
@@ -118,7 +112,7 @@ def test_made(pid):
             return True
         args = argv(parent)
         if args and os.path.basename(args[0]).startswith("tmux"):
-            return _on_test_socket(args)
+            return any(on_test_socket(name) for flag, name in zip(args, args[1:]) if flag in ("-L", "-S"))
         parent = ppid(parent)
     return False
 
@@ -175,11 +169,6 @@ def claude_under(root):
 
 
 def main(args):
-    if args[:1] == ["from-agent"]:
-        _, claude = parent_claude(test=os.environ.get("RUN_AGENT_TEST") == "1")
-        if "--agent" in claude[:-1]:
-            print(claude[claude.index("--agent") + 1])
-        return 0
     if args[:1] == ["claude-under"] and len(args) == 2:
         return 0 if claude_under(args[1]) else 1
     print(__doc__, file=sys.stderr)

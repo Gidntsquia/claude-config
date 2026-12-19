@@ -1,4 +1,8 @@
-"""Who calls run-agent: the claude process above this one, its agent and its environment."""
+#!/usr/bin/env python3
+"""Who calls run-agent: the claude process above this one, its agent and its environment.
+
+caller.py   prints the agent whose session makes this call, nothing for a person
+"""
 
 import os
 
@@ -15,7 +19,7 @@ def claude_argv():
 
 def claude_environ():
     """Its environment, {} when unknown."""
-    if TEST:  # a test once learned the pane of the session that ran it, and replaced that session
+    if TEST:  # the session that runs the test is not the test's to replace
         return {}
     pid, _ = proc.parent_claude()
     entries = (proc.environ(pid) if pid else None) or []
@@ -41,8 +45,8 @@ def from_agent():
     if os.environ.get("RUN_AGENT_FROM"):
         return os.environ["RUN_AGENT_FROM"]
     argv = claude_argv()
-    by_name = flag_value(argv, "--name", "-n").partition(":")
-    return flag_value(argv, "--agent") or (by_name[0] if by_name[1] and by_name[0] in AGENTS else "")
+    name, colon, _ = flag_value(argv, "--name", "-n").partition(":")
+    return flag_value(argv, "--agent") or (name if colon and name in AGENTS else "")
 
 
 def agent_calls():
@@ -51,3 +55,7 @@ def agent_calls():
         os.environ["RUN_AGENT_IGNORE_TARGET"] = "1"
         return True
     return False
+
+
+if __name__ == "__main__":
+    print(from_agent())

@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from caller import TEST
+from proc import on_test_socket
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN_AGENT = os.path.join(HERE, "run-agent.sh")
@@ -17,9 +18,7 @@ def tmux_guard(command):
     if not TEST:
         return
     socket = os.environ.get("TMUX", "").split(",")[0]
-    name, folder = os.path.basename(socket), os.environ.get("RUN_AGENT_TEST_DIR")
-    in_folder = folder and os.path.realpath(socket).startswith(os.path.realpath(folder) + os.sep)
-    if not socket or not (name == "run-agent-test" or name.startswith("run-agent-test-") or in_folder):
+    if not on_test_socket(socket):
         print(f"test mode: refusing tmux {command} on {socket or 'default server'}", file=sys.stderr)
         sys.exit(2)
 

@@ -8,6 +8,7 @@ import json
 import os
 import sys
 
+DEFAULT_PROMPT_AGENTS = ("worker", "evaluator", "helper")  # started with "." when none is given; also in run-agent.sh
 # kind: (the key in settings.json, the value when neither file has one)
 SETTINGS = {"model": ("model", "sonnet"), "effort": ("effortLevel", "default")}
 

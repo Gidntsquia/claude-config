@@ -17,14 +17,13 @@ import subprocess
 import sys
 
 import startdir
-from agent_defaults import default_for, ignored_note
+from agent_defaults import DEFAULT_PROMPT_AGENTS, default_for, ignored_note
 from clock import fmt_et, fmt_in, fmt_short, with_note
 from request import Request
 from usage_window import resolve_reset, window_reset
 from words import accepted
 
 RUN_AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-agent.sh")
-DEFAULT_PROMPT_AGENTS = ("worker", "evaluator", "helper")  # started with "." when the line has no prompt
 
 
 def list_agents():

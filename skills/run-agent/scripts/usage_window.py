@@ -14,7 +14,9 @@ import time
 from datetime import datetime
 
 from clock import now_ts
+from job_store import HOME
 
+CACHE = os.path.join(HOME, "usage-reset.json")
 WINDOW = 5 * 3600
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CA_FILE = "/etc/ssl/cert.pem"  # macOS: python3 ships no CA bundle, the system one lives here
@@ -22,11 +24,6 @@ KEYCHAIN_ITEM = "Claude Code-credentials"  # macOS login keychain: the same clau
 ASSUMED = "assumed (now + 5 h)"
 TOO_MANY = "429: asked too often"  # answered from the cache or an estimate, which the reset shown says
 FIRST_TIMESTAMP = re.compile(r'"timestamp":"([^"]+)"')
-
-
-def cache_path():
-    home = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")
-    return os.path.join(home, "usage-reset.json")
 
 
 def iso_epoch(text):
@@ -71,7 +68,7 @@ def oauth_token():
 
 def usage_reply():
     """The usage API's JSON, over TLS checked against CA_FILE where that exists, else python's own store."""
-    import urllib.error  # here, not at the top: the two take 15 ms, and most calls of parse.py never reach the API
+    import urllib.error  # here, not at the top: most calls of parse.py never reach the API
     import urllib.request
 
     stand_in = os.environ.get("RUN_AGENT_USAGE_FILE")
@@ -131,8 +128,8 @@ def live_reset():
             print(f"usage API: {why}", file=sys.stderr)
         return None
     try:
-        os.makedirs(os.path.dirname(cache_path()), exist_ok=True)
-        with open(cache_path(), "w", encoding="utf-8") as f:
+        os.makedirs(HOME, exist_ok=True)
+        with open(CACHE, "w", encoding="utf-8") as f:
             json.dump({"reset": int(reset), "saved": int(time.time())}, f)
     except OSError as e:
         print(f"usage reset not saved: {e}", file=sys.stderr)
@@ -141,7 +138,7 @@ def live_reset():
 
 def cached_reset():
     try:
-        with open(cache_path(), encoding="utf-8") as f:
+        with open(CACHE, encoding="utf-8") as f:
             return float(json.load(f)["reset"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
