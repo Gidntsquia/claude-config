@@ -177,7 +177,7 @@ def read_notes():
     """sha256 -> note, from the notes store (sha256, tab, path when written, tab, note); a later line wins"""
     out = {}
     try:
-        for line in NOTES.read_text(errors="replace").splitlines():
+        for line in NOTES.read_text(encoding="utf-8", errors="replace").splitlines():
             parts = line.split("\t")
             if len(parts) >= 3 and parts[2].strip():
                 out[parts[0]] = one_line(parts[2])
@@ -217,7 +217,7 @@ def line_of(r):
 def write_atomic(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
         f.write(body)
     os.replace(tmp, path)
 
@@ -257,6 +257,23 @@ def claude_cmd():
             "--max-turns", "1", "--max-budget-usd", MAX_BUDGET_USD, "--no-session-persistence"]
 
 
+def stop_with_children(proc):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        proc.communicate()
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            return
+        try:
+            proc.communicate(timeout=STOP_WAIT_S)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
 def ask(prompt):
     """(answer text or None, reason when None); one call from a new empty folder, its process group stopped at the limit"""
     cwd = tempfile.mkdtemp(prefix="research-catalog-")
@@ -269,16 +286,7 @@ def ask(prompt):
         try:
             stdout, stderr = proc.communicate(prompt.encode(), timeout=LIMIT_S)
         except subprocess.TimeoutExpired:
-            for sig in (signal.SIGTERM, signal.SIGKILL):
-                try:
-                    os.killpg(proc.pid, sig)
-                except ProcessLookupError:
-                    break
-                try:
-                    proc.communicate(timeout=STOP_WAIT_S)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
+            stop_with_children(proc)
             return None, f"`claude` gave no answer within {LIMIT_S} s"
         obj = result_object(stdout.decode(errors="replace"))
         if obj is None:
