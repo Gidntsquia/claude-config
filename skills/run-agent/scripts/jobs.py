@@ -166,10 +166,11 @@ def cancel(jid=None):
     if jid is None and not ids:
         print("no scheduled runs")
         return 2
-    jid = ids[0] if jid is None else int(jid.lstrip("#"))
-    if jid not in ids:
-        print(f"no scheduled run #{jid}")
+    typed = str(ids[0]) if jid is None else jid.lstrip("#")
+    if typed not in map(str, ids):
+        print(f"no scheduled run #{typed}")
         return 2
+    jid = int(typed)
     pid = load(jid).get("pid")
     if alive(pid):
         stop_runner(pid)
