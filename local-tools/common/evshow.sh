@@ -50,10 +50,14 @@ SETSID=$(command -v setsid 2>/dev/null || true)
 # one show at a time: flock where it exists (Linux), else a lock folder (macOS has no flock)
 lock() { if command -v flock >/dev/null 2>&1; then exec 9>"$D/lock"; flock -n 9 || { exec 9>&-; return 1; }; else mkdir "$D/lock.d" 2>/dev/null || return 1; fi; }
 unlock() { if command -v flock >/dev/null 2>&1; then exec 9>&-; else rmdir "$D/lock.d" 2>/dev/null; fi; }
-secs() { python3 -I -c "
-import sys,datetime as d
-f=lambda s:d.datetime.strptime(s[:12],'%H:%M:%S.%f')
-a,b=f(sys.argv[1]),f(sys.argv[2]); print(round((b-a).total_seconds(),2))" "$1" "$2"; }
+# milliseconds from clock time $1 to $2 (HH:MM:SS.mmm), the short way round: 23:59:59 to 00:00:01 is 2000, not -86398000
+ms_between() {
+  local from to
+  from=$(((10#${1:0:2} * 3600 + 10#${1:3:2} * 60 + 10#${1:6:2}) * 1000 + 10#${1:9:3}))
+  to=$(((10#${2:0:2} * 3600 + 10#${2:3:2} * 60 + 10#${2:6:2}) * 1000 + 10#${2:9:3}))
+  echo $(((to - from + 129600000) % 86400000 - 43200000))
+}
+secs() { python3 -I -c 'import sys; print(round(int(sys.argv[1]) / 1000, 2))' "$(ms_between "$1" "$2")"; }
 TERMG=${EVSHOW_TERM:-"0 0 1020 1400"}; ITEMG=${EVSHOW_ITEM:-"1030 0 1530 1400"}
 hist() { local x; for x in "$@"; do [ -n "$x" ] && printf '%s\n' "$x" | tee -a "$D/history" >> "$D/log"; done; }
 need_session() {  # wait/next/end/fired/gateloop: something must be armed for this session
@@ -63,10 +67,12 @@ pick_gate() {  # the last gate capture finished before the answer; says whether 
   local ans ask best="" bestt="" t p
   ans=$(cat "$D/answer" 2>/dev/null); ask=$(cat "$D/question-ts" 2>/dev/null)
   [ -s "$D/gates" ] || { hist "gate-capture: none taken"; return; }
-  while read -r t p; do [ "$t" \< "$ans" ] && { best=$p; bestt=$t; }; done < "$D/gates"
+  while read -r t p; do
+    if [ -n "$ans" ] && [ "$(ms_between "$t" "$ans")" -gt 0 ]; then best=$p; bestt=$t; fi
+  done < "$D/gates"
   [ -n "$best" ] || { hist "gate-capture: none finished before the answer"; return; }
   cp "$best" "$D/gate.png" 2>/dev/null; echo "$D/gate.png" > "$D/gate-capture"
-  if [ -n "$ask" ] && [ "$bestt" \> "$ask" ]; then
+  if [ -n "$ask" ] && [ "$(ms_between "$ask" "$bestt")" -gt 0 ]; then
     hist "gate-capture $D/gate.png (finished $bestt ET, question emitted $ask, answered $ans: taken while the question was open)"
   else
     hist "gate-capture $D/gate.png (finished $bestt ET, question emitted ${ask:-?}, answered $ans: finished BEFORE the question appeared; the question was open for less than one capture period)"

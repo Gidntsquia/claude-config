@@ -45,6 +45,7 @@ while True:
                 except OSError: shown = ""
                 if shown:
                     dt = (datetime.datetime.strptime(q[:12], "%H:%M:%S.%f") - datetime.datetime.strptime(shown[:12], "%H:%M:%S.%f")).total_seconds()
+                    dt = (dt + 43200) % 86400 - 43200   # clock times without a date: the short way round midnight
                     log(f"question emitted {q} ET; previous item shown-at {shown}; shown -> question {dt:.2f} s")
                     with open(os.path.join(D, "history"), "a", encoding="utf-8") as f: f.write(f"question emitted {q} ET (shown -> question {dt:.2f} s)\n")
                 else:

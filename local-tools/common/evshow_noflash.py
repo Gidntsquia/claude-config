@@ -12,6 +12,10 @@ from pathlib import Path
 def t2s(t):
     h, m, s = t.split(":"); return int(h) * 3600 + int(m) * 60 + float(s)
 
+def near(t, start):
+    """Clock second t counted on from `start`, the run's first one, so a run that passes midnight stays in order."""
+    return start + (t - start + 43200) % 86400 - 43200
+
 def analyze(d):
     """-> (ok, line, zlog samples, zlog span in s)"""
     d = Path(d)
@@ -25,20 +29,22 @@ def analyze(d):
     if lp.exists():
         run |= {l.split("|", 1)[0] for l in lp.read_text().splitlines() if "|" in l and not l.split("|", 1)[1].startswith("evstandin")}
     hist = (d / "history").read_text().splitlines() if (d / "history").exists() else []
+    z = d / "zlog"
+    zlog = z.read_text(errors="replace").splitlines() if z.exists() else []
+    start = next((t2s(l[2:].strip()) for l in zlog if l.startswith("t ")), 0.0)
     shows, cur = {}, None   # hwnd -> show-start seconds
     first = None
     for l in hist:
         m = re.match(r"show-start (\d\d:\d\d:\d\d\.\d+)", l)
-        if m: cur = t2s(m.group(1)); first = cur if first is None else min(first, cur); continue
+        if m: cur = near(t2s(m.group(1)), start); first = cur if first is None else min(first, cur); continue
         m = re.match(r"shown: (\d+) ", l)
         if m and cur is not None: shows[m.group(1)] = cur
     samples, bad, tmin, tmax = 0, [], None, None
-    z = d / "zlog"
-    if z.exists():
+    if zlog:
         t = None
-        for l in z.read_text(errors="replace").splitlines():
+        for l in zlog:
             if l.startswith("t "):
-                t = t2s(l[2:].strip()); samples += 1
+                t = near(t2s(l[2:].strip()), start); samples += 1
                 tmin = t if tmin is None else min(tmin, t); tmax = t if tmax is None else max(tmax, t); continue
             f = l.split("|")
             if t is None or len(f) < 6 or f[0] not in run: continue
