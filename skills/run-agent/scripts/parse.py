@@ -878,8 +878,9 @@ class Parse:
         elif w0 == "this":
             return 0
         elif w0 in ("noon", "midnight"):
-            ts = self.clock_to_epoch(w0)
-            self.set_at(ts, ("at " if lead == "at" else "") + words[i], "clock"); return 1
+            n = 2 if lw(i + 1) == "tomorrow" else 1
+            ts = self.clock_to_epoch(w0, day=1 if n == 2 else None)
+            self.set_at(ts, ("at " if lead == "at" else "") + " ".join(words[i:i + n]), "clock"); return n
         else:
             off = None
             if w0 == "next":
@@ -899,10 +900,7 @@ class Parse:
                 self.unsure.append(" ".join(words[i:k + 2])); return k + 2 - i
         else:
             ts, n = self.parse_clock(words, k, day=day, pm_hint=pm_hint)
-            if n and not (lw(k) in self.known and not re.match(r"^\d", lw(k))):
-                k += n
-            else:
-                ts = None
+            k += n
         if ts is None:
             if default_h is None:  # "today" with no clock
                 self.unsure.append(" ".join(words[i:k])); return k - i
