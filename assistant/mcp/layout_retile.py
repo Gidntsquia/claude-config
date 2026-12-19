@@ -156,10 +156,7 @@ def _close_and_fill(session: str, emptied: list[int], outcome: Outcome) -> None:
 
 
 def _name_where_they_landed(moved: list[Move]) -> None:
-    try:
-        now = {p["id"]: p for p in list_panes()}
-    except RuntimeError:
-        return  # a pane closed while they were read: the planned names stay
+    now = {p["id"]: p for p in list_panes()}
     for move in moved:
         pane = now.get(move.pane_id)
         if pane:

@@ -38,13 +38,6 @@ def duplicates(panes: list[dict]) -> list[str]:
     return [_duplicate_line(by_activity(group)) for group in panes_by_project(panes).values() if len(group) > 1]
 
 
-def duplicates_now() -> list[str]:
-    try:
-        return duplicates(list_panes())
-    except RuntimeError:
-        return []  # a pane closed while they were read
-
-
 def _duplicate_line(group: list[dict]) -> str:
     """`shop has two agents open: a running worker and an idle planner; the older is the running worker.`"""
     agents = [f"{p['state']} {p['agent'] or 'agent'}" for p in group]

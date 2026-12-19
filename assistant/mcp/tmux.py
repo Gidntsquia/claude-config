@@ -161,6 +161,22 @@ def last_pane_id(session: str, window: int) -> str:
     return max(rows, key=lambda r: r["index"])["id"]
 
 
+def inspect_panes(session: str = "", lines: int = 120) -> list[dict]:
+    """every open pane, or those of one session; a pane that closes while they are read is left out"""
+    processes = ProcessTable()
+    read = (_inspect_if_open(row, lines, processes) for row in pane_rows(session))
+    return [pane for pane in read if pane]
+
+
+def _inspect_if_open(row: dict, lines: int, processes: ProcessTable | None = None) -> dict | None:
+    try:
+        return inspect_pane(row, lines, processes)
+    except RuntimeError:
+        if pane_alive(row["id"]):
+            raise
+        return None
+
+
 def inspect_pane(row: dict, lines: int = 120, processes: ProcessTable | None = None) -> dict:
     """the row with what its last `lines` lines of text and its processes say: state, agent, model, menu, …"""
     text = tm("capture-pane", "-e", "-p", "-J", "-t", row["id"], "-S", f"-{lines}")
@@ -248,7 +264,7 @@ def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) 
 def read_pane(pane_id: str, lines: int = 60) -> dict | None:
     """the pane as it is now; None when it is gone"""
     row = pane_by_id(pane_id)
-    return inspect_pane(row, lines) if row else None
+    return _inspect_if_open(row, lines) if row else None
 
 
 def join_pane(pane_id: str, beside: str) -> None:

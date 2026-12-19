@@ -2,10 +2,9 @@
 
 from folders import project_name, tilde
 from pane_meaning import pane_meaning
-from processes import ProcessTable
 from sessions import apply_session, claude_sessions
 from settings import log
-from tmux import inspect_pane, pane_rows, self_pane, tm
+from tmux import inspect_panes, self_pane, tm
 
 THEMES = {
     "squid": ["squid", "kelp", "coral", "oyster"],
@@ -17,12 +16,9 @@ THEMES = {
 
 def list_panes(session: str = "") -> list[dict]:
     sessions = claude_sessions()
-    processes = ProcessTable()
-    panes = []
-    for row in pane_rows(session):
-        pane = inspect_pane(row, processes=processes)
+    panes = inspect_panes(session)
+    for pane in panes:
         apply_session(pane, sessions)
-        panes.append(pane)
     _name_panes(panes)
     for pane in panes:
         pane["means"], pane["allowed"] = pane_meaning(pane)

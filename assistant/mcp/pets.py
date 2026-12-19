@@ -2,14 +2,13 @@
 
 import time
 
-from processes import ProcessTable
 from settings import PET_HOME, PETS, log
-from tmux import default_shell, inspect_pane, pane_rows, tm, type_line
+from tmux import default_shell, inspect_panes, tm, type_line
 
 
 def free_pet() -> str:
     """the first pet no session runs; '' when all four are in use"""
-    used = {pet for _, pet in _pet_panes()}
+    used = {pane["pet"] for pane in _pet_panes()}
     return next((pet for pet in PETS if pet not in used), "")
 
 
@@ -20,18 +19,16 @@ def pet_command(pet: str) -> str:
 def fix_pets(dry: bool = False) -> list[str]:
     """Where two windows run the same pet, restart the later-created window's as an unused one; its agent panes are
     not touched. One clause per such window."""
-    try:
-        pets = sorted(_pet_panes(), key=lambda row_and_pet: (row_and_pet[0]["win_id"], row_and_pet[0]["index"]))
-    except RuntimeError:
-        return []  # a pane closed while they were read; the next call sees to it
-    used = {pet for _, pet in pets}
+    pet_panes = sorted(_pet_panes(), key=lambda pane: (pane["win_id"], pane["index"]))
+    used = {pane["pet"] for pane in pet_panes}
     seen: set[str] = set()
     clauses = []
-    for row, pet in pets:
+    for pane in pet_panes:
+        pet = pane["pet"]
         if pet not in seen:
             seen.add(pet)
             continue
-        window = f"{row['session']}:{row['window']}"
+        window = f"{pane['session']}:{pane['window']}"
         unused = next((p for p in PETS if p not in used), "")
         used.add(unused)
         if not unused:
@@ -39,17 +36,15 @@ def fix_pets(dry: bool = False) -> list[str]:
         elif dry:
             clauses.append(f"window {window}'s second {pet} would restart as a {unused}")
         else:
-            _restart_as(row["id"], unused)
+            _restart_as(pane["id"], unused)
             clauses.append(f"window {window}'s second {pet} restarted as a {unused}")
             log.info("fix_pets: %s %s -> %s", window, pet, unused)
     return clauses
 
 
-def _pet_panes() -> list[tuple[dict, str]]:
-    """(pane row, pet) for every pane that shows a pet, in every session"""
-    processes = ProcessTable()
-    panes = [(row, inspect_pane(row, 20, processes)) for row in pane_rows()]
-    return [(row, pane["pet"] or "squid") for row, pane in panes if pane["state"] == "pet"]
+def _pet_panes() -> list[dict]:
+    """in every session"""
+    return [pane for pane in inspect_panes(lines=20) if pane["state"] == "pet"]
 
 
 def _restart_as(pane_id: str, pet: str) -> None:

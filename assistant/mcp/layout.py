@@ -11,7 +11,7 @@ from layout_retile import retile, tidy
 from models import LayoutResult
 from overview import pane_result
 from panes import list_panes
-from project_panes import duplicates, duplicates_now
+from project_panes import duplicates
 from times import now_et
 from tmux import canonical_session, in_tmux, my_session
 from windows_terminal import window_line
@@ -63,7 +63,7 @@ def change_layout(
 
 def _result(action: str, order: Order, outcome: Outcome) -> LayoutResult:
     is_dry = order.dry_run
-    shown, several = _panes_now(order, outcome) if outcome.done or is_dry else ([], duplicates_now())
+    shown, several = _panes_now(order, outcome) if outcome.done or is_dry else ([], duplicates(list_panes()))
     return LayoutResult(
         action=action,
         done=outcome.done,
@@ -87,10 +87,7 @@ def _result(action: str, order: Order, outcome: Outcome) -> LayoutResult:
 
 def _panes_now(order: Order, outcome: Outcome) -> tuple[list[dict], list[str]]:
     """(the panes of the touched windows, the projects with several agents open)"""
-    try:
-        panes = list_panes()
-    except RuntimeError:
-        return [], []  # a pane closed while they were read
+    panes = list_panes()
     sessions = outcome.sessions or {order.session}
     touched = [p for p in panes if p["session"] in sessions and (not outcome.windows or p["window"] in outcome.windows)]
     return touched, duplicates(panes)
