@@ -20,8 +20,9 @@ def init(args):
     if not git_ok(project, "rev-parse", "HEAD"):
         raise Refused("refused: this repository has no commit yet; make one first")
     exclude = os.path.join(project, ".git", "info", "exclude")
-    if "plans/auto/" not in read(exclude):
-        append(exclude, "plans/auto/\n")
+    excluded = read(exclude)
+    if "plans/auto/" not in excluded:
+        append(exclude, "plans/auto/\n" if excluded.endswith("\n") or not excluded else "\nplans/auto/\n")
     _refuse_changes(project, "; commit or stash them, then start again")
     source = os.path.abspath(args.from_run) if args.from_run else ""
     items, gallery = _earlier_run(source) if source else ([], [])

@@ -67,7 +67,7 @@ def need_clean_repo(loop):
     if "plans/loop/" not in excluded.split():
         os.makedirs(os.path.dirname(exclude), exist_ok=True)
         with open(exclude, "a", encoding="utf-8") as f:
-            f.write("plans/loop/\n")
+            f.write("plans/loop/\n" if excluded.endswith("\n") or not excluded else "\nplans/loop/\n")
     if loop.git("status", "--porcelain", "--", ".", ":(exclude)plans"):
         raise Stop("baseline: uncommitted changes: commit the kept best first")
 
