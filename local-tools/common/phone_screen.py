@@ -8,6 +8,7 @@ import textwrap
 
 SCREEN_H = 844
 ROW_H = 25  # a row of 18px text
+CONTINUED = "Continued:"
 PNG_START = b"\x89PNG\r\n\x1a\n"
 
 
@@ -40,7 +41,7 @@ def line_h(kind, text):
 def pages(title, answer, lines, top):
     """[(title, lines)]: the lines (kind, mark, text) split into screens no taller than a phone, each with the title and
     the Answer under a banner of `top` css px. They split between lines; a line taller than a whole screen goes on, after
-    a clause, on the next as "Continued: ...". Nothing is cut."""
+    a clause, on the next as "Continued: ...". Nothing is cut, so an Answer that fills a screen makes it taller."""
     room = SCREEN_H - top - title_h(f"{title} (9)") - ans_h(answer)
     screens, current, used = [], [], 0
     for kind, mark, text in lines:
@@ -51,10 +52,10 @@ def pages(title, answer, lines, top):
                 used += height
                 break
             free_rows = (room - used - 13) // ROW_H
-            if height > room and free_rows >= 3:
-                start, rest = cut_line(text, line_width(kind), free_rows)
+            if height > room and (free_rows >= 3 or not current):
+                start, rest = cut_line(text, line_width(kind), max(3, free_rows))
                 current.append((kind, mark, start))
-                kind, mark, text = "p", "", f"Continued: {rest}"
+                kind, mark, text = "p", "", rest and f"{CONTINUED} {rest}"
             screens.append(current)
             current, used = [], 0
     if current or not screens:
@@ -66,7 +67,8 @@ def cut_line(text, width, free_rows):
     """(what of a line stands on this screen, the rest for the next)"""
     words = text.split()
     fitting = len(" ".join(textwrap.wrap(text, width)[:free_rows]).split()) - 1
-    cut = clause_cut(words, max(1, fitting))
+    least = 2 if words[0] == CONTINUED else 1  # every screen takes a word of the line along
+    cut = max(least, clause_cut(words, max(1, fitting)))
     return " ".join(words[:cut]), " ".join(words[cut:])
 
 
