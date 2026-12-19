@@ -26,7 +26,7 @@ def cells(line):
     line = line.strip()
     if line.startswith('|'): line = line[1:]
     if line.endswith('|'): line = line[:-1]
-    return [c.strip() for c in re.split(r'(?<!\\)\|', line)]
+    return [c.strip().replace('\\|', '|') for c in re.split(r'(?<!\\)\|', line)]
 
 PART = '\x00part'
 
