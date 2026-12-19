@@ -300,7 +300,7 @@ def card(label, title, answer, place, cuts_file, paths):
     check_card_text(label, title, answer)
     place = place_in_set(place)
     room = SCREEN_H - bar_h(label) - title_h(f"{title} (9)") - ans_h(answer) - 8
-    if paths and room < MIN_CARD_ROOM:
+    if room < (MIN_CARD_ROOM if paths else 0):
         raise NotDrawn("the title and the Answer leave no room for the content; shorten them")
     pictures, cuts = [load_picture(path) for path in paths], []
     if cuts_file:
