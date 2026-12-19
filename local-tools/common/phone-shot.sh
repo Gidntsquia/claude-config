@@ -125,54 +125,14 @@ page() {
   tmux)
     tmux has-session -t "$src" 2>/dev/null || { echo "phone-shot.sh: no tmux session '$src'"; exit 1; }
     if [ "$arg4" = "--no-ansi" ]; then tmux capture-pane -p -t "$src" > "$tmp/pane.txt"; else tmux capture-pane -e -p -t "$src" > "$tmp/pane.txt"; fi
-    python3 - "$tmp/pane.txt" > "$tmp/body.html" <<'PY'
-import html, re, sys
-# minimal ANSI SGR -> HTML (colours 30-37/90-97, 38;5;n, bold, reset); anything else is dropped
-C = ["#000","#c33","#3a3","#aa3","#36c","#a3a","#3aa","#ccc","#777","#f55","#5f5","#ff5","#59f","#f5f","#5ff","#fff"]
-def c256(n):
-    if n < 16: return C[n]
-    if n >= 232: v = 8 + (n - 232) * 10; return "#%02x%02x%02x" % (v, v, v)
-    n -= 16; r, g, b = n // 36, (n // 6) % 6, n % 6
-    return "#%02x%02x%02x" % tuple(0 if x == 0 else 55 + x * 40 for x in (r, g, b))
-out, fg, bg, bold, open_ = [], None, None, False, False
-def style():
-    s = []
-    if fg: s.append("color:" + fg)
-    if bg: s.append("background:" + bg)
-    if bold: s.append("font-weight:bold")
-    return ";".join(s)
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-for tok in re.split(r"(\x1b\[[0-9;]*m)", text):
-    if tok.startswith("\x1b["):
-        ps = [int(p or 0) for p in tok[2:-1].split(";")] or [0]
-        i = 0
-        while i < len(ps):
-            p = ps[i]
-            if p == 0: fg = bg = None; bold = False
-            elif p == 1: bold = True
-            elif p == 22: bold = False
-            elif p == 39: fg = None
-            elif p == 49: bg = None
-            elif 30 <= p <= 37: fg = C[p - 30]
-            elif 90 <= p <= 97: fg = C[p - 90 + 8]
-            elif 40 <= p <= 47: bg = C[p - 40]
-            elif 100 <= p <= 107: bg = C[p - 100 + 8]
-            elif p in (38, 48) and i + 2 < len(ps) and ps[i + 1] == 5:
-                col = c256(ps[i + 2]); i += 2
-                if p == 38: fg = col
-                else: bg = col
-            elif p in (38, 48) and i + 4 < len(ps) and ps[i + 1] == 2:
-                col = "#%02x%02x%02x" % tuple(ps[i + 2:i + 5]); i += 4
-                if p == 38: fg = col
-                else: bg = col
-            i += 1
-        if open_: out.append("</span>"); open_ = False
-        st = style()
-        if st: out.append('<span style="%s">' % st); open_ = True
-    else:
-        out.append(html.escape(tok))
-if open_: out.append("</span>")
-sys.stdout.write('<pre class="term">' + "".join(out).rstrip("\n") + "</pre>")
+    python3 - "$here" "$tmp/pane.txt" > "$tmp/body.html" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from ansi_html import COLOURS, ansi_html
+# on the phone page's #111 two blues and a magenta are darker than on a terminal's page
+colours = [{4: "#36c", 5: "#a3a", 12: "#59f"}.get(n, colour) for n, colour in enumerate(COLOURS)]
+text = open(sys.argv[2], encoding="utf-8", errors="replace").read()
+sys.stdout.write('<pre class="term">' + ansi_html(text, colours).rstrip("\n") + "</pre>")
 PY
     wrap "tmux $src" "$tmp/body.html"; url="file://$tmp/page.html" ;;
   *) echo "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|card|set|text|tmux)"; exit 2 ;;
