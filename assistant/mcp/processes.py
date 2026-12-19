@@ -74,4 +74,4 @@ def _from_proc() -> list[tuple[str, str, str]]:
 def _from_ps() -> list[tuple[str, str, str]]:
     ps = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], check=False, capture_output=True, text=True)
     rows = [line.split(None, 2) for line in ps.stdout.splitlines()]
-    return [(row[0], row[1], os.path.basename(row[2].strip())) for row in rows if len(row) == 3]
+    return [(row[0], row[1], os.path.basename(row[2].strip()).lstrip("-")) for row in rows if len(row) == 3]
