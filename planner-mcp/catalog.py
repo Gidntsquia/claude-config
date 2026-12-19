@@ -45,33 +45,28 @@ CONFIG = HOME / ".claude" / "claude-config.json"
 CACHE = HOME / ".cache" / "research-catalog" / "research.tsv"
 # Notes cost one model call per batch of files, so they are kept in the data folder, where no cache cleaner looks.
 NOTES = HOME / ".local" / "share" / "research-catalog" / "notes.tsv"
-# Sonnet: in the catalog trial Haiku's top 3 matched Sonnet's, and Sonnet read the whole research catalog in about 3 s.
 MODEL = "sonnet"
-# 10 picks: with 5, the expected file was 4th of 5 in two of three trial cases; 10 keeps a rank-4 file well inside.
+# with 5, the expected file was 4th in two of three trials
 PICKS = 10
 # Three catalog orders (as built, then two fixed shuffles): a model favours lines by position, and merging a few
 # orders cancels that; fixed seeds make a pick repeatable. Each order is one call, so three keeps a pick at 3 calls.
 SEEDS = (None, 1, 2)
-# 60 is the constant of the reciprocal-rank fusion paper (Cormack et al. 2009); with 10 ranks any value near it
-# gives the same order.
+# the constant of the reciprocal-rank fusion paper (Cormack et al. 2009)
 RRF_K = 60
-# A pick took about 4 s in six planner runs; 120 s is long enough for a slow login and short enough that a planner
-# session waiting on a hung call still reaches its first question.
+# long enough for a slow login, short enough that a planner waiting on a hung call still reaches its first question
 LIMIT_S = 120
-# The usage guard refuses a headless run without a budget; a pick costs cents, so 5 dollars is never reached.
+# the usage guard refuses a headless run without a budget; a pick costs cents
 MAX_BUDGET_USD = "5"
-# 10 files a call keeps a notes prompt near 30,000 tokens at the cut below.
+# keeps a notes prompt near 30,000 tokens at NOTE_FILE_CHARS a file
 NOTE_BATCH = 10
-# 25 words fit on one catalog line and were enough to name the questions a file answers in the 76 notes written.
 NOTE_WORDS = 25
-# The first 12,000 characters hold a research file's heading, section names and first findings.
+# enough for a file's heading, section names and first findings
 NOTE_FILE_CHARS = 12000
-# The `Answers: ` line sits directly under the heading; 10 lines allow for a blank line or a date line between.
+# the `Answers: ` line sits under the heading, with at most a blank or a date line between
 ANSWERS_WITHIN = 10
-# 200 characters of what a failed call said: the reason is quoted inside the one no-pick sentence the planner passes
-# on to the user in a menu question, and 200 holds an error message's first line without its stack trace.
+# of what a failed call said: the planner quotes it to the user, and the first line of an error is enough
 REASON_CHARS = 200
-# After a call passes LIMIT_S its process group gets 10 s to end before it is killed.
+# between asking a call past LIMIT_S to end and killing it
 STOP_WAIT_S = 10
 
 PICK_ASK = (
@@ -101,7 +96,9 @@ def native(path, windows=os.name == "nt"):
     no folder as it stands goes through `cygpath -m` when cygpath is on PATH; anything else comes back unchanged"""
     if windows and path.startswith("/") and not os.path.isdir(path) and shutil.which("cygpath"):
         try:
-            out = subprocess.run(["cygpath", "-m", path], capture_output=True, text=True, timeout=10).stdout.strip()
+            out = subprocess.run(
+                ["cygpath", "-m", path], check=False, capture_output=True, text=True, timeout=10
+            ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             out = ""
         return out or path
@@ -122,7 +119,7 @@ def projects_root():
     try:
         root = json.loads(CONFIG.read_text(encoding="utf-8")).get("projects")
     except (OSError, ValueError) as e:
-        raise NoCatalog(f"the config file {CONFIG} could not be read ({e}).")
+        raise NoCatalog(f"the config file {CONFIG} could not be read ({e}).") from e
     if not root or not isinstance(root, str) or not Path(native(root)).is_dir():
         raise NoCatalog(f"`projects` in {CONFIG} names no folder (it holds {root!r}).")
     out = Root(native(root))
@@ -241,7 +238,7 @@ def build(root):
     try:
         write_atomic(CACHE, "".join(line_of(r) + "\n" for r in rs))
     except OSError as e:
-        raise NoCatalog(f"the catalog file {CACHE} could not be written ({e}).")
+        raise NoCatalog(f"the catalog file {CACHE} could not be written ({e}).") from e
     return rs
 
 
@@ -286,7 +283,7 @@ def claude_cmd():
 
 def stop_with_children(proc):
     if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], check=False, capture_output=True)
         proc.communicate()
         return
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -424,9 +421,7 @@ def pick_text(request):
                 if p.startswith(lead):
                     p = p[len(lead) :]
                     break
-            if (
-                p in by_path and (root / p).is_file()
-            ):  # a path the model made up, or a file gone since the build, is left out
+            if p in by_path and (root / p).is_file():  # else the model made it up, or it is gone since the build
                 paths.append(p)
         if paths:
             lists.append(paths)

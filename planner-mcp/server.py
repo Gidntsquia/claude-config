@@ -19,7 +19,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import catalog  # noqa: E402  (catalog.py beside this file; standard library only)
+import catalog
 
 mcp = FastMCP(
     "research-catalog",
@@ -33,27 +33,26 @@ PICK_DESCRIPTION = (
     "already hold the answer or the practices for that kind, and a file found here saves the researcher a search. "
     "`request` is the user's first message, word for word; when that message points at a file, add the user's own "
     "words from that file after it. In a call for a kind of thing, `request` is the user's words for it.\n"
-    "Returns up to {n} lines, best first, each one research file from a project's plans/research/ folder: its "
+    f"Returns up to {catalog.PICKS} lines, best first, each one research file from a project's plans/research/ folder: its "
     "absolute path, a tab, and a one-line note on the questions the file answers (empty when the file has no note). "
-    "A last line in brackets gives the catalog's size, how many of the {calls} picking calls answered, and the "
+    f"A last line in brackets gives the catalog's size, how many of the {len(catalog.SEEDS)} picking calls answered, and the "
     "seconds taken, so a short list can be traced to a small catalog or to calls that did not answer. Every path is a file "
     "that exists.\n"
-    'When no pick can be made the result is one sentence that opens with "{no_pick}" and gives the reason (the '
+    f'When no pick can be made the result is one sentence that opens with "{catalog.NO_PICK.strip()}" and gives the reason (the '
     "picking calls did not answer, the config file could not be read, or the catalog is empty); the session goes on "
     "without picks.\n"
-    "The catalog is rebuilt on every call, so a file written a minute ago is in it. A call can take up to {limit} "
+    f"The catalog is rebuilt on every call, so a file written a minute ago is in it. A call can take up to {catalog.LIMIT_S} "
     "seconds, and it sends the catalog's lines and the request to Anthropic through headless `claude -p` calls."
-).format(n=catalog.PICKS, calls=len(catalog.SEEDS), no_pick=catalog.NO_PICK.strip(), limit=catalog.LIMIT_S)
+)
 
 
 # No return annotation: with `-> str` FastMCP also sends the text as structured output, and Claude Code then shows the
-# model `{"result": "..."}` with every tab and line break escaped (seen in a planner run, 2026-12-11). Without it
-# the model gets the lines as plain text.
+# model `{"result": "..."}` with every tab and line break escaped.
 @mcp.tool(description=PICK_DESCRIPTION)
 def pick(request: str):
     try:
         return catalog.pick_text(request)[1]
-    except Exception as e:  # the planner gets a sentence in every case, so it can pass the reason on and carry on
+    except Exception as e:  # noqa: BLE001 - the planner passes the sentence on and works without picks
         return catalog.NO_PICK + catalog.sentence(
             f"the pick stopped on an error it did not expect ({type(e).__name__}: {e})"
         )

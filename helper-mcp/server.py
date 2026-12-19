@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -49,42 +50,26 @@ def _hash(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()[:12]
 
 
-def _commit_date(p: Path) -> str:
+def _git(p: Path, *args: str) -> str:
+    """what git prints about one file; raises OSError or subprocess.SubprocessError when git cannot say"""
+    command = ["git", "-C", str(p.parent), *args, "--", p.name]
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=10).stdout.strip()
+
+
+def _git_state(p: Path) -> dict:
     try:
-        out = subprocess.run(
-            ["git", "-C", str(p.parent), "log", "-1", "--format=%cs", "--", p.name],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-        return out or "uncommitted"
-    except Exception:
-        return "unknown"
+        return {
+            "last_commit": _git(p, "log", "-1", "--format=%cs") or "uncommitted",
+            "uncommitted_changes": bool(_git(p, "status", "--porcelain")),
+        }
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"last_commit": "unknown", "uncommitted_changes": False, "git_error": str(e)}
 
 
 def agent_hashes() -> dict[str, dict]:
     return {
-        n: {
-            "file": f"agents/{f}",
-            "hash": _hash(AGENTS / f),
-            "last_commit": _commit_date(AGENTS / f),
-            "uncommitted_changes": _dirty(AGENTS / f),
-        }
-        for n, f in AGENT_FILES.items()
+        n: {"file": f"agents/{f}", "hash": _hash(AGENTS / f), **_git_state(AGENTS / f)} for n, f in AGENT_FILES.items()
     }
-
-
-def _dirty(p: Path) -> bool:
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(p.parent), "status", "--porcelain", "--", p.name],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-        return bool(out)
-    except Exception:
-        return False
 
 
 def read_stamp() -> dict | None:
@@ -105,30 +90,26 @@ def read_stamp() -> dict | None:
 def status() -> dict:
     agents = agent_hashes()
     stamp = read_stamp()
-    differing = []
-    if stamp is None:
-        differing = list(agents)
-    else:
-        for n, info in agents.items():
-            if stamp["hashes"].get(n) != info["hash"]:
-                differing.append(n)
+    stamped = stamp["hashes"] if stamp else {}
+    differing = [n for n, info in agents.items() if stamped.get(n) != info["hash"]]
     return {
         "stale": bool(differing),
         "wiki_stamp": stamp,
         "agents": agents,
         "differing": differing,
-        "summary": (
-            "Wiki is in step with the agent files."
-            if not differing
-            else "Guide may be behind the agents: "
-            + ", ".join(
-                f"{n} changed {agents[n]['last_commit']}"
-                + (" (uncommitted edits)" if agents[n]["uncommitted_changes"] else "")
-                for n in differing
-            )
-            + (f"; guide stamped {stamp['date']}" if stamp else "; Workflow.md has no stamp")
-        ),
+        "summary": _summary(agents, stamp, differing),
     }
+
+
+def _summary(agents: dict[str, dict], stamp: dict | None, differing: list[str]) -> str:
+    if not differing:
+        return "Wiki is in step with the agent files."
+    changed = [
+        f"{n} changed {agents[n]['last_commit']}" + (" (uncommitted edits)" if agents[n]["uncommitted_changes"] else "")
+        for n in differing
+    ]
+    stamped = f"guide stamped {stamp['date']}" if stamp else "Workflow.md has no stamp"
+    return f"Guide may be behind the agents: {', '.join(changed)}; {stamped}"
 
 
 @mcp.tool()
@@ -176,8 +157,6 @@ def workflow_status() -> str:
 
 
 if __name__ == "__main__":
-    import sys
-
     if len(sys.argv) > 1 and sys.argv[1] == "--status":
         print(json.dumps(status(), indent=2))
     else:
