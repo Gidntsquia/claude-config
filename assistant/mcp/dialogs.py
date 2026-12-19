@@ -27,14 +27,8 @@ def answer_dialog(pane_id: str, pane: dict, answer: str, text: str) -> dict:
     try:
         if pane["question_kind"] == "yn":
             chosen, note = _answer_yes_no(pane_id, pane, answer), ""
-            return {"ok": True, "answered": f'"{pane["question"]}" → {chosen}', "accepted": True, "note": note}
-        option = _choose(pane, answer, text)
-        if pane["unnumbered"]:
-            chosen, note = option.text, _move_cursor_and_enter(pane_id, pane, option)
-        elif text and (answer == "free" or option.number == pane["free_option"]):
-            chosen, note = text, _type_through(pane_id, option, text)
         else:
-            chosen, note = option.text, _press_digit(pane_id, pane, option)
+            chosen, note = _take_option(pane_id, pane, _choose(pane, answer, text), answer, text)
     except NoSuchAnswer as e:
         return {"ok": False, "reason": str(e)}
     now = read_pane(pane_id)
@@ -98,6 +92,15 @@ def _choose(pane: dict, answer: str, text: str) -> Option:
     if not hits:
         raise NoSuchAnswer(reason)
     return hits[0]
+
+
+def _take_option(pane_id: str, pane: dict, option: Option, answer: str, text: str) -> tuple[str, str]:
+    """(what was chosen, how it was done)"""
+    if pane["unnumbered"]:
+        return option.text, _move_cursor_and_enter(pane_id, pane, option)
+    if text and (answer == "free" or option.number == pane["free_option"]):
+        return text, _type_through(pane_id, option, text)
+    return option.text, _press_digit(pane_id, pane, option)
 
 
 def _option(line: str) -> Option:
