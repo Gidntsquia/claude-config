@@ -72,7 +72,7 @@ def launch_held() -> dict[str, str]:
 
 def agent_model(agent: str, folder: str, flags: list[str]) -> str:
     """the model a start will use: its flag, else the `model:` line of the agent's file, the project's before the user's"""
-    named = flag_value(flags, "--model", "-m")
+    named = flag_value(flags, "--model")
     if named:
         return named
     for root in (folder, HOME):

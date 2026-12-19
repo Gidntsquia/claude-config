@@ -107,7 +107,7 @@ def _agent_and_model(argv: list[str], text: str, written: list[str]) -> tuple[st
     """from Claude's flags, else its --name, else its header, else (the model) its status line"""
     name = flag_value(argv, "--name", "-n")
     agent = flag_value(argv, "--agent") or first_group(NAME_AGENT, name) or first_group(HEADER_AGENT, text)
-    model = flag_value(argv, "--model", "-m") or first_group(NAME_MODEL, name) or first_group(HEADER_MODEL, text)
+    model = flag_value(argv, "--model") or first_group(NAME_MODEL, name) or first_group(HEADER_MODEL, text)
     if not model:
         status = STATUS_MODEL.search("".join(written[-2:][:1]))
         model = status.group(0) if status else ""

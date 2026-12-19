@@ -13,8 +13,6 @@ HOOKS_TRUSTED = "hasTrustDialogHooksAccepted"  # newer versions ask about the fo
 
 def pretrust(path: str) -> dict:
     """mark the folder as trusted in .claude.json: {pretrusted, keys: those written, note: why nothing was}"""
-    if os.environ.get("ASSISTANT_PRETRUST", "1") == "0":
-        return _untouched("ASSISTANT_PRETRUST=0")
     try:
         with open(CLAUDE_JSON, encoding="utf-8") as f:
             raw = f.read()

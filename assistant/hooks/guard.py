@@ -125,7 +125,7 @@ def send_denial(call: dict) -> str:
         name = panes.mention(pane)
         if pane["state"] == "pet":
             return (
-                f"blocked: {name} is the {pane.get('pet') or 'terminal'} pet; pets take no text "
+                f"blocked: {name} is the {pane['pet']} pet; pets take no text "
                 "(close its window instead if that is the order)"
             )
         if pane["id"] == tmux.self_pane() and not truthy(call.get("self")):
@@ -151,9 +151,9 @@ def layout_denial(call: dict) -> str:
     name = panes.mention(pane) if pane else ""
     if pane and call.get("action") == "close":
         if pane["state"] == "pet":
-            pet = pane.get("pet")
+            pet = pane["pet"]
             return (
-                f"blocked: {name} is the {pet or 'terminal'} pet; close its window (`close the {pet} window`) to end "
+                f"blocked: {name} is the {pet} pet; close its window (`close the {pet} window`) to end "
                 "it with the window"
             )
         if pane["id"] == tmux.self_pane() and not (truthy(call.get("self")) or truthy(call.get("include_self"))):

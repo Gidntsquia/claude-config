@@ -27,12 +27,10 @@ PANE_FORMAT = {
     "name": "@name",
     "win_w": "window_width",
     "win_h": "window_height",
-    "width": "pane_width",
-    "height": "pane_height",
     "win_id": "window_id",
     "attached": "session_attached",
 }
-NUMBERS = ("window", "index", "top", "left", "win_w", "win_h", "width", "height")
+NUMBERS = ("window", "index", "top", "left", "win_w", "win_h")
 TITLE = re.compile(r"^\s*\S*\s*(\w[\w-]*):\s.*\((\w[\w.-]*)\)\s*$")  # "✳ worker: project (sonnet)"
 
 
