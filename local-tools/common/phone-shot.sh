@@ -54,7 +54,7 @@ page_of() {
   url="file://$tmp/page.html"
   case "$kind" in
     url) url="$src" ;;
-    html) url="file://$(readlink -f "$src")" ;;
+    html) url="$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' "$src")" ;;
     md) python3 "$here/phone_page.py" md "$src" > "$tmp/page.html" ;;
     text) python3 "$here/phone_page.py" text "$src" "$option" > "$tmp/page.html" ;;
     screens) screens_page "$src" ;;
@@ -160,7 +160,7 @@ shoot_with_firefox() {
     /mnt/*)
       use_windows_profile
       target="$(wslpath -w "$out")"
-      [ "${url#file://}" = "$url" ] || url="file:///$(wslpath -m "${url#file://}")"
+      [ "${url#file://}" = "$url" ] || url="$(windows_file_url "${url#file://}")"
       ;;
   esac
   ! command -v timeout > /dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
@@ -174,6 +174,14 @@ shoot_with_firefox() {
     return 1
   fi
   echo "png $out $(picture_size "$out")"
+}
+
+# windows_file_url <path as it stands in a file URL>: the URL for the same file in a Windows program
+windows_file_url() {
+  PYTHONPATH="$here" python3 -c '
+import sys, urllib.parse
+from file_page import file_url
+print(file_url(urllib.parse.unquote(sys.argv[1])))' "$1"
 }
 
 # Sets profile to a folder in the Windows temp folder: files a Windows Firefox writes into a WSL folder can belong to another
