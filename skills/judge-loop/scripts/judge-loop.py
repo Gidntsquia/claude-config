@@ -462,9 +462,10 @@ class UsageLimit(RuntimeError):
     """The account's usage limit stopped a session: starting it again cannot help."""
 
 
-def converse(who, cwd, turns, retry, jd, attempt):
+def converse(who, cwd, turns, retry, jd, attempt, rec):
     """One session, one conversation: each turn (tag, content, check) is sent after the last is answered, and
-    a reply that cannot be read is asked for once more. Returns (records, cost)."""
+    a reply that cannot be read is asked for once more. Returns the records; what the session cost goes on
+    rec["cost"], also when it dies."""
     import threading
     os.makedirs(cwd, exist_ok=True)
     os.makedirs(jd, exist_ok=True)
@@ -533,7 +534,8 @@ def converse(who, cwd, turns, retry, jd, attempt):
             proc.kill()
         events.close()
         err.close()
-    return recs, cost
+        rec["cost"] += cost
+    return recs
 
 
 def launch(who, cwd, turns, retry, jd):
@@ -542,14 +544,13 @@ def launch(who, cwd, turns, retry, jd):
     for attempt in (1, 2):
         rec["launches"] += 1
         try:
-            recs, cost = converse(who, cwd, turns, retry, jd, attempt)
+            recs = converse(who, cwd, turns, retry, jd, attempt, rec)
         except UsageLimit as e:
             rec["error"] = f"usage limit: {e}"
             return rec
         except Exception as e:  # noqa: BLE001 - a dead session is recorded and started once more
             rec["error"] = f"attempt {attempt}: {e}"
             continue
-        rec["cost"] += cost
         rec["turns"] = recs
         bad = [r for r in recs if "error" in r]
         rec["error"] = f"{bad[0]['name']}: {bad[0]['error']}" if bad else None
