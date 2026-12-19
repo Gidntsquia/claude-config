@@ -11,7 +11,7 @@ setup() { ! on_windows || skip "autopilot starts detached jobs and needs git wor
   saw phases; assert_success
 }
 
-# why: branch skills/autopilot/scripts/autopilot.py:caps
+# why: branch skills/autopilot/scripts/autopilot_lib/runs.py:caps
 @test "autopilot: a run whose build fails its check ends at its round limit, keeps nothing, and its report says which check failed" {
   local c="$STORY/capped"
   run grep -A1 -- '--max-budget-usd' "$c/ctl/flags.b1"

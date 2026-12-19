@@ -37,9 +37,9 @@ Caps: every headless session runs with `--max-budget-usd` ($6 unless `start --se
 phase has at most 3 rounds (`start --rounds`); at the round cap the run ends `capped`, unmerged.
 
 After the last phase `gallery` captures the director's 1 to 4 gallery items from the kept branch into
-`gallery/index.html`, `report` writes at most 10 phone screens about the app with no written sentence (the start
-command, each gallery item's title and output, pass or fail per check, and the run's dollars, tokens and times beside
-the run named by `--against` or `init --from`, else `plans/auto/baseline.json`), and `evaluator` hands the pane to
+`gallery/index.html`, `report` writes at most 16 phone screens about the app, each opening with its Answer (the start
+command, each gallery item's output, the directions tried, what was checked, the open notes, and the run's times,
+beside the cost and times of the run named by `--against` or `init --from`, else `plans/auto/baseline.json`), and `evaluator` hands the pane to
 `evaluator "auto <run-id>"`. `merge` is refused until that report exists.
 
 Files of a run: `DIRECTIVE.md`, `criteria.json` (only `passes` changes after the start), `directions/p<phase>/b<k>.md`

@@ -12,7 +12,8 @@ extend-exclude = [
     "local-tools",
     "bin",
     "scripts",
-    "skills",
+    "skills/run-agent",
+    "skills/weekly-roundup",
     "wsl",
 ]
 

@@ -162,7 +162,7 @@ a_line_in() { grep -q -- "$2" "$1" || fail "no line in $1 holds: $2: $(cat "$1")
   # both picture takers (node, and on a Mac phone-bidi.py beside the tool) are stand-ins that keep the page they get
   printf '#!/bin/bash\ncp "${3#file://}" "$2.html"\n' >"$W/bin/node"; chmod +x "$W/bin/node"
   if on_mac; then
-    cap="$W/cap"; mkdir "$cap"; cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$cap/"
+    cap="$W/cap"; mkdir "$cap"; cp "$c/phone-shot.sh" "$c/md2html.py" "$c/md2screens.py" "$c/phone_screen.py" "$cap/"
     printf 'import shutil, sys\nshutil.copy(sys.argv[2][len("file://"):], sys.argv[1] + ".html")\n' >"$cap/phone-bidi.py"
   fi
   printf '# Run\n\n![screen 1](report/01.png)\n' >"$W/REPORT.md"
