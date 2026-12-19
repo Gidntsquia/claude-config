@@ -952,9 +952,10 @@ class Parse:
                 anchor = self.at
                 self.at = None
                 self.set_at(anchor + sign * secs, " ".join(words[i:k + m]), "clock")
-                self.derive = f"{span_text} {'before' if sign < 0 else 'after'} {fmt_et(anchor).replace(' ET', '')}"
                 if save[0] is not None:
                     self.unsure.append(self.at_text); self.at, self.at_text, self.at_kind = save
+                else:
+                    self.derive = f"{span_text} {'before' if sign < 0 else 'after'} {fmt_et(anchor).replace(' ET', '')}"
                 return k + m - i
             self.at, self.at_text, self.at_kind = save
         self.unsure.append(" ".join(words[i:k + 1])); return k + 1 - i
