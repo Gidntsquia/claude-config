@@ -15,7 +15,8 @@ def mtime(path: str) -> float:
 
 
 def is_repo(path: str) -> bool:
-    return os.path.isdir(os.path.join(path, ".git"))
+    """`.git` is a folder, or a file in a worktree"""
+    return os.path.exists(os.path.join(path, ".git"))
 
 
 def project_folders() -> list[str]:
@@ -34,7 +35,7 @@ def repo_root(cwd: str) -> str:
     stops = (os.path.realpath(HOME), os.path.realpath(FILES))
     folder = start
     while folder != os.path.dirname(folder):
-        if os.path.exists(os.path.join(folder, ".git")):
+        if is_repo(folder):
             return folder
         if folder in stops:
             break
