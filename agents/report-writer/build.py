@@ -414,7 +414,12 @@ def bars_svg(spec, N, used):
     while len(labels) < len(keys):
         labels.append("")
     hi = opts.get("hi")
-    vals = [float(N[k]["value"]) for k in keys]
+    for k in keys:
+        if k not in N:
+            raise KeyError(f"unknown figure {{{k}}} in ::bars")
+        if not isinstance(to_number(N[k].get("value")), (int, float)):
+            raise BuildError(f"::bars: {k} has no numeric value")
+    vals = [float(to_number(N[k]["value"])) for k in keys]
     W, Hh, top, bottom = 374, 190, 26, 22
     lo, hi_v = min(0, min(vals)), max(0, max(vals))
     span = (hi_v - lo) or 1
