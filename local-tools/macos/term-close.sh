@@ -8,5 +8,5 @@
 }
 "$MAC_TOOLS/win.sh" close "$2"
 rc=$?
-"$TMUX_BIN" kill-session -t "$1" 2>/dev/null
+"$TMUX_BIN" kill-session -t "$1" 2> /dev/null
 exit $rc

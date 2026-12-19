@@ -6,7 +6,7 @@
 
 windows_variable() {
   local value
-  value="$(cmd.exe /C "echo %$1%" 2>/dev/null)"
+  value="$(cmd.exe /C "echo %$1%" 2> /dev/null)"
   printf '%s' "${value//$'\r'/}"
 }
 
@@ -18,7 +18,7 @@ load_windows_folders() {
     if [ -n "$home" ] && [ "${home#%}" = "$home" ]; then
       mkdir -p "${cache%/*}"
       printf 'WIN_HOME_W=%q\nWIN_HOME=%q\nWIN_LOCALAPPDATA=%q\nWIN_PROGRAMFILES=%q\n' "$home" "$(wslpath "$home")" \
-        "$(wslpath "$(windows_variable LOCALAPPDATA)")" "$(wslpath "$(windows_variable ProgramFiles)")" >"$cache"
+        "$(wslpath "$(windows_variable LOCALAPPDATA)")" "$(wslpath "$(windows_variable ProgramFiles)")" > "$cache"
     fi
   fi
   # shellcheck source=/dev/null

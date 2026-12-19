@@ -4,7 +4,7 @@
 # file-page.sh built, a .html file or a URL. Without `--hidden` (the evaluator always gives it) the target opens at once.
 
 usage() {
-  cat <<'HELP'
+  cat << 'HELP'
 usage: win-app.sh [--path] [--hidden --title t] firefox [args...]
   --hidden --title "<t>" firefox [-new-window] "<abs path or url>"
                   "hidden: <id> 0 0 <t> (deferred)", or exit 1 "not hidden: <cause>"
@@ -51,7 +51,7 @@ record_hidden() {
       ;;
   esac
   line="hidden: $(item_new "$kind" "$title" "$target") 0 0 $title (deferred)"
-  echo "$(et) $line" >>"$STATE/hidden"
+  echo "$(et) $line" >> "$STATE/hidden"
   echo "$line"
 }
 

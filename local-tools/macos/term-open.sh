@@ -18,8 +18,8 @@ title="$1"
 dir="$2"
 shift 2
 use_mac_state || refuse "no session state dir (set EVSHOW_STATE)"
-command -v "$TMUX_BIN" >/dev/null 2>&1 || refuse "tmux is not installed"
-if "$TMUX_BIN" has-session -t "=$title" 2>/dev/null; then
+command -v "$TMUX_BIN" > /dev/null 2>&1 || refuse "tmux is not installed"
+if "$TMUX_BIN" has-session -t "=$title" 2> /dev/null; then
   refuse "a tmux session named $title already exists (it is someone else's)"
 fi
 [ -d "$dir" ] || refuse "no such folder: $dir"

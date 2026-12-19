@@ -19,11 +19,11 @@ shift 2
 # no_window <why>: ends without a window, and without its tmux session
 no_window() {
   echo "$1"
-  tmux kill-session -t "$title" 2>/dev/null
+  tmux kill-session -t "$title" 2> /dev/null
   exit 1
 }
 
-attached() { [ -n "$(tmux list-clients -t "$title" 2>/dev/null)" ]; }
+attached() { [ -n "$(tmux list-clients -t "$title" 2> /dev/null)" ]; }
 
 # try <times> <command...>: until it succeeds, half a second apart
 try() {
@@ -38,7 +38,7 @@ try() {
 
 find_window() { found=$("$TOOLS/win.sh" find "$title"); }
 
-if "$TOOLS/game-guard.sh" "term-open.sh $title $dir $*" >/dev/null; then
+if "$TOOLS/game-guard.sh" "term-open.sh $title $dir $*" > /dev/null; then
   echo "not opened: a full-screen game is running (game-guard.sh)"
   exit 3
 fi
@@ -53,7 +53,7 @@ if [ -n "$hidden" ]; then
 else
   try 20 find_window || no_window "$found"
   hwnd=${found%% *}
-  "$TOOLS/win.sh" reg "$hwnd" "$title" >/dev/null
+  "$TOOLS/win.sh" reg "$hwnd" "$title" > /dev/null
 fi
 if [ $# -gt 0 ]; then
   tmux send-keys -t "$title" C-u

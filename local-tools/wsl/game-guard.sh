@@ -14,13 +14,13 @@ is_wsl || exit 1
 # shellcheck disable=SC2086  # a list of names
 names=$(printf "'%s'," ${GAME_GUARD_PROCS:-deadlock project8})
 game=$(powershell.exe -NoProfile -Command \
-  "(Get-Process -Name (${names%,}) -ErrorAction SilentlyContinue | Select-Object -First 1).Name" 2>/dev/null | tr -d '\r\n ')
+  "(Get-Process -Name (${names%,}) -ErrorAction SilentlyContinue | Select-Object -First 1).Name" 2> /dev/null | tr -d '\r\n ')
 [ -n "$game" ] || exit 1
 echo "game: $game"
 if [ $# -gt 0 ]; then
   log="${GAME_DEFERRED_LOG:-$HOME/.cache/claude-config/game-deferred.log}"
   mkdir -p "$(dirname "$log")"
-  echo "$(TZ="$EASTERN" date '+%F %T') ET  game=$game  refused: $*" >>"$log"
+  echo "$(TZ="$EASTERN" date '+%F %T') ET  game=$game  refused: $*" >> "$log"
   echo "deferred: $game is running; not touching any window. Request logged in $log: $*" >&2
 fi
 exit 0

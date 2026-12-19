@@ -10,7 +10,7 @@
 EVROOT="$HOME/.claude/local-tools/evshow.state"
 EASTERN="EST5EDT,M3.2.0,M11.1.0" # US Eastern time with its summer rule written out: right without time-zone data too
 
-is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+is_wsl() { grep -qi microsoft /proc/version 2> /dev/null; }
 
 # wsl_only <script name>: ends the script that calls it anywhere but on WSL
 wsl_only() {
@@ -25,7 +25,8 @@ et() {
   now=$(TZ="$EASTERN" date +%T.%N)
   case "$now" in
     *[!0-9:.]* | *.) # macOS: date knows no %N
-      TZ="$EASTERN" python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])' ;;
+      TZ="$EASTERN" python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])'
+      ;;
     *) echo "${now:0:12}" ;;
   esac
 }
@@ -35,7 +36,7 @@ et() {
 ancestor_tty() {
   local pid=$$ tty _
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    tty=$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')
+    tty=$(ps -o tty= -p "$pid" 2> /dev/null | tr -d ' ')
     case "$tty" in
       '' | '??' | '?') ;;
       *)
@@ -43,8 +44,8 @@ ancestor_tty() {
         return
         ;;
     esac
-    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
-    [ "${pid:-1}" -gt 1 ] 2>/dev/null || return 0
+    pid=$(ps -o ppid= -p "$pid" 2> /dev/null | tr -d ' ')
+    [ "${pid:-1}" -gt 1 ] 2> /dev/null || return 0
   done
 }
 
@@ -62,7 +63,7 @@ ev_pick_transcript() {
     echo "$dir/$CLAUDE_CODE_SESSION_ID.jsonl"
     return 0
   fi
-  ls -t "$dir"/*.jsonl 2>/dev/null | head -1
+  ls -t "$dir"/*.jsonl 2> /dev/null | head -1
 }
 
 # the state folder of a plain shell
@@ -70,14 +71,14 @@ ev_state_by_folder() {
   local dir state transcript
   dir=$(ev_transcripts_dir)
   while IFS= read -r state; do
-    transcript=$(cat "$state/transcript" 2>/dev/null)
+    transcript=$(cat "$state/transcript" 2> /dev/null)
     case "$transcript" in
       "$dir"/*)
         echo "${state%/}"
         return
         ;;
     esac
-  done < <(ls -td "$EVROOT"/*/ 2>/dev/null)
+  done < <(ls -td "$EVROOT"/*/ 2> /dev/null)
   transcript=$(ev_pick_transcript)
   [ -n "$transcript" ] || return 1
   echo "$EVROOT/$(basename "$transcript" .jsonl)"

@@ -28,22 +28,22 @@ use_mac_state() {
 # item_new <file|term|web> <title> <target>: records an item and prints its id
 item_new() {
   local last id
-  last=$(cat "$STATE/item/.n" 2>/dev/null || echo 1000)
+  last=$(cat "$STATE/item/.n" 2> /dev/null || echo 1000)
   id=$((last + 1))
-  echo "$id" >"$STATE/item/.n"
-  printf '%s\n' "kind=$1" "title=$2" "target=$3" "state=deferred" >"$STATE/item/$id"
-  echo "$id|$2" >>"$STATE/launched.txt"
+  echo "$id" > "$STATE/item/.n"
+  printf '%s\n' "kind=$1" "title=$2" "target=$3" "state=deferred" > "$STATE/item/$id"
+  echo "$id|$2" >> "$STATE/launched.txt"
   echo "$id"
 }
 
-item_get() { sed -n "s/^$2=//p" "$STATE/item/$1" 2>/dev/null | head -1; }
+item_get() { sed -n "s/^$2=//p" "$STATE/item/$1" 2> /dev/null | head -1; }
 
 # item_set <id> <key> <value>
 item_set() {
   local file="$STATE/item/$1"
   [ -f "$file" ] || return 1
-  grep -v "^$2=" "$file" >"$file.tmp"
-  echo "$2=$3" >>"$file.tmp"
+  grep -v "^$2=" "$file" > "$file.tmp"
+  echo "$2=$3" >> "$file.tmp"
   mv "$file.tmp" "$file"
 }
 
@@ -57,7 +57,7 @@ item_exists() {
 # items_titled <text>: the ids, newest first, of the items not closed whose title holds the text
 items_titled() {
   local id
-  for id in $( (cd "$STATE/item" 2>/dev/null && printf '%s\n' *) | grep -E '^[0-9]+$' | sort -rn); do
+  for id in $( (cd "$STATE/item" 2> /dev/null && printf '%s\n' *) | grep -E '^[0-9]+$' | sort -rn); do
     [ "$(item_get "$id" state)" = closed ] && continue
     case "$(item_get "$id" title)" in
       *"$1"*) echo "$id" ;;

@@ -69,7 +69,7 @@ windows_command_line() {
 # window back about 1 s in, both after the title loaded and this script ended.
 keep_hidden() {
   winctl_request linger "$1" 1 "${EVSHOW_LINGER_MS:-6000}" "${2:-0}"
-  setsid nohup "${WINCTL[@]}" >/dev/null 2>&1 </dev/null &
+  setsid nohup "${WINCTL[@]}" > /dev/null 2>&1 < /dev/null &
 }
 
 # open_hidden <app> <exe> <title> [argument...]
@@ -99,9 +99,9 @@ open_hidden() {
   printf '%s\n' "$out"
   hidden=$(printf '%s\n' "$out" | grep '^hidden: ')
   if [ -n "$hidden" ]; then
-    printf '%s\n' "$hidden" | sed "s/^/$(et) /" >>"$state/hidden"
+    printf '%s\n' "$hidden" | sed "s/^/$(et) /" >> "$state/hidden"
     in_front=$(printf '%s\n' "$out" | sed -n 's/^hide-log: fg0 //p' | head -1)
-    while read -r _ window _; do keep_hidden "$window" "$in_front"; done <<<"$hidden"
+    while read -r _ window _; do keep_hidden "$window" "$in_front"; done <<< "$hidden"
   fi
   return $rc
 }
@@ -138,7 +138,7 @@ if [ -n "$path_only" ]; then
   exit 0
 fi
 request="win-app.sh ${hidden:+--hidden }${title:+--title $title }$app $*"
-if "${GAME_GUARD_CMD:-$HOME/.claude/local-tools/game-guard.sh}" "$request" >/dev/null 2>&1; then
+if "${GAME_GUARD_CMD:-$HOME/.claude/local-tools/game-guard.sh}" "$request" > /dev/null 2>&1; then
   echo "not hidden: a full-screen game is running"
   exit 3
 fi

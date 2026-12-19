@@ -5,7 +5,7 @@
 # reports this window (for tests).
 
 usage() {
-  cat <<'HELP'
+  cat << 'HELP'
 usage: win.sh <command>     every command but find and show takes a window's number (HWND)
   me                           this session's terminal: "me: HWND L T W H MAX"; also kept in <state>/term. In more than one
                                terminal window: the one in front, and a second line "me: took <HWND> of <N>"
@@ -35,34 +35,34 @@ wsl_only win.sh
 # name_terminal <marker>: shows the marker in every place Windows can see: the tmux window's name, the terminal's title, and
 # a tmux status message, because a Windows Terminal tab renamed by hand ignores titles.
 name_terminal() {
-  [ -n "$pane" ] && tmux rename-window -t "$pane" "$1" 2>/dev/null
-  [ -n "$pane_tty" ] && printf '\033]0;%s\007' "$1" >"$pane_tty" 2>/dev/null
-  [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 6000 "$1" 2>/dev/null
+  [ -n "$pane" ] && tmux rename-window -t "$pane" "$1" 2> /dev/null
+  [ -n "$pane_tty" ] && printf '\033]0;%s\007' "$1" > "$pane_tty" 2> /dev/null
+  [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 6000 "$1" 2> /dev/null
 }
 
 restore_terminal_name() {
   if [ -n "$pane" ]; then
-    tmux rename-window -t "$pane" "${window_name:-bash}" 2>/dev/null
-    [ "${auto_rename:-on}" = on ] && tmux set-window-option -t "$pane" automatic-rename on 2>/dev/null
+    tmux rename-window -t "$pane" "${window_name:-bash}" 2> /dev/null
+    [ "${auto_rename:-on}" = on ] && tmux set-window-option -t "$pane" automatic-rename on 2> /dev/null
   fi
-  [ -n "$pane_tty" ] && printf '\033]0;\007' >"$pane_tty" 2>/dev/null
+  [ -n "$pane_tty" ] && printf '\033]0;\007' > "$pane_tty" 2> /dev/null
 }
 
 # sets pane, pane_tty, client_tty, window_name and auto_rename: where this session runs, as far as it can be told
 find_pane() {
   pane=${TMUX_PANE:-} pane_tty="" client_tty="" window_name="" auto_rename=""
   if [ -z "$pane" ] && [ -n "${TMUX:-}" ]; then
-    pane=$(tmux display-message -p '#{pane_id}' 2>/dev/null)
+    pane=$(tmux display-message -p '#{pane_id}' 2> /dev/null)
   fi
   if [ -z "$pane" ]; then # no tmux environment (a subshell of the session)
     pane_tty=$(ancestor_tty)
-    pane=$(tmux list-panes -a -F '#{pane_tty} #{pane_id}' 2>/dev/null | awk -v tty="$pane_tty" '$1 == tty {print $2}')
+    pane=$(tmux list-panes -a -F '#{pane_tty} #{pane_id}' 2> /dev/null | awk -v tty="$pane_tty" '$1 == tty {print $2}')
   fi
   if [ -n "$pane" ]; then
     IFS='|' read -r client_tty pane_tty window_name < <(
-      tmux display-message -p -t "$pane" '#{client_tty}|#{pane_tty}|#W' 2>/dev/null
+      tmux display-message -p -t "$pane" '#{client_tty}|#{pane_tty}|#W' 2> /dev/null
     )
-    auto_rename=$(tmux show-window-options -t "$pane" -v automatic-rename 2>/dev/null)
+    auto_rename=$(tmux show-window-options -t "$pane" -v automatic-rename 2> /dev/null)
   fi
 }
 
@@ -77,7 +77,7 @@ me_given() {
       ;;
   esac
   echo "me: $out (EVSHOW_TERMHWND)"
-  printf '%s\n' "$out" >"$1/term"
+  printf '%s\n' "$out" > "$1/term"
 }
 
 me() {
@@ -92,7 +92,7 @@ me() {
     out=$("${WINCTL[@]}")
     rc=$?
     out=${out//$'\r'/}
-    [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 1 "" 2>/dev/null
+    [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 1 "" 2> /dev/null
     [ $rc -eq 0 ] && break
     [ "$try" -lt 3 ] && echo "retry $try: $out" >&2
   done
@@ -100,7 +100,7 @@ me() {
   printf '%s\n' "$out"
   if [ $rc -eq 0 ]; then
     found=$(printf '%s\n' "$out" | sed -n '1s/^me: //p')
-    printf '%s\n' "${found%% (*}" >"$state/term"
+    printf '%s\n' "${found%% (*}" > "$state/term"
   fi
   return $rc
 }
@@ -115,7 +115,7 @@ case "${1:-}" in
     exit 2
     ;;
   show | start | next | front | place | setwin)
-    if "$HOME/.claude/local-tools/game-guard.sh" "win.sh $*" >/dev/null; then
+    if "$HOME/.claude/local-tools/game-guard.sh" "win.sh $*" > /dev/null; then
       echo "not shown: a full-screen game is running (game-guard.sh)"
       exit 3
     fi

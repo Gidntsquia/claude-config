@@ -2,7 +2,7 @@
 # One HTML page of a file, for Firefox: file_page.py says what it holds. This part finds the folder the page goes to.
 
 usage() {
-  cat <<'HELP'
+  cat << 'HELP'
 usage: file-page.sh <path> [A-B]     builds a page of a file and prints "page: <html path>|<title>"; nothing is opened
   .md             rendered; other files as text with line numbers
   A-B             only these lines, under their real numbers (a .md as text too)
@@ -26,7 +26,7 @@ if [ -z "$pages" ]; then
   }
   pages="$state/pages"
 fi
-mkdir -p "$pages" 2>/dev/null || {
+mkdir -p "$pages" 2> /dev/null || {
   echo "not built: cannot write to $pages"
   exit 1
 }

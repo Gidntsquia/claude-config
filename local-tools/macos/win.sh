@@ -5,7 +5,7 @@
 # own Firefox is never signalled.
 
 usage() {
-  cat <<'HELP'
+  cat << 'HELP'
 usage: win.sh <command>     the evaluator's items on a Mac, each a page in a Firefox of its own; <id> = this session's number for one
   show "<title>" [...]             "shown: <id> <title> mode=firefox", or exit 1 "not shown: <cause>"
   start "<title>" [...]            the same (evshow.sh, first item)
@@ -41,11 +41,11 @@ need() {
 # firefox_pid <id>: the recorded pid while it is still the Firefox started on that item's profile, else nothing
 firefox_pid() {
   local pid
-  pid=$(cat "$STATE/item/$1.pid" 2>/dev/null)
+  pid=$(cat "$STATE/item/$1.pid" 2> /dev/null)
   case "$pid" in
     '' | *[!0-9]*) return ;;
   esac
-  if ps -o command= -p "$pid" 2>/dev/null | grep -qF -- "$STATE/ffprof/$1"; then echo "$pid"; fi
+  if ps -o command= -p "$pid" 2> /dev/null | grep -qF -- "$STATE/ffprof/$1"; then echo "$pid"; fi
 }
 
 # remove_profile <id>
@@ -59,24 +59,24 @@ end_firefox() {
   local id=$1 pid tenths=0
   pid=$(firefox_pid "$id")
   if [ -n "$pid" ]; then
-    kill "$pid" 2>/dev/null
-    while kill -0 "$pid" 2>/dev/null && [ "$tenths" -lt 30 ]; do
+    kill "$pid" 2> /dev/null
+    while kill -0 "$pid" 2> /dev/null && [ "$tenths" -lt 30 ]; do
       sleep 0.1
       tenths=$((tenths + 1))
     done
-    if kill -0 "$pid" 2>/dev/null; then
-      kill -9 "$pid" 2>/dev/null
+    if kill -0 "$pid" 2> /dev/null; then
+      kill -9 "$pid" 2> /dev/null
       sleep 0.2
     fi
   fi
   rm -f "${STATE:?}/item/${id:?}.pid"
   remove_profile "$id"
-  if [ "$(cat "$STATE/ffcur" 2>/dev/null)" = "$id" ]; then rm -f "${STATE:?}/ffcur"; fi
+  if [ "$(cat "$STATE/ffcur" 2> /dev/null)" = "$id" ]; then rm -f "${STATE:?}/ffcur"; fi
 }
 
 # no first-run page, no question at the start or the end, no update, nothing sent
 firefox_prefs() {
-  cat <<'PREFS'
+  cat << 'PREFS'
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
@@ -112,7 +112,7 @@ PREFS
 
 # started_firefox <profile folder> <page>: prints the pid. In a session of its own: it outlives this script and its shell.
 started_firefox() {
-  python3 -I - "$FF_BIN" -new-instance -profile "$1" -new-window "$2" <<'PY'
+  python3 -I - "$FF_BIN" -new-instance -profile "$1" -new-window "$2" << 'PY'
 import subprocess
 import sys
 
@@ -126,7 +126,7 @@ PY
 wait_for_firefox() {
   local pid=$1 profile=$2 tenths=0
   while [ "$tenths" -lt 100 ]; do
-    kill -0 "$pid" 2>/dev/null || {
+    kill -0 "$pid" 2> /dev/null || {
       ERR="Firefox (pid $pid) exited $((tenths / 10)).$((tenths % 10)) s after its start"
       return 1
     }
@@ -148,8 +148,8 @@ open_firefox() {
     ERR="cannot make the profile folder $profile"
     return 1
   }
-  firefox_prefs >"$profile/user.js"
-  pid=$(started_firefox "$profile" "$page" 2>/dev/null)
+  firefox_prefs > "$profile/user.js"
+  pid=$(started_firefox "$profile" "$page" 2> /dev/null)
   case "$pid" in
     '' | *[!0-9]*)
       remove_profile "$id"
@@ -157,13 +157,13 @@ open_firefox() {
       return 1
       ;;
   esac
-  echo "$pid" >"$STATE/item/$id.pid"
+  echo "$pid" > "$STATE/item/$id.pid"
   wait_for_firefox "$pid" "$profile" || {
     rm -f "${STATE:?}/item/${id:?}.pid"
     remove_profile "$id"
     return 1
   }
-  echo "$id" >"$STATE/ffcur"
+  echo "$id" > "$STATE/ffcur"
 }
 
 # ---- showing and closing an item ---------------------------------------------------------------------------------------
@@ -176,10 +176,10 @@ terminal_page() {
   PAGE="$STATE/pages/term-$id.html"
   capture="$STATE/pages/term-$id.ansi"
   errors="$capture.err"
-  if ! "$TMUX_BIN" capture-pane -e -p -S - -t "=$session:" >"$capture" 2>"$errors"; then
-    ERR="tmux: $(tr '\n' ' ' <"$errors")"
+  if ! "$TMUX_BIN" capture-pane -e -p -S - -t "=$session:" > "$capture" 2> "$errors"; then
+    ERR="tmux: $(tr '\n' ' ' < "$errors")"
     rc=1
-  elif ! TZ="$EASTERN" python3 -I "$MAC_TOOLS/termpage.py" "$session" "$session" "$PAGE" <"$capture" 2>"$errors"; then
+  elif ! TZ="$EASTERN" python3 -I "$MAC_TOOLS/termpage.py" "$session" "$session" "$PAGE" < "$capture" 2> "$errors"; then
     ERR="termpage.py: $(tail -1 "$errors")"
     rc=1
   fi
@@ -221,7 +221,7 @@ close_item() {
 # end_item_before <id>: the Firefox of the item shown before this one goes first, whoever asked
 end_item_before() {
   local before
-  before=$(cat "$STATE/ffcur" 2>/dev/null)
+  before=$(cat "$STATE/ffcur" 2> /dev/null)
   [ -n "$before" ] && [ "$before" != "$1" ] || return 0
   end_firefox "$before"
   if [ "$(item_get "$before" state)" = shown ]; then item_set "$before" state closed; fi
@@ -236,7 +236,7 @@ say_shown() {
 show_item() {
   local title=$1 old=${2:-} id failure mode=firefox
   id=$(items_titled "$title" | head -1)
-  if [ -n "$old" ] && [ "$old" != "$id" ]; then close_item "$old" >/dev/null; fi
+  if [ -n "$old" ] && [ "$old" != "$id" ]; then close_item "$old" > /dev/null; fi
   [ -n "$id" ] || {
     echo "not shown: no window matches '$title' (this session recorded no item under that title)"
     return 1

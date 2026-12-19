@@ -5,7 +5,7 @@
 # PHONE_FALLBACK_FIREFOX=<program> and PHONE_FF_WAIT=<seconds>, 60.
 
 usage() {
-  cat <<'HELP'
+  cat << 'HELP'
 usage: phone-shot.sh <out-base> <kind> <source> [...]     a picture of one item at phone size; no window is opened
   url  <url>                      a web page or a running app
   html <file.html>
@@ -55,14 +55,14 @@ page_of() {
   case "$kind" in
     url) url="$src" ;;
     html) url="file://$(readlink -f "$src")" ;;
-    md) python3 "$here/phone_page.py" md "$src" >"$tmp/page.html" ;;
-    text) python3 "$here/phone_page.py" text "$src" "$option" >"$tmp/page.html" ;;
+    md) python3 "$here/phone_page.py" md "$src" > "$tmp/page.html" ;;
+    text) python3 "$here/phone_page.py" text "$src" "$option" > "$tmp/page.html" ;;
     screens) screens_page "$src" ;;
     tmux)
-      tmux has-session -t "$src" 2>/dev/null || fail "phone-shot.sh: no tmux session '$src'"
+      tmux has-session -t "$src" 2> /dev/null || fail "phone-shot.sh: no tmux session '$src'"
       [ "$option" != "--no-ansi" ] || colours=()
       tmux capture-pane ${colours[@]+"${colours[@]}"} -p -t "$src" |
-        python3 "$here/phone_page.py" tmux "$src" >"$tmp/page.html"
+        python3 "$here/phone_page.py" tmux "$src" > "$tmp/page.html"
       ;;
     *) fail "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|card|set|text|tmux)" 2 ;;
   esac
@@ -70,7 +70,7 @@ page_of() {
 
 # screens_page <md2screens.py arguments>: writes the page; where it cannot, the first line it printed is the reason
 screens_page() {
-  python3 "$here/md2screens.py" "$@" >"$tmp/page.html" || fail "$(head -n 1 "$tmp/page.html")"
+  python3 "$here/md2screens.py" "$@" > "$tmp/page.html" || fail "$(head -n 1 "$tmp/page.html")"
 }
 
 # card_page <label> <title> <answer> [png|html|md|tmux <source>] [K/N]
@@ -108,10 +108,10 @@ draw_content() {
     *) [ -f "$src" ] || fail "not a card: no file $src" ;;
   esac
   page_of "$kind" "$src"
-  shoot "$tmp/content" "$url" >"$tmp/content.out" || fail "$(cat "$tmp/content.out")"
+  shoot "$tmp/content" "$url" > "$tmp/content.out" || fail "$(cat "$tmp/content.out")"
   while read -r word picture rest; do
     [ "$word" != png ] || pictures+=("$picture")
-  done <"$tmp/content.out"
+  done < "$tmp/content.out"
   [ "${#pictures[@]}" -gt 0 ] || fail "phone-shot.sh: no picture: the content of the card was not drawn"
   [ ! -f "$tmp/content.cuts.json" ] || cuts="$tmp/content.cuts.json"
 }
@@ -136,9 +136,9 @@ shoot_on_mac() {
 
 shoot_with_playwright() {
   # a shell started without the profile has no nvm: the newest node it installed
-  command -v node >/dev/null 2>&1 ||
+  command -v node > /dev/null 2>&1 ||
     PATH="$(printf '%s\n' "$HOME"/.nvm/versions/node/*/bin | sort -V | tail -n 1):$PATH"
-  if command -v node >/dev/null 2>&1 && node "$here/phone-shot.mjs" "$@"; then return 0; fi
+  if command -v node > /dev/null 2>&1 && node "$here/phone-shot.mjs" "$@"; then return 0; fi
   echo "phone-shot.sh: playwright screenshot failed; falling back to headless Firefox (1x, no split)" >&2
   return 1
 }
@@ -163,11 +163,11 @@ shoot_with_firefox() {
       [ "${url#file://}" = "$url" ] || url="file:///$(wslpath -m "${url#file://}")"
       ;;
   esac
-  ! command -v timeout >/dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
+  ! command -v timeout > /dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
   # Its own profile and no hand-over to a Firefox that is open: two fallbacks at once on the default profile left one
   # waiting for ever (a CI run, 900 s).
   ${limit[@]+"${limit[@]}"} "$firefox" --headless --no-remote --profile "$profile" --screenshot "$target" \
-    --window-size=390,844 "$url" >"$tmp/firefox.log" 2>&1 || echo "phone-shot.sh: firefox ended with exit code $?" >&2
+    --window-size=390,844 "$url" > "$tmp/firefox.log" 2>&1 || echo "phone-shot.sh: firefox ended with exit code $?" >&2
   if [ ! -s "$out" ]; then
     tail -n 3 "$tmp/firefox.log" >&2
     echo "phone-shot.sh: firefox fallback produced no file"
@@ -181,7 +181,7 @@ shoot_with_firefox() {
 use_windows_profile() {
   local cmd temp
   cmd="$(command -v cmd.exe || echo /mnt/c/Windows/System32/cmd.exe)"
-  if temp="$(cd /mnt/c && "$cmd" /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')" && temp="$(wslpath "$temp")" &&
+  if temp="$(cd /mnt/c && "$cmd" /c 'echo %TEMP%' 2> /dev/null | tr -d '\r')" && temp="$(wslpath "$temp")" &&
     windows_profile="$(mktemp -d "$temp/phone-ff-XXXXXX")"; then
     profile="$windows_profile"
   else
@@ -193,7 +193,7 @@ use_windows_profile() {
 # a PNG's width and height: four bytes each, from byte 16
 png_size() {
   local bytes
-  read -r -a bytes <<<"$(od -An -v -tu1 -j16 -N8 "$1")"
+  read -r -a bytes <<< "$(od -An -v -tu1 -j16 -N8 "$1")"
   echo "$((bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]))x$((bytes[4] << 24 | bytes[5] << 16 | bytes[6] << 8 | bytes[7]))"
 }
 
@@ -203,7 +203,7 @@ remove_scratch() {
   # Windows holds files of a Firefox that just ended for a moment longer
   local tries=0
   while [ "$tries" -lt 5 ]; do
-    if rm -rf "${windows_profile:?}" 2>/dev/null; then return 0; fi
+    if rm -rf "${windows_profile:?}" 2> /dev/null; then return 0; fi
     tries=$((tries + 1))
     sleep 0.5
   done
