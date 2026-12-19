@@ -1135,11 +1135,12 @@ GOLDEN_VALUES = None
 
 def golden_values():
     """the golden's style sub-measures, computed once from golden/r5/B so the report line can show them beside the run's"""
-    global GOLDEN_VALUES, out_lines, fails
+    global GOLDEN_VALUES, QUESTION, out_lines, fails
     if not os.path.exists(GOLDEN_HTML):
         GOLDEN_VALUES = {}
         return
     saved = (list(out_lines), list(fails))
+    question, QUESTION = QUESTION, ""   # the question is this study's, and names other arms than the golden's
     gp = open(GOLDEN_HTML, encoding="utf-8").read()
     gn = json.load(open(os.path.join(os.path.dirname(GOLDEN_MD), "numbers.json"), encoding="utf-8"))
     STYLE_VALUES.clear()
@@ -1147,6 +1148,7 @@ def golden_values():
     check_style(gp, os.path.dirname(GOLDEN_MD), gn)
     GOLDEN_VALUES = dict(STYLE_VALUES)
     out_lines[:], fails[:] = saved
+    QUESTION = question
 
 
 def check_checker_line_prose(page, outdir):
