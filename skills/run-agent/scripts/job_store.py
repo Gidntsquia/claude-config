@@ -154,14 +154,15 @@ def log(jid, outcome, note=""):
 
 
 def finish(jid, outcome, note=""):
-    """Move the job to done/, then log it: whoever reads `failed` in jobs.log finds the run ended, not pending."""
+    """Move the job to done/, then log it: whoever reads `failed` in jobs.log finds the run ended, not pending. What
+    the runner of a failed run printed stays, until clean()."""
     ensure()
     with contextlib.suppress(FileNotFoundError):  # ended already, by a cancel or by its runner
         job = {**load(jid), "outcome": outcome, "note": note, "finished": int(now_ts())}
         os.replace(write_beside(done_path(jid), job), done_path(jid))
         os.remove(job_path(jid))
     line = log(jid, outcome, note)
-    for ending in (".log", ".exit"):
+    for ending in (".exit",) if outcome.startswith("failed") else (".log", ".exit"):
         with contextlib.suppress(FileNotFoundError):
             os.remove(os.path.join(LOGS, f"{jid}{ending}"))
     return line
