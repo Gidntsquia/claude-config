@@ -2,6 +2,7 @@
 
 Also the texts of that step (the question, the dry run) and what an answer does to the line.
 """
+
 import os
 import re
 from typing import NamedTuple

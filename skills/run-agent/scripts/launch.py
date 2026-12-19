@@ -8,6 +8,7 @@ launch.py cli <words...>                bin/run-agent: relaunch in a terminal, w
 launch.py group [--here] <line>         several runs joined by a lone `+` or `;` (group.py)
 launch.py next <agent> [<prompt>]       the two lines an agent ends with (next_step.py)
 """
+
 import json
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from confirm import open_confirm, step
 from decide import IGNORED, Ask, Say, decide, decide_group, split_runs
 from group import start_group
 from next_step import print_next
+
 from terminal import cli
 
 
@@ -41,7 +43,7 @@ def relaunch(line):
     if in_tmux():
         return open_confirm(line, now)
     if now.kind == "confirm" and now.runs[0]["at"] == "":  # nothing can start here: this prints the command to run
-        return subprocess.run([RUN_AGENT, *run_args(now.runs[0])]).returncode
+        return subprocess.run([RUN_AGENT, *run_args(now.runs[0])], check=False).returncode
     print(f"not inside tmux; run this in a terminal instead: run-agent {line}")
     return 1
 
@@ -62,7 +64,7 @@ def hook():
     line = json.load(sys.stdin).get("command_args") or ""
     env = environ_with_pane(("TMUX", "TMUX_PANE", "PATH", "SHELL", "HOME"))
     env["RUN_AGENT_HUMAN"] = "1"  # typed by a person, even inside an agent's session
-    r = subprocess.run([RUN_AGENT, "--relaunch", line.strip()], capture_output=True, text=True, env=env)
+    r = subprocess.run([RUN_AGENT, "--relaunch", line.strip()], check=False, capture_output=True, text=True, env=env)
     text = (r.stdout + r.stderr).strip() or (f"exit {r.returncode}" if r.returncode else "done")
     expansion = {"hookEventName": "UserPromptExpansion", "suppressOriginalPrompt": True}
     print(json.dumps({"decision": "block", "reason": text, "hookSpecificOutput": expansion}))

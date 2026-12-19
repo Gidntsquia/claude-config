@@ -2,6 +2,7 @@
 
 Env: RUN_AGENT_NOW (an epoch that stands in for now), RUN_AGENT_TZ (a zone name in place of US Eastern).
 """
+
 import os
 import time
 from datetime import datetime
@@ -15,7 +16,10 @@ def now_ts():
 def zone():
     """RUN_AGENT_TZ when set, else US Eastern; this machine's own zone when python finds no zone data (Windows
     without tzdata)."""
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError  # here: jobs.py loads this file at every start, few show a time
+    from zoneinfo import (
+        ZoneInfo,
+        ZoneInfoNotFoundError,
+    )  # here: jobs.py loads this file at every start, few show a time
 
     try:
         return ZoneInfo(os.environ.get("RUN_AGENT_TZ") or "America/New_York")
@@ -52,3 +56,7 @@ def now_et():
 def stamp(ts):
     """2026-12-18 09:05 PM ET, the first column of jobs.log"""
     return local(ts).strftime("%Y-%m-%d %I:%M %p ET")
+
+
+def with_note(text, note):
+    return f"{text} ({note})" if note else text

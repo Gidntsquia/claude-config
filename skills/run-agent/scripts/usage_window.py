@@ -3,6 +3,7 @@
 Env: RUN_AGENT_USAGE_FILE (a JSON file standing in for the API, or `status:429` for an HTTP error),
 RUN_AGENT_NO_RETRY, RUN_AGENT_CRED_FILE, RUN_AGENT_HOME (where the last answer is kept).
 """
+
 import json
 import math
 import os
@@ -19,6 +20,7 @@ USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CA_FILE = "/etc/ssl/cert.pem"  # macOS: python3 ships no CA bundle, the system one lives here
 KEYCHAIN_ITEM = "Claude Code-credentials"  # macOS login keychain: the same claudeAiOauth JSON as .credentials.json
 ASSUMED = "assumed (now + 5 h)"
+TOO_MANY = "429: asked too often"  # answered from the cache or an estimate, which the reset shown says
 FIRST_TIMESTAMP = re.compile(r'"timestamp":"([^"]+)"')
 
 
@@ -33,7 +35,9 @@ def iso_epoch(text):
 
 def file_token():
     """(the token in ~/.claude/.credentials.json or None, whether it is still valid)"""
-    path = os.environ.get("RUN_AGENT_CRED_FILE") or os.path.join(os.path.expanduser("~"), ".claude", ".credentials.json")
+    path = os.environ.get("RUN_AGENT_CRED_FILE") or os.path.join(
+        os.path.expanduser("~"), ".claude", ".credentials.json"
+    )
     try:
         with open(path, encoding="utf-8") as f:
             login = json.load(f)["claudeAiOauth"]
@@ -48,6 +52,7 @@ def keychain_token():
     try:
         r = subprocess.run(
             ["security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=10,
@@ -100,8 +105,10 @@ def fetch_reset():
             data = usage_reply()
             break
         except HTTPError as e:
-            if e.code != 429 or not waits:
+            if e.code != 429:
                 return None, f"HTTPError: {e}"
+            if not waits:
+                return None, TOO_MANY
             time.sleep(waits.pop(0))
         except LookupError as e:
             return None, str(e)
@@ -117,10 +124,11 @@ def fetch_reset():
 
 
 def live_reset():
-    """The API's reset, kept for later, or None; then the reason is on stderr."""
+    """The API's reset, kept for later, or None; then the reason is on stderr, unless it is the everyday 429."""
     reset, why = fetch_reset()
     if reset is None:
-        print(f"usage API: {why}", file=sys.stderr)
+        if why != TOO_MANY:
+            print(f"usage API: {why}", file=sys.stderr)
         return None
     try:
         os.makedirs(os.path.dirname(cache_path()), exist_ok=True)

@@ -6,6 +6,7 @@ logs/<id>.log       what its runner printed; empty unless something went wrong
 jobs.log            one line for each ending
 failures-seen       the epoch up to which failures were shown to a person
 """
+
 import contextlib
 import json
 import os

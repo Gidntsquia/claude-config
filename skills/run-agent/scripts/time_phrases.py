@@ -3,6 +3,7 @@
 TimePhrases.read(i) reads a phrase that opens at word i and returns how many words it took, 0 for none. What looks
 like a time and is none goes on the `unsure` list, which the caller asks the user about.
 """
+
 from typing import NamedTuple
 
 from clock import fmt_short
@@ -134,7 +135,11 @@ class TimePhrases:
             return 0
         words = [word.lower() for word in self.words[i : i + self.count_while(i, WINDOW_WORDS)]]
         for n, word in enumerate(words, 1):
-            if word in ("window", "reset", "resets", "ends") and words[n : n + 1] not in (["resets"], ["ends"], ["reset"]):
+            if word in ("window", "reset", "resets", "ends") and words[n : n + 1] not in (
+                ["resets"],
+                ["ends"],
+                ["reset"],
+            ):
                 words = words[:n]
                 break
         if not {"window", "reset", "resets"}.intersection(words):

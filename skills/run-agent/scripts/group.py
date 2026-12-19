@@ -1,4 +1,5 @@
 """Several runs at once: one new tmux window that holds only their panes, tiled."""
+
 import os
 import re
 import subprocess
@@ -16,7 +17,9 @@ def print_commands(runs):
 
 def open_first(run):
     """(the pane of a new window with the run in it, exit code); the pane is None when it did not open."""
-    r = subprocess.run([RUN_AGENT, *run_args(run, here=True), "--target", "window"], capture_output=True, text=True)
+    r = subprocess.run(
+        [RUN_AGENT, *run_args(run, here=True), "--target", "window"], check=False, capture_output=True, text=True
+    )
     if r.stdout.strip():
         print(r.stdout.rstrip("\n"), flush=True)
     pane = re.search(r"\((%\d+)\)", r.stdout)
@@ -37,9 +40,11 @@ def start_group(runs, here=False):
     if not pane:
         return code
     for run in runs[1:]:
-        code = subprocess.run([RUN_AGENT, *run_args(run, here=True), "--target", f"into:{pane}"]).returncode
+        code = subprocess.run(
+            [RUN_AGENT, *run_args(run, here=True), "--target", f"into:{pane}"], check=False
+        ).returncode
         if code:
             return code
     tmux_guard("rename-window")
-    subprocess.run(["tmux", "rename-window", "-t", pane, f"{len(runs)} agents"], capture_output=True)
-    return subprocess.run([RUN_AGENT, *run_args(runs[0], here=True)]).returncode if here else 0
+    subprocess.run(["tmux", "rename-window", "-t", pane, f"{len(runs)} agents"], check=False, capture_output=True)
+    return subprocess.run([RUN_AGENT, *run_args(runs[0], here=True)], check=False).returncode if here else 0

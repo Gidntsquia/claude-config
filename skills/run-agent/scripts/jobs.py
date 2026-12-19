@@ -12,6 +12,7 @@ jobs.py setpid <id> <pid> | set <id> <key> <value>
 jobs.py done <id> <outcome> [<note>] | log <id> <outcome> [<note>]          end a run | only log a line
 jobs.py cancel [<id>] | clean                   stop a run | delete what ended over 30 days ago
 """
+
 import contextlib
 import os
 import signal

@@ -1,4 +1,5 @@
 """The two lines an agent ends with: a sentence saying what to run next and when, then the /run-agent line."""
+
 from caller import claude_argv, flag_value
 
 PROMPTS = {"worker": ".", "evaluator": ".", "helper": "."}

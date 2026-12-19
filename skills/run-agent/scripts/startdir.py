@@ -88,9 +88,9 @@ def shown(p):
     """<p> relative to ~/files, else ~/..., else as it is."""
     files, home = _files(), _home()
     if p.startswith(files + "/"):
-        return p[len(files) + 1:]
+        return p[len(files) + 1 :]
     if p == home or p.startswith(home + "/"):
-        return "~" + p[len(home):]
+        return "~" + p[len(home) :]
     return p
 
 

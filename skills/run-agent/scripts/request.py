@@ -2,6 +2,7 @@
 
 A word that fits nowhere goes on `unsure`, which the caller asks the user about; a typo put right goes on `corrections`.
 """
+
 import os
 import re
 
@@ -167,7 +168,9 @@ class Request:
 
     def pass_flag(self, i, flag, following):
         """A flag of claude's, with the next word as its value unless that is a word of run-agent's."""
-        if flag in ("--resume", "--continue", "-c") and (not following or following[0] == "-" or following in self.known):
+        if flag in ("--resume", "--continue", "-c") and (
+            not following or following[0] == "-" or following in self.known
+        ):
             self.flags.append("--continue")
             return 1
         flag = "--name" if flag == "-n" else flag

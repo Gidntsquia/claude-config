@@ -3,6 +3,7 @@
 It knows nothing of its own. It runs `run-agent.sh --step '<line> | <answer> | ...'`, the line it was started with and
 every answer so far, and follows what that prints: ask one question, run one command, or stop.
 """
+
 import glob
 import os
 import re
@@ -15,7 +16,7 @@ from typing import NamedTuple
 
 from caller import agent_calls
 from calls import RUN_AGENT, answer_of, make_folder, run_args, tmux_guard, trust
-from clock import now_et
+from clock import fmt_et, now_et, with_note
 from decide import (
     Ask,
     Say,
@@ -31,6 +32,7 @@ from decide import (
 )
 from group import start_group
 from time_words import timey_word
+from usage_window import resolve_reset
 
 SEPARATOR = " | "
 MOST_ANSWERS = 3
@@ -176,13 +178,13 @@ TELL = {"confirm": tell_confirm, "unsure": tell_unsure, "agent": tell_agent, "ca
 
 
 def first_prompt(line, here):
-    code, reset = answer_of("--reset-shown")
+    reset, note = resolve_reset()
     return (
         "You are the /run-agent confirm step, a short session that does exactly the steps below and nothing "
         "else. Tools: AskUserQuestion, and Bash only in the one form `run-agent.sh --step '<words>'` given to "
         "you; no file reads, no grep, no other commands, no commentary, no summary. You never print a guessed "
         'command, never offer "say run it", never read a word next to a time word as a flag.\n'
-        f"Current time: {now_et()}. The 5-hour usage window resets at {reset if code == 0 and reset else 'unknown'}. "
+        f"Current time: {now_et()}. The 5-hour usage window resets at {with_note(fmt_et(reset), note)}. "
         "Read time words as the user "
         "would: tomorrow = the next calendar day even if that clock time is still ahead today; before the window "
         "= the reset time minus the span; after the window = the reset plus the span; tonight/this evening "
@@ -276,14 +278,19 @@ def open_window(window_name, command):
     """Open it in a new window, this pane left alone; returns (where, pane) or exits."""
     pane = os.environ["TMUX_PANE"]
     r = subprocess.run(
-        [RUN_AGENT, "--open", "window", pane, os.getcwd(), window_name, *command], capture_output=True, text=True
+        [RUN_AGENT, "--open", "window", pane, os.getcwd(), window_name, *command],
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if r.returncode:
         print(f"tmux could not open a window: {r.stderr.strip()}")
         sys.exit(2)
     new = r.stdout.strip()
     place_format = "#{session_name}:#{window_index}.#{pane_index}"
-    shown = subprocess.run(["tmux", "display", "-p", "-t", new, place_format], capture_output=True, text=True)
+    shown = subprocess.run(
+        ["tmux", "display", "-p", "-t", new, place_format], check=False, capture_output=True, text=True
+    )
     return shown.stdout.strip() or new, new
 
 
@@ -312,4 +319,4 @@ def open_confirm(line, asked):
     tmux_guard("respawn-pane")
     print(f"this pane now asks to confirm: {shown}", flush=True)
     here = ["-t", os.environ["TMUX_PANE"], "-c", os.getcwd()]
-    return subprocess.run(["tmux", "respawn-pane", "-k", *here, *wrapped]).returncode
+    return subprocess.run(["tmux", "respawn-pane", "-k", *here, *wrapped], check=False).returncode

@@ -7,6 +7,7 @@ Schedules the run after the usage window, adds a "Stopped at usage limit" sectio
 and commits the changes to files git already tracks. A new file may be build output, which this cannot tell, so it is
 only named. It makes no repo and no ignore rules: the worker does at its start, as it knows the project's stack.
 """
+
 import os
 import re
 import subprocess
@@ -34,14 +35,16 @@ class Changes(NamedTuple):
 
 
 def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, text=True)
+    return subprocess.run(["git", *args], check=False, capture_output=True, text=True)
 
 
 def schedule(arguments, by_hand):
     """Its `Relaunch: ` line. When scheduling fails the note and the commit are still made."""
     split = arguments.index("--")
     command = [RUN_AGENT, *arguments[:split], *AFTER_WINDOW, *arguments[split:]]
-    r = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    r = subprocess.run(
+        command, check=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
     lines = r.stdout.splitlines()
     for line in lines:
         if line.startswith("Relaunch: "):

@@ -1,4 +1,5 @@
 """Calls to run-agent.sh and tmux, and the test mode that keeps tmux calls on a test's own servers."""
+
 import json
 import os
 import shlex
@@ -30,12 +31,12 @@ def in_tmux():
 def trust(folder):
     """Mark the folder trusted before a session starts there. When that fails trust.py says so, and the start goes
     on."""
-    subprocess.run([sys.executable, os.path.join(HERE, "trust.py"), folder], stdout=sys.stderr)
+    subprocess.run([sys.executable, os.path.join(HERE, "trust.py"), folder], check=False, stdout=sys.stderr)
 
 
 def answer_of(*args):
     """(exit code, what run-agent.sh printed, errors last)"""
-    r = subprocess.run([RUN_AGENT, *args], capture_output=True, text=True)
+    r = subprocess.run([RUN_AGENT, *args], check=False, capture_output=True, text=True)
     return r.returncode, (r.stdout + r.stderr).rstrip("\n")
 
 
@@ -64,4 +65,4 @@ def start(run):
     """Start or schedule the run, its output to this terminal; returns the exit code."""
     make_folder(run)
     sys.stdout.flush()
-    return subprocess.run([RUN_AGENT, *run_args(run)]).returncode
+    return subprocess.run([RUN_AGENT, *run_args(run)], check=False).returncode

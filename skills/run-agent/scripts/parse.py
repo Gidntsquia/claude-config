@@ -8,6 +8,7 @@ parse.py --window-reset                        <epoch> TAB <live | assumed (now 
 parse.py --check-flags <agent> <folder> [...]  claude's flags without the values it would refuse, NUL-terminated:
                                                first what was dropped, then the flags to pass
 """
+
 import json
 import os
 import re
@@ -17,7 +18,7 @@ import sys
 
 import startdir
 from agent_defaults import default_for, ignored_note
-from clock import fmt_et, fmt_in, fmt_short
+from clock import fmt_et, fmt_in, fmt_short, with_note
 from request import Request
 from usage_window import resolve_reset, window_reset
 from words import accepted
@@ -54,15 +55,11 @@ def check_flags(agent, folder="", *flags):
     return [", ".join(dropped), *kept]
 
 
-def with_note(text, note):
-    return f"{text} ({note})" if note else text
-
-
 def add_folder(block, request):
     if len(request.dirs) > 1:
         block["error"] = "usage: two directories: " + ", ".join(request.dirs)
     elif request.dirs:
-        r = subprocess.run([RUN_AGENT, "--resolve", request.dirs[0]], capture_output=True, text=True)
+        r = subprocess.run([RUN_AGENT, "--resolve", request.dirs[0]], check=False, capture_output=True, text=True)
         if r.returncode == 0:
             block["dir"], block["dir_state"] = r.stdout.rstrip("\n").split("\t")
         else:

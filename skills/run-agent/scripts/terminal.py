@@ -1,4 +1,5 @@
 """run-agent typed in a terminal: the questions are asked right there, or in a tmux popup."""
+
 import os
 import re
 import shlex
@@ -15,7 +16,7 @@ def ask_in_popup(prompt):
     with tempfile.NamedTemporaryFile("r", encoding="utf-8") as answer:
         read = shlex.join(["bash", "-c", 'read -r -p "$1" a; printf %s "$a" > "$2"', "run-agent", prompt, answer.name])
         tmux_guard("display-popup")
-        subprocess.run(["tmux", "display-popup", "-E", "-w", "90%", "-h", "5", "-T", " run-agent ", read])
+        subprocess.run(["tmux", "display-popup", "-E", "-w", "90%", "-h", "5", "-T", " run-agent ", read], check=False)
         return answer.read().strip()
 
 
