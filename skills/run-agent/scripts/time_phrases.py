@@ -189,7 +189,7 @@ class TimePhrases:
             return Reading(n, clock_epoch(clock, self.now, day=1 if tomorrow else None), self.text(i, i + n))
         k = i + n
         after_at = self.plain(k) == "at"
-        ts, n = read_clock(self.words, k + after_at, self.now, day.offset, day.evening)
+        ts, n = read_clock(self.words, k + after_at, self.now, day.offset, day.hour if day.evening else 0)
         if after_at and not n:
             return Reading(k + 2 - i, unsure=self.text(i, k + 2))
         k += after_at + n
