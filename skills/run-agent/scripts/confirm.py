@@ -38,6 +38,8 @@ from words import spans
 SEPARATOR = " | "
 MOST_ANSWERS = 3
 YES = ("y", "run", "run it", "schedule", "schedule it", "ok", "go")
+# a yes, or the label of the yes a question offers; "yes, but with opus" is more words for the line
+YES_RE = re.compile(r"yes(,? please|, schedule it|, replace this session|, start all \d+)?[.!]*")
 NO = ("no", "n", "stop", "nothing")
 REPLY = "Reply with exactly these lines and stop:\n"
 NOTHING_CHANGED = "Reply exactly `nothing changed` and stop."
@@ -67,13 +69,19 @@ def with_time(line, run, time):
     return f"{line} {time}"
 
 
+def is_yes(answer):
+    return answer in YES or bool(YES_RE.fullmatch(answer))
+
+
 def read_answer(line, step, answer):
     answer = answer.strip()
     low = answer.lower()
     if step.kind == "confirm":
-        if low.startswith("yes") or low in YES:
+        if is_yes(low):
             return Reading(line, "run")
-        return Reading(line, "stop") if low in (*NO, "cancel") else Reading(f"{line} {answer}")
+        if low in (*NO, "cancel"):
+            return Reading(line, "stop")
+        return Reading(f"{line} {re.sub(r'^yes\b[\s,]*(but\b\s*)?', '', answer, flags=re.I)}")
     if step.kind == "cancel":
         job = re.search(r"\d+", answer)
         return Reading(line, "cancel", job.group()) if job else Reading(line, "stop")
@@ -225,8 +233,7 @@ def group_step(line, answers, here):
         options = f'   options: "{yes}" and "No".'
         return ask_user(header, f"question text exactly:\n{text}\n", options, line, here, "the answer")
     if answers:
-        answer = answers[0].strip().lower()
-        if not (answer.startswith("yes") or answer in YES):
+        if not is_yes(answers[0].strip().lower()):
             return NOTHING_CHANGED
     delete_transcript()
     return REPLY + ("failed" if start_group(step.runs, here) else "started")
