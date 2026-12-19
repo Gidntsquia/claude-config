@@ -9,10 +9,7 @@ extend-exclude = [
     "test/fixtures", # stand-ins, kept as small as they are
     # not cleaned yet
     "agents",
-    "assistant",
-    "helper-mcp",
     "local-tools",
-    "planner-mcp",
     "bin",
     "scripts",
     "skills",

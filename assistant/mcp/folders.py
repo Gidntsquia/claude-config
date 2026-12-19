@@ -1,8 +1,10 @@
 """Project folders: their names, their git roots, and the paths as people write them."""
+
 import os
 import subprocess
 
 from settings import FILES, HOME
+
 
 def mtime(p: str) -> float:
     try:
@@ -56,7 +58,7 @@ def make_project(path: str) -> bool:
 
 
 def tilde(p: str) -> str:
-    return "~" + p[len(HOME):] if p == HOME or p.startswith(HOME + "/") else p
+    return "~" + p[len(HOME) :] if p == HOME or p.startswith(HOME + "/") else p
 
 
 def same_dir(a: str, b: str) -> bool:

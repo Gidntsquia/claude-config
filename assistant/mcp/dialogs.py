@@ -1,4 +1,5 @@
 """Claude Code's dialogs in a pane: answering a menu, and trusting a project folder."""
+
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import time
 from screen import strip_ansi
 from settings import CLAUDE_JSON, log
 from tmux import inspect_pane, pane_by_id, tm
+
 
 def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
     """press the key(s) that answer the dialog on screen: option N as the digit (Claude Code selects and submits on
@@ -25,8 +27,8 @@ def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
         time.sleep(0.15)
         tm("send-keys", "-t", pane_id, "Enter")
         time.sleep(0.5)
-        return {"ok": True, "answered": f"\"{q}\" → {key}", "accepted": True}
-    plain = [re.sub(r"^❯\s*", "", o) for o in opts]          # 'N. text'
+        return {"ok": True, "answered": f'"{q}" → {key}', "accepted": True}
+    plain = [re.sub(r"^❯\s*", "", o) for o in opts]  # 'N. text'
     n = 0
     if a == "free":
         n = d.get("free_option") or 0
@@ -60,7 +62,10 @@ def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
         row = pane_by_id(pane_id)
         d2 = inspect_pane(row, 60) if row else {}
         if not (d2 and d2.get("question") == q and d2.get("highlighted") == n):
-            return {"ok": False, "reason": f"cursor did not reach option {n} ({chosen_text}) in {opts}; nothing confirmed"}
+            return {
+                "ok": False,
+                "reason": f"cursor did not reach option {n} ({chosen_text}) in {opts}; nothing confirmed",
+            }
         tm("send-keys", "-t", pane_id, "Enter")
         time.sleep(0.6)
         note = f"cursor moved {abs(steps)} to option {n}; Enter sent"
@@ -68,7 +73,12 @@ def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
         row = pane_by_id(pane_id)
         d3 = inspect_pane(row, 60) if row else {}
         gone = not (d3 and d3.get("state") in ("waiting", "trust") and d3.get("question") == q)
-        return {"ok": True, "answered": f"\"{q}\" → {chosen_text}", "accepted": bool(after != before and gone), "note": note}
+        return {
+            "ok": True,
+            "answered": f'"{q}" → {chosen_text}',
+            "accepted": bool(after != before and gone),
+            "note": note,
+        }
     tm("send-keys", "-t", pane_id, "-l", str(n))
     time.sleep(0.6)
     if a == "free" or (n == d.get("free_option") and text):
@@ -82,14 +92,14 @@ def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
         row = pane_by_id(pane_id)
         d2 = inspect_pane(row, 60) if row else {}
         if d2 and d2.get("state") in ("waiting", "trust") and d2.get("question") == q and d2.get("highlighted") == n:
-            tm("send-keys", "-t", pane_id, "Enter")       # a dialog that only moves the cursor on the digit
+            tm("send-keys", "-t", pane_id, "Enter")  # a dialog that only moves the cursor on the digit
             time.sleep(0.5)
             note = "digit moved the cursor; Enter sent"
     after = strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
     row = pane_by_id(pane_id)
     d3 = inspect_pane(row, 60) if row else {}
     gone = not (d3 and d3.get("state") in ("waiting", "trust") and d3.get("question") == q)
-    return {"ok": True, "answered": f"\"{q}\" → {chosen_text}", "accepted": bool(after != before and gone), "note": note}
+    return {"ok": True, "answered": f'"{q}" → {chosen_text}', "accepted": bool(after != before and gone), "note": note}
 
 
 def _claude_json_load() -> tuple[str, dict]:
@@ -158,7 +168,7 @@ def answer_dialogs(pane_id: str, timeout: float = 20.0) -> dict:
                     log.warning("trust dialog not answered: %s", r.get("reason"))
                     break
             else:
-                tm("send-keys", "-t", pane_id, "Enter")       # legacy dialog: only `Yes, proceed` highlighted
+                tm("send-keys", "-t", pane_id, "Enter")  # legacy dialog: only `Yes, proceed` highlighted
             answered = True
             time.sleep(0.7)
             continue

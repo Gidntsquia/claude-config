@@ -1,4 +1,5 @@
 """Pet windows: a pet and three quarters. Finding a free quarter, filling gaps and keeping the layout."""
+
 import os
 import time
 
@@ -6,9 +7,10 @@ from folders import repo_root, tilde
 from models import Move
 from panes import THEMES, is_agent_pane, is_pet_window, is_shell, list_panes, mention, window_panes
 from projects import by_activity
-from settings import FILES, HOME, PETS, PET_HOME, log
+from settings import FILES, HOME, PET_HOME, PETS, log
 from tmux import attached_sessions, inspect_pane, last_pane_id, pane_by_id, pane_rows, self_pane, test_fail, tm
 from windows_terminal import next_session_name, open_terminal_below
+
 
 def _pet_panes() -> list[tuple[dict, str]]:
     """(pane row, pet kind) for every pane showing a pet, on every tmux session"""
@@ -79,7 +81,7 @@ def _free_for(d: dict, path: str) -> str:
         return ""
     files = os.path.realpath(FILES)
     if cwd.startswith(files + os.sep):
-        return f"its shell sits in {tilde(d['cwd'])}, which is {cwd[len(files) + 1:].split(os.sep)[0]}'s"
+        return f"its shell sits in {tilde(d['cwd'])}, which is {cwd[len(files) + 1 :].split(os.sep)[0]}'s"
     return f"its shell sits in {tilde(d['cwd'])}, not ~, ~/files or the project"
 
 
@@ -111,7 +113,9 @@ def list_free_quarters(ds: list[dict], path: str = "") -> list[str]:
     return out
 
 
-SHOWN_SESSIONS: set[str] = set()     # sessions whose terminal window this server opened (the client attaches a moment later)
+SHOWN_SESSIONS: set[str] = (
+    set()
+)  # sessions whose terminal window this server opened (the client attaches a moment later)
 
 
 def pick_slot(session: str, path: str, prefer: str = "", skip: tuple = ()) -> tuple[str, str, list[str]]:
@@ -122,8 +126,9 @@ def pick_slot(session: str, path: str, prefer: str = "", skip: tuple = ()) -> tu
     with fewer than 4 panes, ('new', '', skipped) when every pet window is full. `skipped` names each idle shell
     passed over and why."""
     att = attached_sessions()
-    others = sorted((x for x in att if x != session),
-                    key=lambda x: (not att[x], not x.isdigit(), int(x) if x.isdigit() else 0, x))
+    others = sorted(
+        (x for x in att if x != session), key=lambda x: (not att[x], not x.isdigit(), int(x) if x.isdigit() else 0, x)
+    )
     order = [session] + others
     if prefer and prefer in att:
         order = [prefer] + [x for x in order if x != prefer]
@@ -161,8 +166,11 @@ def finished_pane(path: str) -> dict | None:
     window whose state is done, else the oldest idle Claude pane with an empty box. Running, waiting, trust and error
     panes are not candidates."""
     ds = list_panes()
-    cands = [d for d in ds if is_agent_pane(d) and is_pet_window(ds, d["session"], d["window"])
-             and repo_root(d["cwd"]) != repo_root(path)]
+    cands = [
+        d
+        for d in ds
+        if is_agent_pane(d) and is_pet_window(ds, d["session"], d["window"]) and repo_root(d["cwd"]) != repo_root(path)
+    ]
     done = by_activity([d for d in cands if d["state"] == "done"])
     idle = by_activity([d for d in cands if d["state"] == "idle" and not d.get("prompt_text")])
     return (done or idle or [None])[0]
@@ -170,8 +178,15 @@ def finished_pane(path: str) -> dict | None:
 
 def wrap_command(shown: str, cmd: list[str]) -> list[str]:
     """run cmd in a pane, then keep an interactive shell there so the pane survives claude's exit"""
-    return ["bash", "-c", 'printf "running: %s\\n" "$1"; RUN_AGENT_FROM= "${@:3}"; exec "$2"', "assistant", shown,
-            os.environ.get("SHELL") or "bash", *cmd]
+    return [
+        "bash",
+        "-c",
+        'printf "running: %s\\n" "$1"; RUN_AGENT_FROM= "${@:3}"; exec "$2"',
+        "assistant",
+        shown,
+        os.environ.get("SHELL") or "bash",
+        *cmd,
+    ]
 
 
 def _layout_checksum(s: str) -> str:
@@ -244,14 +259,14 @@ def new_session_with_pet(agent: str = "") -> tuple[str, str]:
     pet = free_pet() or "squid"
     s = next_session_name()
     tm("new-session", "-d", "-s", s, "-n", agent or "pet", "-c", PET_HOME, "-x", "200", "-y", "50")
-    pet_pane = next(r["id"] for r in pane_rows(s))             # list-panes -a filtered: `-t =1:` can misresolve a numeric name
+    pet_pane = next(r["id"] for r in pane_rows(s))  # list-panes -a filtered: `-t =1:` can misresolve a numeric name
     tm("send-keys", "-t", pet_pane, "-l", pet_command(pet))
     tm("send-keys", "-t", pet_pane, "Enter")
     time.sleep(0.3)
     return s, pet_pane
 
 
-NEW_SESSIONS: list[dict] = []     # open_terminal_below results of this call (read into the layout / launch result)
+NEW_SESSIONS: list[dict] = []  # open_terminal_below results of this call (read into the layout / launch result)
 
 
 def _new_pet_window(name: str = "pet") -> tuple[str, int]:
@@ -314,11 +329,13 @@ def ensure_quarters(session: str, window: int, keep: str = "") -> list[str]:
     while len(prs) > 4:
         extras = prs[4:]
         shells = [d for d in prs[1:] if is_shell(d) and d["id"] != keep]
-        if shells:                                  # a spare shell is just a gap: drop it, the agents stay
+        if shells:  # a spare shell is just a gap: drop it, the agents stay
             tm("kill-pane", "-t", shells[-1]["id"])
             out.append(f"{mention(shells[-1])} shell dropped (window had {len(prs)} panes)")
         else:
-            cand = [d for d in extras if d["id"] not in (me, keep)] or [d for d in prs[1:] if d["id"] not in (me, keep) and d["state"] != "pet"]
+            cand = [d for d in extras if d["id"] not in (me, keep)] or [
+                d for d in prs[1:] if d["id"] not in (me, keep) and d["state"] != "pet"
+            ]
             mv = cand[-1]
             place_pane(mv["id"], session, exclude=(session, window), after=window)
             fresh = {d["id"]: d for d in list_panes()}
@@ -355,26 +372,46 @@ def plan_retile(ds: list[dict], session: str) -> tuple[list[Move], list[int], li
             agents = [d for d in prs if d["state"] != "pet" and not is_shell(d)]
             if len(agents) >= 3:
                 break
-            srcs = [d for d in sim.values() if d["window"] > w and d["state"] != "pet" and not is_shell(d) and d["id"] != me]
+            srcs = [
+                d for d in sim.values() if d["window"] > w and d["state"] != "pet" and not is_shell(d) and d["id"] != me
+            ]
             if not srcs:
                 break
             src = max(srcs, key=lambda x: (x["window"], x["index"]))
             n = len(agents) + 1
-            moves.append(Move(pane_id=src["id"], from_name=src["name"], from_pane=src["pane"], to_name=theme[n], to_window=w,
-                              state=src["state"], last_line=(src["tail"][-1][:160] if src.get("tail") else ""),
-                              line=f"{src['name']} ({src['pane']}, {src['id']}) → {theme[n]} ({session}:{w}.{n + 1})"))
+            moves.append(
+                Move(
+                    pane_id=src["id"],
+                    from_name=src["name"],
+                    from_pane=src["pane"],
+                    to_name=theme[n],
+                    to_window=w,
+                    state=src["state"],
+                    last_line=(src["tail"][-1][:160] if src.get("tail") else ""),
+                    line=f"{src['name']} ({src['pane']}, {src['id']}) → {theme[n]} ({session}:{w}.{n + 1})",
+                )
+            )
             sw = src["window"]
             src.update(window=w, index=n + 1, top=10**6, left=10**6, name=theme[n], pane=f"{session}:{w}.{n + 1}")
             left = [d for d in sim.values() if d["window"] == sw]
-            if left and min(left, key=lambda x: (x["top"], x["left"]))["state"] == "pet" and all(d["state"] == "pet" or is_shell(d) for d in left):
+            if (
+                left
+                and min(left, key=lambda x: (x["top"], x["left"]))["state"] == "pet"
+                and all(d["state"] == "pet" or is_shell(d) for d in left)
+            ):
                 closed.append(sw)
                 for d in left:
                     del sim[d["id"]]
     # windows that are already pet + shells only close too
     for w in wins:
         left = [d for d in sim.values() if d["window"] == w]
-        if w not in closed and left and min(left, key=lambda x: (x["top"], x["left"]))["state"] == "pet" \
-                and all(d["state"] == "pet" or is_shell(d) for d in left) and w != min(wins):
+        if (
+            w not in closed
+            and left
+            and min(left, key=lambda x: (x["top"], x["left"]))["state"] == "pet"
+            and all(d["state"] == "pet" or is_shell(d) for d in left)
+            and w != min(wins)
+        ):
             closed.append(w)
     busy = [m for m in moves if m.state in ("running", "waiting", "trust")]
     return moves, sorted(set(closed)), busy
@@ -389,7 +426,12 @@ def close_empty_pet_windows(session: str, wins: list[int]) -> list[str]:
         ds = list_panes(session)
         all_w = sorted({d["window"] for d in ds})
         prs = window_panes(ds, session, w)
-        if prs and prs[0]["state"] == "pet" and all(d["state"] == "pet" or is_shell(d) for d in prs) and (len(all_w) > 1):
+        if (
+            prs
+            and prs[0]["state"] == "pet"
+            and all(d["state"] == "pet" or is_shell(d) for d in prs)
+            and (len(all_w) > 1)
+        ):
             tm("kill-window", "-t", f"={session}:{w}")
             out.append(f"window {session}:{w} closed")
     return out

@@ -1,4 +1,5 @@
 """A project's place in planner, worker, evaluator, from its plan files and its panes."""
+
 import os
 import re
 
@@ -7,6 +8,7 @@ from panes import is_agent_pane, list_panes
 from settings import FILES, LOG_TSV, run_agent_jobs, run_agent_parse
 from tmux import tm
 from wording import and_list, with_article
+
 
 def read_title(path: str) -> str:
     try:
@@ -25,7 +27,11 @@ def criteria_counts(path: str) -> tuple[int, int]:
     try:
         for ln in open(path, encoding="utf-8", errors="replace"):
             t = ln.strip()
-            if re.match(r"^[-*] \[[xX]\]", t) or re.match(r"^[-*] .*\b(met|verified|done)\b", t, re.I) and not re.search(r"\bnot (met|done|verified)\b", t, re.I):
+            if (
+                re.match(r"^[-*] \[[xX]\]", t)
+                or re.match(r"^[-*] .*\b(met|verified|done)\b", t, re.I)
+                and not re.search(r"\bnot (met|done|verified)\b", t, re.I)
+            ):
                 met += 1
             elif re.match(r"^[-*] \[ \]", t) or re.search(r"\bnot (met|done|verified)\b", t, re.I):
                 unmet += 1
@@ -72,8 +78,11 @@ def _paused(path: str) -> tuple[str, str]:
         job = ""
     if not job:
         m = re.findall(r"scheduled #(\d+)", text[pos:])
-        job = (f"scheduled job #{m[-1]} (named in its notes; not among the pending jobs now)" if m
-               else "a relaunch its notes name no job for (assistant_jobs lists what is pending)")
+        job = (
+            f"scheduled job #{m[-1]} (named in its notes; not among the pending jobs now)"
+            if m
+            else "a relaunch its notes name no job for (assistant_jobs lists what is pending)"
+        )
     return head, job
 
 
@@ -136,33 +145,71 @@ def project_step(path: str, panes: list[dict]) -> dict:
     d = panes[-1] if panes else None
     agent = (d or {}).get("agent") or ""
     st = (d or {}).get("state", "")
-    if d and not agent and st == "done":            # no name on the pane: the closing line says who wrote it
-        agent = ("evaluator" if d.get("ends_with") == "eval-verdict" or d.get("next_agent") == "planner"
-                 else "worker" if d.get("next_agent") == "evaluator"
-                 else ("evaluator" if evaluated else "planner") if d.get("next_agent") == "worker" else "")
+    if d and not agent and st == "done":  # no name on the pane: the closing line says who wrote it
+        agent = (
+            "evaluator"
+            if d.get("ends_with") == "eval-verdict" or d.get("next_agent") == "planner"
+            else "worker"
+            if d.get("next_agent") == "evaluator"
+            else ("evaluator" if evaluated else "planner")
+            if d.get("next_agent") == "worker"
+            else ""
+        )
     who = f"{name}'s {agent or 'agent'}"
-    out = {"name": name, "path": path, "agent": agent, "state": st, "pane_id": (d or {}).get("id", ""),
-           "older_panes": [x["id"] for x in panes[:-1]], "sent_back": back, "stuck": False, "verdict": verdict,
-           "next_agent": "", "waits_on": "", "stage": "", "line": ""}
+    out = {
+        "name": name,
+        "path": path,
+        "agent": agent,
+        "state": st,
+        "pane_id": (d or {}).get("id", ""),
+        "older_panes": [x["id"] for x in panes[:-1]],
+        "sent_back": back,
+        "stuck": False,
+        "verdict": verdict,
+        "next_agent": "",
+        "waits_on": "",
+        "stage": "",
+        "line": "",
+    }
 
     def settle(from_evaluator: bool) -> None:
         if nxt == "?":
-            out.update(stage="evaluator waiting", waits_on="the user",
-                       line=f"{name}'s evaluator left a verdict that names no next step: {verdict or 'none written'}")
+            out.update(
+                stage="evaluator waiting",
+                waits_on="the user",
+                line=f"{name}'s evaluator left a verdict that names no next step: {verdict or 'none written'}",
+            )
         elif nxt == "":
-            out.update(stage="finished", waits_on="nothing", line=f"{name} is finished: the evaluator's verdict is {verdict or 'ship'}")
+            out.update(
+                stage="finished",
+                waits_on="nothing",
+                line=f"{name} is finished: the evaluator's verdict is {verdict or 'ship'}",
+            )
         elif nxt == "worker" and from_evaluator and back >= 2:
-            out.update(stage="stuck", stuck=True, waits_on="the user",
-                       line=f"{name} is stuck: its worker was sent back {back} times and the evaluator sent it back again"
-                            + (f" ({verdict})" if verdict else ""))
+            out.update(
+                stage="stuck",
+                stuck=True,
+                waits_on="the user",
+                line=f"{name} is stuck: its worker was sent back {back} times and the evaluator sent it back again"
+                + (f" ({verdict})" if verdict else ""),
+            )
         else:
-            out.update(stage=f"{nxt} next", next_agent=nxt, waits_on="the operator",
-                       line=(f"{who} finished; its {nxt} is next" if d else f"{name} has no agent open; its {nxt} is next"))
+            out.update(
+                stage=f"{nxt} next",
+                next_agent=nxt,
+                waits_on="the operator",
+                line=(f"{who} finished; its {nxt} is next" if d else f"{name} has no agent open; its {nxt} is next"),
+            )
 
     if head and agent in ("worker", "") and st in ("", "done", "idle", "error"):
         how = "stopped at its usage limit" if head.startswith("Stopped") else "waiting on its own relaunch"
-        out.update(agent=agent or "worker", stage="worker paused", next_agent="", waits_on=job,
-                   line=f"{name}'s worker is paused ({how}) and comes back with {job}; its evaluator is not next yet")
+        out.update(
+            agent=agent or "worker",
+            stage="worker paused",
+            next_agent="",
+            waits_on=job,
+            line=f"{name}'s worker is paused ({how}) and comes back with {job}; its evaluator is not next yet",
+        )
     elif d is None:
         settle(evaluated)
     elif st == "running":
@@ -173,7 +220,13 @@ def project_step(path: str, panes: list[dict]) -> dict:
             what = "your verdict" if agent == "evaluator" else "your answer"
             out.update(stage=f"{agent or 'agent'} waiting", waits_on="the user", line=f"{who} is waiting on {what}")
         else:
-            what = "a folder-trust prompt" if st == "trust" or kind == "trust" else "a permission prompt" if kind == "permission" else "a yes/no prompt"
+            what = (
+                "a folder-trust prompt"
+                if st == "trust" or kind == "trust"
+                else "a permission prompt"
+                if kind == "permission"
+                else "a yes/no prompt"
+            )
             out.update(stage=f"{agent or 'agent'} waiting", waits_on="the operator", line=f"{who} is held at {what}")
     elif st == "error":
         err = re.sub(r"\s*Stopped\.?$", "", (d.get("error") or "an API error").strip(" ●•*")).strip(" .")[:80]
@@ -183,14 +236,22 @@ def project_step(path: str, panes: list[dict]) -> dict:
         else:
             line = f"{who} stopped on {err}"
         out.update(stage=f"{agent or 'agent'} stopped", waits_on="the operator", line=line)
-    else:                                           # done or idle: the turn is over, the next stage can start
+    else:  # done or idle: the turn is over, the next stage can start
         if st == "done" and d.get("next_agent") in AGENTS3 and not (agent == "evaluator" and evaluated and nxt != "?"):
             nxt = d["next_agent"]
         if st == "idle" and agent == "planner" and nxt == "planner":
-            out.update(stage="planner waiting", waits_on="the user", line=f"{who} is open and waiting for you to describe the project")
+            out.update(
+                stage="planner waiting",
+                waits_on="the user",
+                line=f"{who} is open and waiting for you to describe the project",
+            )
         elif st == "idle":
-            out.update(stage=f"{agent or 'agent'} idle", next_agent=nxt if nxt in AGENTS3 else "", waits_on="the operator",
-                       line=f"{who} is idle" + (f"; by its plan files the {nxt} is next" if nxt in AGENTS3 else ""))
+            out.update(
+                stage=f"{agent or 'agent'} idle",
+                next_agent=nxt if nxt in AGENTS3 else "",
+                waits_on="the operator",
+                line=f"{who} is idle" + (f"; by its plan files the {nxt} is next" if nxt in AGENTS3 else ""),
+            )
         else:
             settle(evaluated or agent == "evaluator")
     return out
@@ -205,7 +266,24 @@ def project_steps(ds: list[dict]) -> list[dict]:
     return [project_step(k, g) for k, g in groups.items()]
 
 
-STOP = {"a", "an", "the", "new", "for", "of", "project", "repo", "folder", "app", "in", "to", "on", "my", "called", "named"}
+STOP = {
+    "a",
+    "an",
+    "the",
+    "new",
+    "for",
+    "of",
+    "project",
+    "repo",
+    "folder",
+    "app",
+    "in",
+    "to",
+    "on",
+    "my",
+    "called",
+    "named",
+}
 
 
 def _slug_words(phrase: str) -> tuple[list[str], list[str]]:
@@ -240,8 +318,15 @@ def resolve_project(project: str) -> dict:
         return {"path": "", "slug": "", "siblings": [], "exists": False, "is_repo": False, "candidates": [], "note": ""}
     if project.startswith(("/", "~")):
         path = os.path.abspath(os.path.expanduser(project))
-        return {"path": path, "slug": os.path.basename(path), "siblings": [], "exists": os.path.isdir(path),
-                "is_repo": os.path.isdir(os.path.join(path, ".git")), "candidates": [], "note": ""}
+        return {
+            "path": path,
+            "slug": os.path.basename(path),
+            "siblings": [],
+            "exists": os.path.isdir(path),
+            "is_repo": os.path.isdir(os.path.join(path, ".git")),
+            "candidates": [],
+            "note": "",
+        }
     words, sibs = _slug_words(project)
     sibnames = {os.path.basename(x) for x in sibs}
     words = [w for w in words if not any(n.lower().startswith(w) for n in sibnames)] or words
@@ -249,11 +334,25 @@ def resolve_project(project: str) -> dict:
     joined = "".join(words)
     exact = [r for r in project_folders() if re.sub(r"[-_]", "", os.path.basename(r).lower()) == joined]
     if len(exact) == 1:
-        return {"path": exact[0], "slug": os.path.basename(exact[0]), "siblings": sibs, "exists": True, "is_repo": True,
-                "candidates": [], "note": "existing repo"}
+        return {
+            "path": exact[0],
+            "slug": os.path.basename(exact[0]),
+            "siblings": sibs,
+            "exists": True,
+            "is_repo": True,
+            "candidates": [],
+            "note": "existing repo",
+        }
     if len(exact) > 1:
-        return {"path": "", "slug": "", "siblings": sibs, "exists": False, "is_repo": False, "candidates": exact,
-                "note": "two repos spell this idea; ask which one"}
+        return {
+            "path": "",
+            "slug": "",
+            "siblings": sibs,
+            "exists": False,
+            "is_repo": False,
+            "candidates": exact,
+            "note": "two repos spell this idea; ask which one",
+        }
     sep = _sep_for(sibs, words)
     slug = sep.join(words) if words else ""
     path = os.path.join(FILES, slug) if slug else ""
@@ -262,9 +361,21 @@ def resolve_project(project: str) -> dict:
     cands: list[str] = []
     note = ""
     if exists and not is_repo and os.listdir(path):
-        cands = [path, os.path.join(FILES, slug + sep + "2"), os.path.join(FILES, ("-" if sep == "_" else "_").join(words))]
+        cands = [
+            path,
+            os.path.join(FILES, slug + sep + "2"),
+            os.path.join(FILES, ("-" if sep == "_" else "_").join(words)),
+        ]
         note = f"{path} exists with unrelated content (not a git repo); ask which folder to use"
-    return {"path": path, "slug": slug, "siblings": sibs, "exists": exists, "is_repo": is_repo, "candidates": cands, "note": note}
+    return {
+        "path": path,
+        "slug": slug,
+        "siblings": sibs,
+        "exists": exists,
+        "is_repo": is_repo,
+        "candidates": cands,
+        "note": note,
+    }
 
 
 def project_panes(ds: list[dict], path: str) -> list[dict]:
@@ -300,8 +411,12 @@ def _dup_line(group: list[dict]) -> str:
 
     def what(d: dict) -> str:
         return f"{d['state']} {d.get('agent') or 'agent'}"
-    return (f"{project_name(group[0]['cwd'])} has {n} agents open: " + and_list([with_article(what(d)) for d in group])
-            + f"; the older is the {what(group[0])}.")
+
+    return (
+        f"{project_name(group[0]['cwd'])} has {n} agents open: "
+        + and_list([with_article(what(d)) for d in group])
+        + f"; the older is the {what(group[0])}."
+    )
 
 
 def duplicates(ds: list[dict]) -> list[str]:

@@ -1,4 +1,5 @@
 """A new tmux session shown in its own Windows Terminal window below the user's."""
+
 import os
 import re
 import shutil
@@ -7,6 +8,7 @@ import time
 
 from settings import GAME_GUARD, WIN_SH, WT_EXE, WT_PROFILE, WT_WAIT
 from tmux import tm, tmux_command
+
 
 def _is_wsl() -> bool:
     if WT_EXE:
@@ -48,7 +50,14 @@ def open_terminal_below(session: str) -> dict:
     ... tmux attach -t <session>, the restore-sessions form) placed directly below the user's terminal window, same
     width and height (win.sh place). Never raises: `opened`/`placed` false with `note` saying why, and `attach` the
     command that reaches the session by hand."""
-    out = {"session": session, "opened": False, "placed": False, "attach": f"tmux attach -t {session}", "note": "", "below": ""}
+    out = {
+        "session": session,
+        "opened": False,
+        "placed": False,
+        "attach": f"tmux attach -t {session}",
+        "note": "",
+        "below": "",
+    }
     if not _is_wsl():
         out["note"] = "not WSL: no terminal window opened"
         return out
@@ -62,15 +71,34 @@ def open_terminal_below(session: str) -> dict:
         return out
     hwnd_src, rect = _my_terminal_rect()
     sock = tmux_command()[1:]
-    cmd = [wt, "-w", "new", "-p", WT_PROFILE, "--title", session, "--suppressApplicationTitle",
-           "wsl.exe", "-d", os.environ.get("WSL_DISTRO_NAME") or "Ubuntu", "--", "tmux", *sock, "attach", "-t", f"={session}"]
+    cmd = [
+        wt,
+        "-w",
+        "new",
+        "-p",
+        WT_PROFILE,
+        "--title",
+        session,
+        "--suppressApplicationTitle",
+        "wsl.exe",
+        "-d",
+        os.environ.get("WSL_DISTRO_NAME") or "Ubuntu",
+        "--",
+        "tmux",
+        *sock,
+        "attach",
+        "-t",
+        f"={session}",
+    ]
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as e:
         out["note"] = f"wt.exe failed ({e}); {out['attach']}"
         return out
     try:
-        rc = proc.wait(timeout=1.0)        # real wt.exe returns 0 at once after spawning the window; a failure returns non-zero
+        rc = proc.wait(
+            timeout=1.0
+        )  # real wt.exe returns 0 at once after spawning the window; a failure returns non-zero
     except subprocess.TimeoutExpired:
         rc = 0
     if rc:
@@ -79,7 +107,9 @@ def open_terminal_below(session: str) -> dict:
     out["opened"] = True
     for _ in range(int(WT_WAIT * 2)):
         try:
-            if [ln for ln in tm("list-clients", "-F", "#{session_name}").split("\n") if ln == session]:   # no `-t =1`: bare numbers misresolve
+            if [
+                ln for ln in tm("list-clients", "-F", "#{session_name}").split("\n") if ln == session
+            ]:  # no `-t =1`: bare numbers misresolve
                 out["attached"] = True
                 break
         except RuntimeError:

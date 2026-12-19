@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Check that every blockquoted line in wiki/Workflow.md appears verbatim in the agent file its section names.
 Prints one line per quoted line: OK or MISSING, and exits 1 if any is missing."""
-import re, sys
+
+import re
+import sys
 from pathlib import Path
+
 R = Path(__file__).resolve().parent.parent
 wf = (R / "wiki" / "Workflow.md").read_text().splitlines()
 agent_text = {p.stem: p.read_text() for p in (R / "agents").iterdir() if p.suffix in (".md", ".txt")}

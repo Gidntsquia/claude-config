@@ -9,6 +9,7 @@ Declared inline under `mcpServers:` in agents/helper.md, so it loads for the hel
 Tools: wiki_list, wiki_read, wiki_search, agent_read, workflow_status.
 Run `helper-mcp/stamp-wiki` after a wiki edit to refresh the `Last synced` stamp in Workflow.md.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -25,7 +26,10 @@ AGENTS = ROOT / "agents"
 AGENT_FILES = {"planner": "planner.md", "worker": "worker.md", "evaluator": "evaluator.md", "USAGE": "USAGE.txt"}
 STAMP_RE = re.compile(r"^<!--\s*Last synced:\s*(?P<date>\S+)\s*\|\s*(?P<hashes>.*?)\s*-->\s*$", re.M)
 
-mcp = FastMCP("helper-wiki", instructions="Read-only access to the claude-config wiki pages and the planner/worker/evaluator agent files.")
+mcp = FastMCP(
+    "helper-wiki",
+    instructions="Read-only access to the claude-config wiki pages and the planner/worker/evaluator agent files.",
+)
 
 
 def _pages() -> list[Path]:
@@ -47,22 +51,37 @@ def _hash(p: Path) -> str:
 
 def _commit_date(p: Path) -> str:
     try:
-        out = subprocess.run(["git", "-C", str(p.parent), "log", "-1", "--format=%cs", "--", p.name],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
+        out = subprocess.run(
+            ["git", "-C", str(p.parent), "log", "-1", "--format=%cs", "--", p.name],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
         return out or "uncommitted"
     except Exception:
         return "unknown"
 
 
 def agent_hashes() -> dict[str, dict]:
-    return {n: {"file": f"agents/{f}", "hash": _hash(AGENTS / f), "last_commit": _commit_date(AGENTS / f),
-                "uncommitted_changes": _dirty(AGENTS / f)} for n, f in AGENT_FILES.items()}
+    return {
+        n: {
+            "file": f"agents/{f}",
+            "hash": _hash(AGENTS / f),
+            "last_commit": _commit_date(AGENTS / f),
+            "uncommitted_changes": _dirty(AGENTS / f),
+        }
+        for n, f in AGENT_FILES.items()
+    }
 
 
 def _dirty(p: Path) -> bool:
     try:
-        out = subprocess.run(["git", "-C", str(p.parent), "status", "--porcelain", "--", p.name],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
+        out = subprocess.run(
+            ["git", "-C", str(p.parent), "status", "--porcelain", "--", p.name],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
         return bool(out)
     except Exception:
         return False
@@ -98,10 +117,17 @@ def status() -> dict:
         "wiki_stamp": stamp,
         "agents": agents,
         "differing": differing,
-        "summary": ("Wiki is in step with the agent files." if not differing else
-                    "Guide may be behind the agents: " + ", ".join(
-                        f"{n} changed {agents[n]['last_commit']}" + (" (uncommitted edits)" if agents[n]['uncommitted_changes'] else "")
-                        for n in differing) + (f"; guide stamped {stamp['date']}" if stamp else "; Workflow.md has no stamp")),
+        "summary": (
+            "Wiki is in step with the agent files."
+            if not differing
+            else "Guide may be behind the agents: "
+            + ", ".join(
+                f"{n} changed {agents[n]['last_commit']}"
+                + (" (uncommitted edits)" if agents[n]["uncommitted_changes"] else "")
+                for n in differing
+            )
+            + (f"; guide stamped {stamp['date']}" if stamp else "; Workflow.md has no stamp")
+        ),
     }
 
 
@@ -123,7 +149,7 @@ def wiki_search(query: str) -> str:
     """Case-insensitive search across all wiki pages. Returns matching lines as 'Page:line: text'."""
     q = query.strip().lower()
     if not q:
-        raise ValueError("wiki_search needs a word to look for, e.g. wiki_search(query=\"evaluator\")")
+        raise ValueError('wiki_search needs a word to look for, e.g. wiki_search(query="evaluator")')
     hits = []
     for p in _pages():
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
@@ -151,6 +177,7 @@ def workflow_status() -> str:
 
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) > 1 and sys.argv[1] == "--status":
         print(json.dumps(status(), indent=2))
     else:

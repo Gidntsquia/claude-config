@@ -10,6 +10,7 @@ nothing of it is in any other session's context. The tool's description below is
 pick, so what comes back, how many lines, in what shape and when to call it are written there and nowhere else.
 The work is done by catalog.py beside this file (`build` and `notes` there are command-line steps for people).
 """
+
 from __future__ import annotations
 
 import sys
@@ -20,8 +21,11 @@ from mcp.server.fastmcp import FastMCP
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog  # noqa: E402  (catalog.py beside this file; standard library only)
 
-mcp = FastMCP("research-catalog", instructions="Picks earlier research files, from every project's plans/research/ "
-              "folder, that are likely to help with a request.")
+mcp = FastMCP(
+    "research-catalog",
+    instructions="Picks earlier research files, from every project's plans/research/ "
+    "folder, that are likely to help with a request.",
+)
 
 PICK_DESCRIPTION = (
     "Pick the earlier research most likely to help with a request. Call it at the start of a planning session with "
@@ -34,7 +38,7 @@ PICK_DESCRIPTION = (
     "A last line in brackets gives the catalog's size, how many of the {calls} picking calls answered, and the "
     "seconds taken, so a short list can be traced to a small catalog or to calls that did not answer. Every path is a file "
     "that exists.\n"
-    "When no pick can be made the result is one sentence that opens with \"{no_pick}\" and gives the reason (the "
+    'When no pick can be made the result is one sentence that opens with "{no_pick}" and gives the reason (the '
     "picking calls did not answer, the config file could not be read, or the catalog is empty); the session goes on "
     "without picks.\n"
     "The catalog is rebuilt on every call, so a file written a minute ago is in it. A call can take up to {limit} "
@@ -50,7 +54,9 @@ def pick(request: str):
     try:
         return catalog.pick_text(request)[1]
     except Exception as e:  # the planner gets a sentence in every case, so it can pass the reason on and carry on
-        return catalog.NO_PICK + catalog.sentence(f"the pick stopped on an error it did not expect ({type(e).__name__}: {e})")
+        return catalog.NO_PICK + catalog.sentence(
+            f"the pick stopped on an error it did not expect ({type(e).__name__}: {e})"
+        )
 
 
 if __name__ == "__main__":

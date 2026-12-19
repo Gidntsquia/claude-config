@@ -44,18 +44,28 @@ from tmux import tm  # noqa: E402, F401
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="assistant: %(message)s")
 
-mcp = FastMCP("assistant", instructions=(
-    "Operates the user's planner/worker/evaluator Claude Code sessions in tmux. Start every order with assistant_panes "
-    "and assistant_projects; each pane row's `allowed` lists the steps that may be taken on it. Act with "
-    "assistant_launch (a new session, into an empty shell), assistant_send (type into a done/idle pane), "
-    "assistant_layout (close, move, swap, retile), assistant_schedule (later), assistant_jobs (pending runs). "
-    "A refusal names the step to take instead."))
+mcp = FastMCP(
+    "assistant",
+    instructions=(
+        "Operates the user's planner/worker/evaluator Claude Code sessions in tmux. Start every order with assistant_panes "
+        "and assistant_projects; each pane row's `allowed` lists the steps that may be taken on it. Act with "
+        "assistant_launch (a new session, into an empty shell), assistant_send (type into a done/idle pane), "
+        "assistant_layout (close, move, swap, retile), assistant_schedule (later), assistant_jobs (pending runs). "
+        "A refusal names the step to take instead."
+    ),
+)
 
 
-@mcp.tool(name="assistant_panes", annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
-                                                              openWorldHint=False, idempotentHint=True))
-def assistant_panes(session: str = Field(default="", description="tmux session name to limit to; '' = every session on this server"),
-                    response_format: Literal["concise", "detailed"] = Field(default="concise", description="concise: last 3 transcript lines per pane; detailed: last 12")) -> PanesResult:
+@mcp.tool(
+    name="assistant_panes",
+    annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False, idempotentHint=True),
+)
+def assistant_panes(
+    session: str = Field(default="", description="tmux session name to limit to; '' = every session on this server"),
+    response_format: Literal["concise", "detailed"] = Field(
+        default="concise", description="concise: last 3 transcript lines per pane; detailed: last 12"
+    ),
+) -> PanesResult:
     """Inventory of every pane of every tmux session (list-panes -a) with its state. Call this first in every
     conversation and after every action. Each row carries `session`; the status table groups by session (a `session`
     column before `name`) and the status line counts across sessions.
@@ -79,9 +89,16 @@ def assistant_panes(session: str = Field(default="", description="tmux session n
     return overview.read_panes(session, response_format)
 
 
-@mcp.tool(name="assistant_projects", annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
-                                                                 openWorldHint=False, idempotentHint=True))
-def assistant_projects(response_format: Literal["concise", "detailed"] = Field(default="concise", description="concise: only repos with a plans/ folder or an open pane; detailed: every git repo under the projects root")) -> ProjectsResult:
+@mcp.tool(
+    name="assistant_projects",
+    annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False, idempotentHint=True),
+)
+def assistant_projects(
+    response_format: Literal["concise", "detailed"] = Field(
+        default="concise",
+        description="concise: only repos with a plans/ folder or an open pane; detailed: every git repo under the projects root",
+    ),
+) -> ProjectsResult:
     """Every git repo under the projects root ($ASSISTANT_FILES, else `projects` in ~/.claude/claude-config.json, else ~/files) with its plan title, worker criteria (met/unmet from plans/WORKER_NOTES.md),
     EVAL.md verdict, stage and the panes whose cwd is that repo. Call it with assistant_panes on every 'status'.
     `stage`: no-plan (nothing in plans/), planned (PLAN.md newest: ready for a worker), worked (WORKER_NOTES newer:
@@ -92,14 +109,31 @@ def assistant_projects(response_format: Literal["concise", "detailed"] = Field(d
     return overview.read_projects(response_format)
 
 
-@mcp.tool(name="assistant_send", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
-                                                             openWorldHint=False, idempotentHint=False))
-def assistant_send(pane_ids: list[str] | str = Field(description="pane ids (%N) or addresses (session:window.pane) from assistant_panes, e.g. [\"%5\", \"%7\"]"),
-                   text: str = Field(description="exactly what to type, e.g. '/run-agent worker' or 'Retry: the API returned 429; continue the task from where it stopped, repeating nothing already done'. Multi-line text is pasted as one block."),
-                   enter: bool = Field(default=True, description="press Enter after the text (a separate send-keys)"),
-                   allow_running: bool = Field(default=False, description="also type into a pane whose turn is live (state running, why ''): Claude queues the text behind the running turn. Set only when the user named that pane or project in the directive; never for batch directives"),
-                   self: bool = Field(default=False, description="the directive named the assistant's own pane as the target ('type X into your own pane'); without it the PreToolUse hook blocks a send into the pane this conversation runs in"),
-                   answer: str = Field(default="", description="for a pane that is `waiting`/`trust` on a dialog: which option to take. '2' = option 2 (the key is pressed; Claude Code selects and submits on the digit), 'yes'/'no' = the first option starting with that word, 'y'/'n' for a shell (y/n) question, 'free' = the free-text option ('Type something.' / 'Other' / 'Chat about this') followed by `text` and Enter — how a directive reaches a pane sitting on a menu. Answer yourself: permission prompts (yes), trust, 'ready to proceed?'-style yes/no about the agent's own work, menus you can settle from facts (tmux, the screen). Never a judgement call (evaluator verdicts Works / Doesn't work / Not what I meant, design or preference questions): quote question + options to the user instead")) -> SendResult:
+@mcp.tool(
+    name="assistant_send",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False, idempotentHint=False),
+)
+def assistant_send(
+    pane_ids: list[str] | str = Field(
+        description='pane ids (%N) or addresses (session:window.pane) from assistant_panes, e.g. ["%5", "%7"]'
+    ),
+    text: str = Field(
+        description="exactly what to type, e.g. '/run-agent worker' or 'Retry: the API returned 429; continue the task from where it stopped, repeating nothing already done'. Multi-line text is pasted as one block."
+    ),
+    enter: bool = Field(default=True, description="press Enter after the text (a separate send-keys)"),
+    allow_running: bool = Field(
+        default=False,
+        description="also type into a pane whose turn is live (state running, why ''): Claude queues the text behind the running turn. Set only when the user named that pane or project in the directive; never for batch directives",
+    ),
+    self: bool = Field(
+        default=False,
+        description="the directive named the assistant's own pane as the target ('type X into your own pane'); without it the PreToolUse hook blocks a send into the pane this conversation runs in",
+    ),
+    answer: str = Field(
+        default="",
+        description="for a pane that is `waiting`/`trust` on a dialog: which option to take. '2' = option 2 (the key is pressed; Claude Code selects and submits on the digit), 'yes'/'no' = the first option starting with that word, 'y'/'n' for a shell (y/n) question, 'free' = the free-text option ('Type something.' / 'Other' / 'Chat about this') followed by `text` and Enter — how a directive reaches a pane sitting on a menu. Answer yourself: permission prompts (yes), trust, 'ready to proceed?'-style yes/no about the agent's own work, menus you can settle from facts (tmux, the screen). Never a judgement call (evaluator verdicts Works / Doesn't work / Not what I meant, design or preference questions): quote question + options to the user instead",
+    ),
+) -> SendResult:
     """Type text into Claude panes that are `done` or `idle`, re-checking each pane's state immediately before typing.
     Text the user typed but did not send (`prompt_text`) is cleared first with Ctrl-U and named in `say` (it is lost); a dim autocomplete `suggestion` is not the user's and needs no clearing.
     An `error` pane with a ❯ box also takes text (the retry line below). A `running` pane whose `why` is set
@@ -127,17 +161,42 @@ def assistant_send(pane_ids: list[str] | str = Field(description="pane ids (%N) 
     return sending.send(pane_ids, text, enter, allow_running, self, answer)
 
 
-@mcp.tool(name="assistant_launch", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
-                                                               openWorldHint=False, idempotentHint=False))
-def assistant_launch(agent: str = Field(description="agent name: planner | worker | evaluator | helper | …"),
-                     prompt: str = Field(default="", description="'' (the default) = run-agent's rule: planner starts fresh with no prompt argument, worker/evaluator/helper get '.'. Pass text only when the directive dictates a prompt (quoted words, 'tell it …'); never the idea phrase itself"),
-                     project: str = Field(default="", description="absolute path (~/files/x) or an idea phrase ('a new badminton simulator (same style as archery and curling)'); '' = the current folder"),
-                     flags: str = Field(default="", description="extra claude flags verbatim, e.g. '--model opus --effort medium'"),
-                     window: Literal["auto", "new", "new-wt"] = Field(default="auto", description="auto: first idle shell in a 2x2 window of this session, else a new 2x2 window with a pet; new: always a new window; new-wt: new window plus a Windows Terminal tab (term-open.sh), skipped while a game runs"),
-                     session: str = Field(default="", description="one order, one window: the `session` an earlier assistant_launch of the same order returned; its window is tried first"),
-                     resume: bool = Field(default=False, description="'reopen / bring back / resume <project>': run `claude --resume <id>` on the project's newest interactive transcript (headless `claude -p` runs skipped), with that transcript's agent and model; `agent` is only the fallback when the transcript names none. The result's `resumed` carries session id, agent, model, last message time (ET) and last line. launched=false + note when the project has no transcript"),
-                     force: bool = Field(default=False, description="take an occupied pane: the project's own agent pane is replaced (ended with /exit, transcript resumable), and with every quarter in use the oldest finished pane is closed and reused. Only with confirmed=True. Without it a launch goes into an empty shell or is refused with the free quarters named"),
-                     confirmed: bool = Field(default=False, description="set with force=True when the pane to be replaced is this project's own done or idle pane and the order is to start its next agent, or when the user's order names the pane or project to replace; the PreToolUse hook blocks force=True without it")) -> LaunchResult:
+@mcp.tool(
+    name="assistant_launch",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False, idempotentHint=False),
+)
+def assistant_launch(
+    agent: str = Field(description="agent name: planner | worker | evaluator | helper | …"),
+    prompt: str = Field(
+        default="",
+        description="'' (the default) = run-agent's rule: planner starts fresh with no prompt argument, worker/evaluator/helper get '.'. Pass text only when the directive dictates a prompt (quoted words, 'tell it …'); never the idea phrase itself",
+    ),
+    project: str = Field(
+        default="",
+        description="absolute path (~/files/x) or an idea phrase ('a new badminton simulator (same style as archery and curling)'); '' = the current folder",
+    ),
+    flags: str = Field(default="", description="extra claude flags verbatim, e.g. '--model opus --effort medium'"),
+    window: Literal["auto", "new", "new-wt"] = Field(
+        default="auto",
+        description="auto: first idle shell in a 2x2 window of this session, else a new 2x2 window with a pet; new: always a new window; new-wt: new window plus a Windows Terminal tab (term-open.sh), skipped while a game runs",
+    ),
+    session: str = Field(
+        default="",
+        description="one order, one window: the `session` an earlier assistant_launch of the same order returned; its window is tried first",
+    ),
+    resume: bool = Field(
+        default=False,
+        description="'reopen / bring back / resume <project>': run `claude --resume <id>` on the project's newest interactive transcript (headless `claude -p` runs skipped), with that transcript's agent and model; `agent` is only the fallback when the transcript names none. The result's `resumed` carries session id, agent, model, last message time (ET) and last line. launched=false + note when the project has no transcript",
+    ),
+    force: bool = Field(
+        default=False,
+        description="take an occupied pane: the project's own agent pane is replaced (ended with /exit, transcript resumable), and with every quarter in use the oldest finished pane is closed and reused. Only with confirmed=True. Without it a launch goes into an empty shell or is refused with the free quarters named",
+    ),
+    confirmed: bool = Field(
+        default=False,
+        description="set with force=True when the pane to be replaced is this project's own done or idle pane and the order is to start its next agent, or when the user's order names the pane or project to replace; the PreToolUse hook blocks force=True without it",
+    ),
+) -> LaunchResult:
     """Start a Claude agent session in tmux: resolves the project (idea phrase → ~/files/<slug>, created with git init
     when missing; siblings named in the phrase are returned, not prompted), picks a pane, pre-trusts the folder in
     ~/.claude.json, runs `claude --agent <agent> [prompt] <flags> --name
@@ -169,19 +228,51 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
     return launching.launch(agent, prompt, project, flags, window, session, resume, force, confirmed)
 
 
-@mcp.tool(name="assistant_layout", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
-                                                               openWorldHint=False, idempotentHint=False))
-def assistant_layout(action: Literal["close", "move", "swap", "tidy", "retile", "fill-gaps"] = Field(description="close a pane (= reset its quarter to an idle shell) or a whole window; move a pane into another window (any session); swap two panes; tidy a window's layout (restores pet + 3 quarters); retile consolidates every tmux session (fill-gaps is the same action)"),
-                     target: str = Field(default="", description="the pane: %id, session:window.pane (any tmux session, e.g. '1:1.2'), or a name with its window ('kelp in 1', 'coral@2', 'kelp in 1 in session 1'); for close/tidy also a window ('1:2', 'window 2', 'window 1 in session 1', 'the dog window'); '' for retile / tidy = every session"),
-                     to: str = Field(default="", description="move: the destination window ('2', '1:2', 'window 1 in session 1', 'the dog window'); a bare number or pet name is looked up in `session` when given, else in the mover's session"),
-                     slot: str = Field(default="", description="move: the destination quarter by name (kelp, coral, oyster…); '' = the next free one"),
-                     other: str = Field(default="", description="swap: the second pane"),
-                     force: bool = Field(default=False, description="close / retile a running or waiting pane anyway: when the user's order names that pane or its project, with confirmed=True; `say` then carries what was cut off"),
-                     include_self: bool = Field(default=False, description="close: also end the assistant's own pane (the one this conversation runs in). Only when the directive names it outright ('close yourself', 'close the assistant', 'close window N' where it lives) and the user answered yes to `this closes me too`; a sweep never sets it"),
-                     session: str = Field(default="", description="tmux session the directive named ('in session 1'): bare names / window numbers / pet names resolve there; retile / tidy with '' cover every session, a bare pane name with '' is looked up in the assistant's own session first"),
-                     dry_run: bool = Field(default=False, description="retile: only plan (moves table + windows that would close); use it when the user asks what it would do, then call again without dry_run"),
-                     confirmed: bool = Field(default=False, description="set with force=True when the user's order names the running/waiting pane or its project that would close or move (the order is the yes); the PreToolUse hook blocks force=True without it"),
-                     self: bool = Field(default=False, description="alias of include_self: the directive named the assistant's own pane outright and the user said yes to `this closes me too`; the PreToolUse hook blocks a close of the own pane without it")) -> LayoutResult:
+@mcp.tool(
+    name="assistant_layout",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False, idempotentHint=False),
+)
+def assistant_layout(
+    action: Literal["close", "move", "swap", "tidy", "retile", "fill-gaps"] = Field(
+        description="close a pane (= reset its quarter to an idle shell) or a whole window; move a pane into another window (any session); swap two panes; tidy a window's layout (restores pet + 3 quarters); retile consolidates every tmux session (fill-gaps is the same action)"
+    ),
+    target: str = Field(
+        default="",
+        description="the pane: %id, session:window.pane (any tmux session, e.g. '1:1.2'), or a name with its window ('kelp in 1', 'coral@2', 'kelp in 1 in session 1'); for close/tidy also a window ('1:2', 'window 2', 'window 1 in session 1', 'the dog window'); '' for retile / tidy = every session",
+    ),
+    to: str = Field(
+        default="",
+        description="move: the destination window ('2', '1:2', 'window 1 in session 1', 'the dog window'); a bare number or pet name is looked up in `session` when given, else in the mover's session",
+    ),
+    slot: str = Field(
+        default="", description="move: the destination quarter by name (kelp, coral, oyster…); '' = the next free one"
+    ),
+    other: str = Field(default="", description="swap: the second pane"),
+    force: bool = Field(
+        default=False,
+        description="close / retile a running or waiting pane anyway: when the user's order names that pane or its project, with confirmed=True; `say` then carries what was cut off",
+    ),
+    include_self: bool = Field(
+        default=False,
+        description="close: also end the assistant's own pane (the one this conversation runs in). Only when the directive names it outright ('close yourself', 'close the assistant', 'close window N' where it lives) and the user answered yes to `this closes me too`; a sweep never sets it",
+    ),
+    session: str = Field(
+        default="",
+        description="tmux session the directive named ('in session 1'): bare names / window numbers / pet names resolve there; retile / tidy with '' cover every session, a bare pane name with '' is looked up in the assistant's own session first",
+    ),
+    dry_run: bool = Field(
+        default=False,
+        description="retile: only plan (moves table + windows that would close); use it when the user asks what it would do, then call again without dry_run",
+    ),
+    confirmed: bool = Field(
+        default=False,
+        description="set with force=True when the user's order names the running/waiting pane or its project that would close or move (the order is the yes); the PreToolUse hook blocks force=True without it",
+    ),
+    self: bool = Field(
+        default=False,
+        description="alias of include_self: the directive named the assistant's own pane outright and the user said yes to `this closes me too`; the PreToolUse hook blocks a close of the own pane without it",
+    ),
+) -> LayoutResult:
     """Keep every pet window at exactly pet + 3 quarters (an empty quarter is an idle shell at ~), across every tmux
     session. `close` on a pane RESETS its quarter: the Claude pane gets Escape, Ctrl-U, `/exit`, Enter (transcript
     written, resumable later), then `exit` once the shell is back, a pane still there after 5 s is killed, and the
@@ -208,14 +299,28 @@ def assistant_layout(action: Literal["close", "move", "swap", "tidy", "retile", 
     return layout.change_layout(action, target, to, slot, other, force, include_self, session, dry_run, confirmed, self)
 
 
-@mcp.tool(name="assistant_schedule", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
-                                                                 openWorldHint=False, idempotentHint=False))
-def assistant_schedule(agent: str = Field(description="planner | worker | evaluator | …"),
-                       prompt: str = Field(default="", description="the agent's prompt, verbatim; '' = its default ('.' for worker/evaluator)"),
-                       project: str = Field(default="", description="absolute path or idea phrase; '' = the pane's cwd (or the current folder)"),
-                       flags: str = Field(default="", description="claude flags verbatim, e.g. '--model opus --effort medium'"),
-                       at: str = Field(default="after window", description="when, in run-agent's words: 'after window' / 'after the window resets', 'at 3pm', 'in 2 hours', 'tomorrow 9am'"),
-                       pane_id: str = Field(default="", description="pane (%N) that the run replaces when it fires: the done pane the directive targets. '' = open a new tmux window at fire time")) -> ScheduleResult:
+@mcp.tool(
+    name="assistant_schedule",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False, idempotentHint=False),
+)
+def assistant_schedule(
+    agent: str = Field(description="planner | worker | evaluator | …"),
+    prompt: str = Field(
+        default="", description="the agent's prompt, verbatim; '' = its default ('.' for worker/evaluator)"
+    ),
+    project: str = Field(
+        default="", description="absolute path or idea phrase; '' = the pane's cwd (or the current folder)"
+    ),
+    flags: str = Field(default="", description="claude flags verbatim, e.g. '--model opus --effort medium'"),
+    at: str = Field(
+        default="after window",
+        description="when, in run-agent's words: 'after window' / 'after the window resets', 'at 3pm', 'in 2 hours', 'tomorrow 9am'",
+    ),
+    pane_id: str = Field(
+        default="",
+        description="pane (%N) that the run replaces when it fires: the done pane the directive targets. '' = open a new tmux window at fire time",
+    ),
+) -> ScheduleResult:
     """Schedule a run for later through the production run-agent scheduler (one `scheduled #N` job; `assistant_jobs`
     lists and cancels). "start all the workers after the window resets" = one call per target pane with its pane_id;
     the reply shows every `scheduled #N` line. A usage-limit pane ("usage limit reached … resets at 3pm") gets one job
@@ -224,10 +329,16 @@ def assistant_schedule(agent: str = Field(description="planner | worker | evalua
     return scheduling.schedule(agent, prompt, project, flags, at, pane_id)
 
 
-@mcp.tool(name="assistant_jobs", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
-                                                             openWorldHint=False, idempotentHint=True))
-def assistant_jobs(action: Literal["list", "cancel"] = Field(default="list", description="list pending scheduled runs, or cancel one"),
-                   job_id: str = Field(default="", description="for cancel: the job number from a `scheduled #N` line, e.g. '12' or '#12'")) -> JobsResult:
+@mcp.tool(
+    name="assistant_jobs",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False, idempotentHint=True),
+)
+def assistant_jobs(
+    action: Literal["list", "cancel"] = Field(default="list", description="list pending scheduled runs, or cancel one"),
+    job_id: str = Field(
+        default="", description="for cancel: the job number from a `scheduled #N` line, e.g. '12' or '#12'"
+    ),
+) -> JobsResult:
     """Pending run-agent jobs (the `scheduled #N` runs) as run-agent's --jobs shows them, with pane/cwd/agent per job;
     action="cancel" with job_id removes one. Times are US Eastern. `recent` holds the
     last lines of jobs.log (what was scheduled, fired or cancelled, and when): "the scheduled run" or "the 9 PM job"

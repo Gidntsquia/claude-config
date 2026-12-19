@@ -1,4 +1,5 @@
 """Where things are (folders, files, programs, each with its environment variable) and run-agent's modules."""
+
 import json
 import logging
 import os
@@ -62,19 +63,20 @@ def _files_root() -> str:
 
 
 FILES = _files_root()
-CLAUDE_JSON = (os.environ.get("ASSISTANT_CLAUDE_JSON")
-               or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or HOME, ".claude.json"))
+CLAUDE_JSON = os.environ.get("ASSISTANT_CLAUDE_JSON") or os.path.join(
+    os.environ.get("CLAUDE_CONFIG_DIR") or HOME, ".claude.json"
+)
 LOG_TSV = os.environ.get("ASSISTANT_LOG") or os.path.join(HOME, ".cache", "assistant-agent", "launches.tsv")
 TOOLS = os.path.join(HOME, ".claude", "local-tools")
 # the WSL window tools (R5): a new tmux session is shown in its own Windows Terminal window placed below the user's;
 # tests point these at stubs (tests/bin) so the harness runs anywhere
 WIN_SH = os.environ.get("ASSISTANT_WIN_SH") or os.path.join(TOOLS, "win.sh")
 GAME_GUARD = os.environ.get("ASSISTANT_GAME_GUARD") or os.path.join(TOOLS, "game-guard.sh")
-WT_EXE = os.environ.get("ASSISTANT_WT") or ""          # '' = wt.exe on PATH (WSL)
+WT_EXE = os.environ.get("ASSISTANT_WT") or ""  # '' = wt.exe on PATH (WSL)
 WT_PROFILE = os.environ.get("ASSISTANT_WT_PROFILE") or os.environ.get("TERM_OPEN_PROFILE") or "Ubuntu"
-WT_WAIT = float(os.environ.get("ASSISTANT_WT_WAIT") or 15)   # seconds to wait for the new terminal to attach / show up
-PROJECTS = os.environ.get("ASSISTANT_PROJECTS") or os.path.join(HOME, ".claude", "projects")   # Claude Code transcripts
-PETS = ["squid", "cat", "dog", "capybara"]     # one of each across every tmux session
+WT_WAIT = float(os.environ.get("ASSISTANT_WT_WAIT") or 15)  # seconds to wait for the new terminal to attach / show up
+PROJECTS = os.environ.get("ASSISTANT_PROJECTS") or os.path.join(HOME, ".claude", "projects")  # Claude Code transcripts
+PETS = ["squid", "cat", "dog", "capybara"]  # one of each across every tmux session
 STATES = ("running", "done", "idle", "waiting", "trust", "error", "idle-bash", "pet", "other")
 
 

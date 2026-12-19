@@ -1,8 +1,10 @@
 """Times as the user reads them, always US Eastern."""
+
 import datetime
 import os
 import time
 from zoneinfo import ZoneInfo
+
 
 def eastern(ts: float) -> datetime.datetime:
     return datetime.datetime.fromtimestamp(ts, ZoneInfo("America/New_York"))
@@ -15,7 +17,7 @@ def clock(d: datetime.datetime) -> str:
 
 def now_et() -> str:
     d = eastern(time.time())
-    off = os.environ.get("ASSISTANT_CLOCK_OFFSET_MIN", "")   # the replay harness ages the clock between two turns
+    off = os.environ.get("ASSISTANT_CLOCK_OFFSET_MIN", "")  # the replay harness ages the clock between two turns
     if off.strip():
         d += datetime.timedelta(minutes=int(off))
     return f"{d:%Y-%m-%d} {clock(d)} {d:%Z}"

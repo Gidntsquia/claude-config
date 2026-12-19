@@ -1,4 +1,5 @@
 """The list of panes with their state, name and agent, and finding one of them by what the user calls it."""
+
 import json
 import os
 import re
@@ -11,10 +12,11 @@ from screen import is_judgement
 from settings import HOME, log
 from tmux import canonical_session, claude_env, inspect_pane, pane_rows, self_pane, tm
 
+
 def claude_sessions() -> list[dict] | None:
     """`claude agents --json`: the live sessions as Claude Code lists them (pid, cwd, status busy | waiting | idle,
     waitingFor). None when the command is missing, fails or prints something else: the screen is read instead."""
-    if time.monotonic() - SESSIONS_CACHE["t"] < 2:          # one tool call reads the panes many times
+    if time.monotonic() - SESSIONS_CACHE["t"] < 2:  # one tool call reads the panes many times
         return SESSIONS_CACHE["v"]
     SESSIONS_CACHE.update(t=time.monotonic(), v=_claude_sessions())
     return SESSIONS_CACHE["v"]
@@ -24,10 +26,20 @@ SESSIONS_CACHE: dict = {"t": -10.0, "v": None}
 
 
 def _claude_sessions() -> list[dict] | None:
-    exe = os.environ.get("ASSISTANT_CLAUDE_BIN") or shutil.which("claude", path=claude_env().get("PATH")) or os.path.join(HOME, ".local", "bin", "claude")
+    exe = (
+        os.environ.get("ASSISTANT_CLAUDE_BIN")
+        or shutil.which("claude", path=claude_env().get("PATH"))
+        or os.path.join(HOME, ".local", "bin", "claude")
+    )
     try:
-        r = subprocess.run([exe, "agents", "--json"], capture_output=True, text=True, timeout=8, env=claude_env(),
-                           stdin=subprocess.DEVNULL)
+        r = subprocess.run(
+            [exe, "agents", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            env=claude_env(),
+            stdin=subprocess.DEVNULL,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     if r.returncode:
@@ -47,8 +59,14 @@ def _apply_claude(d: dict, sessions: list[dict] | None) -> None:
     if not sessions or d["state"] == "pet":
         return
     cwd = os.path.realpath(d["cwd"])
-    hit = next((x for x in sessions if str(x.get("pid", "")) in d["_pids"]
-                and os.path.realpath(str(x.get("cwd") or "")) == cwd), None)
+    hit = next(
+        (
+            x
+            for x in sessions
+            if str(x.get("pid", "")) in d["_pids"] and os.path.realpath(str(x.get("cwd") or "")) == cwd
+        ),
+        None,
+    )
     if hit is None:
         return
     st, screen = str(hit.get("status") or ""), d["state"]
@@ -70,7 +88,9 @@ def _apply_claude(d: dict, sessions: list[dict] | None) -> None:
         d["agent"] = d.get("agent") or m.group(1)
         d["model"] = d.get("model") or (m.group(2) or "")
     if new == "waiting":
-        d["judgement"] = is_judgement(d.get("question_kind", ""), d.get("question", ""), d.get("options", []), d.get("agent", ""))
+        d["judgement"] = is_judgement(
+            d.get("question_kind", ""), d.get("question", ""), d.get("options", []), d.get("agent", "")
+        )
 
 
 def _means(d: dict) -> tuple[str, list[str]]:
@@ -79,48 +99,89 @@ def _means(d: dict) -> tuple[str, list[str]]:
     if d["id"] == self_pane():
         return "This is the operator's own session.", ["nothing: it is left out of every close, move and retile"]
     if st == "pet":
-        return "The window's terminal pet, not a Claude Code session.", ["close its whole window on an order that names the window"]
+        return "The window's terminal pet, not a Claude Code session.", [
+            "close its whole window on an order that names the window"
+        ]
     if st == "idle-bash":
         return "An empty shell with nothing running: a free quarter.", ["assistant_launch goes here"]
     if st == "running" and d.get("why"):
-        return (f"The turn ended but background work ({d['why']}) will wake the session; a close loses that work, since "
-                "background tasks do not come back on resume."), [
-            "read", "assistant_send (it takes text like an idle session)",
-            "close or move on an order that names it (force=True, confirmed=True)"]
+        return (
+            f"The turn ended but background work ({d['why']}) will wake the session; a close loses that work, since "
+            "background tasks do not come back on resume."
+        ), [
+            "read",
+            "assistant_send (it takes text like an idle session)",
+            "close or move on an order that names it (force=True, confirmed=True)",
+        ]
     if st == "running":
-        return "Claude Code is in the middle of a turn. Text sent now is queued until the turn ends and a close cuts the turn off.", [
-            "read", "close or move on an order that names it (force=True, confirmed=True)"]
+        return (
+            "Claude Code is in the middle of a turn. Text sent now is queued until the turn ends and a close cuts the turn off.",
+            ["read", "close or move on an order that names it (force=True, confirmed=True)"],
+        )
     if st == "trust":
         return "The folder-trust dialog shown before a session starts; nothing runs until it is answered.", [
-            "assistant_send(answer='yes')"]
+            "assistant_send(answer='yes')"
+        ]
     if st == "waiting" and kind == "permission" and not d.get("judgement"):
         return "A tool permission prompt: the session is stopped until it is answered.", [
-            "assistant_send(answer='yes')", "close on an order that names it (force=True, confirmed=True)"]
+            "assistant_send(answer='yes')",
+            "close on an order that names it (force=True, confirmed=True)",
+        ]
     if st == "waiting":
-        whose = ("an evaluator's question about the user's desk or its verdict" if d.get("agent") == "evaluator"
-                 else "a planner's question about the design" if d.get("agent") == "planner" else "a question")
+        whose = (
+            "an evaluator's question about the user's desk or its verdict"
+            if d.get("agent") == "evaluator"
+            else "a planner's question about the design"
+            if d.get("agent") == "planner"
+            else "a question"
+        )
         return f"The session is stopped on {whose}: the answer is the user's, and a close loses the question.", [
-            "quote the question and its options to the user", "close on an order that names this pane (force=True, confirmed=True)"]
+            "quote the question and its options to the user",
+            "close on an order that names this pane (force=True, confirmed=True)",
+        ]
     if st == "error" and d.get("reset_text"):
         return "The session stopped at the usage limit; nothing runs in it until the reset.", [
-            "assistant_schedule(at=<the reset time>, pane_id=<this pane>)", "close", "move"]
+            "assistant_schedule(at=<the reset time>, pane_id=<this pane>)",
+            "close",
+            "move",
+        ]
     if st == "error":
         return "The turn stopped on an API error (429, overload); the session and its history are intact.", [
-            "assistant_send of the retry line, three times a pane at most", "close", "move"]
+            "assistant_send of the retry line, three times a pane at most",
+            "close",
+            "move",
+        ]
     if st == "done":
         nxt = d.get("next_agent") or ""
-        return ("The agent ended its turn with its closing lines" + (f" naming the {nxt} as next" if nxt else "")
-                + "; the session stays open until something replaces it."), [
-            "assistant_send of its `/run-agent` line", "assistant_launch of this project's next agent with force=True, confirmed=True (replaces this session)",
-            "close", "move"]
+        return (
+            "The agent ended its turn with its closing lines"
+            + (f" naming the {nxt} as next" if nxt else "")
+            + "; the session stays open until something replaces it."
+        ), [
+            "assistant_send of its `/run-agent` line",
+            "assistant_launch of this project's next agent with force=True, confirmed=True (replaces this session)",
+            "close",
+            "move",
+        ]
     if st == "idle":
-        return "Claude Code sits at an empty prompt with no closing lines: a session just opened, or a turn that ended without a handoff.", [
-            "assistant_send", "assistant_launch for this project with force=True, confirmed=True (replaces this session)", "close", "move"]
+        return (
+            "Claude Code sits at an empty prompt with no closing lines: a session just opened, or a turn that ended without a handoff.",
+            [
+                "assistant_send",
+                "assistant_launch for this project with force=True, confirmed=True (replaces this session)",
+                "close",
+                "move",
+            ],
+        )
     return "Not a shell at rest and not a readable Claude Code screen.", ["read again with response_format='detailed'"]
 
 
-THEMES = {"squid": ["squid", "kelp", "coral", "oyster"], "cat": ["cat", "yarn", "lazer", "catnip"],
-          "dog": ["dog", "bone", "fetch", "kennel"], "capybara": ["capybara", "melon", "mud", "yuzu"]}
+THEMES = {
+    "squid": ["squid", "kelp", "coral", "oyster"],
+    "cat": ["cat", "yarn", "lazer", "catnip"],
+    "dog": ["dog", "bone", "fetch", "kennel"],
+    "capybara": ["capybara", "melon", "mud", "yuzu"],
+}
 
 
 def assign_names(ds: list[dict], write: bool = True) -> None:
@@ -177,13 +238,21 @@ def held_before(d: dict) -> dict:
         words = f"{project_name(d.get('cwd', ''))}'s {st} {d.get('agent') or 'claude'}"
     else:
         words = f"a running {d.get('process') or 'program'}"
-    return {"process": d.get("process", ""), "cwd": tilde(d.get("cwd", "")), "agent": d.get("agent", ""), "state": st,
-            "last_line": tail[-1].strip()[:120] if tail else "", "words": words}
+    return {
+        "process": d.get("process", ""),
+        "cwd": tilde(d.get("cwd", "")),
+        "agent": d.get("agent", ""),
+        "state": st,
+        "last_line": tail[-1].strip()[:120] if tail else "",
+        "words": words,
+    }
 
 
 def held_text(h: dict) -> str:
-    return (f"{h.get('words', '')}: process={h.get('process') or '-'} cwd={h.get('cwd') or '-'} agent={h.get('agent') or '-'} "
-            f"state={h.get('state') or '-'} last={h.get('last_line', '')}")
+    return (
+        f"{h.get('words', '')}: process={h.get('process') or '-'} cwd={h.get('cwd') or '-'} agent={h.get('agent') or '-'} "
+        f"state={h.get('state') or '-'} last={h.get('last_line', '')}"
+    )
 
 
 def find_pane(ds: list[dict], target: str, session: str = "") -> dict | None | list[dict]:
@@ -191,18 +260,24 @@ def find_pane(ds: list[dict], target: str, session: str = "") -> dict | None | l
     up in `session` first (the assistant's own), then everywhere. Returns a list when the name is ambiguous."""
     t = (target or "").strip()
     m = re.match(r"^([\w-]+):(\d+\.\d+)$", t)
-    if m:                                             # an address through a grouped session's name
+    if m:  # an address through a grouped session's name
         t = f"{canonical_session(m.group(1))}:{m.group(2)}"
     session = canonical_session(session) if session else session
     for d in ds:
         if t in (d["id"], d["pane"]):
             return d
-    m = re.match(r"^([\w-]+)(?:\s*(?:@|in|/)\s*(?:window\s*)?(\d+))?(?:\s*(?:@|in|/)\s*(?:session\s*)?([\w-]+))?$", t, re.I)
+    m = re.match(
+        r"^([\w-]+)(?:\s*(?:@|in|/)\s*(?:window\s*)?(\d+))?(?:\s*(?:@|in|/)\s*(?:session\s*)?([\w-]+))?$", t, re.I
+    )
     if not m:
         return None
     name, win, sess = m.group(1), m.group(2), m.group(3)
     sess = canonical_session(sess) if sess else sess
-    hits = [d for d in ds if d["name"] == name and (win is None or d["window"] == int(win)) and (sess is None or d["session"] == sess)]
+    hits = [
+        d
+        for d in ds
+        if d["name"] == name and (win is None or d["window"] == int(win)) and (sess is None or d["session"] == sess)
+    ]
     if len(hits) > 1 and sess is None and session:
         mine = [d for d in hits if d["session"] == session]
         hits = mine or hits
@@ -224,7 +299,13 @@ def window_of(ds: list[dict], target: str, session: str) -> tuple[str, int] | No
     m = re.match(r"^(?:the\s+)?(squid|cat|dog|capybara)\s+window(?:\s*(?:in|@|/)\s*(?:session\s*)?([\w-]+))?$", t, re.I)
     if m:
         s = canonical_session(m.group(2) or session)
-        wins = sorted({d["window"] for d in ds if d["session"] == s and d["state"] == "pet" and d.get("pet") == m.group(1).lower()})
+        wins = sorted(
+            {
+                d["window"]
+                for d in ds
+                if d["session"] == s and d["state"] == "pet" and d.get("pet") == m.group(1).lower()
+            }
+        )
         return (s, wins[0]) if wins else None
     m = re.match(r"^(?:window\s+)?(\d+)(?:\s*(?:in|@|/)\s*(?:session\s*)?([\w-]+))?$", t, re.I)
     if m:
@@ -254,7 +335,9 @@ def is_agent_pane(d: dict) -> bool:
 
 
 def window_panes(ds: list[dict], session: str, window: int) -> list[dict]:
-    return sorted((d for d in ds if d["session"] == session and d["window"] == window), key=lambda x: (x["top"], x["left"]))
+    return sorted(
+        (d for d in ds if d["session"] == session and d["window"] == window), key=lambda x: (x["top"], x["left"])
+    )
 
 
 def is_pet_window(ds: list[dict], session: str, window: int) -> bool:

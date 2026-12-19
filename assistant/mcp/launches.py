@@ -1,4 +1,5 @@
 """launches.tsv (what was started where) and Claude Code's transcripts."""
+
 import datetime
 import json
 import os
@@ -7,6 +8,7 @@ import re
 from folders import mtime, same_dir
 from settings import HOME, LOG_TSV, PROJECTS, flag_value, log
 from times import now_et, short_time
+
 
 def log_launch(pane: str, agent: str, d: str, cmd: str, held: str = "") -> None:
     """append to launches.tsv (time ET, pane, agent, dir, command[, held: what the pane was just before a launch])"""
@@ -95,7 +97,9 @@ def latest_transcript(path: str) -> dict | None:
     transcript}; headless runs (`claude -p`: user entries with entrypoint sdk-cli / promptSource sdk) are skipped"""
     folder = os.path.join(PROJECTS, transcript_slug(path))
     try:
-        files = sorted((os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".jsonl")), key=mtime, reverse=True)
+        files = sorted(
+            (os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".jsonl")), key=mtime, reverse=True
+        )
     except OSError:
         return None
     for f in files:
@@ -135,5 +139,12 @@ def latest_transcript(path: str) -> dict | None:
                 et = short_time(datetime.datetime.fromisoformat(last_ts.replace("Z", "+00:00")).timestamp())
             except ValueError:
                 et = last_ts
-        return {"id": os.path.basename(f)[:-6], "agent": agent, "model": model, "last_time_et": et, "last_line": last_line, "transcript": f}
+        return {
+            "id": os.path.basename(f)[:-6],
+            "agent": agent,
+            "model": model,
+            "last_time_et": et,
+            "last_line": last_line,
+            "transcript": f,
+        }
     return None

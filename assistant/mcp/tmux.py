@@ -1,4 +1,5 @@
 """Every tmux command, the processes under a pane and typing into one."""
+
 import os
 import re
 import subprocess
@@ -7,6 +8,7 @@ import time
 
 from screen import PROMPT, classify, is_judgement, strip_ansi
 from settings import run_agent_launch
+
 
 def claude_env() -> dict:
     """our environment, with the parent claude's TMUX/TMUX_PANE when ours lack them (agent-scoped MCP inherits them)"""
@@ -40,7 +42,7 @@ def in_tmux() -> bool:
     return subprocess.run([*tmux_command(), "display", "-p", "ok"], capture_output=True).returncode == 0
 
 
-SESSION_ALIAS: dict[str, str] = {}   # grouped session name -> the session its panes are listed under (see pane_rows)
+SESSION_ALIAS: dict[str, str] = {}  # grouped session name -> the session its panes are listed under (see pane_rows)
 
 
 def canonical_session(session: str) -> str:
@@ -91,6 +93,7 @@ def _proc_tree(root: str) -> list[tuple[str, str, list[str]]]:
 def _proc_tree_ps(root: str) -> list[tuple[str, str, list[str]]]:
     """_proc_tree without /proc: ps lists the processes, run-agent's proc.py reads each argv"""
     import proc as ra_proc
+
     r = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,comm="], capture_output=True, text=True)
     kids: dict[str, list[str]] = {}
     comms: dict[str, str] = {}
@@ -108,10 +111,12 @@ def _proc_tree_ps(root: str) -> list[tuple[str, str, list[str]]]:
 
 
 def pane_rows(session: str = "") -> list[dict]:
-    fmt = ("#{session_name}\t#{window_index}\t#{pane_index}\t#{pane_id}\t#{pane_current_path}\t#{pane_pid}\t"
-           "#{pane_title}\t#{window_panes}\t#{pane_dead}\t#{pane_current_command}\t#{pane_top}\t#{pane_left}\t"
-           "#{@name}\t#{window_width}\t#{window_height}\t#{pane_width}\t#{pane_height}\t#{window_id}\t#{window_active}\t"
-           "#{session_attached}")
+    fmt = (
+        "#{session_name}\t#{window_index}\t#{pane_index}\t#{pane_id}\t#{pane_current_path}\t#{pane_pid}\t"
+        "#{pane_title}\t#{window_panes}\t#{pane_dead}\t#{pane_current_command}\t#{pane_top}\t#{pane_left}\t"
+        "#{@name}\t#{window_width}\t#{window_height}\t#{pane_width}\t#{pane_height}\t#{window_id}\t#{window_active}\t"
+        "#{session_attached}"
+    )
     # always `list-panes -a`, filtered here: `-t =1` on a session named "1" resolved to another session (the dog-window bug)
     # a grouped session (`new-session -t 1` makes "1-2") lists the same panes again under its own name: each pane id
     # is kept once, under its first session, so retile and launch never read the copy as a second agent
@@ -131,17 +136,37 @@ def pane_rows(session: str = "") -> list[dict]:
             first = seen[pid]
             if s != first["session"]:
                 SESSION_ALIAS[s] = first["session"]
-                first["attached"] = first["attached"] or satt not in ("", "0")   # shown through either name
+                first["attached"] = first["attached"] or satt not in ("", "0")  # shown through either name
             continue
         row = {}
         seen[pid] = row
-        row.update({"pane": f"{s}:{w}.{p}", "id": pid, "session": s, "window": int(w), "index": int(p),
-                     "cwd": cwd, "pane_pid": ppid, "title": title, "window_panes": int(n), "dead": dead == "1",
-                     "command": cmd, "top": int(top), "left": int(left), "name": name, "win_w": int(ww), "win_h": int(wh),
-                     "width": int(pw), "height": int(ph), "win_id": int(wid.lstrip("@") or 0), "win_active": wact == "1",
-                     "attached": satt not in ("", "0")})
+        row.update(
+            {
+                "pane": f"{s}:{w}.{p}",
+                "id": pid,
+                "session": s,
+                "window": int(w),
+                "index": int(p),
+                "cwd": cwd,
+                "pane_pid": ppid,
+                "title": title,
+                "window_panes": int(n),
+                "dead": dead == "1",
+                "command": cmd,
+                "top": int(top),
+                "left": int(left),
+                "name": name,
+                "win_w": int(ww),
+                "win_h": int(wh),
+                "width": int(pw),
+                "height": int(ph),
+                "win_id": int(wid.lstrip("@") or 0),
+                "win_active": wact == "1",
+                "attached": satt not in ("", "0"),
+            }
+        )
         rows.append(row)
-    for r in rows:                      # every pane of a window shares the window's attached flag
+    for r in rows:  # every pane of a window shares the window's attached flag
         r["attached"] = r["attached"] or any(x["attached"] for x in rows if x["win_id"] == r["win_id"])
     session = canonical_session(session) if session else ""
     return [r for r in rows if not session or r["session"] == session]
@@ -161,13 +186,59 @@ def inspect_pane(row: dict, lines: int = 120) -> dict:
         info["agent"] = info["agent"] or m.group(1)
         info["model"] = info["model"] or m.group(2)
     if info.get("state") == "waiting":
-        info["judgement"] = is_judgement(info.get("question_kind", ""), info.get("question", ""), info.get("options", []), info.get("agent", ""))
-    d = {k: row[k] for k in ("pane", "id", "cwd", "session", "window", "index", "top", "left", "name", "win_w", "win_h",
-                             "win_id", "win_active", "attached", "pane_pid")}
-    d.update({k: info.get(k, "") for k in ("process", "agent", "model", "state", "tail", "last_message", "next_agent",
-                                            "next_line", "prompt_text", "suggestion", "ends_with", "error", "reset_text",
-                                            "pet", "has_prompt", "why", "question", "options", "highlighted", "free_option",
-                                            "question_kind", "unnumbered", "judgement")})
+        info["judgement"] = is_judgement(
+            info.get("question_kind", ""), info.get("question", ""), info.get("options", []), info.get("agent", "")
+        )
+    d = {
+        k: row[k]
+        for k in (
+            "pane",
+            "id",
+            "cwd",
+            "session",
+            "window",
+            "index",
+            "top",
+            "left",
+            "name",
+            "win_w",
+            "win_h",
+            "win_id",
+            "win_active",
+            "attached",
+            "pane_pid",
+        )
+    }
+    d.update(
+        {
+            k: info.get(k, "")
+            for k in (
+                "process",
+                "agent",
+                "model",
+                "state",
+                "tail",
+                "last_message",
+                "next_agent",
+                "next_line",
+                "prompt_text",
+                "suggestion",
+                "ends_with",
+                "error",
+                "reset_text",
+                "pet",
+                "has_prompt",
+                "why",
+                "question",
+                "options",
+                "highlighted",
+                "free_option",
+                "question_kind",
+                "unnumbered",
+                "judgement",
+            )
+        }
+    )
     d["window_panes"] = row["window_panes"]
     d["_pids"] = {str(row["pane_pid"])} | {str(p) for p, _, _ in procs}
     d.update(state_source="screen", waiting_for="")
@@ -206,8 +277,11 @@ def type_into(pane_id: str, text: str, enter: bool = True, clear: bool = False) 
     after = strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
     changed = after != before
     first = text.split("\n")[0].strip()
-    still_in_box = any(PROMPT.match(ln) and PROMPT.match(ln).group(1).strip() == first and first
-                       for ln in after.split("\n")[-8:]) if enter else False
+    still_in_box = (
+        any(PROMPT.match(ln) and PROMPT.match(ln).group(1).strip() == first and first for ln in after.split("\n")[-8:])
+        if enter
+        else False
+    )
     return {"accepted": bool(changed and not still_in_box) if enter else changed, "screen_changed": changed}
 
 
@@ -225,11 +299,11 @@ def test_fail(name: str, pid: str) -> bool:
 
 def attached_sessions() -> dict[str, bool]:
     out = {}
-    pane_rows()                          # refreshes SESSION_ALIAS
+    pane_rows()  # refreshes SESSION_ALIAS
     for ln in tm("list-sessions", "-F", "#{session_name}\t#{session_attached}").split("\n"):
         if ln.strip():
             n, a = ln.split("\t")
-            c = canonical_session(n)                 # a grouped session counts as its first session, attached through either
+            c = canonical_session(n)  # a grouped session counts as its first session, attached through either
             out[c] = out.get(c, False) or a not in ("", "0")
     return out
 

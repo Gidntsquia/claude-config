@@ -1,23 +1,33 @@
 """What a pane's text says: text in, a dict out; nothing here asks tmux."""
+
 import os
 import re
 
 from settings import flag_value
+
 
 def pet_kind(argv: list[str]) -> str:
     k = flag_value(argv, "--pet") or "squid"
     return "capybara" if k == "capy" else k
 
 
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]")   # CSI, OSC (BEL or ST ended), charset
+ANSI = re.compile(
+    r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]"
+)  # CSI, OSC (BEL or ST ended), charset
 RULE = re.compile(r"^\s*─{8,}")
 PROMPT = re.compile(r"^\s*❯\s?(.*)$")
 RUNNING = re.compile(r"esc to interrupt|⎿\s+Running…|^\s*[✻✶✳✢·✽⠂⠐⠒⠈⠁⠄⠠⠐]\s\S.*…", re.M)
 SPINNER_LINE = re.compile(r"^\s*[✻✶✳✢·✽*]\s.*…", re.M)
-TRUST = re.compile(r"Do you trust the files|Yes, I trust this folder|Yes, proceed|\.mcp\.json|hooks? (found|approval)|"
-                   r"Use these hooks|MCP servers? (found|in this project)", re.I)
-WAITING = re.compile(r"Enter to (confirm|select)|Esc to cancel|❯\s*1\.\s|Do you want to|Press Enter to continue|"
-                     r"\(y/n\)|\[y/N\]|\[Y/n\]|Allow (once|always)|Yes, allow", re.I)
+TRUST = re.compile(
+    r"Do you trust the files|Yes, I trust this folder|Yes, proceed|\.mcp\.json|hooks? (found|approval)|"
+    r"Use these hooks|MCP servers? (found|in this project)",
+    re.I,
+)
+WAITING = re.compile(
+    r"Enter to (confirm|select)|Esc to cancel|❯\s*1\.\s|Do you want to|Press Enter to continue|"
+    r"\(y/n\)|\[y/N\]|\[Y/n\]|Allow (once|always)|Yes, allow",
+    re.I,
+)
 ERROR = re.compile(r"\b429\b|overloaded|rate.?limit|usage limit|API Error|api error", re.I)
 USAGE = re.compile(r"usage limit[^\n]*?resets? (?:at|in)\s+([^\n(]+?)(?:\s*\(|\s*$)", re.I)
 CLOSING = re.compile(r"^\s*(Without run-agent:\s*)?claude --agent \S+|^\s*/run-agent \S+")
@@ -25,7 +35,9 @@ NEXT_LINE = re.compile(r"^\s*(/run-agent\s+(\S+).*)$")
 VERDICT = re.compile(r"\bverdict\b", re.I)
 DONE_LINE = re.compile(r"^\s*[✻✶✳✢·✽]\s.*·\s*done\b")
 # background work after the turn ended: (a) the done line's suffix, (b) the status bar count, (c) transcript lines
-BG_DONE = re.compile(r"^\s*[✻✶✳✢·✽]\s.*·\s*done\b.*?·\s*(\d+\s+(?:shell|monitor|agent|task)s?(?:,\s*\d+\s+(?:shell|monitor|agent|task)s?)*\s+still running)")
+BG_DONE = re.compile(
+    r"^\s*[✻✶✳✢·✽]\s.*·\s*done\b.*?·\s*(\d+\s+(?:shell|monitor|agent|task)s?(?:,\s*\d+\s+(?:shell|monitor|agent|task)s?)*\s+still running)"
+)
 BG_BAR = re.compile(r"⏵⏵.*?·\s*(\d+\s+(?:shell|monitor|agent|task)s?(?:,\s*\d+\s+(?:shell|monitor|agent|task)s?)*)\s*$")
 BAR_LINE = re.compile(r"⏵⏵")
 BG_START = re.compile(r"Monitor started\s*·\s*task\s+(\S+)|running in background|\bstill running\b", re.I)
@@ -47,10 +59,16 @@ SGR = re.compile(r"\x1b\[([0-9;]*)m")
 def _grey(params: list[str], i: int) -> bool | None:
     """True/False when params[i] sets the foreground to a grey / non-grey colour, None when it is not a colour"""
     p = params[i]
-    if p in ("90",) or p == "38" and i + 2 < len(params) and params[i + 1] == "5" and (params[i + 2] == "8" or 240 <= int(params[i + 2] or 0) <= 250):
+    if (
+        p in ("90",)
+        or p == "38"
+        and i + 2 < len(params)
+        and params[i + 1] == "5"
+        and (params[i + 2] == "8" or 240 <= int(params[i + 2] or 0) <= 250)
+    ):
         return True
     if p == "38" and i + 4 < len(params) and params[i + 1] == "2":
-        r, g, b = (int(x or 0) for x in params[i + 2:i + 5])
+        r, g, b = (int(x or 0) for x in params[i + 2 : i + 5])
         return r == g == b and r < 170
     if p in ("39",) or p.startswith("3") and len(p) == 2 or p == "38" or p.startswith("9") and len(p) == 2:
         return False
@@ -64,7 +82,7 @@ def drop_ghost(raw: str) -> tuple[str, str]:
     dim = grey = after = False
     pos = 0
     for m in re.finditer(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]", raw):
-        chunk = raw[pos:m.start()]
+        chunk = raw[pos : m.start()]
         pos = m.end()
         if chunk:
             if not after and "❯" in chunk:
@@ -104,14 +122,16 @@ def drop_ghost(raw: str) -> tuple[str, str]:
     g = "".join(ghost).strip()
     k = "".join(kept)
     if g and not k.rstrip().endswith("❯"):
-        k = k.rstrip() + " "   # typed text plus a trailing ghost: keep the typed part
+        k = k.rstrip() + " "  # typed text plus a trailing ghost: keep the typed part
     return k, g
 
 
 OPTION = re.compile(r"^\s*(❯)?\s{0,3}(\d{1,2})\.\s+(\S.*)$")
 MENU_FOOT = re.compile(r"Enter to (select|confirm)|Esc to cancel|Tab to amend|↑/↓ to navigate", re.I)
 FREE_OPTION = re.compile(r"type something|^other\b|tell claude what to do|chat about this", re.I)
-PERMISSION_Q = re.compile(r"Do you want to proceed|Allow (once|always)|Yes, allow|don't ask again|Yes, and|permission", re.I)
+PERMISSION_Q = re.compile(
+    r"Do you want to proceed|Allow (once|always)|Yes, allow|don't ask again|Yes, and|permission", re.I
+)
 PROCEED_Q = re.compile(r"\b(ready|proceed|continue|go ahead|start|ok to)\b", re.I)
 YN_LINE = re.compile(r"\((y/n|Y/n|y/N)\)|\[(y/N|Y/n|y/n)\]", re.I)
 CHIP = re.compile(r"^\s*☐|^\s*☑")
@@ -137,15 +157,20 @@ def read_menu(plain: list[str]) -> dict | None:
     {question, options (['❯ 1. Squid', '2. Cat', …]), highlighted, free_option, kind, start} or None."""
     n = len(plain)
     lo = max(0, n - 45)
-    blocks: list[list[tuple[int, str, int, str]]] = []   # (line index, mark, number, text)
+    blocks: list[list[tuple[int, str, int, str]]] = []  # (line index, mark, number, text)
     cur: list[tuple[int, str, int, str]] = []
     for i in range(lo, n):
         m = OPTION.match(plain[i])
         if m and int(m.group(2)) == len(cur) + 1:
             cur.append((i, m.group(1) or "", int(m.group(2)), m.group(3).strip()))
             continue
-        if cur and (not plain[i].strip() or plain[i].startswith("    ") or RULE.match(plain[i]) or plain[i].lstrip().startswith("╌")):
-            continue          # description line, blank, or the rule before "Chat about this"
+        if cur and (
+            not plain[i].strip()
+            or plain[i].startswith("    ")
+            or RULE.match(plain[i])
+            or plain[i].lstrip().startswith("╌")
+        ):
+            continue  # description line, blank, or the rule before "Chat about this"
         if cur:
             blocks.append(cur)
             cur = []
@@ -167,12 +192,19 @@ def read_menu(plain: list[str]) -> dict | None:
         arrow = _arrow_list(plain, lo)
         if arrow:
             return arrow
-        if yn is not None and not any(PROMPT.match(x) and not OPTION.match(x) for x in plain[yn + 1:]):
-            return {"question": plain[yn].strip()[:300], "options": ["y", "n"], "highlighted": 0, "free_option": 0,
-                    "kind": "yn", "start": yn, "unnumbered": False}
+        if yn is not None and not any(PROMPT.match(x) and not OPTION.match(x) for x in plain[yn + 1 :]):
+            return {
+                "question": plain[yn].strip()[:300],
+                "options": ["y", "n"],
+                "highlighted": 0,
+                "free_option": 0,
+                "kind": "yn",
+                "start": yn,
+                "unnumbered": False,
+            }
         return None
     # no live ❯ input box below the menu (a menu in the transcript is finished)
-    for x in plain[block[-1][0] + 1:]:
+    for x in plain[block[-1][0] + 1 :]:
         if PROMPT.match(x) and not OPTION.match(x):
             return None
     start = block[0][0]
@@ -191,16 +223,27 @@ def read_menu(plain: list[str]) -> dict | None:
     free = next((num for _, _, num, txt in block if FREE_OPTION.search(txt)), 0)
     if PERMISSION_Q.search(question) or any(PERMISSION_Q.search(txt) for _, _, _, txt in block):
         kind = "permission"
-    elif PROCEED_Q.search(question) and all(re.match(r"^(yes|no|y|n)\b", txt, re.I) or FREE_OPTION.search(txt) for _, _, _, txt in block):
+    elif PROCEED_Q.search(question) and all(
+        re.match(r"^(yes|no|y|n)\b", txt, re.I) or FREE_OPTION.search(txt) for _, _, _, txt in block
+    ):
         kind = "proceed"
     else:
         kind = "menu"
-    return {"question": question, "options": options, "highlighted": highlighted, "free_option": free, "kind": kind, "start": start,
-            "unnumbered": False}
+    return {
+        "question": question,
+        "options": options,
+        "highlighted": highlighted,
+        "free_option": free,
+        "kind": kind,
+        "start": start,
+        "unnumbered": False,
+    }
 
 
 VERDICT_OPT = re.compile(r"\b(works|doesn't work|does not work|not what I meant|ship|rerun|replan)\b", re.I)
-JUDGEMENT_Q = re.compile(r"\b(which|prefer|choose|pick|style|design|layout|theme|colou?r|name|idea|option|approach|direction|look)\b", re.I)
+JUDGEMENT_Q = re.compile(
+    r"\b(which|prefer|choose|pick|style|design|layout|theme|colou?r|name|idea|option|approach|direction|look)\b", re.I
+)
 
 
 def is_judgement(kind: str, question: str, options: list[str], agent: str) -> bool:
@@ -208,7 +251,7 @@ def is_judgement(kind: str, question: str, options: list[str], agent: str) -> bo
     or evaluator's choice between ideas (which / prefer / style / design…). Permission and trust dialogs are mechanics and not a
     judgement; a proceed or y/n question is the user's (an evaluator's "Ready for me to move windows and start?"). The PreToolUse hook blocks assistant_send(answer=) on a judgement row."""
     if kind in ("proceed", "yn"):
-        return True       # "Ready for me to move windows and start?": the user is at the desk or is not, only they know
+        return True  # "Ready for me to move windows and start?": the user is at the desk or is not, only they know
     if kind != "menu":
         return False
     opts = " ".join(options)
@@ -228,7 +271,7 @@ def _arrow_list(plain: list[str], lo: int) -> dict | None:
     foot = next((i for i in range(n - 1, lo - 1, -1) if MENU_FOOT.search(plain[i])), None)
     if foot is None:
         return None
-    if any(PROMPT.match(x) and not OPTION.match(x) for x in plain[foot + 1:]):
+    if any(PROMPT.match(x) and not OPTION.match(x) for x in plain[foot + 1 :]):
         return None
     rows: list[tuple[int, str, str]] = []
     i = foot - 1
@@ -259,8 +302,15 @@ def _arrow_list(plain: list[str], lo: int) -> dict | None:
     q.reverse()
     options = [f"{'❯ ' if mark else ''}{k + 1}. {txt}" for k, (_, mark, txt) in enumerate(rows)]
     highlighted = next((k + 1 for k, (_, mark, _) in enumerate(rows) if mark), 0)
-    return {"question": " | ".join(q)[:400], "options": options, "highlighted": highlighted, "free_option": 0,
-            "kind": "menu", "start": start, "unnumbered": True}
+    return {
+        "question": " | ".join(q)[:400],
+        "options": options,
+        "highlighted": highlighted,
+        "free_option": 0,
+        "kind": "menu",
+        "start": start,
+        "unnumbered": True,
+    }
 
 
 def classify(text: str, procs: list[tuple[str, str, list[str]]]) -> dict:
@@ -277,18 +327,44 @@ def classify(text: str, procs: list[tuple[str, str, list[str]]]) -> dict:
             clean.append(c)
         else:
             clean.append(strip_ansi(rl))
-    plain = [strip_ansi(rl).rstrip() for rl in text.split("\n")]   # ANSI stripped, ghost kept: menus read from this
+    plain = [strip_ansi(rl).rstrip() for rl in text.split("\n")]  # ANSI stripped, ghost kept: menus read from this
     text = "\n".join(clean)
     comms = [c for _, c, _ in procs]
     claude = next((a for _, c, a in procs if c == "claude" or (a and os.path.basename(a[0]) == "claude")), None)
     lines = [ln.rstrip() for ln in text.split("\n")]
     nb = [ln for ln in lines if ln.strip()]
-    out = {"agent": "", "model": "", "process": "", "tail": nb, "last_message": "", "next_line": "",
-           "next_agent": "", "prompt_text": "", "ends_with": "", "error": "", "reset_text": "", "pet": "", "has_prompt": False,
-           "why": "", "suggestion": "", "question": "", "options": [], "highlighted": 0, "free_option": 0, "question_kind": "",
-           "judgement": False,
-           "unnumbered": False}
-    pet = next((a for _, c, a in procs if c == "terminal-pet" or any(os.path.basename(x) == "terminal-pet" for x in (a or [])[:2])), None)
+    out = {
+        "agent": "",
+        "model": "",
+        "process": "",
+        "tail": nb,
+        "last_message": "",
+        "next_line": "",
+        "next_agent": "",
+        "prompt_text": "",
+        "ends_with": "",
+        "error": "",
+        "reset_text": "",
+        "pet": "",
+        "has_prompt": False,
+        "why": "",
+        "suggestion": "",
+        "question": "",
+        "options": [],
+        "highlighted": 0,
+        "free_option": 0,
+        "question_kind": "",
+        "judgement": False,
+        "unnumbered": False,
+    }
+    pet = next(
+        (
+            a
+            for _, c, a in procs
+            if c == "terminal-pet" or any(os.path.basename(x) == "terminal-pet" for x in (a or [])[:2])
+        ),
+        None,
+    )
     if pet is not None or (nb and PET_LINE.search(nb[-1])):
         out.update(state="pet", process="terminal-pet", pet=pet_kind(pet or []))
         return out
@@ -326,18 +402,30 @@ def classify(text: str, procs: list[tuple[str, str, list[str]]]) -> dict:
     # trust and other dialogs come before everything: they block the pane
     if TRUST.search(last12) and (WAITING.search(last12) or "❯ 1." in last12):
         out["state"] = "trust"
-        menu = read_menu(plain) or read_menu(unbox(plain))   # the folder-trust dialog is drawn inside a │ box
+        menu = read_menu(plain) or read_menu(unbox(plain))  # the folder-trust dialog is drawn inside a │ box
         if menu:
-            out.update(question=menu["question"], options=menu["options"], highlighted=menu["highlighted"],
-                       free_option=menu["free_option"], question_kind="trust", unnumbered=menu.get("unnumbered", False))
+            out.update(
+                question=menu["question"],
+                options=menu["options"],
+                highlighted=menu["highlighted"],
+                free_option=menu["free_option"],
+                question_kind="trust",
+                unnumbered=menu.get("unnumbered", False),
+            )
         return out
     # an AskUserQuestion menu / permission prompt / y-n question replaces the ❯ box: waiting, never idle (boxed or not)
     menu = read_menu(plain) or read_menu(unbox(plain))
     if menu:
         out["state"] = "waiting"
-        out.update(question=menu["question"], options=menu["options"], highlighted=menu["highlighted"],
-                   free_option=menu["free_option"], question_kind=menu["kind"], unnumbered=menu.get("unnumbered", False))
-        out["tail"] = [ln for ln in plain[:menu["start"]] if ln.strip()]
+        out.update(
+            question=menu["question"],
+            options=menu["options"],
+            highlighted=menu["highlighted"],
+            free_option=menu["free_option"],
+            question_kind=menu["kind"],
+            unnumbered=menu.get("unnumbered", False),
+        )
+        out["tail"] = [ln for ln in plain[: menu["start"]] if ln.strip()]
         return out
     # the input box: the last `❯` line sitting between two rules; the transcript is everything above the upper rule
     rules = [i for i, ln in enumerate(lines) if RULE.match(ln)]
@@ -359,7 +447,7 @@ def classify(text: str, procs: list[tuple[str, str, list[str]]]) -> dict:
         return out
     upper = max([r for r in rules if r < box_i], default=box_i)
     transcript = [ln for ln in lines[:upper] if ln.strip()]
-    below = "\n".join(lines[box_i + 1:])
+    below = "\n".join(lines[box_i + 1 :])
     out["prompt_text"] = PROMPT.match(lines[box_i]).group(1).strip()
     out["suggestion"] = ghosts.get(box_i, "")
     out["has_prompt"] = True
@@ -370,8 +458,11 @@ def classify(text: str, procs: list[tuple[str, str, list[str]]]) -> dict:
         if not any(DONE_LINE.match(x) for x in transcript[-1:]):
             out["state"] = "running"
             return out
-    if WAITING.search(recent) and not any(CLOSING.match(x) for x in transcript[-4:]) and not any(
-            DONE_LINE.match(x) for x in transcript[-2:]):
+    if (
+        WAITING.search(recent)
+        and not any(CLOSING.match(x) for x in transcript[-4:])
+        and not any(DONE_LINE.match(x) for x in transcript[-2:])
+    ):
         out["state"] = "waiting"
         return out
     body = transcript
@@ -430,7 +521,7 @@ def _background(transcript: list[str], below: str) -> str:
         if not m:
             continue
         task = m.group(1)
-        later = transcript[i + 1:]
+        later = transcript[i + 1 :]
         if task and any(BG_END.search(x) and task in x for x in later):
             return ""
         if not task and any(BG_END.search(x) for x in later):

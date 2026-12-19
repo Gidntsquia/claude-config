@@ -1,4 +1,5 @@
 """Ending a pane in an orderly way, and taking over the panes a project already has."""
+
 import os
 import time
 
@@ -64,7 +65,7 @@ def graceful_close(d: dict, reset: bool = False) -> str:
                 tm("kill-pane", "-t", pid)
             return f"killed after {int(CLOSE_GRACE)} s"
     elif d["state"] not in ("idle-bash",) and not only_shell_runs(ppid):
-        tm("send-keys", "-t", pid, "C-c")       # a foreground program (vim, ssh, a build)
+        tm("send-keys", "-t", pid, "C-c")  # a foreground program (vim, ssh, a build)
         time.sleep(0.4)
     if reset:
         if pane_alive(pid):
@@ -89,16 +90,20 @@ def graceful_close(d: dict, reset: bool = False) -> str:
 def loss_line(d: dict) -> str:
     """the clause for live work that was ended, project and agent first; '' when the pane was finished or idle"""
     who = f"{project_name(d.get('cwd', ''))}'s {d.get('agent') or 'agent'}"
-    last = (d["tail"][-1].strip()[:90] if d.get("tail") else "")
+    last = d["tail"][-1].strip()[:90] if d.get("tail") else ""
     if d.get("state") == "running":
-        return f"{who} was cut off mid-run" + (f" at \"{last}\"" if last else "") + "; its transcript can be resumed"
+        return f"{who} was cut off mid-run" + (f' at "{last}"' if last else "") + "; its transcript can be resumed"
     if d.get("state") in ("waiting", "trust"):
         q = (d.get("question") or "").strip()[:90]
-        return f"{who} was closed while it waited on " + (f"\"{q}\"" if q else "a prompt") + "; its transcript can be resumed"
+        return (
+            f"{who} was closed while it waited on "
+            + (f'"{q}"' if q else "a prompt")
+            + "; its transcript can be resumed"
+        )
     return ""
 
 
-LOSSES: list[str] = []      # loss clauses of the tool call in hand (takeover and close add to it)
+LOSSES: list[str] = []  # loss clauses of the tool call in hand (takeover and close add to it)
 
 
 def cut_off_line(d: dict) -> str:
@@ -130,8 +135,8 @@ def end_pane(d: dict, ds: list[dict]) -> tuple[str, bool]:
     return ("reset" if reset else "closed") + f" ({route})", ok
 
 
-LAST_TOOK: dict = {}        # the finished pane of another project a launch closed and reused
-LAST_TAKEN: dict = {}       # the pane takeover() reset as the slot, as it was before (the launch's `held`)
+LAST_TOOK: dict = {}  # the finished pane of another project a launch closed and reused
+LAST_TAKEN: dict = {}  # the pane takeover() reset as the slot, as it was before (the launch's `held`)
 
 
 def takeover(path: str, keep: str = "") -> tuple[str, list[str], str]:
