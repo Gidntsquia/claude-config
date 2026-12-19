@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -239,12 +240,16 @@ class Loop:
 
     def sh(self, cmd, **env):
         """A command of the section, run from the project folder: (exit code, output)."""
+        proc = subprocess.Popen(["bash", "-c", cmd], cwd=self.root, env=dict(os.environ, **env), text=True,
+                                errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True)
         try:
-            r = subprocess.run(["bash", "-c", cmd], cwd=self.root, env=dict(os.environ, **env), text=True,
-                               errors="replace", capture_output=True, timeout=COMMAND_TIMEOUT)
+            out, err = proc.communicate(timeout=COMMAND_TIMEOUT)
         except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)  # the whole group: what bash started has to end too
+            proc.communicate()
             return 124, f"no end after {COMMAND_TIMEOUT} s"
-        return r.returncode, (r.stdout + r.stderr).strip()
+        return proc.returncode, (out + err).strip()
 
     # -- the section's commands
 
