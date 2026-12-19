@@ -65,7 +65,10 @@ page_of() {
     url) url="$src" ;;
     html) url="$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' "$src")" ;;
     md) python3 "$here/phone_page.py" md "$src" > "$tmp/page.html" ;;
-    text) python3 "$here/phone_page.py" text "$src" "$option" > "$tmp/page.html" ;;
+    text)
+      python3 "$here/phone_page.py" text "$src" "$option" > "$tmp/page.html" ||
+        fail "phone-shot.sh: no picture: $(cat "$tmp/page.html")"
+      ;;
     screens) screens_page "$src" ;;
     tmux)
       target="$(exact_target "$src")"

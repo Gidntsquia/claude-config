@@ -9,6 +9,7 @@ usage: phone_page.py md <file>
 import html
 import os
 import pathlib
+import re
 import sys
 import urllib.parse
 
@@ -34,6 +35,10 @@ STYLE = (
 SET_STYLE = "body{margin:0;background:#888}img{display:block;width:390px;margin:12px auto;box-shadow:0 0 6px #333}"
 
 
+class NotDrawn(Exception):
+    """why there is no page"""
+
+
 def page(title, body, head=""):
     return (
         '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
@@ -47,6 +52,17 @@ def markdown_page(path):
     return page(os.path.basename(path), file_body(path), f'<base href="{html.escape(folder)}/">')
 
 
+def lines_of_range(numbered, wanted):
+    """the lines A-B, or the one line A"""
+    match = re.fullmatch(r"(\d+)(?:-(\d+))?", wanted)
+    first, last = (int(match[1]), int(match[2] or match[1])) if match else (0, 0)
+    if not 1 <= first <= last:
+        raise NotDrawn(f"bad line range '{wanted}' (want A-B, 1 <= A <= B)")
+    if first > len(numbered):
+        raise NotDrawn(f"no line {first}: the file has {len(numbered)} lines")
+    return numbered[first - 1 : last]
+
+
 def text_page(path, lines=""):
     with open(path, encoding="utf-8", errors="replace", newline="") as file:
         text = file.read()
@@ -54,8 +70,7 @@ def text_page(path, lines=""):
     title = os.path.basename(path)
     if lines:
         title += f" lines {lines}"
-        first, last = lines.split("-")[0], lines.split("-")[-1]
-        numbered = numbered[int(first) - 1 : int(last)]
+        numbered = lines_of_range(numbered, lines)
     body = "".join(line + "\n" for line in numbered)
     return page(title, f"<pre>{html.escape(body)}</pre>")
 
@@ -87,7 +102,11 @@ def main():
     if kind == "md":
         sys.stdout.write(markdown_page(*arguments))
     elif kind == "text":
-        sys.stdout.write(text_page(*arguments))
+        try:
+            sys.stdout.write(text_page(*arguments))
+        except NotDrawn as why:
+            print(why)
+            return 1
     elif kind == "tmux":
         sys.stdout.write(terminal_page(*arguments, sys.stdin.buffer.read().decode("utf-8", errors="replace")))
     elif kind == "set":
