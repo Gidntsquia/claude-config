@@ -49,8 +49,8 @@ def _parsed(run):
 def _check_criterion(item, seen, strict):
     if not isinstance(item, dict):
         raise Invalid("a criterion is not an object")
-    cid = str(item.get("id", ""))
-    if not ID.fullmatch(cid) or cid in seen:
+    cid = item.get("id", "")
+    if not isinstance(cid, str) or not ID.fullmatch(cid) or cid in seen:
         raise Invalid(f"criterion id {cid!r} is missing, repeated or not lower-case letters, digits, - and _")
     if not str(item.get("text", "")).strip():
         raise Invalid(f"{cid} has no text")
