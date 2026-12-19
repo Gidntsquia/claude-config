@@ -120,7 +120,7 @@ def shown_command(block, flags, has_prompt):
     if has_prompt:
         shown += f' "{block["prompt"]}"'
     for before, flag in zip([""] + flags, flags):
-        shown += f' "{flag}"' if before in ("--name", "-n") else f" {flag}"
+        shown += f' "{flag}"' if before in ("--name", "-n") else f" {shlex.quote(flag)}"
     return shown
 
 

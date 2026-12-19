@@ -183,7 +183,12 @@ show_command() {
   for flag in "${flags[@]}"; do
     case "$previous" in
       --name | -n) shown+=" \"$flag\"" ;;
-      *) shown+=" $flag" ;;
+      *)
+        case "$flag" in
+          *[!A-Za-z0-9_@%+=:,./-]*) shown+=" $(quoted "$flag")" ;;
+          *) shown+=" $flag" ;;
+        esac
+        ;;
     esac
     previous="$flag"
   done
