@@ -10,7 +10,7 @@ to this repo.
 | Installer | `install.sh`, `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install.sh` and a `--check` line |
 | Installed global config | `CLAUDE.md`, `settings.json`, `statusline.sh` | `settings.json` is edited by the user, never by a Claude session |
 | Agents | `agents/` (hand-off rules `agents/USAGE.txt`) | one `agents/<name>.md` per agent |
-| Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | build steps in the first, checks and golden reports in the second |
+| Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | a build step: the module of its job beside `build.py`; a check: the file of its subject in `checks/`, listed in `check.py` |
 | Skills | `skills/` | `skills/<name>/SKILL.md`, its scripts beside it |
 | Run scheduling | `skills/run-agent/`, `bin/run-agent` | `skills/run-agent/scripts/`, the MCP tools in `skills/run-agent/mcp/` |
 | Unattended workflow | `agents/director.md`, `agents/orchestrator.md`, `agents/direction-setter.md`, `agents/builder.md`, `agents/checker.md`, `agents/judge.md`, `skills/autopilot/` | decisions in the agent files, every mechanical step a subcommand of `skills/autopilot/scripts/autopilot.py` that prints one line; the entry file reads the command line, `autopilot_lib/` has a module per job |

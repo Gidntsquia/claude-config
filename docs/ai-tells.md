@@ -80,7 +80,7 @@ this list before it writes and again before it hands the text over. The checks m
 ## How to add one
 
 Append a numbered entry: the name in bold, why a reader hears AI in it, one real example (quote the file), and the
-fix. If a regex can catch it, add the pattern to `AI_TELLS` in `agents/evals/report-writer/check.py` and run
+fix. If a regex can catch it, add the pattern to `AI_TELLS` in `agents/evals/report-writer/checks/voice.py` and run
 `python3 -I check.py <a report folder that has the tell> --prose` to see it fire. Mirror the change to `wiki/AI-Tells.md`.
 
 Sources: Wikipedia "Signs of AI writing"; Graphite's 2026 em-dash study (Fast Company); The Conversation (2026) on
