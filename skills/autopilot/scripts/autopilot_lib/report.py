@@ -325,4 +325,4 @@ def _markdown(name, shown):
 
 def _in_comment(text):
     """text that cannot end the comment it is written into"""
-    return text.replace("-->", "->")
+    return text.replace("-->", "--&gt;")
