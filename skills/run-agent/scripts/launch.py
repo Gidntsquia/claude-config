@@ -679,6 +679,7 @@ def cli(words):
                     print("nothing changed"); return 0
                 raw = a + " " + raw; continue
             if kind == "unsure":
+                extra = re.sub(r" \(already past\)$", "", extra)
                 a = (ask_line(f"I could not place `{extra}`. [d]rop it, put it in the [p]rompt, or type a "
                               "replacement (empty = stop): ") or "")
                 if not a:
