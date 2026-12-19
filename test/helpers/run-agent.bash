@@ -96,18 +96,7 @@ ra_inside() {
 
 ra_runner_pids() {
   cat "$T/runners" "$T"/*/runners 2>/dev/null
-  local files
-  files="$(find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f 2>/dev/null)"
-  [ -n "$files" ] || return 0
-  printf '%s\n' "$files" | python3 -c '
-import json, sys
-for f in sys.stdin.read().splitlines():
-    try:
-        p = int(json.load(open(f)).get("pid") or 0)
-    except Exception:
-        continue
-    if p > 1:
-        print(p)'
+  find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f -exec sed -nE 's/^ "pid": ([0-9]+).*/\1/p' {} + 2>/dev/null
 }
 
 # ra_kill_runner <pid>: the runner's whole process group, only while <pid> still is a run-agent runner.
@@ -210,9 +199,12 @@ ra_ready() { wait_until 15 ra_prompt "$1" || { echo "no shell prompt in pane $1"
 # keys <command line>: type it into pane $TARGET (default: session t) and press Enter
 keys() { TM send-keys -t "${TARGET:-t}" "$1" Enter; }
 # usage_at <epoch>: the fake usage API now reports that reset time
-usage_at() { python3 -c "import json,datetime,sys; print(json.dumps({'five_hour':{'utilization':1.0,'resets_at':datetime.datetime.fromtimestamp(int(sys.argv[1]),datetime.timezone.utc).isoformat()}}))" "$1" > "$RUN_AGENT_USAGE_FILE"; }
+usage_at() {
+  local at; at="$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S)"
+  printf '{"five_hour": {"utilization": 1.0, "resets_at": "%s+00:00"}}\n' "$at" > "$RUN_AGENT_USAGE_FILE"
+}
 jget() { python3 "$RA_SRC/jobs.py" get "$1" "$2"; }
-ra_asleep_now() { local p; p="$(jget "$1" pid)"; [ -n "$p" ] && [ "$p" != 0 ]; }
+ra_asleep_now() { grep -qE '^ "pid": [1-9]' "$RUN_AGENT_HOME/jobs/$1.json"; }
 # ra_asleep <id>: wait until the job's runner pid is recorded
 ra_asleep() { wait_until 15 ra_asleep_now "$1" || { echo "job $1 has no runner" >&2; return 1; }; }
 # ra_id <file>: wait for the "scheduled #N:" line in the file, set ID

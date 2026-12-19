@@ -84,7 +84,21 @@ start_of() {
   [ -n "$START" ] && [ -d "$START" ] || { START="$1"; MOVED=""; }
 }
 # inside <path> <dir>: links resolved, <path> is <dir> or under it, whether or not it exists (BSD realpath has no -m)
-inside() { python3 -c 'import os, sys; p, d = map(os.path.realpath, sys.argv[1:]); sys.exit(not (p + "/").startswith(d + "/"))' "$1" "$2"; }
+real() {  # the nearest folder that exists, as it really is, and the rest of the path behind it
+  local d="$1" rest=""
+  until [ -d "$d" ]; do
+    case "$d" in */*) rest="/${d##*/}$rest"; d="${d%/*}"; d="${d:-/}" ;; *) rest="/$d$rest"; d=. ;; esac
+  done
+  d="$(cd -P "$d" && pwd -P)"; printf '%s\n' "${d%/}$rest"
+}
+inside() { local p d; p="$(real "$1")"; d="$(real "$2")"; case "$p/" in "${d%/}"/*) return 0 ;; *) return 1 ;; esac; }
+# fmt <epoch> [format]: the time as parse.py's fmt_et shows it, 8:20 PM ET (GNU date reads -d @<epoch>, BSD date -r)
+fmt() {
+  local t
+  t="$([ -z "${RUN_AGENT_TZ:-}" ] || export TZ="$RUN_AGENT_TZ"; export LC_ALL=C; f="+${2:-%I:%M %p}"
+    date -d "@$1" "$f" 2>/dev/null || date -r "$1" "$f")"
+  echo "${t#0} ET"
+}
 # trust_dir <dir>: before every start, mark <dir> (its git root inside a repo) trusted in ~/.claude.json, so the new
 # session never waits at the trust dialog (trust.py; `trust not saved: <folder>` on stderr when it cannot, and the
 # start goes on). Called in open_target and before the respawn below; runner.sh and launch.py call trust.py too.
@@ -201,7 +215,7 @@ revive() {
     IFS=$'\t' read -r id state <<<"$line"
     if [ "$state" = overdue ]; then
       python3 "$HERE/jobs.py" done "$id" skipped \
-        "was due $(python3 "$HERE/parse.py" --fmt "$(python3 "$HERE/jobs.py" get "$id" run_at)"); its runner stopped" >/dev/null
+        "was due $(fmt "$(python3 "$HERE/jobs.py" get "$id" run_at)"); its runner stopped" >/dev/null
       continue
     fi
     socket=$(python3 "$HERE/jobs.py" get "$id" socket); spid=$(python3 "$HERE/jobs.py" get "$id" server_pid)
@@ -265,6 +279,7 @@ show_failures() { python3 "$HERE/jobs.py" failures $([ -z "$(from_agent)" ] && e
 fire_waiting() {
   local id cwd agent folder shown socket cmd wrap first
   [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] || return 0
+  grep -qs '"waiting"' "$STATE"/jobs/*.json || return 0   # mostly none waits: no python start to find that out
   [ -z "$(from_agent)" ] || return 0
   socket="${TMUX%%,*}"
   for id in $(python3 "$HERE/jobs.py" waiting "$socket" 2>/dev/null); do
@@ -272,7 +287,7 @@ fire_waiting() {
     folder=$(python3 "$HERE/jobs.py" get "$id" folder); shown=$(python3 "$HERE/jobs.py" get "$id" shown)
     [ -d "$cwd" ] || { start_of "$PWD"; cwd="$START"; }
     cmd=(); while IFS= read -r -d '' _w; do cmd+=("$_w"); done < <(python3 "$HERE/jobs.py" argv "$id")   # no mapfile: macOS ships bash 3.2
-    first="scheduled run #$id fired at $(python3 "$HERE/parse.py" --fmt "$(date +%s)") (was waiting: no pane): $shown"
+    first="scheduled run #$id fired at $(fmt "$(date +%s)") (was waiting: no pane): $shown"
     wrap=(bash -c 'printf "%s\n" "$1"; '"$WORKER_ENV_SH"' RUN_AGENT_FROM="$3" "${w[@]}" "${@:4}"; exec "$2"' run-agent "$first" "${SHELL:-bash}" "$agent" "${cmd[@]}")
     if open_target window "$TMUX_PANE" "$cwd" "$agent: $folder" "${wrap[@]}" >/dev/null 2>&1; then
       python3 "$HERE/jobs.py" done "$id" "fired in new window" "was waiting: no pane" >/dev/null
@@ -290,7 +305,7 @@ case "${1:-}" in
   --relaunch|--cli|--group) fire_waiting; mode="${1#--}"; shift; show_failures; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
   --step|--next|--hook) mode="${1#--}"; shift; exec python3 "$HERE/launch.py" "$mode" "$@" ;;
   --from-agent) from_agent; exit 0 ;;
-  --reset-shown) r=$(python3 "$HERE/parse.py" --reset 2>/dev/null) && python3 "$HERE/parse.py" --fmt "$r"; exit 0 ;;
+  --reset-shown) r=$(python3 "$HERE/parse.py" --reset 2>/dev/null) && fmt "${r%.*}"; exit 0 ;;
   --fire-waiting) store_guard; fire_waiting; exit 0 ;;
   --open) shift; open_target "$@"; exit $? ;;
   --jobs) store_guard; fire_waiting; exec python3 "$HERE/jobs.py" list ;;
@@ -388,7 +403,7 @@ if [ "$handoff" = 1 ]; then
   nogit=""; in_git=0
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   if python3 "$HERE/startdir.py" --banned "$start"; then nogit=" ($(basename "$start") is never a commit target)"
-  elif [ -z "$top" ] || python3 "$HERE/startdir.py" --banned "$top"; then nogit=" (the worker makes the repo at its start)"
+  elif [ -z "$top" ] || { [ "$top" != "$start" ] && python3 "$HERE/startdir.py" --banned "$top"; }; then nogit=" (the worker makes the repo at its start)"
   else in_git=1
   fi
   # dirty: every changed path outside plans/; tracked: changes to files git already tracks (edits, deletions, what
@@ -485,7 +500,6 @@ done
 # With a directory, the shown command starts with cd '<dir>' && (single quotes escaped as '\'').
 [ -n "$dir" ] && shown="cd '${dir//\'/\'\\\'\'}' && $shown"
 
-fmt() { python3 "$HERE/parse.py" --fmt "$1"; }
 in_from_now() {  # "in 3h 12m"
   local m=$(( ($1 - ${RUN_AGENT_NOW:-$(date +%s)} + 30) / 60 )); [ "$m" -lt 0 ] && m=0
   if [ $((m / 60)) -gt 0 ]; then echo "in $((m / 60))h $((m % 60))m"; else echo "in ${m}m"; fi

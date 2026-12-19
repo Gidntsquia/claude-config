@@ -30,6 +30,8 @@ case "${1:-}" in
       [ -z "$s" ] || fill "$OPT"
     done <"$d/panes" ;;
   show) echo 1 ;;
+  send-keys)   # send-keys -t <pane> <text> Enter: the typed line shows on the pane
+    [ ! -f "$d/cap/$3" ] || printf '%s\n' "$4" >>"$d/cap/$3" ;;
   capture-pane|display)
     opt -t "$@" || exit 1
     found=""

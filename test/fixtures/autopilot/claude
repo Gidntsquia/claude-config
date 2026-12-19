@@ -32,11 +32,13 @@ echo "$job $agent $PWD" >> "$ctl/calls"
 printf '%s\n' "$prompt" > "$ctl/prompt.$job"
 once() { [ -e "$ctl/$job.$1" ] && rm -f "$ctl/$job.$1"; }
 result() {
-  python3 -c 'import json, sys
-print(json.dumps({"type": "result", "subtype": sys.argv[4], "is_error": sys.argv[2] == "1", "result": sys.argv[1], "permission_denials": json.loads(sys.argv[3]),
-                  "total_cost_usd": 0.25, "duration_ms": 1500, "num_turns": 3,
-                  "usage": {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30, "output_tokens": 40}}))' \
-    "$1" "${2:-0}" "$(cat "$ctl/$job.denials" 2>/dev/null || echo '[]')" "${3:-success}"
+  local text="${1//\\/\\\\}" error=false denials=[]
+  text="${text//\"/\\\"}"; text="${text//$'\n'/\\n}"
+  [ "${2:-0}" = 0 ] || error=true
+  [ ! -f "$ctl/$job.denials" ] || denials="$(cat "$ctl/$job.denials")"
+  printf '{"type": "result", "subtype": "%s", "is_error": %s, "result": "%s", "permission_denials": %s, ' "${3:-success}" "$error" "$text" "$denials"
+  printf '"total_cost_usd": 0.25, "duration_ms": 1500, "num_turns": 3, '
+  printf '"usage": {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30, "output_tokens": 40}}\n'
 }
 echo '{"type":"system","subtype":"init","model":"claude-test-1"}'
 if once limit; then result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1; fi

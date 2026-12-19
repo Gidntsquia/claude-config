@@ -20,10 +20,24 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # a stripped environment (cron, launchd, env -i) has no Homebrew on PATH, and that is where tmux lives on a Mac
 command -v tmux >/dev/null 2>&1 || export PATH="${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin"
-J="$HERE/jobs.py"; P="$HERE/parse.py"
+J="$HERE/jobs.py"
 
 # inside <path> <dir>: links resolved, <path> is <dir> or under it, whether or not it exists (BSD realpath has no -m)
-inside() { python3 -c 'import os, sys; p, d = map(os.path.realpath, sys.argv[1:]); sys.exit(not (p + "/").startswith(d + "/"))' "$1" "$2"; }
+real() {  # the nearest folder that exists, as it really is, and the rest of the path behind it
+  local d="$1" rest=""
+  until [ -d "$d" ]; do
+    case "$d" in */*) rest="/${d##*/}$rest"; d="${d%/*}"; d="${d:-/}" ;; *) rest="/$d$rest"; d=. ;; esac
+  done
+  d="$(cd -P "$d" && pwd -P)"; printf '%s\n' "${d%/}$rest"
+}
+inside() { local p d; p="$(real "$1")"; d="$(real "$2")"; case "$p/" in "${d%/}"/*) return 0 ;; *) return 1 ;; esac; }
+# fmt <epoch> [format]: the time as parse.py's fmt_et shows it, 8:20 PM ET (GNU date reads -d @<epoch>, BSD date -r)
+fmt() {
+  local t
+  t="$([ -z "${RUN_AGENT_TZ:-}" ] || export TZ="$RUN_AGENT_TZ"; export LC_ALL=C; f="+${2:-%I:%M %p}"
+    date -d "@$1" "$f" 2>/dev/null || date -r "$1" "$f")"
+  echo "${t#0} ET"
+}
 # Test mode (RUN_AGENT_TEST=1, exported by test.sh; same two functions as run-agent.sh). tm_guard <subcommand> <socket>: a tmux command that changes
 # panes runs only on the test's own servers (socket named run-agent-test-*, or under $RUN_AGENT_TEST_DIR); on any
 # other socket, the default server included, it is not run: one line on stderr, exit 2. Without the flag: no-op.
@@ -48,17 +62,16 @@ store_guard() {
 main() {
   local id="$1"
   store_guard
-  python3 "$J" setpid "$id" "$$"
-
   now() { date +%s; }
-  fmt() { python3 "$P" --fmt "$1"; }
   log() { python3 "$J" done "$id" "$1" "${2:-}" >/dev/null; }
 
   local run_at source socket pane session cwd agent folder shown target from_agent
-  local claude_bin env_path env_home env_shell state_dir
+  local claude_bin env_path env_home env_shell state_dir cmd=()
+  # one start of jobs.py records this pid and reads the job; no mapfile: macOS ships bash 3.2
   { for _w in run_at source socket pane session cwd agent folder shown target from_agent claude_bin env_path env_home env_shell; do
       IFS= read -r -d '' "${_w?}"
-    done; } < <(python3 "$J" fields "$id" run_at source socket pane session cwd agent folder shown target from_agent claude_bin env.PATH env.HOME env.SHELL)
+    done
+    while IFS= read -r -d '' _w; do cmd+=("$_w"); done; } < <(python3 "$J" fields --pid "$$" "$id" run_at source socket pane session cwd agent folder shown target from_agent claude_bin env.PATH env.HOME env.SHELL argv)
   state_dir="${RUN_AGENT_HOME:-$HOME/.claude/run-agent}"
   [ -n "$env_shell" ] || env_shell="${SHELL:-bash}"
   rm -f "$state_dir/logs/$id.exit"
@@ -80,10 +93,9 @@ main() {
 
   # a job that recorded where its time came from (after window: live | assumed) logs its due time to the second
   local due=""
-  [ -n "$source" ] && due="due $(python3 "$P" --fmt-s "$run_at") $source, woke ${late} s after"
+  [ -n "$source" ] && due="due $(fmt "$run_at" "%I:%M:%S %p") $source, woke ${late} s after"
 
-  local cmd first TM wrap sname
-  cmd=(); while IFS= read -r -d '' _w; do cmd+=("$_w"); done < <(python3 "$J" argv "$id")   # no mapfile: macOS ships bash 3.2
+  local first TM wrap sname
   first="scheduled run #$id fired at $(fmt "$(now)"): $shown"
   TM=(tmux); [ -n "$socket" ] && TM=(tmux -S "$socket")
   local gsock="$socket"; [ -n "$gsock" ] || gsock="${TMUX:-}"; gsock="${gsock%%,*}"   # the server tmux will reach

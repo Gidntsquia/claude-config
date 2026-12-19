@@ -18,7 +18,6 @@ time, run-agent.sh, /run-agent and its confirm step, the handoff, a waiting job'
 ~ is $HOME, so a test's temp home stands in for the real one.
 """
 import os
-import subprocess
 import sys
 
 
@@ -41,6 +40,7 @@ def banned(d):
 
 
 def git_root(d):
+    import subprocess   # loaded only when git is asked: jobs.py loads this file at every start
     try:
         r = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     except OSError:

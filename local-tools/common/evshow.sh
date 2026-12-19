@@ -203,7 +203,8 @@ case "${1:-}" in
     "$W" close-cloaked   # a cloaked (never shown) window is never left behind
     if [ "$EVOS" = mac ]; then echo "now unchanged"   # the terminal was never moved
     elif [ -s "$D/term" ]; then read -r h l t w ht mx < "$D/term"; echo "saved $h $l $t $w $ht $mx"; "$W" setwin "$h" "$l" "$t" "$w" "$ht" "$mx"; fi
-    sleep 1; echo "list-topmost:"; "$W" list-topmost; echo "ended $(et)" >> "$D/history"; rm -f "$D/mode";;
+    [ "$EVOS" = mac ] || sleep 1   # the moved terminal settles; on a Mac nothing was moved
+    echo "list-topmost:"; "$W" list-topmost; echo "ended $(et)" >> "$D/history"; rm -f "$D/mode";;
   disarm)
     D=$(ev_state_dir) || { echo "no session"; exit 1; }
     [ -e "$D/pid" ] && { kill "$(cat "$D/pid")" 2>/dev/null; rm -f "$D/pid"; }

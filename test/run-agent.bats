@@ -26,11 +26,10 @@ print(eval(sys.argv[2]))' "$REPO/skills/run-agent/mcp/server.py" "$1"
 
 # why: branch skills/run-agent/mcp/server.py:next
 @test "smoke run-agent: --next prints two lines, the MCP tool returns the same ones, and nothing is scheduled" {
-  run tool '" ".join(sorted(s.mcp.tools))'
-  assert_output "cancel handoff jobs next run"
-  run tool 's.next("evaluator", ".")'
+  run tool '" ".join(sorted(s.mcp.tools)) + "\n" + s.next("evaluator", ".")'
   assert_success
-  assert_equal "$output" "$(ra --next evaluator .)"
+  assert_output "cancel handoff jobs next run
+$(ra --next evaluator .)"
   a_line '^/run-agent evaluator "\."$'
   assert_equal "$(ra --jobs)" "no scheduled runs"
 }

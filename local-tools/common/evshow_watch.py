@@ -17,8 +17,9 @@ def et(ts):
         return t.strftime("%H:%M:%S.%f")[:12]
     except Exception: return ts
 if not os.path.exists(path): log(f"watcher: transcript {path} does not exist"); sys.exit(1)
+pos = os.path.getsize(path)   # before the line below says it follows: a question written right after that line is read
 log(f"watcher: following {os.path.basename(path)} for the {mode} answer")
-pos = os.path.getsize(path); ask_ids = set(); buf = b""; idle_since = time.time()
+ask_ids = set(); buf = b""; idle_since = time.time()
 while True:
     try: size = os.path.getsize(path)
     except OSError: time.sleep(0.2); continue

@@ -305,9 +305,13 @@ def main():
         sys.stdout.write("\0".join(load(int(args[0]))["argv"]) + "\0")
     elif cmd == "get":
         print(value(load(int(args[0])), args[1]))
-    elif cmd == "fields":  # several values with one start, each ended by a NUL
+    elif cmd == "fields":  # several values with one start, each ended by a NUL; argv is one for each word
+        o, args = kv_args(args)
         job = load(int(args[0]))
-        sys.stdout.write("".join(f"{value(job, k)}\0" for k in args[1:]))
+        if o.get("pid"):
+            job["pid"] = int(o["pid"]); save(job)
+        values = [v for k in args[1:] for v in (job["argv"] if k == "argv" else [value(job, k)])]
+        sys.stdout.write("".join(f"{v}\0" for v in values))
     elif cmd == "pending":
         for j in pending():
             print(j)

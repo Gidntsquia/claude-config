@@ -94,12 +94,10 @@ evaluator_tools() {   # the common and macOS tools side by side, as an installed
 tell() {   # tell <json of one content item>: a line in the transcript the readiness watcher follows
   printf '{"timestamp":"%s","message":{"content":[%s]}}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >>"$EVSHOW_STATE/tr/s.jsonl"
 }
-asked() { [ "$(grep -c '^question emitted' "$EVSHOW_STATE/log")" -ge "$1" ]; }
 # answered <n> <answer>: the watcher reads question <n> and its answer, and opens the item
 answered() {
   wait_until 20 grep -q "watcher: following .* for the $3 answer" "$EVSHOW_STATE/log" || fail "no watcher: $(cat "$EVSHOW_STATE/log")"
-  local i   # a question written just as the watcher notes the file's end is written again
-  for i in 1 2 3 4 5; do tell "{\"type\":\"tool_use\",\"name\":\"AskUserQuestion\",\"id\":\"q$1\"}"; wait_until 2 asked "$1" && break; done
+  tell "{\"type\":\"tool_use\",\"name\":\"AskUserQuestion\",\"id\":\"q$1\"}"
   tell "{\"type\":\"tool_result\",\"tool_use_id\":\"q$1\",\"content\":\"User has answered: \\\"Q\\\"=\\\"$2\\\"\"}"
   wait_until 30 test -e "$EVSHOW_STATE/done"
   run without_bats_fds bash "$T/evshow.sh" wait 20

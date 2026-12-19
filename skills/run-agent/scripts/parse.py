@@ -16,7 +16,6 @@ import os
 import re
 import math
 import shlex
-import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
@@ -117,6 +116,7 @@ def oauth_token():
     if fresh:
         return tok
     try:
+        import subprocess   # only here and in two rarer calls below: every job-store start loads this file
         r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"],
                            capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
         if r.returncode == 0:
@@ -276,6 +276,7 @@ def edit_distance(a, b):
 
 def list_agents():
     try:
+        import subprocess
         out = subprocess.run([SCRIPT, "--list"], capture_output=True, text=True, timeout=10).stdout
         return [l.strip() for l in out.splitlines() if l.strip()]
     except Exception:  # noqa: BLE001
@@ -1082,6 +1083,7 @@ def main():
     if len(p.dirs) > 1:
         out["error"] = "usage: two directories: " + ", ".join(p.dirs)
     elif p.dirs:
+        import subprocess
         r = subprocess.run([SCRIPT, "--resolve", p.dirs[0]], capture_output=True, text=True)
         if r.returncode == 0:
             out["dir"], out["dir_state"] = r.stdout.rstrip("\n").split("\t")
