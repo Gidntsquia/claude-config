@@ -108,11 +108,8 @@ def goes_on(lines, i, indent):
 
 
 def item_body(text, more):
-    if not more:
-        return inline(text)
-    if LIST_ITEM.match(more[0]):
-        return inline(text) + render(more)
-    return f"{inline(text)} {inline(' '.join(line.strip() for line in more))}"
+    nested = next((i for i, line in enumerate(more) if LIST_ITEM.match(line)), len(more))
+    return inline(" ".join([text, *(line.strip() for line in more[:nested])])) + render(more[nested:])
 
 
 def list_block(lines, i):
