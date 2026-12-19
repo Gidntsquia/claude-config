@@ -27,7 +27,7 @@ def find_pane(panes: list[dict], target: str, session: str = "") -> dict | None 
     if not named:
         return None
     name, window, named_session = named.groups()
-    hits = [p for p in panes if p["name"] == name and (window is None or p["window"] == int(window))]
+    hits = [p for p in panes if p["name"] == name.lower() and (window is None or p["window"] == int(window))]
     if named_session:
         wanted = canonical_session(named_session)
         hits = [p for p in hits if p["session"] == wanted]
