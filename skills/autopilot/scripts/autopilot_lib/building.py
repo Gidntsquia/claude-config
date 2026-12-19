@@ -51,8 +51,8 @@ def finish(args):
         raise Refused(f"{job}: not finished: {unfinished}")
     write(job_file(run, job, rnd, "what.json"), json.dumps({"what": what, "start": start}) + "\n")
     # the files this build changed since the round's start: the report says which only one builder's version had
-    changed = git(top, "diff", "--name-only", seed_of(st, rnd), sha)
-    write(os.path.join(run, "results", f"{job}.r{rnd}.files.txt"), changed + "\n")
+    changed = git(top, "diff", "--name-only", "-z", seed_of(st, rnd), sha)  # -z: a path in another script as it is
+    write(os.path.join(run, "results", f"{job}.r{rnd}.files.txt"), changed.replace("\0", "\n"))
     write(job_file(run, job, rnd, "done"), sha)
     return f"{job}: finished at {sha[:10]}; a fresh checker takes it from here, so end your turn"
 
