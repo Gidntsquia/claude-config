@@ -42,6 +42,15 @@ $(ra --next evaluator .)"
   assert_output --partial 'header "Run?"'
   assert_output --partial 'will be created'
   assert_file_not_exist "$T/new-folder"
+  # why: bug 78cfd5a, c304c97, 5a56f7a, 2260ecd: lines the parser misread, and a clock outside US Eastern
+  export TZ=UTC
+  run ra --parse "worker at 12"
+  assert_output --partial '"at_shown": "12:00 AM ET (at 12, in 6h 0m)"'
+  run ra --step "worker this week"
+  assert_success
+  assert_output --partial 'week'
+  run ra --parse "worker --at"
+  assert_output --partial '"--at"'
 }
 
 # why: bug 4 (escape:4) two jobs scheduled in the same second got one id
