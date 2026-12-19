@@ -351,8 +351,8 @@ def inline(text, N, mode, used):
             s += f' <span class="src">({H.escape(str(e.get("run", "")))})</span>'
         return s
 
-    def ident(m):
-        return m.group(1) if mode == "md" else f'<span class="id">{H.escape(m.group(1))}</span>'
+    def ident(m):   # the text around it is escaped by now, and the id with it
+        return m.group(1) if mode == "md" else f'<span class="id">{m.group(1)}</span>'
 
     if mode == "html":
         text = H.escape(text, quote=False)
