@@ -8,7 +8,7 @@ IMG=claude-config-install-test
 @test "docker: a fresh ubuntu:24.04 container with nothing but git, python3, tmux and Claude Code installs, and --check passes" {
   command -v docker >/dev/null 2>&1 || skip "docker missing"
   docker image inspect "$IMG" >/dev/null 2>&1 || skip "no image $IMG (or no docker daemon): bin/release/docker-image.sh builds it"
-  copy_repo "$BATS_TEST_TMPDIR/clone"
+  copy_repo "$BATS_TEST_TMPDIR/clone" && chmod -R a+rX "$BATS_TEST_TMPDIR/clone"   # the container has a user of its own
   run docker run --rm --init -v "$BATS_TEST_TMPDIR/clone:/src:ro" "$IMG" bash -lc '
     rm -rf ~/claude-config && cp -R /src ~/claude-config && cd ~/claude-config && git init -q && git add -A . &&
     ./install.sh --projects ~/files --no-terminal --statusline squid --settings merge && ./install.sh --check'
