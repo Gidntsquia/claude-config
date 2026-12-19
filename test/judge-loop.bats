@@ -42,7 +42,7 @@ Target: 2'
 }
 setup() { ! on_windows || skip "the loop starts shell commands and headless sessions the Unix way"; }
 
-# why: branch skills/judge-loop/scripts/judge-loop.py:round
+# why: branch skills/judge-loop/scripts/judged_loop/rounds.py:run_round
 @test "smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target" {
   saw early; assert_failure; assert_output --partial "run check first"
   saw check; assert_success; assert_output --partial "number mode, the metric prints 10 and Guard exits 0"
