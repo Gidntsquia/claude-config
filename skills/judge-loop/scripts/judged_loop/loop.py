@@ -59,7 +59,7 @@ class Loop:
         return self.git("rev-parse", "--abbrev-ref", "HEAD")
 
     def run(self, command, **env):
-        """A command of the section, run from the project folder: (exit code, output)."""
+        """A command of the section, run from the project folder: (exit code, output, errors)."""
         process = subprocess.Popen(
             ["bash", "-c", command],
             cwd=self.root,
@@ -75,8 +75,8 @@ class Loop:
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)  # the whole group: what bash started has to end too
             process.communicate()
-            return 124, f"no end after {COMMAND_TIMEOUT} s"
-        return process.returncode, (output + errors).strip()
+            return 124, "", f"no end after {COMMAND_TIMEOUT} s"
+        return process.returncode, output.strip(), errors.strip()
 
     def capture(self, out):
         """Run Capture into the folder `out`: an error text, or None."""
@@ -84,9 +84,9 @@ class Loop:
         os.makedirs(out)
         if not self.section.capture:
             return None
-        code, text = self.run(self.section.capture, LOOP_OUT=out)
+        code, output, errors = self.run(self.section.capture, LOOP_OUT=out)
         if code:
-            return f"Capture exit {code}: {one_line(text)[-200:]}"
+            return f"Capture exit {code}: {one_line(f'{output} {errors}')[-200:]}"
         if not self.judged:
             return None
         paths = paths_in(pieces_of(out))
@@ -94,11 +94,12 @@ class Loop:
 
     def metric(self):
         """(score, error): the last number Metric prints, negated when higher is better."""
-        code, text = self.run(self.section.metric)
-        last_line = text.splitlines()[-1] if text else ""
+        code, output, errors = self.run(self.section.metric)
+        last_line = output.splitlines()[-1] if output else ""
         numbers = re.findall(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", last_line)
         if code or not numbers:
-            return None, f"Metric exit {code} printed no number: {one_line(text)[-120:]}"
+            why = "failed" if code else "printed no number"
+            return None, f"Metric exit {code} {why}: {one_line(f'{output} {errors}')[-120:]}"
         value = float(numbers[-1])
         return (-value if self.section.direction == "higher" else value), None
 

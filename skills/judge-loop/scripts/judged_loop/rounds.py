@@ -146,7 +146,7 @@ def keep_best(loop, state):
     score = score_text(winner["score"])
     loop.git("checkout", "-q", "-f", winner["branch"])
     try:
-        code, _ = loop.run(loop.section.guard)
+        code, _, _ = loop.run(loop.section.guard)
     finally:
         loop.git("checkout", "-q", "-f", state["home"])
     if code:

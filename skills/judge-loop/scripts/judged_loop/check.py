@@ -28,7 +28,7 @@ def check_metric(loop):
     if error:
         raise Stop(f"check: {error}")
     printed = score_text(-score if loop.section.direction == "higher" else score)
-    code, _ = loop.run(loop.section.guard)
+    code, _, _ = loop.run(loop.section.guard)
     if code:
         raise Stop(f"check: the metric prints {printed} but Guard exits {code} on the tree as it is")
     write_json(loop.checked, {"mode": "number", "time": now_et()})
