@@ -86,12 +86,10 @@ def _record_env() -> None:
 
 def _when(at: str) -> str:
     """the `at` value as /run-agent time words. /run-agent reads a clock only after `at` (a bare "10:08pm" is an
-    unsure word, which opens the confirm step in the caller's pane), so a bare clock gets that `at`; the ET the
-    scheduled lines print is dropped (every run-agent clock is ET). Anything else passes unchanged."""
+    unsure word, which opens the confirm step in the caller's pane), so a bare clock gets that `at`. Anything else
+    passes unchanged."""
     w = at.strip()
-    if BARE_CLOCK_RE.match(w):
-        return "at " + re.sub(r"\s+et\b", "", w, flags=re.I)
-    return w
+    return f"at {w}" if BARE_CLOCK_RE.match(w) else w
 
 
 @mcp.tool()

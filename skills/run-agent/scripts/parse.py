@@ -309,6 +309,18 @@ def tokenize(raw):
     return toks
 
 
+def without_zone(tokens):
+    """The (word, quoted) tokens without the `ET` after a clock: `at 9:40 PM ET`, the way every printed time ends."""
+    kept = []
+    for word, quoted in tokens:
+        after = kept[-1][0] if kept and not kept[-1][1] else ""
+        clock = CLOCK_RE.match(after) or HHMM_RE.match(after) or AMPM_RE.match(after) or after.lower() in ("noon", "midnight")
+        if not quoted and clock and word.lower() in ("et", "est", "edt"):
+            continue
+        kept.append((word, quoted))
+    return kept
+
+
 def split_bare(word):
     """Loose forms -> list of plain tokens: commas, key=value, key:value, model+effort, dash flags."""
     out = []
@@ -562,6 +574,7 @@ class Parse:
                 flat.append((text, True))
             else:
                 flat.extend((p, False) for p in split_bare(text))
+        flat = without_zone(flat)
         words = [t for t, _ in flat]
         quoted = [q for _, q in flat]
         i = 0
