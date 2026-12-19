@@ -3445,7 +3445,7 @@ def assistant_layout(action: Literal["close", "move", "swap", "tidy", "retile", 
     all_moves, busy_all, short_wins = plan_all(ds)
     moves = [m for _, mv, _ in all_moves for m in mv]
     touched_sessions |= set(sessions)
-    if busy_all and not force:
+    if busy_all and not force and not dry_run:
         moves = busy_all
         return res(False, "retile would move running/waiting panes: " + "; ".join(
             f"{m.from_name} ({m.from_pane}) {m.state} — {m.last_line}" for m in busy_all) +
