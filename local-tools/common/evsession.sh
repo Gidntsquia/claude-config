@@ -9,6 +9,7 @@
 # Per-session files: launched.txt (window registry), term, history, log, queue, current, shown.png, gate.png, watcher pid,
 # gate-capture loop pid, transcript (the one transcript the watcher follows).
 EVROOT="$HOME/.claude/local-tools/evshow.state"
+EASTERN="EST5EDT,M3.2.0,M11.1.0"   # US Eastern time with its summer rule written out: right without time-zone data too
 ev_transcripts_dir() {
   local here; here=$(pwd)
   echo "${EVSHOW_TRANSCRIPTS:-$HOME/.claude/projects/${here//[^A-Za-z0-9]/-}}"

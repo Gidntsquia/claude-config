@@ -67,11 +67,7 @@ def main():
     text = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     lines = [l.rstrip() for l in text.split("\n")]
     while lines and not re.sub(r"\x1b\[[0-9;:?]*[A-Za-z]", "", lines[-1]).strip(): lines.pop()   # the empty rows under the prompt
-    try:
-        from zoneinfo import ZoneInfo
-        now = datetime.datetime.now(ZoneInfo("America/New_York"))
-    except Exception:
-        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5)))
+    now = datetime.datetime.now()   # Eastern: win.sh sets TZ to it
     when = "%s %d:%s ET" % (now.strftime("%Y-%m-%d"), (now.hour % 12) or 12, now.strftime("%M:%S %p"))
     page = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>'
             '<header><b>terminal %s</b> &middot; snapshot taken %s &middot; %d lines</header>\n<pre class="term">%s</pre></body></html>\n') % (

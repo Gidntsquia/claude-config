@@ -104,7 +104,7 @@ term_page() {  # term_page <id> -> PAGE = the snapshot page of the item's tmux s
   mkdir -p "$D/pages"; PAGE="$D/pages/term-$1.html"; cap="$D/pages/term-$1.ansi"
   "$TMUX_BIN" capture-pane -e -p -S - -t "=$t:" > "$cap" 2> "$cap.err" \
     || { ERR="tmux: $(tr '\n' ' ' < "$cap.err")"; rm -f "$cap" "$cap.err"; return 1; }
-  python3 -I "$here/termpage.py" "$t" "$t" "$PAGE" < "$cap" 2> "$cap.err" \
+  TZ="$EASTERN" python3 -I "$here/termpage.py" "$t" "$t" "$PAGE" < "$cap" 2> "$cap.err" \
     || { ERR="termpage.py: $(tail -1 "$cap.err")"; rm -f "$cap" "$cap.err"; return 1; }
   rm -f "$cap" "$cap.err"
 }

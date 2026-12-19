@@ -15,13 +15,13 @@
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || { echo "usage: file-page.sh <path> [A-B]" >&2; exit 2; }
 out="${FILE_PAGE_DIR:-}"
+. "$here/evsession.sh"
 if [ -z "$out" ]; then
-  . "$here/evsession.sh"
   d=$(ev_state_dir create) || { echo "not built: no session state dir (set EVSHOW_STATE or FILE_PAGE_DIR)"; exit 1; }
   out="$d/pages"
 fi
 mkdir -p "$out" 2>/dev/null || { echo "not built: cannot write to $out"; exit 1; }
-exec python3 -I - "$here/md2html.py" "$out" "$1" "${2:-}" <<'PY'
+TZ="$EASTERN" exec python3 -I - "$here/md2html.py" "$out" "$1" "${2:-}" <<'PY'
 import base64, collections, datetime, html, mimetypes, os, re, secrets, string, subprocess, sys, urllib.parse
 md2html, outdir, src, rng = sys.argv[1:5]
 MAXB = int(os.environ.get('FILE_PAGE_MAX_BYTES') or 2 * 1024 * 1024); TAIL = int(os.environ.get('FILE_PAGE_TAIL') or 5000)
@@ -44,11 +44,7 @@ if rng:
     if not m or int(m.group(1)) < 1 or int(m.group(2)) < int(m.group(1)): fail("bad line range '%s' (want A-B, 1 <= A <= B)" % rng)
     a, b = int(m.group(1)), int(m.group(2))
 st = os.stat(path); name = os.path.basename(path)
-try:
-    from zoneinfo import ZoneInfo
-    mt = datetime.datetime.fromtimestamp(st.st_mtime, ZoneInfo('America/New_York'))
-except Exception:   # no tz database: fixed EST
-    mt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone(datetime.timedelta(hours=-5)))
+mt = datetime.datetime.fromtimestamp(st.st_mtime)   # Eastern: this python runs with TZ set to it
 when = '%s %d:%s ET' % (mt.strftime('%Y-%m-%d'), (mt.hour % 12) or 12, mt.strftime('%M %p'))
 tok = ''.join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6))
 title = '%s fp-%s' % (name, tok)
