@@ -331,7 +331,7 @@ def split_bare(word):
             body = m.group(1)
             if "=" in body:
                 k, v = body.split("=", 1)
-                out.append("--" + k if len(k) > 1 or k == "C" else "-" + k)
+                out.append("--" + k if len(k) > 1 else "-" + k)
                 if v:
                     out.append(v)
             else:
