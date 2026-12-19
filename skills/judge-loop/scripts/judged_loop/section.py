@@ -12,8 +12,8 @@ REQUIRED = {
     "judge": ("Wanted", "Capture", "Guard", "Time limit"),
     "number": ("Metric", "Target", "Guard", "Time limit"),
 }
-KEY_LINE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(" + "|".join(KEYS) + r")`?(?:\*\*)?:\s*(.*)$")
-PERSON_LINE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(Rejected|Accepted)`?(?:\*\*)?:`?\s*(.*)$")
+KEY_LINE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(" + "|".join(KEYS) + r")`?(?:\*\*)?:(?:(?:\*\*|`)(?=\s))?\s*(.*)$")
+PERSON_LINE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?`?(Rejected|Accepted)`?(?:\*\*)?:(?:(?:\*\*|`)(?=\s))?\s*(.*)$")
 ANCHOR_KINDS = {"Rejected": "wrong", "Accepted": "ref"}
 SECONDS = {"d": 86400, "h": 3600, "m": 60}
 
@@ -86,9 +86,7 @@ def read_section(root):
         guard=values["guard"],
         time_limit=time_limit,
         references=references,
-        person=[
-            person_item(root, number, line, listed, references) for number, line in enumerate(person_lines, 1)
-        ],
+        person=[person_item(root, number, line, listed, references) for number, line in enumerate(person_lines, 1)],
         person_hash=short_hash("\n".join("\t".join(line) for line in person_lines).encode()) if person_lines else None,
         metric=values.get("metric", ""),
         direction=direction,
