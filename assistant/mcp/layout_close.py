@@ -1,21 +1,17 @@
 """Closing a pane, or a window with everything in it."""
 
-import re
-
 from closing import became_shell, exit_claude, graceful_close, in_full_window, loss_clauses
 from folders import project_name
 from layout_order import Order, Outcome
-from pane_lookup import find_pane, window_of
+from pane_lookup import find_pane, names_a_window, window_of
 from panes import is_busy, is_shell, last_line, mention
 from pet_windows import ensure_quarters
 from settings import log
 from tmux import pane_rows, self_pane, tm, window_number
 
-NAMES_A_WINDOW = re.compile(r"^(?:[\w-]+:)?\d+$|^window\s+\d+|^(?:the\s+)?(squid|cat|dog|capybara)\s+window", re.I)
-
 
 def close(order: Order) -> Outcome:
-    return _close_window(order) if NAMES_A_WINDOW.match(order.target.strip()) else _close_pane(order)
+    return _close_window(order) if names_a_window(order.target) else _close_pane(order)
 
 
 def _close_window(order: Order) -> Outcome:

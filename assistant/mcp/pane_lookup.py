@@ -45,6 +45,11 @@ def one_pane(panes: list[dict], target: str, session: str) -> dict | None:
     return pane if isinstance(pane, dict) else None
 
 
+def names_a_window(target: str) -> bool:
+    """`2`, `window 2 in session 1`, `1:2` or `the dog window`, not a pane in one"""
+    return any(pattern.match(target.strip()) for pattern in (WINDOW_NUMBER, WINDOW_ADDRESS, PET_WINDOW))
+
+
 def window_of(panes: list[dict], target: str, session: str) -> tuple[str, int] | None:
     """(session, window) for `2`, `window 2`, `1:2`, `window 2 in session 1`, `the dog window` or a pane; `session`
     is the one meant when the words name none"""
