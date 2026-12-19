@@ -36,7 +36,7 @@ def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool,
             reason = "no such pane; ids come from assistant_panes (e.g. %5 or 1:1.3)"
             items.append(SendItem(pane_id=pane_id, sent=False, reason=reason))
             continue
-        if STARTS_AGENT.match(text):
+        if STARTS_AGENT.match(text) and _takes_text(inspect_pane(row), allow_running):
             taken = takeover(row["cwd"], keep=row["id"])  # one project has one agent: its other panes end first
             replaced += taken.replaced
             losses += taken.losses
@@ -54,14 +54,19 @@ def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool,
 def _send_to(pane: dict, text: str, enter: bool, allow_running: bool, answer: str) -> SendItem:
     if pane["state"] in ("waiting", "trust") and (pane["options"] or pane["question"]):
         return _answer(pane, text, answer) if answer else _on_a_dialog(pane)
-    note = ""
-    if pane["state"] == "running" and pane["why"]:
-        note = f"typed into a pane with {pane['why']}"
-    elif pane["state"] == "running" and allow_running:
-        note = "queued behind the running turn"
-    elif pane["state"] not in ("done", "idle") and not (pane["state"] == "error" and pane["has_prompt"]):
+    if not _takes_text(pane, allow_running):
         return _takes_no_text(pane)
+    note = ""
+    if pane["state"] == "running":
+        note = f"typed into a pane with {pane['why']}" if pane["why"] else "queued behind the running turn"
     return _type(pane, text, enter, note)
+
+
+def _takes_text(pane: dict, allow_running: bool) -> bool:
+    """a running pane does when its turn has ended and only background work goes on (`why`), or on the user's word"""
+    if pane["state"] == "running":
+        return bool(pane["why"]) or allow_running
+    return pane["state"] in ("done", "idle") or (pane["state"] == "error" and pane["has_prompt"])
 
 
 def _other_pane_stuck(row: dict, stuck: str) -> SendItem:
