@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script --quiet
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["mcp>=1.2,<2"]
+# dependencies = []
 # ///
 """PreToolUse guard for the assistant agent (frontmatter `hooks:`): rules that do not bend, checked before the
 tool call runs. Reads the hook JSON on stdin, exits 2 with a one-line reason on stderr to block (the agent relays
@@ -21,7 +21,6 @@ that line), exits 0 to allow.
 Pane facts come from ../mcp/server.py's list_panes (the same tmux server the tool will use), found from this file's
 real location, so a run through a link behaves the same; nothing is typed or changed here. ASSISTANT_GUARD_LOG=<path>
 appends one line per decision."""
-import importlib.util
 import json
 import os
 import re
@@ -32,10 +31,11 @@ SERVER = os.path.join(HERE, "..", "mcp", "server.py")
 
 
 def load_server():
-    spec = importlib.util.spec_from_file_location("assistant_server", SERVER)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    """the server's `panes` module, imported only for a call that names a pane: a Bash call is answered without it"""
+    sys.path.insert(0, os.path.dirname(os.path.realpath(SERVER)))
+    import panes
+
+    return panes
 
 
 def block(reason: str) -> None:
@@ -136,17 +136,19 @@ def main() -> None:
         sys.exit(0)
     if tool not in ("mcp__assistant__assistant_send", "mcp__assistant__assistant_layout"):
         sys.exit(0)
-    srv = load_server()
-    if not srv.in_tmux():
+    panes = load_server()
+    import tmux
+
+    if not tmux.in_tmux():
         sys.exit(0)
-    ds = srv.list_panes()
-    me = srv._self_pane()
-    mention = srv._mention
+    ds = panes.list_panes()
+    me = tmux.self_pane()
+    mention = panes.mention
 
     if tool == "mcp__assistant__assistant_send":
         own_ok = truthy(inp.get("self"))
         for t in targets_of_send(inp):
-            d = srv._one(ds, t, srv.my_session())
+            d = panes.one_pane(ds, t, tmux.my_session())
             if d is None:
                 continue
             if d["state"] == "pet":
@@ -160,11 +162,11 @@ def main() -> None:
 
     action = inp.get("action", "")
     target = str(inp.get("target") or "")
-    session = str(inp.get("session") or "") or srv.my_session()
+    session = str(inp.get("session") or "") or tmux.my_session()
     own_ok = truthy(inp.get("self")) or truthy(inp.get("include_self"))
     force = truthy(inp.get("force"))
     confirmed = truthy(inp.get("confirmed"))
-    d = srv._one(ds, target, session) if target else None
+    d = panes.one_pane(ds, target, session) if target else None
     if action == "close" and d is not None:
         if d["state"] == "pet":
             block(f"blocked: {mention(d)} is the {d.get('pet') or 'terminal'} pet; close its window (`close the {d.get('pet')} window`) to end it with the window")
