@@ -39,6 +39,7 @@ to this repo.
 - bats-core runs the tests: the maintained runner that works on bash 3.2 and Windows Git Bash.
 - The suite is small on purpose: one smoke test per feature, one real install, and the bugs that reached a real machine. 795 tests kept a small app waiting 10 minutes (2026-12-19). `test/ceiling.txt` stops it growing back: only the user raises it, a new test says why it is there, and any test may be deleted without another one covering it.
 - Nothing fails on seconds. A run uses no result cache and picks no tests, so `PASS` always means all of them.
+- The test files run one at a time, so a run leaves the machine usable. Beside them goes one lane, no more: the long scenarios (`test/helpers/stories.bash`: an install, an unattended run, a container, the MCP servers), the static checks and pytest. A scenario runs once and its tests read what it left; the lane and fewer program starts took a run from 81 to 27 s.
 - Every test starts from a throwaway home; the install tests also start from a lived-in one, because 11 errors reached a real Mac while tests only began clean.
 - An install never overwrites or backs up a file of the user's own; it says `kept yours`.
 - The root `CLAUDE.md` is every installed user's global file; repo-only instructions live in `.claude/CLAUDE.md`.

@@ -8,8 +8,8 @@ test/run --test "<words>"    # only the tests whose name holds the words, while 
 It ends with these lines, and nothing in it fails for being slow:
 
 ```
-PASS 72 tests                                              or FAIL 1 of 72, with each failure printed above
-time: 28.4 s
+PASS 71 tests                                              or FAIL 1 of 71, with each failure printed above
+time: 27.1 s
 tests: 72 of 72; added 0, deleted 0, ceiling same          against origin/main
 ```
 
@@ -31,8 +31,8 @@ Say in the commit message why it goes. No other test has to cover what it covere
 - A branch this change adds: `# why: branch <file:function>`.
 
 First look for a test that already makes the call, and add the check there. `test/run` fails a new test without its
-`# why:` line. Tests are in `test/*.bats`, by subject; shared functions in `test/helpers/`, stand-ins in
-`test/fixtures/`. A test works in a throwaway home (`temp_home`), never in yours.
+`# why:` line. Tests are in `test/*.bats`, by subject; shared functions and the long scenarios in `test/helpers/`,
+stand-ins in `test/fixtures/`. A test works in a throwaway home (`temp_home`), never in yours.
 
 ## What a pass means
 

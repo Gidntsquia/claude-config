@@ -198,7 +198,7 @@ MD
   ! on_windows || skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks"
   printf '<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0}div{height:2300px;background:linear-gradient(#fff,#36c)}</style><div>three</div>' >"$W/three.html"
   STARTED="$W/tmp/phone-ff-"; mkdir "$W/tmp"
-  HOME="$REAL_HOME" TMPDIR="$W/tmp" run without_bats_fds "$REPO/local-tools/common/phone-shot.sh" "$W/three" html "$W/three.html"
+  HOME="$REAL_HOME" TMPDIR="$W/tmp" PHONE_SETTLE_MS=0 run without_bats_fds "$REPO/local-tools/common/phone-shot.sh" "$W/three" html "$W/three.html"
   case "$output" in *" 780x"*) ;; *) on_mac || skip "phone-shot.sh has no Playwright here" ;; esac
   a_line "^png $W/three-p1.png 780x1688$"
   a_line "^png $W/three-p2.png 780x1688$"

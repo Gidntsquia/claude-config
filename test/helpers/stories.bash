@@ -30,30 +30,6 @@ story_docker() {
     ./install.sh --projects ~/files --no-terminal --statusline squid --settings merge && ./install.sh --check'
 }
 
-# test/run on a scratch project of three tests: over the ceiling, two new tests, a deleted one
-suite() { { printf '#!/usr/bin/env bats\n'; printf '%s\n' "$@"; } >test/a.bats; }   # the project's one .bats file
-story_runner() {
-  local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
-  temp_home "$BATS_FILE_TMPDIR/home"
-  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
-  mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"; cd "$BATS_FILE_TMPDIR/p"
-  cp "$REPO/test/run" test/run
-  printf '#!/bin/bash\necho hi\n' >tool.sh
-  printf 'def test_py():\n    pass\n' >test/test_x.py
-  # pytest stands in: the real one is started by the run this story is part of
-  printf 'print("1 passed in 0.01s")\n' >"$BATS_FILE_TMPDIR/py/pytest.py"
-  export PYTHONPATH="$BATS_FILE_TMPDIR/py" CI=
-  suite "$one" "$two"; echo 3 >test/ceiling.txt
-  git init -q -b main; git add .; git commit -qm start; git update-ref refs/remotes/origin/main HEAD
-  step same test/run
-  suite "$one" "$two" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
-  step over test/run
-  echo 5 >test/ceiling.txt
-  step new test/run --test three
-  suite "$one"; echo 3 >test/ceiling.txt; echo 'if then' >tool.sh
-  step lowered test/run
-}
-
 # under bats its pipes are fds 3 and 4: a story's processes must not hold them
 exec 3>&- 4>&-
 dir="$1"; shift

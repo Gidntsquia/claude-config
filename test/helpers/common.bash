@@ -1,10 +1,15 @@
 # Loaded by every .bats file:   load helpers/common
 # The assertions (the names and arguments of bats-assert), a home for the test, waiting, and starting a process that
 # may outlive its test.
-REPO="$BATS_TEST_DIRNAME"; until [ -f "$REPO/test/run" ]; do REPO="$(dirname "$REPO")"; done
+REPO="$BATS_TEST_DIRNAME"; until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
 FIX="$REPO/test/fixtures"
 REAL_HOME="${REAL_HOME:-$HOME}"   # the home of the person running the suite; temp_home gives a test its own
 export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
+# bats notes every command before it runs, to name the line that failed: 3 s of processor time a full run, most of it
+# in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
+if declare -F bats_debug_trap >/dev/null; then
+  _trap="$(declare -f bats_debug_trap)"; eval "${_trap/\{/{ [[ \$1 == *.src ]] || return 0; }"
+fi
 
 # ---- assertions: each prints what it saw when it fails ------------------------------------------------------------
 fail() { printf '%s\n' "${*:-failed}" >&2; return 1; }

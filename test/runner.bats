@@ -1,8 +1,30 @@
 #!/usr/bin/env bats
-# test/run itself, on a scratch project of two tests, and what CI does with it.
+# test/run itself, on a scratch project of three tests, and what CI does with it.
 load helpers/common
 
-setup_file() { story runner; }
+# four runs of it: nothing changed, over the ceiling, two new tests, a deleted one
+suite() { { printf '#!/usr/bin/env bats\n'; printf '%s\n' "$@"; } >test/a.bats; }   # the project's one .bats file
+setup_file() {
+  local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
+  temp_home "$BATS_FILE_TMPDIR/home"
+  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+  mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"; cd "$BATS_FILE_TMPDIR/p"
+  cp "$REPO/test/run" test/run
+  printf '#!/bin/bash\necho hi\n' >tool.sh
+  printf 'def test_py():\n    pass\n' >test/test_x.py
+  # pytest stands in: the real one is started by the run this test is part of
+  printf 'print("1 passed in 0.01s")\n' >"$BATS_FILE_TMPDIR/py/pytest.py"
+  export PYTHONPATH="$BATS_FILE_TMPDIR/py" CI=
+  suite "$one" "$two"; echo 3 >test/ceiling.txt
+  git init -q -b main; git add .; git commit -qm start; git update-ref refs/remotes/origin/main HEAD
+  step same test/run
+  suite "$one" "$two" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
+  step over test/run
+  echo 5 >test/ceiling.txt
+  step new test/run --test three
+  suite "$one"; echo 3 >test/ceiling.txt; echo 'if then' >tool.sh
+  step lowered test/run
+}
 
 # why: branch test/run:ceiling
 @test "smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there" {
@@ -16,7 +38,7 @@ setup_file() { story runner; }
   saw lowered; assert_failure 1
   a_line '^ceiling lowered to 2$'; a_line '^FAIL bash -n tool.sh$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
-  assert_equal "$(cat "$STORY/p/test/ceiling.txt")" 2
+  assert_equal "$(cat "$BATS_FILE_TMPDIR/p/test/ceiling.txt")" 2
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release
