@@ -465,8 +465,9 @@ def kill_group(pid, child=None, wait=3.0):
 
 
 def start_server(serve, screen, cwd, env, logfile):
-    """start a criterion's or gallery item's `serve` command and wait until its url answers (30 s at most)"""
-    import urllib.request   # here, because it takes 40 ms of every other call
+    """start a criterion's or gallery item's `serve` command and wait until its url answers, with an error page too (30 s at most)"""
+    import urllib.error   # here, because it takes 40 ms of every other call
+    import urllib.request
     server = subprocess.Popen(["bash", "-c", serve], cwd=cwd, stdin=subprocess.DEVNULL, env=env,
                               stdout=open(logfile, "wb"), stderr=subprocess.STDOUT, start_new_session=True)
     url = screen.split(" ", 1)[1] if screen.startswith("url ") else ""
@@ -474,6 +475,8 @@ def start_server(serve, screen, cwd, env, logfile):
     while url and time.time() < end:
         try:
             urllib.request.urlopen(url, timeout=2).close()
+            break
+        except urllib.error.HTTPError:
             break
         except Exception:  # noqa: BLE001
             time.sleep(0.5 * WAIT)
