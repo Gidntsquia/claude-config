@@ -151,7 +151,9 @@ def one_line(s):
 
 def headings(text):
     """the first `# ` heading (or the first non-empty line cut at 80 characters) and the `## ` section names"""
-    first, sections, fenced, first_line = None, [], False, None
+    first = first_line = None
+    sections = []
+    fenced = False
     for line in text.splitlines():
         if FENCE.match(line):
             fenced = not fenced
@@ -365,6 +367,14 @@ def answer_paths(text):
     return out[:PICKS]
 
 
+def under_root(root, path):
+    """the path as the catalog holds it, also when the model wrote it in full"""
+    for lead in (root.shown(""), f"{root}/", f"{root}{os.sep}"):
+        if path.startswith(lead):
+            return path[len(lead) :]
+    return path
+
+
 def ordered(rs, seed):
     if seed is None:
         return list(rs)
@@ -416,15 +426,8 @@ def pick_text(request):
         if text is None:
             reasons.append(reason)
             continue
-        paths = []
-        for p in answer_paths(text):
-            for lead in (root.shown(""), str(root) + "/", str(root) + os.sep):
-                if p.startswith(lead):
-                    p = p[len(lead) :]
-                    break
-            if p in by_path and (root / p).is_file():  # else the model made it up, or it is gone since the build
-                paths.append(p)
-        if paths:
+        paths = [p for p in (under_root(root, p) for p in answer_paths(text)) if p in by_path and (root / p).is_file()]
+        if paths:  # a path the model made up, or one gone since the build, is in neither
             lists.append(paths)
         else:
             reasons.append("an answer named no file of the catalog")

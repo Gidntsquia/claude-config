@@ -18,7 +18,7 @@ TRUST = re.compile(
 )
 WAITING = re.compile(
     r"Enter to (confirm|select)|Esc to cancel|❯\s*1\.\s|Do you want to|Press Enter to continue|"
-    r"\(y/n\)|\[y/N\]|\[Y/n\]|Allow (once|always)|Yes, allow",
+    r"\(y/n\)|\[y/n\]|Allow (once|always)|Yes, allow",
     re.I,
 )
 ERROR = re.compile(r"\b429\b|overloaded|rate.?limit|usage limit|API Error|api error", re.I)
@@ -27,9 +27,10 @@ CLOSING = re.compile(r"^\s*(Without run-agent:\s*)?claude --agent \S+|^\s*/run-a
 NEXT_LINE = re.compile(r"^\s*(/run-agent\s+(\S+).*)$")
 VERDICT = re.compile(r"\bverdict\b", re.I)
 DONE_LINE = re.compile(r"^\s*[✻✶✳✢·✽]\s.*·\s*done\b")
-STILL_RUNNING = r"(\d+\s+(?:shell|monitor|agent|task)s?(?:,\s*\d+\s+(?:shell|monitor|agent|task)s?)*"
-BACKGROUND_IN_DONE_LINE = re.compile(r"^\s*[✻✶✳✢·✽]\s.*·\s*done\b.*?·\s*" + STILL_RUNNING + r"\s+still running)")
-BACKGROUND_IN_BAR = re.compile(r"⏵⏵.*?·\s*" + STILL_RUNNING + r")\s*$")
+JOBS = r"\d+\s+(?:shell|monitor|agent|task)s?"
+JOBS_LIST = rf"{JOBS}(?:,\s*{JOBS})*"  # 2 shells, 1 monitor
+BACKGROUND_IN_DONE_LINE = re.compile(rf"^\s*[✻✶✳✢·✽]\s.*·\s*done\b.*?·\s*({JOBS_LIST}\s+still running)")
+BACKGROUND_IN_BAR = re.compile(rf"⏵⏵.*?·\s*({JOBS_LIST})\s*$")
 BACKGROUND_START = re.compile(r"Monitor started\s*·\s*task\s+(\S+)|running in background|\bstill running\b", re.I)
 BACKGROUND_END = re.compile(r"Monitor event|finished|killed|stopped|completed", re.I)
 PET_LINE = re.compile(r"\[f\] feed\s+\[p\] pet")
@@ -109,7 +110,7 @@ def _agent_and_model(argv: list[str], text: str, written: list[str]) -> tuple[st
     agent = flag_value(argv, "--agent") or first_group(NAME_AGENT, name) or first_group(HEADER_AGENT, text)
     model = flag_value(argv, "--model") or first_group(NAME_MODEL, name) or first_group(HEADER_MODEL, text)
     if not model:
-        status = STATUS_MODEL.search("".join(written[-2:][:1]))
+        status = STATUS_MODEL.search(written[-2] if len(written) > 1 else "")
         model = status.group(0) if status else ""
     return agent, model
 
@@ -167,17 +168,15 @@ def _state_from_transcript(transcript: list[str], below_box: list[str], prompt_t
         return {"state": "waiting"}
     done = next((i for i in range(len(transcript) - 1, -1, -1) if DONE_LINE.match(transcript[i])), len(transcript))
     last = transcript[:done][-6:]
-    facts = {}
     background = _background(transcript, below_box)
     if background:
-        return {**facts, "state": "running", "why": background}
+        return {"state": "running", "why": background}
     closing = any(CLOSING.match(line) for line in last[-3:])
     if ERROR.search("\n".join(recent)) and not closing:
         reset = first_group(USAGE, "\n".join(recent)).strip()
-        return {**facts, "state": "error", "error": _error_text(recent), "reset_text": reset}
+        return {"state": "error", "error": _error_text(recent), "reset_text": reset}
     next_line = next((m for m in map(NEXT_LINE.match, reversed(last)) if m), None)
-    if next_line:
-        facts.update(next_line=next_line.group(1).strip(), next_agent=next_line.group(2))
+    facts = {"next_line": next_line.group(1).strip(), "next_agent": next_line.group(2)} if next_line else {}
     if prompt_text or not (closing or any(VERDICT.search(line) for line in last[-4:])):
         return {**facts, "state": "idle"}
     return {**facts, "state": "done", "ends_with": "closing-lines" if closing else "eval-verdict"}

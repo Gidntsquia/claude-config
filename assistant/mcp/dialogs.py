@@ -111,8 +111,11 @@ def _option(line: str) -> Option:
 
 def _answer_yes_no(pane_id: str, pane: dict, answer: str) -> str:
     """a shell's (y/n) line"""
-    key = "y" if answer in (*YES, "1") else "n" if answer in (*NO, "2") else ""
-    if not key:
+    if answer in (*YES, "1"):
+        key = "y"
+    elif answer in (*NO, "2"):
+        key = "n"
+    else:
         raise NoSuchAnswer(f"answer {answer!r} is not y/n for {pane['question']!r}")
     type_line(pane_id, key)
     time.sleep(0.5)

@@ -16,7 +16,7 @@ PERMISSION = re.compile(
     re.I,
 )
 PROCEED = re.compile(r"\b(ready|proceed|continue|go ahead|start|ok to)\b", re.I)
-YES_NO_LINE = re.compile(r"\((y/n|Y/n|y/N)\)|\[(y/N|Y/n|y/n)\]", re.I)
+YES_NO_LINE = re.compile(r"\(y/n\)|\[y/n\]", re.I)
 CHIP = re.compile(r"^\s*☐|^\s*☑")
 VERDICT_OPTION = re.compile(r"\b(works|doesn't work|does not work|not what I meant|ship|rerun|replan)\b", re.I)
 JUDGEMENT = re.compile(

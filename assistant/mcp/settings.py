@@ -38,6 +38,7 @@ def _home() -> str:
 
 HOME = _home()
 RA_SCRIPTS = os.path.join(HOME, ".claude", "skills", "run-agent", "scripts")
+# run-agent's modules are found through the home this server was given (a test's, or the real one), so they come after it
 sys.path.insert(0, RA_SCRIPTS)
 import jobs as run_agent_jobs  # noqa: E402,F401
 import launch as run_agent_launch  # noqa: E402,F401
