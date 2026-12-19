@@ -105,9 +105,9 @@ def split(spec, figures):
     whole, *values = _numbers([total, *keys], figures, f"::split {total}: a segment or the total has no numeric value")
     added = sum(values)
     if abs(added - whole) > 0.01 * abs(whole):
+        off = f"{(added - whole) / whole * 100:+.1f}%, more than 1% off" if whole else "more than 1% off"
         raise BuildError(
-            f"::split {total}: segments {' + '.join(keys)} sum to {added:.6g}, total is {whole:.6g} "
-            f"({(added - whole) / whole * 100:+.1f}%, more than 1% off)"
+            f"::split {total}: segments {' + '.join(keys)} sum to {added:.6g}, total is {whole:.6g} ({off})"
         )
     labels = label_words(options.get("labels", " ".join(keys)))
     labels += keys[len(labels) :]
