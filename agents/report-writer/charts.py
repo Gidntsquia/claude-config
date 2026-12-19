@@ -5,6 +5,7 @@ import re
 
 from figures import is_number, to_number
 from printing import BuildError, unit_of
+from report_text import ID_RE, KEY_RE
 
 WIDTH = 374  # css px of text on a 390 px phone
 BARS_HEIGHT, BARS_TOP, BARS_BOTTOM = 190, 26, 22  # room for the values above and the labels below
@@ -24,9 +25,15 @@ def _options(parts):
     return dict(part.split("=", 1) for part in parts if re.match(r"^\w+=", part))
 
 
-def _labels(text):
+def label_words(text):
     """Labels are split at spaces, so one of several words is typed with "_"."""
     return [word.replace("_", " ") for word in text.split()]
+
+
+def spec_parts(spec):
+    """(total, keys, options) of a ::split spec, "total | k1 k2 … | labels=a b … | cap=…"; "" for a part that is missing"""
+    total, *rest = _parts(spec)
+    return total, rest[0] if rest else "", _options(rest[1:])
 
 
 def _numbers(keys, figures, problem):
@@ -83,18 +90,17 @@ def bars(spec, figures):
             f'<text class="lab" {middle} y="{BARS_HEIGHT - 6}" text-anchor="middle">{html.escape(label)}</text>',
         ]
     svg = _svg("bars", BARS_HEIGHT, options, shapes)
-    caption = figures.inline(options.get("cap", ""))
-    return f'<figure class="fig blk" data-block="bars">{svg}<figcaption>{caption}</figcaption></figure>'
+    return _figure("bars", svg, figures.inline(options.get("cap", "")))
 
 
 # ---------- ::split ----------
 
 
 def split(spec, figures):
-    parts = _parts(spec)
-    if len(parts) < 2:
+    total, keys, options = spec_parts(spec)
+    if not total or not keys:
         raise BuildError(f"::split needs 'total | k1 k2 …': {spec[:60]!r}")
-    total, keys, options = parts[0].split()[0], parts[1].split(), _options(parts[2:])
+    total, keys = total.split()[0], keys.split()
     figures.require([total, *keys], " in ::split")
     whole, *values = _numbers([total, *keys], figures, f"::split {total}: a segment or the total has no numeric value")
     added = sum(values)
@@ -103,7 +109,7 @@ def split(spec, figures):
             f"::split {total}: segments {' + '.join(keys)} sum to {added:.6g}, total is {whole:.6g} "
             f"({(added - whole) / whole * 100:+.1f}%, more than 1% off)"
         )
-    labels = _labels(options.get("labels", " ".join(keys)))
+    labels = label_words(options.get("labels", " ".join(keys)))
     labels += keys[len(labels) :]
     colors = [SEGMENT_COLORS[i % len(SEGMENT_COLORS)] for i in range(len(keys))]
 
@@ -135,8 +141,8 @@ def pair(spec, figures):
     left, right = sides.group(1).split(), sides.group(2).split()
     figures.require(left + right, " in ::pair")
     options = _options(rest)
-    arms = _labels(options.get("labels", "before after")) + ["", ""]
-    rows = _labels(options.get("rows", ""))
+    arms = label_words(options.get("labels", "before after")) + ["", ""]
+    rows = label_words(options.get("rows", ""))
     unit_id = html.escape(options.get("id", "").strip().strip("[]"))
 
     def card(keys, arm):
@@ -169,7 +175,7 @@ def table_parts(spec):
         raise BuildError(f"::table needs a header row and at least one body row: {spec[:60]!r}")
     head, *body = rows
     for cell in head:
-        if _typed_digit(cell) or _keys_in(cell):
+        if _typed_digit(cell) or KEY_RE.findall(cell):
             raise BuildError(f"::table header cell {cell!r} must be words (no figure, no digit)")
     for row in body:
         if len(row) != len(head):
@@ -181,13 +187,9 @@ def table_parts(spec):
     return head, body, caption
 
 
-def _keys_in(cell):
-    return re.findall(r"\{([A-Za-z0-9_]+)@?\}", cell)
-
-
 def _typed_digit(cell):
     """Whether a digit is left once the cell's {key}s and [[id]]s are out."""
-    return re.search(r"\d", re.sub(r"\{[A-Za-z0-9_]+@?\}|\[\[.+?\]\]", " ", cell))
+    return re.search(r"\d", ID_RE.sub(" ", KEY_RE.sub(" ", cell)))
 
 
 class Column:
@@ -195,7 +197,7 @@ class Column:
 
     def __init__(self, name, cells, figures):
         self.figures = figures
-        keys = [_keys_in(cell) for cell in cells]
+        keys = [KEY_RE.findall(cell) for cell in cells]
         self.css = "num" if any(keys) and all(k or not cell for k, cell in zip(keys, cells)) else "lab"
         only_figures = all(len(k) == 1 and cell == f"{{{k[0]}}}" for k, cell in zip(keys, cells))
         units = {unit_of(figures.entries[k[0]]) for k in keys} if only_figures else set()
@@ -209,14 +211,14 @@ class Column:
 
     def cell(self, text):
         shared_unit = self.unit is not None
-        content = self.figures.span(_keys_in(text)[0], unit=False) if shared_unit else self.figures.inline(text)
+        content = self.figures.span(KEY_RE.findall(text)[0], unit=False) if shared_unit else self.figures.inline(text)
         return f'<td class="{self.css}">{content}</td>'
 
 
 def table(spec, figures, rows_per_card=None):
     """One figure per card; a table over several cards repeats its header and carries its caption on the last."""
     head, body, caption = table_parts(spec)
-    figures.require([key for row in body for cell in row for key in _keys_in(cell)], " in ::table")
+    figures.require([key for row in body for cell in row for key in KEY_RE.findall(cell)], " in ::table")
     columns = [Column(name, cells, figures) for name, *cells in zip(head, *body)]
     header = "".join(column.header() for column in columns)
     size = rows_per_card or len(body)

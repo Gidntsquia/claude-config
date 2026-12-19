@@ -2,7 +2,7 @@
 
 import re
 
-from report_text import BLOCK_KINDS, ID_RE, KEY_RE
+from report_text import BLOCK_KINDS, ID_RE, KEY_RE, table_cells
 
 from checks.outline import middle_sections
 from checks.results import bad, settle
@@ -41,7 +41,7 @@ def _visuals_rows(table):
     """(section, block, reason) of every row | section | block | reason |"""
     rows = []
     for line in table.splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        cells = table_cells(line)
         is_row = line.strip().startswith("|") and len(cells) >= 3
         if is_row and not re.match(r"^:?-+:?$", cells[0]) and cells[0].lower() != "section":
             rows.append((cells[0], cells[1].lower(), " ".join(cells[2:]).strip()))

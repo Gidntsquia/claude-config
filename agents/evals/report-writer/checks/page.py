@@ -5,7 +5,6 @@ import html
 import re
 
 NUM_RE = re.compile(r"(?<![\w.:/−+-])[−+-]?\d[\d,]*(?:\.\d+)?%?(?![\w.:/−-])")
-DATE_OR_TIME = re.compile(r"^(?:\d{4}-\d\d-\d\d|\d\d?:\d\d)$")
 # a figure like 12.59 s or an ID like r9-ab-tail-1 never splits a sentence
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"(r])")
 ASK_QUOTE = re.compile(r'<q class="ask">(.*?)</q>', re.S)
@@ -66,13 +65,12 @@ def body_paragraphs(page):
 def voice_blocks(page):
     """(tag, text) of every section heading, paragraph, list item and caption whose wording is the writer's"""
     page = SCRIPT_OR_STYLE.sub(" ", page)
-    page = re.sub(r'<(section|div|aside)[^>]*id="question"[^>]*>.*?</\1>', " ", page, flags=re.S)
     page = ASK_QUOTE.sub(" ", page)
     page = re.sub(r'<p[^>]*id="checked".*?</p>', " ", page, flags=re.S)
     blocks = []
-    for m in re.finditer(r"<(h2|h3|p|li|figcaption)\b([^>]*)>(.*?)</\1>", page, re.S):
-        text = one_line(html.unescape(re.sub(r"<[^>]+>", " ", m.group(3))))
-        if text and 'class="cite' not in m.group(2) and not text.startswith(("How this was checked", "Question")):
+    for m in re.finditer(r"<(h2|h3|p|li|figcaption)\b[^>]*>(.*?)</\1>", page, re.S):
+        text = one_line(html.unescape(re.sub(r"<[^>]+>", " ", m.group(2))))
+        if text:
             blocks.append((m.group(1), text))
     return blocks
 

@@ -83,7 +83,7 @@ def _repeat_fault(notes):
     if re.search(r"\b(as well|tie|tied|equally|just as)\b", reason, re.I):
         return "calls the runner-up as good a fit (a tie goes to the form not used last)"
     runners_up = [m.group(1) for m in map(RUNNER_UP.match, notes) if m]
-    names_one = re.search(r"runner[- ]?up|" + "|".join(runners_up or ["runner-up"]), reason, re.I)
+    names_one = re.search("|".join(["runner[- ]?up", *runners_up]), reason, re.I)
     return None if names_one and len(reason.split()) >= 6 else "does not say why it beat the runner-up"
 
 

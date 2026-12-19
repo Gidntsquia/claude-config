@@ -7,8 +7,8 @@ import re
 from figures import derive, is_study_file, load_file, precision, resolve_path
 from report_text import KEY_RE
 
-from checks.page import ASK_QUOTE, DATE_OR_TIME, NUM_RE, visible_text
-from checks.results import bad, fails, ok
+from checks.page import ASK_QUOTE, NUM_RE, visible_text
+from checks.results import bad, fails, ok, settle
 
 # what a wrong path, pattern or "derived" entry in numbers.json raises
 BAD_ENTRY = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError, re.error)
@@ -18,15 +18,12 @@ NOT_FIGURES = [
     re.compile(pattern, re.S)
     for pattern in (
         r'<(span|tspan) class="n[^"]*" data-key="[^"]+">.*?</\1>',
-        r'<span class="src">\(.*?\)</span>',
         r'<span class="src"[^>]*>.*?</span>',
         r'<p[^>]*id="checked".*?</p>',
-        r'<p class="question">.*?</p>',
         ASK_QUOTE.pattern,
         r'<span class="who">.*?</span>',
         r'<span class="id">.*?</span>',
         r"<title>.*?</title>",
-        r'<text [^>]*class="axisnote">.*?</text>',
     )
 ]
 
@@ -68,14 +65,7 @@ def _compare_with_source(numbers, entry, data, outdir):
 
 def _recomputed(numbers, derived):
     try:
-        op = derived["op"]
-        if op == "literal":
-            return derived.get("value")
-        if op == "mean_slice":
-            start, end = derived.get("args", [0, None])
-            part = numbers[derived["of"][0]]["value"][start:end]
-            return sum(part) / len(part) if part else None
-        return derive(op, [_single_value(numbers, key) for key in derived["of"]])
+        return derive(derived["op"], [_single_value(numbers, key) for key in derived["of"]])
     except BAD_ENTRY as error:
         raise _Wrong(f"cannot recompute ({error})") from error
 
@@ -85,7 +75,7 @@ def _single_value(numbers, key):
         raise KeyError(f"derived from unknown key {key}")
     value = numbers[key].get("value")
     if isinstance(value, list):
-        raise ValueError(f"{key} is a list; use mean_slice")
+        raise ValueError(f"{key} is a list")
     return value
 
 
@@ -137,22 +127,18 @@ def _figure_spans(page):
 def check_numbers_on_page(report):
     """every number a reader sees is a figure of numbers.json"""
     spans = _figure_spans(report.page)
-    for key, _ in spans:
-        if key not in report.numbers:
-            bad("numbers_on_page", f"span cites unknown key {key}")
+    problems = [f"span cites unknown key {key}" for key, _ in spans if key not in report.numbers]
     rest = report.page
     for pattern in NOT_FIGURES:
         rest = pattern.sub(" ", rest)
     text = visible_text(rest)
     loose = []
     for m in NUM_RE.finditer(text):
-        if not DATE_OR_TIME.match(m.group(0)):
-            around = text[max(0, m.start() - 30) : m.end() + 20].replace("\n", " ").strip()
-            loose.append(f"{m.group(0)!r} in “…{around}…”")
+        around = text[max(0, m.start() - 30) : m.end() + 20].replace("\n", " ").strip()
+        loose.append(f"{m.group(0)!r} in “…{around}…”")
     if loose:
-        bad("numbers_on_page", f"{len(loose)} numbers outside numbers.json spans: " + " | ".join(loose[:8]))
-    else:
-        ok("numbers_on_page", f"{len(spans)} number spans, 0 loose numbers")
+        problems.append(f"{len(loose)} numbers outside numbers.json spans: " + " | ".join(loose[:8]))
+    settle("numbers_on_page", problems, f"{len(spans)} number spans, 0 loose numbers")
 
 
 def check_one_value(report):
@@ -195,9 +181,4 @@ def _digits_typed(source):
     """Digits outside a {key}, an [[identifier]], code, the quote, the who line, a block, a heading and the sources line."""
     bare = re.sub(r"\{[A-Za-z0-9_]+@?\}|\[\[.*?\]\]|`[^`]*`|\[[^\]]*\]", " ", source)
     prose = [line for line in bare.splitlines() if not line.startswith(("> ", "~ ", "::", "📚", "#"))]
-    return [
-        f"{m.group(0)!r} in {line.strip()[:50]!r}"
-        for line in prose
-        for m in NUM_RE.finditer(line)
-        if not DATE_OR_TIME.match(m.group(0))
-    ]
+    return [f"{m.group(0)!r} in {line.strip()[:50]!r}" for line in prose for m in NUM_RE.finditer(line)]

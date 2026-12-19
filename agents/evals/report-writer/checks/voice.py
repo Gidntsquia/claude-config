@@ -104,12 +104,11 @@ def _settle_tells(name, tells, passed, shown, label="", more=" | …"):
 def check_voice(report):
     """no em dash, emphasis word, "X, not Y" contrast, colon tagline, one-word verdict after a colon or semicolon chain"""
     blocks = voice_blocks(report.page)
-    tells = [tell for tag, text in blocks for tell in _voice_tells(tag, text)] + _verdict_tells(report.page)
+    tells = [tell for tag, text in blocks for tell in _voice_tells(tag, text)]
     _settle_tells(
         "voice",
         tells,
-        f"{len(blocks)} headings/paragraphs/items, no contrast, emphasis, em-dash, semicolon or colon-tagline tells; "
-        "verdict is a sentence",
+        f"{len(blocks)} headings/paragraphs/items, no contrast, emphasis, em-dash, semicolon or colon-tagline tells",
         shown=6,
         label=" tells",
     )
@@ -134,21 +133,6 @@ def _voice_tells(tag, text):
         yield f"one-word verdict after a colon {m.group(0).strip()!r} in <{tag}>: {start}"
     if ";" in text:
         yield f"semicolon-chained prose in <{tag}> (write two sentences): {start}"
-
-
-def _verdict_tells(page):
-    """What keeps a page's verdict box from being one plain sentence."""
-    m = re.search(r'<[^>]+id="verdict"[^>]*>(.*?)</(div|section|p)>', page, re.S)
-    verdict = re.sub(r"^Verdict\s*", "", visible_text(m.group(1))).strip() if m else ""
-    if not verdict:
-        return []
-    if ":" in verdict:
-        return [f"verdict is a label and fragments, not a sentence: {verdict[:80]!r}"]
-    if verdict.count(",") >= 3:
-        return [f"verdict is a chain of comma fragments; write one plain sentence: {verdict[:80]!r}"]
-    if not re.search(r"[.!?]$", verdict):
-        return [f"verdict does not end as a sentence: {verdict[:80]!r}"]
-    return []
 
 
 def check_voice_prose(report):

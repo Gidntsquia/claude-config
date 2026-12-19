@@ -69,6 +69,11 @@ def markdown_section(text, name):
     return m.group(1) if m else None
 
 
+def table_cells(line):
+    """The cells of one row of a Markdown table."""
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
 def ledger_path():
     """ledger.jsonl holds one line per built report: its opening form and its title's shape."""
     evals = os.path.join(os.path.dirname(HERE), "evals", "report-writer")

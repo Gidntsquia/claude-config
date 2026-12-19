@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sums the report-checker subagent's tokens and wall seconds from this session's transcript.
+"""Sums the tokens and wall seconds of the subagents started since a time, by every session on this machine.
 
     python3 -I checker_usage.py <since ISO-8601 UTC, e.g. 2026-10-21T18:02:11Z> [--json]
 

@@ -40,8 +40,8 @@ as a tally) is refused, because the reader must be able to check every figure ag
 aggregate over rows is written in the field: "[?agent=opus][?status=ok].fe_worker|mean" (filters [?k=v], [?k!=v],
 [?k~substring], [?k>n], [?k<n]; aggregates |mean |sum |count |min |max |median |stdev |ci95 |first |last).
 Ledger: a full build of report.md (not --no-cards, not --md) replaces this <report dir>'s line in
-agents/evals/report-writer/ledger.jsonl (or $REPORT_LEDGER) and appends it last: {"ts", "out", "form", "title_shape",
-"first_sentence_sha1"}. "form" is the opening form named on NOTES.md's "## Openings" line "pick: <form>" (moment,
+agents/evals/report-writer/ledger.jsonl (or $REPORT_LEDGER) and appends it last: {"ts", "out", "form", "title",
+"title_shape", "first_sentence_sha1"}. "form" is the opening form named on NOTES.md's "## Openings" line "pick: <form>" (moment,
 log-line, break, expected-vs-got, person); "title_shape" is the title with figures as N and nouns as _ ("The _ that
 cost a _"); check.py's opening_ledger fails a title shape equal to either of the two entries before it.
 Focus: cards/measure.json gets "words": [{"section", "words"}], one entry per section (the # title's opening card, then

@@ -17,5 +17,5 @@ case "$mode" in
   phone)   f="$1"; s="${2:-on}"; "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" -new-window "$(wslpath -w "$EVAL/builds/$f-$s/report.html")" & ;;
   golden)
     python3 -I "$HERE/check.py" "$HERE/golden/r5/B" --data "$GPU/data" --traps "$GPU/TRAPS.md" --expected "$GPU/expected.json" --mode phone --prose | tail -3 ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
 esac

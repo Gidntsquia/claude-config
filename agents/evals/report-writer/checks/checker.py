@@ -3,7 +3,7 @@
 import os
 import re
 
-from report_text import report_sections
+from report_text import report_sections, table_cells
 
 from checks.outline import middle_sections
 from checks.page import one_line, visible_text
@@ -69,7 +69,7 @@ def _checker_rows(table):
     """The cells of every row under the table's header."""
     lines = [line.strip() for line in table.splitlines() if line.strip().startswith("|")]
     lines = [line for line in lines if not re.match(r"^\|[\s:|-]+\|?$", line)]
-    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[1:]]
+    rows = map(table_cells, lines[1:])
     return [row for row in rows if len(row) > 1]
 
 

@@ -231,11 +231,13 @@ def languages(code, tests):
 def parts(files, folder):
     """one auditor's share each: neighbouring files up to PART_LINES, the tests last"""
     total = sum(file.lines for file in files)
-    shares = [[]]
+    shares, share_lines = [[]], 0
     for file in sorted(files, key=lambda file: (file.kind, file.path)):
-        if shares[-1] and sum(f.lines for f in shares[-1]) + file.lines > PART_LINES:
+        if shares[-1] and share_lines + file.lines > PART_LINES:
             shares.append([])
+            share_lines = 0
         shares[-1].append(file)
+        share_lines += file.lines
     out = [f"Parts for the auditors ({total} lines in {len(files)} files):"]
     for number, share in enumerate(shares, 1):
         who = f"part {number}" if number <= MOST_PARTS else "next run"

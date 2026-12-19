@@ -2,7 +2,7 @@
 
 import re
 
-from report_text import KEY_RE, NOT_PROSE, markdown_section, prose_words, report_sections
+from report_text import KEY_RE, markdown_section, prose_lines, prose_words, report_sections, table_cells
 
 from checks.page import one_line, sentences
 from checks.results import bad, ok, settle
@@ -28,7 +28,7 @@ def parse_outline(text):
 def _outline_rows(table):
     rows = []
     for line in table.splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        cells = table_cells(line)
         is_row = line.strip().startswith("|") and len(cells) >= 5
         if not is_row or re.match(r"^:?-+:?$", cells[0]) or cells[1].lower() == "heading":
             continue
@@ -38,7 +38,7 @@ def _outline_rows(table):
                 "n": cells[0],
                 "heading": _unquoted(cells[1]),
                 "clause": _unquoted(cells[2]),
-                "keys": re.findall(r"\{([A-Za-z0-9_]+)\}", cells[3]) or re.findall(r"[A-Za-z][A-Za-z0-9_]*", cells[3]),
+                "keys": KEY_RE.findall(cells[3]) or re.findall(r"[A-Za-z][A-Za-z0-9_]*", cells[3]),
                 "words": int(budget.group(0)) if budget else None,
             }
         )
@@ -61,8 +61,7 @@ def body_sentences(source):
     """Every sentence of the report's prose: the quote, who line, headings, blocks, sources and checker lines left out."""
     found = []
     for paragraph in re.split(r"\n\s*\n", source):
-        lines = [line for line in paragraph.splitlines() if line.strip() and not line.strip().startswith(NOT_PROSE)]
-        found += sentences(" ".join(lines))
+        found += sentences(" ".join(prose_lines(paragraph)))
     return found
 
 
@@ -98,11 +97,7 @@ def check_outline_present(report):
         bad("outline_present", "no outline.md in the report dir")
         return
     problems = [] if outline["has_title"] else ["no '# Outline' line"]
-    recap_sentences = len(sentences(outline["recap"]))
-    if recap_sentences != 3:
-        problems.append(f"## Recap has {recap_sentences} sentences (needs exactly three)")
-    if not any(key in report.numbers for key in re.findall(r"\{([A-Za-z0-9_]+)\}", outline["recap"])):
-        problems.append("## Recap names no {key} from numbers.json (the deciding figure)")
+    problems += _recap_problems(outline["recap"], report.numbers)
     quoted = [line[2:] for line in (report.source or "").splitlines() if line.startswith("> ")]
     ask = one_line(" ".join(quoted))
     if not ask:
@@ -111,19 +106,10 @@ def check_outline_present(report):
     if len(rows) < 3:
         problems.append(f"## Sections has {len(rows)} rows (opening, middle sections and ending need at least three)")
     problems += [problem for row in rows for problem in _row_problems(row, ask, report.numbers)]
-    middle = rows[1:-1]
-    for row in middle:
-        if row["words"] is not None and not 60 <= row["words"] <= 180:
-            problems.append(f"middle row {row['heading'][:40]!r}: budget {row['words']} words (60-180)")
     length = _length_word(report)
-    total = sum(row["words"] or 0 for row in middle)
-    if length and total > LENGTH_CAP[length]:
-        problems.append(f"middle budgets sum to {total} words, over the {length} cap of {LENGTH_CAP[length]}")
-    if not outline["has_left_out"]:
-        problems.append("no ## Left out section")
-    for name, reason in outline["left_out"]:
-        if not 1 <= len(reason.split()) <= 8:
-            problems.append(f"## Left out {name!r}: reason must be 1-8 words (has {len(reason.split())})")
+    total = sum(row["words"] or 0 for row in rows[1:-1])
+    problems += _budget_problems(rows[1:-1], total, length)
+    problems += _left_out_problems(outline)
     cap = f"cap {LENGTH_CAP[length]}, {length}" if length else "NOTES.md has no ## Length, cap not checked"
     settle(
         "outline_present",
@@ -132,6 +118,31 @@ def check_outline_present(report):
         f"{len(outline['left_out'])} left out",
         shown=6,
     )
+
+
+def _recap_problems(recap, numbers):
+    count = len(sentences(recap))
+    if count != 3:
+        yield f"## Recap has {count} sentences (needs exactly three)"
+    if not any(key in numbers for key in KEY_RE.findall(recap)):
+        yield "## Recap names no {key} from numbers.json (the deciding figure)"
+
+
+def _budget_problems(middle, total, length):
+    for row in middle:
+        if row["words"] is not None and not 60 <= row["words"] <= 180:
+            yield f"middle row {row['heading'][:40]!r}: budget {row['words']} words (60-180)"
+    if length and total > LENGTH_CAP[length]:
+        yield f"middle budgets sum to {total} words, over the {length} cap of {LENGTH_CAP[length]}"
+
+
+def _left_out_problems(outline):
+    if not outline["has_left_out"]:
+        yield "no ## Left out section"
+    for name, reason in outline["left_out"]:
+        count = len(reason.split())
+        if not 1 <= count <= 8:
+            yield f"## Left out {name!r}: reason must be 1-8 words (has {count})"
 
 
 def _row_problems(row, ask, numbers):
@@ -226,7 +237,7 @@ def check_unasked_once(report):
 
 def names_item(sentence, name):
     """True when the sentence holds the name as a whole word, or the figure when the name is a {key}."""
-    key = re.fullmatch(r"\{([A-Za-z0-9_]+)\}", name)
+    key = KEY_RE.fullmatch(name)
     if key:
         return key.group(1) in KEY_RE.findall(sentence)
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", KEY_RE.sub("N", sentence), re.I) is not None
@@ -278,7 +289,7 @@ def _quantity_row_problems(kept, rows, cut):
         note = f" ({cut} cut)" if cut else ""
         yield f"outline.md has {len(rows)} middle rows, ## Length lists {len(kept)} quantities{note}"
     for i, (item, row) in enumerate(zip(kept, rows), 1):
-        keys = re.findall(r"\{([A-Za-z0-9_]+)\}", item)
+        keys = KEY_RE.findall(item)
         if keys and not set(keys) & set(row["keys"]):
             heading = row["heading"][:40]
             yield f"quantity {i} {item[:40]!r} names {keys}, row {heading!r} settles with {row['keys']}"

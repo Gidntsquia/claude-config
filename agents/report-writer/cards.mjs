@@ -13,6 +13,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const SCALE = Number(process.env.CARD_SCALE ?? 2);
 const PHONE = { width: 390, height: 844 };
@@ -183,18 +184,13 @@ async function measure(outdir, mode, pageName) {
   for (const name of readdirSync(dir)) {
     if (name.endsWith('.png')) unlinkSync(`${dir}/${name}`);
   }
-  // the sizes are a phone's in both modes
-  const phoneView = `${dir}/phone-view.html`;
-  const html = readFileSync(resolve(outdir, pageName), 'utf8');
-  writeFileSync(phoneView, html.replace(/<body data-mode="[^"]*"/, '<body data-mode="phone"'));
 
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: PHONE, deviceScaleFactor: SCALE });
-  await page.goto(`file://${phoneView}`);
+  await page.goto(pathToFileURL(resolve(outdir, pageName)).href);
   const sizes = await page.evaluate(measurePage);
   if (mode === 'phone') await shootCards(page, sizes.cards, dir);
   await browser.close();
-  unlinkSync(phoneView);
 
   const result = { mode, scale: SCALE, css_width_px: PHONE.width, phone_viewport_px: PHONE.height, ...sizes };
   writeFileSync(`${dir}/measure.json`, JSON.stringify(result, null, 1));

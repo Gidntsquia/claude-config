@@ -3,6 +3,7 @@
 import re
 
 from figures import is_number
+from report_text import table_cells
 
 from checks.page import prose_paragraphs, visible_text
 from checks.results import ok, settle
@@ -10,15 +11,11 @@ from checks.results import ok, settle
 ENDING_CHARS = 1500
 
 
-def _table_cells(line):
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-
 def parse_traps(text):
     """TRAPS.md's rows | # | trap | … | … | flag words | numbers |. A flag is a list of words of which one is enough."""
     traps = []
     for line in text.splitlines():
-        cells = _table_cells(line)
+        cells = table_cells(line)
         if not line.startswith("|") or len(cells) < 6 or not cells[0].isdigit():
             continue
         flags = [flag.strip().split(" or ") for flag in cells[4].replace("`", "").split(",")]
@@ -70,7 +67,7 @@ def _runs_per_candidate(text):
         if line.startswith("#"):
             inside = "expected n per candidate" in line.lower()
             continue
-        cells = [cell.strip("`") for cell in _table_cells(line)]
+        cells = [cell.strip("`") for cell in table_cells(line)]
         if inside and line.startswith("|") and len(cells) >= 2 and cells[1].isdigit():
             names = [name.strip().lower() for name in cells[0].split(" or ")]
             rows.append((names, int(cells[1]), cells[2] if len(cells) > 2 else ""))

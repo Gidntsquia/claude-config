@@ -51,18 +51,19 @@ def check_paragraphs(report):
     """no paragraph runs over 8 lines on a phone, and nothing scrolls sideways"""
     measure = report.measure
     if not measure:
-        bad("paragraphs", "cards/measure.json missing (render.py runs cards.mjs)")
+        bad("paragraphs", "cards/measure.json missing (build.py runs cards.mjs)")
         return
     paragraphs = measure["paragraphs"]
     long = [p for p in paragraphs if p["lines"] > PARAGRAPH_LINES]
+    problems = []
     if long:
         listed = " | ".join(f"[{p['card']}] {p['text'][:50]!r} ({p['lines']} lines)" for p in long[:5])
-        bad("paragraphs", f"{len(long)} over {PARAGRAPH_LINES} lines at 390 px: {listed}")
-    else:
-        ok("paragraphs", f"{len(paragraphs)} paragraphs/items, none over {PARAGRAPH_LINES} lines at 390 px")
-    scroll, overflow = measure.get("horizontal_scroll"), measure.get("overflow")
+        problems.append(f"{len(long)} over {PARAGRAPH_LINES} lines at 390 px: {listed}")
+    scroll, overflow = measure.get("horizontal_scroll"), measure.get("overflow") or []
     if scroll or overflow:
-        bad("paragraphs", f"horizontal scroll {scroll}, overflowing boxes: {overflow[:3]}")
+        problems.append(f"horizontal scroll {scroll}, overflowing boxes: {overflow[:3]}")
+    passed = f"{len(paragraphs)} paragraphs/items, none over {PARAGRAPH_LINES} lines at 390 px"
+    settle("paragraphs", problems, passed)
 
 
 def check_cards(report):
@@ -198,7 +199,7 @@ def check_ask_quote(report):
         problems.append(f"quote is {words} words (the user's ask, not the study's question; {MOST_ASK_WORDS} at most)")
     if re.search(r"question\.txt|README|PROTOCOL", who, re.I):
         problems.append(f"who line names a file as the speaker: {who[:60]!r}")
-    if not re.search(r"\b(you|the user|jaxon|he|she|they)\b", who, re.I) and not re.search(r"^[A-Z][a-z]+,", who):
+    if not re.search(r"\b(you|the user|he|she|they)\b", who, re.I) and not re.search(r"^[A-Z][a-z]+,", who):
         problems.append(f"who line does not name who spoke: {who[:60]!r}")
     copied = _quotes_the_question(quote, report.question)
     if copied:

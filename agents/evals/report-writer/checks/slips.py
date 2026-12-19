@@ -1,7 +1,9 @@
-"""Four slips a reader strikes: a unit said twice, a hairline nobody mentions, the study's method as a sentence's subject."""
+"""Four slips a reader strikes: a unit said twice, an abbreviation followed by what it stands for, a hairline nobody mentions,
+the study's method as a sentence's subject."""
 
 import re
 
+from charts import label_words, spec_parts
 from figures import is_number
 from report_text import KEY_RE, report_sections
 
@@ -113,10 +115,9 @@ def check_split_sliver(report):
 
 def _split_segments(spec, report):
     """ "total | key key | labels=a b" → (the total's key as written, [(key, label)])"""
-    total, *options = [part.strip() for part in spec.split("|")]
-    keys = re.sub(r"[{}]", "", options[0]).split() if options else []
-    labels = next((option[len("labels=") :].split() for option in options if option.startswith("labels=")), [])
-    named = [label.replace("_", " ") for label in labels[: len(keys)]]
+    total, keys, options = spec_parts(spec)
+    keys = re.sub(r"[{}]", "", keys).split()
+    named = label_words(options.get("labels", ""))[: len(keys)]
     named += [report.entry(key).get("label", key) for key in keys[len(named) :]]
     return total, list(zip(keys, named))
 

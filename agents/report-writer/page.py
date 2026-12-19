@@ -5,16 +5,16 @@ import json
 import os
 import re
 import subprocess
-import sys
 from typing import NamedTuple
 
 from blocks import render
 from charts import table_parts
+from printing import BuildError
+from report_text import BLOCK_KINDS
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 CARD_HEIGHT = 820  # css px of content per screenful (phone viewport 844)
 CARD_PADDING = 26  # css px of a card that are no content
-CHARTS = ("bars", "table", "split", "pair")
 LEADS_ON = ("h1", "h2", "quote", "who")  # never the last thing on a card
 
 
@@ -51,7 +51,7 @@ def measure(page_path, mode):
     command = ["node", os.path.join(HERE, "cards.mjs"), outdir, mode, name]
     run = subprocess.run(command, check=False, capture_output=True, text=True, encoding="utf-8")
     if run.returncode:
-        sys.exit(f"cards.mjs failed: {run.stderr.strip()}")
+        raise BuildError(f"cards.mjs failed: {run.stderr.strip()}")
     with open(os.path.join(outdir, "cards", "measure.json"), encoding="utf-8") as f:
         return json.load(f), run.stdout.strip()
 
@@ -106,7 +106,7 @@ def pack(items, heights):
 def _leads_on_to(item, card):
     """The items at the end of a full card that go with `item` to the next one."""
     start = len(card)
-    if item.kind in CHARTS and card[-1][0].kind == "p":  # the sentence that names what a chart shows stays with it
+    if item.kind in BLOCK_KINDS and card[-1][0].kind == "p":  # the sentence that names what a chart shows stays with it
         start -= 1
     while start and card[start - 1][0].kind in LEADS_ON:
         start -= 1
