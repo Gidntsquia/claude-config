@@ -5,7 +5,7 @@ Phone typing is loose: commas, `key=value`, `model+effort`, en and em dashes for
 
 import re
 
-from time_words import AMPM_RE, CLOCK_RE, HHMM_RE, WEEKDAYS
+from time_words import AMPM_RE, CLOCK_RE, HHMM_AMPM_RE, HHMM_RE, WEEKDAYS
 
 # These two and MODEL_ID_RE are every value a run passes on; any other is dropped and named on an `ignored:` line.
 MODELS = ["fable", "opus", "sonnet", "haiku"]
@@ -82,7 +82,7 @@ def without_zone(tokens):
     kept = []
     for word, quoted in tokens:
         before = kept[-1][0].lower() if kept and not kept[-1][1] else ""
-        clock = before in ("noon", "midnight") or any(r.match(before) for r in (CLOCK_RE, HHMM_RE, AMPM_RE))
+        clock = before in ("noon", "midnight") or any(r.match(before) for r in (CLOCK_RE, HHMM_RE, HHMM_AMPM_RE, AMPM_RE))
         if quoted or not clock or word.lower() not in ("et", "est", "edt"):
             kept.append((word, quoted))
     return kept
