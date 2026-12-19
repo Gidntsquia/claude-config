@@ -15,7 +15,7 @@ as_wsl() {
   ln -s "$REPO"/local-tools/wsl/* "$REPO/local-tools/common/evsession.sh" "$T/"
   local d path="" IFS=:
   for d in $PATH; do case "$d" in /mnt/?/*) ;; *) path="$path:$d" ;; esac; done
-  unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_GUARD_CMD GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
+  unset XDG_CACHE_HOME GAME_GUARD GAME_GUARD_PROCS GAME_DEFERRED_LOG TERM_OPEN_PROFILE WSL_DISTRO_NAME
   unset WSLENV WIN_HOME WIN_HOME_W WIN_LOCALAPPDATA WIN_PROGRAMFILES TMUX TMUX_PANE EVSHOW_TERMHWND CLAUDE_CODE_SESSION_ID
   export PATH="$WFX/bin$path" STUB_WSL=1 STUB_MNT="$W/mnt/c" STUB_LOG="$W/stub.log"
   : >"$STUB_LOG"

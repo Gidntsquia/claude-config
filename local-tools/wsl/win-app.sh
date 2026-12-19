@@ -11,7 +11,7 @@
 # can have been on screen. `hide-log:` lines carry every event. Failure is one line, "not hidden: <cause>", exit 1:
 #   title not loaded within Ns (want '<t>'; hidden N window(s): '<titles seen>')
 #   <App> dialog: <its text>                 the program answered with a dialog; it is closed, never shown
-#   a full-screen game is running            exit 3, only under GAME_GUARD=refuse
+#   a full-screen game is running            exit 3, only under GAME_GUARD=refuse; "not opened: ..." without --hidden
 #   --title is required                      exit 2
 # An argument for firefox that is an existing Linux path becomes a file:/// URL: Firefox cannot load the bare path.
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/winenv.sh"
@@ -138,8 +138,9 @@ if [ -n "$path_only" ]; then
   exit 0
 fi
 request="win-app.sh ${hidden:+--hidden }${title:+--title $title }$app $*"
-if "${GAME_GUARD_CMD:-$HOME/.claude/local-tools/game-guard.sh}" "$request" > /dev/null 2>&1; then
-  echo "not hidden: a full-screen game is running"
+if "$HOME/.claude/local-tools/game-guard.sh" "$request" > /dev/null 2>&1; then
+  [ -n "$hidden" ] && refused="not hidden" || refused="not opened"
+  echo "$refused: a full-screen game is running"
   exit 3
 fi
 if [ "$app" = firefox ]; then
