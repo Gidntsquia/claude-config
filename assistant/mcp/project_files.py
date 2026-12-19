@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from folders import mtime, repo_root
 from launches import read_launches
-from settings import run_agent_jobs, run_agent_parse
+from settings import run_agent_clock, run_agent_jobs
 
 PAUSED_HEADINGS = ("Stopped at usage limit", "Waiting")
 CHECKED = re.compile(r"^[-*] \[[xX]\]")
@@ -100,7 +100,7 @@ def _pending_job(project: str) -> str:
         except (OSError, ValueError):
             continue  # it started or was cancelled since the listing
         if job.get("cwd") and repo_root(job["cwd"]) == repo_root(project):
-            when = run_agent_parse.fmt_et(job["run_at"])
+            when = run_agent_clock.fmt_et(job["run_at"])
             return f"scheduled job #{job_id}, which starts its {job.get('agent') or 'worker'} at {when}"
     return ""
 

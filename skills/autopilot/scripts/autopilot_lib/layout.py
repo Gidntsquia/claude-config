@@ -10,7 +10,7 @@ from .settings import LOCAL_TOOLS
 from .wording import flat
 
 sys.path.append(LOCAL_TOOLS)
-import phone_screen  # noqa: E402 - one module for the two tools that draw such screens
+import phone_screen
 
 SCREENS_MAX = 16
 PIC_TOP = 8  # css px of the margin and rule over a screen's picture
@@ -55,7 +55,9 @@ def page(name, number, total, screen):
 def pages(title, answer, lines, top):
     """[(title, lines)]: the lines split into screens no taller than a phone screen (`top`: the banner's height)"""
     plain = [("p", "", flat(line)) for line in lines]
-    return [(heading, [text for _, _, text in shown]) for heading, shown in phone_screen.pages(title, answer, plain, top)]
+    return [
+        (heading, [text for _, _, text in shown]) for heading, shown in phone_screen.pages(title, answer, plain, top)
+    ]
 
 
 def fit(title, answer, lines, room, more, top, tail=()):

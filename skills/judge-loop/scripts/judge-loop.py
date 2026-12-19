@@ -26,9 +26,7 @@ from judged_loop.files import Stop, one_line
 from judged_loop.loop import Loop
 from judged_loop.section import Refused
 
-USAGE = (
-    'usage: judge-loop.py check | baseline | cand <1-3> "<fault>" "<change>" | round | history | status | page'
-)
+USAGE = 'usage: judge-loop.py check | baseline | cand <1-3> "<fault>" "<change>" | round | history | status | page'
 # subcommand: module, loaded only for it, and its function
 COMMANDS = {
     "check": ("check", "check"),

@@ -13,7 +13,7 @@ from launch_command import is_agent_name
 from launches import log_launch
 from models import Job, JobsResult, ScheduleResult
 from project_lookup import resolve_project
-from settings import run_agent_jobs, run_agent_launch, run_agent_parse
+from settings import run_agent_calls, run_agent_clock, run_agent_jobs
 from times import clock, day_and_time, eastern
 from tmux import claude_env, pane_by_id
 from usage_resets import usage_resets
@@ -39,7 +39,7 @@ def schedule(agent: str, prompt: str, project: str, flags: str, at: str, pane_id
     if not os.path.isdir(folder):
         make_project(folder)
     done = subprocess.run(
-        [run_agent_launch.S_REAL, *_run_agent_args(parsed, folder, shlex.split(flags or ""), pane_id)],
+        [run_agent_calls.RUN_AGENT, *_run_agent_args(parsed, folder, shlex.split(flags or ""), pane_id)],
         check=False,
         capture_output=True,
         text=True,
@@ -82,7 +82,7 @@ def _parse(agent: str, prompt: str, at: str) -> dict:
         when = f"at {when}"
     words = f"{agent} {shlex.quote(prompt) if prompt else ''} {when}"
     try:
-        parsed = run_agent_launch.parse(words)
+        parsed = run_agent_calls.parse(words)
     except Exception as e:  # run-agent's parser raises no class of its own
         raise ValueError(f'run-agent could not parse {words!r}: {e}; example: at="after window" or at="at 3pm"') from e
     if not parsed.get("at"):
@@ -95,7 +95,7 @@ def _parse(agent: str, prompt: str, at: str) -> dict:
 
 def _run_agent_args(parsed: dict, folder: str, flags: list[str], pane_id: str) -> list[str]:
     """`--cwd` and `--target` go before the `--` that opens claude's own flags"""
-    args = run_agent_launch.run_args(parsed)
+    args = run_agent_calls.run_args(parsed)
     end = args.index("--") if "--" in args else len(args)
     own, claude_flags = args[:end], args[end + 1 :] + flags
     target = [] if pane_id else ["--target", "window"]
@@ -134,7 +134,7 @@ def scheduled_jobs(action: Literal["list", "cancel"], job_id: str) -> JobsResult
         cancelled=cancelled,
         recent=_recent_log_lines(),
         usage_note=resets.note,
-        five_hour_reset_et=run_agent_parse.fmt_et(resets.five_hour) if resets.five_hour else "",
+        five_hour_reset_et=run_agent_clock.fmt_et(resets.five_hour) if resets.five_hour else "",
         weekly_reset_et=day_and_time(resets.weekly) if resets.weekly else "",
     )
 
@@ -168,7 +168,7 @@ def _pending_jobs() -> list[Job]:
             Job(
                 job_id=job_id,
                 command=job.get("shown", ""),
-                run_at_et=run_agent_parse.fmt_et(job["run_at"]),
+                run_at_et=run_agent_clock.fmt_et(job["run_at"]),
                 at_text=job.get("at_text", ""),
                 pane_id="" if job.get("target") else job.get("pane") or "",
                 cwd=job.get("cwd", ""),

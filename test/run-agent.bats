@@ -34,7 +34,7 @@ $(ra --next evaluator .)"
   assert_equal "$(ra --jobs)" "no scheduled runs"
 }
 
-# why: branch skills/run-agent/scripts/launch.py:step
+# why: branch skills/run-agent/scripts/confirm.py:step
 @test "a run aimed at a folder that does not exist asks before creating it" {
   ra_clock
   run ra --step "worker $T/new-folder"
@@ -42,6 +42,15 @@ $(ra --next evaluator .)"
   assert_output --partial 'header "Run?"'
   assert_output --partial 'will be created'
   assert_file_not_exist "$T/new-folder"
+  # why: bug 78cfd5a, c304c97, 5a56f7a, 2260ecd: lines the parser misread, and a clock outside US Eastern
+  export TZ=UTC
+  run ra --parse "worker at 12"
+  assert_output --partial '"at_shown": "12:00 AM ET (at 12, in 6h 0m)"'
+  run ra --step "worker this week"
+  assert_success
+  assert_output --partial 'week'
+  run ra --parse "worker --at"
+  assert_output --partial '"--at"'
 }
 
 # why: bug 4 (escape:4) two jobs scheduled in the same second got one id
@@ -148,15 +157,17 @@ handing_off() {
 
 # why: bug 3 (escape:3) a job scheduled after a usage window ran late or was skipped
 @test "a window run fires at its stored time although the API moved on" {
-  local R u W
+  local R due u W
   W="$(cat "$BATS_FILE_TMPDIR/window.T")"
   wait_until 30 test -e "$W/moved-on" || fail "$(cat "$BATS_FILE_TMPDIR/window.log")"
   export RUN_AGENT_HOME="$W/home" RA_OUT="$W/claude.out"; LOG="$RUN_AGENT_HOME/jobs.log"
   export RUN_AGENT_TZ=America/New_York; R="$(cat "$W/R")"
   assert_equal "$(cat "$W/run_at")" "$R $R"
+  due="$(TZ=America/New_York python3 -c 'import sys, time
+print(time.strftime("%I:%M:%S %p ET", time.localtime(int(sys.argv[1]))).lstrip("0"))' "$R")"
   for u in 1 2; do
     logged 60 "  #$u  "
-    fhas "$LOG" "  #$u  fired  $SHOWN  (due $(python3 "$RA_SRC/parse.py" --fmt-s "$R") live, woke 1\{0,1\}[0-9] s after)\$"
+    fhas "$LOG" "  #$u  fired  $SHOWN  (due $due live, woke 1\{0,1\}[0-9] s after)\$"
   done
   wait_until 15 grep -q -- 'arg=worker: repo (fable)' "$RA_OUT" || fail "fake claude record: $(cat "$RA_OUT")"
 }

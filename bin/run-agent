@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# run-agent: the /run-agent skill as a shell command. Same parser, scheduling, jobs/cancel; confirms with read -p
-# (or a tmux popup). Outside tmux it prints the command to run.
-# A first word that is one of run-agent.sh's own flags (--jobs, --next, --cancel, --handoff, --help, ...) goes to the
-# script as it is: `run-agent --jobs` lists the jobs instead of asking "which agent?" in a popup.
-# Follow the ~/.local/bin link to the clone by hand: `readlink -f` is missing on macOS before 12.3.
-SELF="${BASH_SOURCE[0]}"
-while [ -L "$SELF" ]; do
-  d="$(cd "$(dirname "$SELF")" && pwd -P)"; SELF="$(readlink "$SELF")"
-  case "$SELF" in /*) ;; *) SELF="$d/$SELF" ;; esac
+# The /run-agent skill as a shell command. A first word that is an option of run-agent.sh (--jobs, --cancel, --help, ...)
+# goes there as it is; anything else is a line to start.
+
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do # ~/.local/bin holds a link; macOS before 12.3 has no `readlink -f`
+  dir="$(cd "$(dirname "$self")" && pwd -P)"
+  self="$(readlink "$self")"
+  case "$self" in
+    /*) ;;
+    *) self="$dir/$self" ;;
+  esac
 done
-SELF="$(cd "$(dirname "$SELF")" && pwd -P)/$(basename "$SELF")"
-S="$(dirname "$SELF")/../skills/run-agent/scripts/run-agent.sh"
-case "${1:-}" in --*) exec "$S" "$@" ;; esac
-exec "$S" --cli "$@"
+script="$(cd "$(dirname "$self")" && pwd -P)/../skills/run-agent/scripts/run-agent.sh"
+
+case "${1:-}" in
+  --*) exec "$script" "$@" ;;
+  *) exec "$script" --cli "$@" ;;
+esac

@@ -202,7 +202,10 @@ def kind_of(path, lines, is_marked):
 def tree_state(root):
     commit = git(root, "log", "-1", "--format=%h %s").strip()
     changed = git(root, "status", "--porcelain").splitlines()
-    lines = [f"Commit: {commit}", f"Working tree: {len(changed)} uncommitted change(s)" if changed else "Working tree: clean"]
+    lines = [
+        f"Commit: {commit}",
+        f"Working tree: {len(changed)} uncommitted change(s)" if changed else "Working tree: clean",
+    ]
     return lines + [f"  {line}" for line in changed[:10]]
 
 

@@ -33,7 +33,7 @@ field() {
     [ -x "$REPO/skills/run-agent/scripts/$s" ] || [ -x "$REPO/skills/autopilot/scripts/$s" ] || [ -x "$p/common/$s" ] ||
       { [ -x "$p/macos/$s" ] && [ -x "$p/wsl/$s" ]; } || bad="$bad $s"
   done
-  have=" $(sed -n '/^case "\${1:-}" in$/,/^esac$/p' "$REPO/skills/run-agent/scripts/run-agent.sh" | sed -nE 's/^ *(--[a-z|-]+)[|)].*/\1/p' | tr '|\n' '  ') "
+  have=" $(sed -n '/^main() {$/,/^}$/p' "$REPO/skills/run-agent/scripts/run-agent.sh" | sed -nE 's/^ *(--[a-z| -]+)\).*/\1/p' | tr '|\n' '  ') "
   for p in $(grep -ohE 'run-agent\.sh --[a-z-]+' "${md[@]}" | awk '{ print $2 }' | sort -u); do
     n=$((n + 1)); case "$have" in *" $p "*) ;; *) bad="$bad run-agent.sh:$p" ;; esac
   done
@@ -116,8 +116,8 @@ make_keychain() {
   run python3 -c '
 import os, sys
 sys.path.insert(0, sys.argv[1])
-import parse
-t = parse.oauth_token()
+import usage_window
+t = usage_window.oauth_token()
 print("match" if t == os.environ["FAKE"] else "no token" if not t else "another token")' "$P"
   assert_output match
   assert_equal "$(kc)" "$before"
@@ -129,15 +129,15 @@ print("match" if t == os.environ["FAKE"] else "no token" if not t else "another 
   run python3 -c '
 import sys
 sys.path.insert(0, sys.argv[1])
-import parse
-epoch, why = parse.fetch_reset()
+import usage_window
+epoch, why = usage_window.fetch_reset()
 print("epoch %s" % epoch if epoch else why)' "$P"
   output="${output//$FAKE/<token>}"
   refute_output --partial CERTIFICATE
   a_line '^HTTPError: HTTP Error 401'
 }
 
-# why: branch skills/run-agent/scripts/parse.py:ssl_context
+# why: branch skills/run-agent/scripts/usage_window.py:usage_reply
 @test "the usage request trusts the system's certificates when Python itself finds none" {
   [ -f /etc/ssl/cert.pem ] || skip "this system has no /etc/ssl/cert.pem to fall back on"
   usage_setup
@@ -145,16 +145,16 @@ print("epoch %s" % epoch if epoch else why)' "$P"
   SSL_CERT_FILE="$W/no-certs.pem" SSL_CERT_DIR="$W/no-certs" run python3 -c '
 import io, sys, urllib.request
 sys.path.insert(0, sys.argv[1])
-import parse
+import usage_window
 def look(req, timeout=None, context=None, **kw):
     print("certificates trusted" if context and context.get_ca_certs() else "no certificates trusted")
     return io.BytesIO(b"{}")
 urllib.request.urlopen = look
-parse.fetch_reset()' "$P"
+usage_window.fetch_reset()' "$P"
   assert_output "certificates trusted"
 }
 
-# why: branch skills/run-agent/scripts/parse.py:window_reset
+# why: branch skills/run-agent/scripts/usage_window.py:window_reset
 @test "smoke usage-api: the window reset shown is the five-hour window's, not the weekly one" {
   export RUN_AGENT_USAGE_FILE="$TEST_HOME/usage.json" RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_NOW=1792706400
   printf '%s\n' '{"five_hour":{"utilization":40,"resets_at":"2026-10-23T00:20:00.251269+00:00"},"seven_day":{"utilization":10,"resets_at":"2026-10-27T12:00:00.000000+00:00"}}' >"$RUN_AGENT_USAGE_FILE"

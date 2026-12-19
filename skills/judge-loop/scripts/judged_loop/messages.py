@@ -82,7 +82,7 @@ class Briefing:
 
 def person_item_blocks(loop, item):
     label = f"{item.word} example {item.number}"
-    head = f"{label.capitalize()}. The owner's words about it: \"{item.words}\""
+    head = f'{label.capitalize()}. The owner\'s words about it: "{item.words}"'
     if item.is_reference:
         return [text_block(f"{head}\nIts files are in the reference material above: {', '.join(item.references)}.")]
     anchor = person_anchor(loop, item)

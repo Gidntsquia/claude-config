@@ -9,7 +9,7 @@ import time
 from menus import PROMPT, is_judgement
 from processes import ProcessTable
 from screen import classify
-from settings import run_agent_launch
+from settings import run_agent_caller
 
 PANE_FORMAT = {
     "session": "session_name",
@@ -38,7 +38,7 @@ def claude_env() -> dict:
     """our environment, with the parent claude's TMUX/TMUX_PANE when ours lack them (agent-scoped MCP inherits them)"""
     env = dict(os.environ)
     if not env.get("TMUX"):
-        parent = run_agent_launch.claude_environ()
+        parent = run_agent_caller.claude_environ()
         env.update({k: parent[k] for k in ("TMUX", "TMUX_PANE") if parent.get(k)})
     return env
 

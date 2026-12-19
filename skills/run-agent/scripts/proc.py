@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""proc.py: look up other processes on Linux (/proc) and macOS (sysctl and ps, no /proc there).
+"""Looks up other processes: in /proc on Linux, with sysctl and ps on macOS.
 
-Used by run-agent.sh, runner.sh, jobs.py and launch.py. Standard library only.
-  proc.py from-agent          the --agent name of the nearest parent claude, or nothing
-  proc.py claude-under <pid>  exit 0 when a claude process runs below <pid>
-  proc.py argv <pid>          one argument per line
+proc.py claude-under <pid>  exit 0 when a claude process runs below <pid>
 """
+
 import ctypes
 import os
 import struct
@@ -16,8 +14,22 @@ LINUX = os.path.isdir("/proc/self")
 SHELLS = ("bash", "sh", "zsh", "dash", "node")
 
 
+def _read(pid, name):
+    with open(f"/proc/{pid}/{name}", "rb") as f:
+        return f.read()
+
+
+def _read_stat(pid):
+    """The fields of /proc/<pid>/stat after the program's name, which may hold spaces and brackets: state, parent, ..."""
+    return _read(pid, "stat").decode(errors="replace").rsplit(")", 1)[1].split()
+
+
+def _ps(*args):
+    return subprocess.run(["ps", *args], check=False, capture_output=True, text=True).stdout
+
+
 def _procargs(pid):
-    """macOS: (argv, environ) from sysctl kern.procargs2; ([], None) when it cannot be read"""
+    """macOS: (argv, environ) from sysctl kern.procargs2; ([], None) when it cannot be read."""
     try:
         libc = ctypes.CDLL(None, use_errno=True)
         mib = (ctypes.c_int * 3)(1, 49, int(pid))  # CTL_KERN, KERN_PROCARGS2
@@ -27,12 +39,10 @@ def _procargs(pid):
         buf = ctypes.create_string_buffer(size.value)
         if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0:
             return [], None
-        raw = buf.raw[:size.value]
+        raw = buf.raw[: size.value]
         argc = struct.unpack("i", raw[:4])[0]
-        rest = raw[4:]
-        end = rest.find(b"\0")              # the executable path, then padding NULs
-        rest = rest[end:].lstrip(b"\0")
-        parts = rest.split(b"\0")
+        _, _, rest = raw[4:].partition(b"\0")  # the executable's path, then NULs that pad it
+        parts = rest.lstrip(b"\0").split(b"\0")
         args = parts[:argc]
         env = [p for p in parts[argc:] if p]
         # Apple's own binaries (/bin/bash) hide their environment: an empty list then means unknown
@@ -42,39 +52,35 @@ def _procargs(pid):
 
 
 def argv(pid):
-    """the argument list of <pid>, [] when unknown"""
+    """The argument list of <pid>, [] when unknown."""
     if LINUX:
         try:
-            raw = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
-            return [a.decode(errors="replace") for a in raw if a]
+            return [a.decode(errors="replace") for a in _read(pid, "cmdline").split(b"\0") if a]
         except OSError:
             return []
     return _procargs(pid)[0]
 
 
 def environ(pid):
-    """the environment of <pid> as a list of b"KEY=value", None when it cannot be read"""
+    """The environment of <pid> as a list of b"KEY=value", None when it cannot be read."""
     if LINUX:
         try:
-            return [x for x in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if x]
+            return [x for x in _read(pid, "environ").split(b"\0") if x]
         except OSError:
             return None
     return _procargs(pid)[1]
 
 
 def ppid(pid):
-    """the parent of <pid>, 0 when unknown"""
+    """The parent of <pid>, 0 when unknown."""
     try:
-        if LINUX:
-            return int(open(f"/proc/{pid}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()[1])
-        out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout
-        return int(out.strip())
+        return int(_read_stat(pid)[1] if LINUX else _ps("-o", "ppid=", "-p", str(pid)))
     except (OSError, ValueError, IndexError):
         return 0
 
 
 def is_claude(args):
-    """argv of a claude process: argv[0] is claude, or a shell/node running a file named claude"""
+    """Is this the argv of a claude process: claude itself, or a shell or node that runs a file named claude?"""
     if not args:
         return False
     if os.path.basename(args[0]) == "claude":
@@ -82,96 +88,92 @@ def is_claude(args):
     return len(args) > 1 and os.path.basename(args[0]) in SHELLS and os.path.basename(args[1]) == "claude"
 
 
+def on_test_socket(socket):
+    """Is this tmux socket, a path or a bare `-L` name, one of the tests' own?"""
+    folder = os.environ.get("RUN_AGENT_TEST_DIR")
+    if os.path.basename(socket).startswith("run-agent-test"):
+        return True
+    in_folder = folder and os.path.realpath(socket).startswith(os.path.realpath(folder) + os.sep)
+    return bool(in_folder and os.path.isabs(socket))
+
+
 def test_made(pid):
-    """test mode: was this claude started by test.sh? Its environment carries RUN_AGENT_TEST=1; where the
-    environment cannot be read (macOS, Apple binaries), it counts when it runs below test.sh
-    (RUN_AGENT_TEST_PID) or below a tmux server on one of the test's own sockets."""
+    """Test mode: did the test start this claude?
+
+    Its environment carries RUN_AGENT_TEST=1. Where that cannot be read (macOS, Apple's binaries), it counts when it
+    runs below the test (RUN_AGENT_TEST_PID) or below a tmux server on one of the test's own sockets.
+    """
     env = environ(pid)
     if env is not None:
         return b"RUN_AGENT_TEST=1" in env
-    top = os.environ.get("RUN_AGENT_TEST_PID", "")
-    tdir = os.environ.get("RUN_AGENT_TEST_DIR", "")
-    p = ppid(pid)
-    while p > 1:
-        if top and str(p) == top:
+    parent = ppid(pid)
+    while parent > 1:
+        if str(parent) == os.environ.get("RUN_AGENT_TEST_PID"):
             return True
-        a = argv(p)
-        if a and os.path.basename(a[0]).startswith("tmux"):
-            for i, w in enumerate(a[:-1]):
-                s = a[i + 1]
-                if w == "-L" and s.startswith("run-agent-test"):
-                    return True
-                if w == "-S" and (os.path.basename(s).startswith("run-agent-test")
-                                  or (tdir and os.path.realpath(s).startswith(os.path.realpath(tdir) + os.sep))):
-                    return True
-            return False
-        p = ppid(p)
+        args = argv(parent)
+        if args and os.path.basename(args[0]).startswith("tmux"):
+            return any(on_test_socket(name) for flag, name in zip(args, args[1:]) if flag in ("-L", "-S"))
+        parent = ppid(parent)
     return False
 
 
 def parent_claude(test=False):
     """(pid, argv) of the nearest parent claude process; (0, []) when there is none.
-    test=True: only a claude the test started counts, and the walk stops at test.sh itself."""
+
+    test=True: only a claude the test started counts, and the walk stops at the test itself.
+    """
     top = os.environ.get("RUN_AGENT_TEST_PID", "") if test else ""
     pid = os.getppid()
-    while pid > 1:
-        if top and str(pid) == top:
-            break
-        a = argv(pid)
-        if a and os.path.basename(a[0]) == "claude":
-            if not test or test_made(pid):
-                return pid, a
-            break
+    while pid > 1 and str(pid) != top:
+        args = argv(pid)
+        if args and os.path.basename(args[0]) == "claude":
+            return (pid, args) if not test or test_made(pid) else (0, [])
         pid = ppid(pid)
     return 0, []
 
 
-def claude_under(root):
-    """does a claude process run below <root>?"""
-    kids = {}
+def _children():
+    """{pid: the pids it started} for every process, as strings."""
+    children = {}
     if LINUX:
-        for n in os.listdir("/proc"):
-            if n.isdigit():
-                try:
-                    st = open(f"/proc/{n}/stat", encoding="utf-8").read().rsplit(")", 1)[1].split()
-                    kids.setdefault(st[1], []).append(n)
-                except (OSError, IndexError):
-                    pass
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                children.setdefault(_read_stat(pid)[1], []).append(pid)
+            except (OSError, IndexError):  # it ended meanwhile
+                continue
     else:
-        out = subprocess.run(["ps", "-Ao", "pid=,ppid="], capture_output=True, text=True).stdout
-        for line in out.splitlines():
-            f = line.split()
-            if len(f) == 2:
-                kids.setdefault(f[1], []).append(f[0])
-    todo = [str(root)]
-    while todo:
-        p = todo.pop()
-        for c in kids.get(p, []):
-            if LINUX:
-                try:
-                    if open(f"/proc/{c}/comm", encoding="utf-8").read().strip() == "claude":
-                        return True
-                except OSError:
-                    pass
-            elif is_claude(argv(c)):
-                return True
-            todo.append(c)
+        for line in _ps("-Ao", "pid=,ppid=").splitlines():
+            pid, parent = line.split()
+            children.setdefault(parent, []).append(pid)
+    return children
+
+
+def _runs_claude(pid):
+    if not LINUX:
+        return is_claude(argv(pid))
+    try:
+        return _read(pid, "comm").strip() == b"claude"
+    except OSError:
+        return False
+
+
+def claude_under(root):
+    """Does a claude process run below <root>?"""
+    children = _children()
+    below = list(children.get(str(root), []))
+    for pid in below:  # grows as it is walked
+        if _runs_claude(pid):
+            return True
+        below += children.get(pid, [])
     return False
 
 
-def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "from-agent":
-        _, a = parent_claude(test=os.environ.get("RUN_AGENT_TEST") == "1")
-        if "--agent" in a[:-1]:
-            print(a[a.index("--agent") + 1])
-    elif cmd == "claude-under":
-        sys.exit(0 if claude_under(sys.argv[2]) else 1)
-    elif cmd == "argv":
-        print("\n".join(argv(sys.argv[2])))
-    else:
-        sys.exit(2)
+def main(args):
+    if args[:1] == ["claude-under"] and len(args) == 2:
+        return 0 if claude_under(args[1]) else 1
+    print(__doc__, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))
