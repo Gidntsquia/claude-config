@@ -20,7 +20,7 @@ safe_home() {
   cp "$FIX/install/defaults" "$HOME/.local/bin/defaults" && chmod +x "$HOME/.local/bin/defaults"
 }
 # the person's own keychain search list and default keychain, read only
-real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1; HOME="$REAL_HOME" security default-keychain 2>&1; }
+real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1; HOME="$REAL_HOME" security default-keychain 2>&1; true; }
 
 inst() { (cd "$K" && ./install.sh "$@"); }                # install.sh of the clone $K
 broken_links() { find "$HOME/.claude" -maxdepth 2 -type l ! -exec test -e {} \; -print | grep -v /debug/; }

@@ -45,6 +45,7 @@ merge_head() { git -C "$K" merge --ff-only "$1" && [ ! -e "$K/$PLIST" ]; }
 profile_linked() { [ -f "$DP" ] && [ "$DP" -ef "$K/iterm2/DynamicProfiles/claude-tmux.json" ]; }
 profile_named() { local n; n="$(plutil -extract Profiles.0.Name raw -o - "$DP" 2>&1)"; echo "Profiles.0.Name: $n"; [ "$n" = "Claude tmux" ]; }
 not_from_clone() { ! defaults read "$DOM" PrefsCustomFolder >/dev/null 2>&1 && [ "$(defaults read "$DOM" LoadPrefsFromCustomFolder)" = 0 ]; }
+started_or_refused() { pgrep -x iTerm2 || [ -e "$F/open.refused" ]; }
 process_gone() { ! kill -0 "$1" 2>/dev/null; }
 
 update_run() {
@@ -75,9 +76,10 @@ update_run() {
   # `open` runs in the background and is killed if it has not returned, so it cannot hold the job.
   echo "# iterm2: open -g -a iTerm" >&3
   : > "$F/launched"
-  without_bats_fds open -g -a iTerm </dev/null >"$F/open.log" 2>&1 &
+  without_bats_fds sh -c 'open -g -a iTerm || : > "$1"' _ "$F/open.refused" </dev/null >"$F/open.log" 2>&1 &
   op=$!
-  if ! wait_until 20 pgrep -x iTerm2; then
+  wait_until 20 started_or_refused || true
+  if ! pgrep -x iTerm2; then
     # a runner's login session may not let `open` start an app; the app's own program is the same iTerm2
     echo "# iterm2: open did not start it ($(head -3 "$F/open.log" | tr '\n' ' ')); starting the app's program itself" >&3
     without_bats_fds nohup /Applications/iTerm.app/Contents/MacOS/iTerm2 </dev/null >"$F/app.log" 2>&1 &
@@ -108,11 +110,6 @@ update_run() {
   fact unloaded not_from_clone
   fact check in_clone --check
   fact check_line grep '^PASS.*iTerm2 Claude tmux profile' "$F/check.out"
-  # Asking the app itself needs macOS to let this shell send it Apple Events, which a runner may refuse. So the
-  # answer is printed and is not one of the checks.
-  local ans arc=0
-  ans="$(osascript -e 'with timeout of 20 seconds' -e 'tell application "iTerm2" to create window with profile "Claude tmux"' -e 'end timeout' 2>&1)" || arc=$?
-  echo "# note iterm2: asking iTerm2 itself for a window with the profile: exit $arc, ${ans:-no output}" >&3
 }
 
 teardown_file() {

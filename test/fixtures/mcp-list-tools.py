@@ -4,8 +4,8 @@ import subprocess
 import sys
 import threading
 
-p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-watchdog = threading.Timer(180, p.kill)
+p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+watchdog = threading.Timer(60, p.kill)
 watchdog.start()
 
 
@@ -22,12 +22,15 @@ def reply(i):
     sys.exit("the server closed before answering")
 
 
-send(id=1, method="initialize", params={"protocolVersion": "2025-06-18", "capabilities": {},
-                                        "clientInfo": {"name": "test", "version": "1"}})
-reply(1)
-send(method="notifications/initialized")
-send(id=2, method="tools/list", params={})
-print(" ".join(sorted(t["name"] for t in reply(2)["result"]["tools"])))
-p.stdin.close()
-p.wait()
-watchdog.cancel()
+try:
+    send(id=1, method="initialize", params={"protocolVersion": "2025-06-18", "capabilities": {},
+                                            "clientInfo": {"name": "test", "version": "1"}})
+    reply(1)
+    send(method="notifications/initialized")
+    send(id=2, method="tools/list", params={})
+    print(" ".join(sorted(t["name"] for t in reply(2)["result"]["tools"])))
+    p.stdin.close()
+    p.wait()
+finally:
+    watchdog.cancel()
+    p.kill()

@@ -86,6 +86,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Install tmux and bats
         run: sudo apt-get update && sudo apt-get install -y tmux bats
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build the image
         run: bin/release/docker-image.sh
       - name: The tests

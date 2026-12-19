@@ -30,6 +30,7 @@ refute_output() {
 # a_line <extended regexp>: one line of $output matches (^ and $ are that line's ends); no_line: none does
 _a_line() { local l; while IFS= read -r l; do [[ $l =~ $1 ]] && return 0; done <<<"${output:-}"; return 1; }
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
+assert_a_line_matches() { a_line "$1"; }   # the name test/machine/usage-guard-cases.bats calls it by
 no_line() { if _a_line "$1"; then _show "an output line matches: $1"; fi; }
 assert_file_exist()     { [ -f "$1" ] || fail "no such file: $1"; }
 assert_file_not_exist() { [ ! -e "$1" ] || fail "file exists: $1"; }
