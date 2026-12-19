@@ -31,7 +31,7 @@
 #                                       one whose title changed to another page is left: `left cloaked: <HWND> opened as '<t>' now shows '<title>'`
 # The registry of windows THIS SESSION launched (front/place/close refuse others) is <state dir>/launched.txt; the
 # state dir is per session (evsession.sh: EVSHOW_STATE, else ~/.claude/local-tools/evshow.state/<Claude session id>).
-# Args are joined with '|' into ONE argument so negative numbers survive powershell -File.
+# Args are joined into ONE argument so negative numbers survive powershell -File, with 0x1F because a title may hold a '|'.
 grep -qi microsoft /proc/version 2>/dev/null || { echo "win.sh: WSL only (this is $(uname))" >&2; exit 1; }
 . "$HOME/.claude/local-tools/evsession.sh"
 ev_export || { echo "error: no session state dir (no transcript for this cwd; set EVSHOW_STATE)"; exit 1; }
@@ -55,7 +55,7 @@ if [ "${1:-}" = me ]; then
     [ -n "$ptty" ] && printf '\033]0;%s\007' "$m" > "$ptty" 2>/dev/null
     [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 6000 "$m" 2>/dev/null
     sleep 0.4
-    out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="me|$m" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$P"); rc=$?
+    out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="me"$'\x1f'"$m" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$P"); rc=$?
     out=${out//$'\r'/}
     [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 1 "" 2>/dev/null
     [ $rc -eq 0 ] && break; [ $try -lt 3 ] && echo "retry $try: $out" >&2
@@ -64,5 +64,5 @@ if [ "${1:-}" = me ]; then
   [ -n "$ptty" ] && printf '\033]0;\007' > "$ptty" 2>/dev/null
   printf '%s\n' "$out"; [ $rc -eq 0 ] && { o=$(printf '%s\n' "$out" | sed -n '1s/^me: //p'); printf '%s\n' "${o%% (*}" > "$D/term"; }; exit $rc
 fi
-IFS='|'
+IFS=$'\x1f'
 WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="$*" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")"

@@ -59,7 +59,8 @@ D=$(ev_state_dir)
 q() { for a in "$@"; do case "$a" in *" "*|"") printf ' "%s"' "$a";; *) printf ' %s' "$a";; esac; done; }
 if [ "$app" = firefox ]; then case " $* " in *" -new-window "*|*" --new-window "*) ;; *) set -- -new-window "$@";; esac; fi
 args="$(q "$@")"
-out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="hidden|$app|$(wslpath -w "$exe")|${args# }|$title|${EVSHOW_HIDE_TIMEOUT:-20}" \
+sep=$'\x1f'   # winctl.ps1 splits its request on it: a title, a path or a URL may hold a '|'
+out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="hidden$sep$app$sep$(wslpath -w "$exe")$sep${args# }$sep$title$sep${EVSHOW_HIDE_TIMEOUT:-20}" \
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")"); rc=$?
 printf '%s\n' "$out" | tr -d '\r'
 printf '%s\n' "$out" | tr -d '\r' | grep '^hidden: ' | sed "s/^/$(TZ=America/New_York date +%T.%N | cut -c1-12) /" >> "$D/hidden"
@@ -68,7 +69,7 @@ printf '%s\n' "$out" | tr -d '\r' | grep '^hidden: ' | sed "s/^/$(TZ=America/New
 # and gives the focus back to the window that had it before the launch (fg0) if the hidden window takes it in that time (WT does)
 fg0=$(printf '%s\n' "$out" | tr -d '\r' | awk '/^hide-log: fg0 /{print $3; exit}')
 for h in $(printf '%s\n' "$out" | tr -d '\r' | awk '/^hidden: /{print $2}'); do
-  WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="linger|$h|1|${EVSHOW_LINGER_MS:-6000}|${fg0:-0}" setsid nohup \
+  WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="linger$sep$h${sep}1$sep${EVSHOW_LINGER_MS:-6000}$sep${fg0:-0}" setsid nohup \
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")" > "${EVSHOW_LINGER_OUT:-/dev/null}" 2>&1 < /dev/null &
 done
 exit $rc

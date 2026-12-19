@@ -42,10 +42,10 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   assert_success
   said; assert_output --partial "app-arg file:///W:$W/my%20page.html"
   export EVSHOW_STATE="$W/state"
-  STUB_PS_OUT="closed 123" STUB_PS_EXIT=7 run /bin/bash "$T/win.sh" close 123 -4 "two words"
+  STUB_PS_OUT="closed 123" STUB_PS_EXIT=7 run /bin/bash "$T/win.sh" close 123 -4 "two | words"
   assert_failure 7
   assert_output --partial "closed 123"
-  said; assert_output --partial "WINCTL_LINE=close|123|-4|two words"
+  said; assert_output --partial "WINCTL_LINE=close"$'\x1f'123$'\x1f'-4$'\x1f'"two | words"
   ln -sf "$WFX/win-app.sh" "$T/win-app.sh"
   run /bin/bash "$T/term-open.sh" demo-1 "$W" echo hello world
   assert_output "opened demo-1 HWND=4242 (hidden: 4242 10 10 stub-title (create 5 12))"

@@ -1,8 +1,8 @@
-# See win.sh. One argument: "action|arg|arg|..." (negative numbers must not be separate -File args). The callers pass it in
-# $env:WINCTL_LINE (via WSLENV) because WSL interop rejects some argv strings with "Invalid argument" (e.g. "hidden|wt|C:\x\wt.exe|-w new|t|3").
+# See win.sh. One argument: the action and its arguments, 0x1F between them (negative numbers must not be separate -File args).
+# The callers pass it in $env:WINCTL_LINE (via WSLENV) because WSL interop rejects some argv strings with "Invalid argument".
 param([string]$Line)
 if ($env:WINCTL_LINE) { $Line = $env:WINCTL_LINE }
-$a = $Line.Split('|'); $Action = $a[0]; $p = @($a | Select-Object -Skip 1)
+$a = $Line.Split([char]0x1F); $Action = $a[0]; $p = @($a | Select-Object -Skip 1)
 $Verb = switch -Regex ($Action) { '^hidden$' { 'hidden' } '^(show|start|next|showcheck)$' { 'shown' } '^(find|me)$' { 'found' } '^(close|close-cloaked)$' { 'closed' } '^(place|placefg|setwin)$' { 'placed' } default { $Action } }
 trap { "not ${Verb}: error: $(("$($_.Exception.Message)" -replace '\s+', ' ').Trim())"; exit 1 }   # R3: a PowerShell exception is one line naming the action, exit 1
 $ErrorActionPreference = 'Stop'
