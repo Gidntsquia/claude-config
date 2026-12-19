@@ -177,7 +177,7 @@ def closing_lines(reset):
 
 
 def dry_lines(run):
-    target = {"split": ["opens in: a new pane"], "window": ["opens in: a new tmux window"]}.get(run.get("target"), [])
+    target = ["opens in: a new tmux window"] if run.get("target") else []
     return run_lines(run) + target + closing_lines(run["reset_shown"])
 
 
