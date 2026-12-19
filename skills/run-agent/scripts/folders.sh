@@ -16,8 +16,9 @@ start_of() {
 
 # normalize <absolute path>: `.`, `..` and repeated slashes taken out of the text; links stay as given
 normalize() {
-  local IFS=/ part out=()
-  for part in $1; do
+  local IFS=/ part parts out=()
+  read -r -d '' -a parts < <(printf '%s\0' "$1")
+  for part in ${parts[@]+"${parts[@]}"}; do
     case "$part" in
       "" | .) ;;
       ..) [ ${#out[@]} -eq 0 ] || unset 'out[${#out[@]}-1]' ;;
