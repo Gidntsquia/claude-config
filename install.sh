@@ -353,7 +353,7 @@ if [ -n "$CHECK" ]; then
     if [ "${n:-0}" -gt 0 ]; then pass "statusline.sh --preview $STATUSLINE ($n lines)"; else fail "statusline.sh --preview $STATUSLINE printed nothing"; fi
   fi
   # tracked files fail; a file git does not track (yours, never pushed) is only listed
-  if out="$(bash "$R/bin/find-personal-paths.sh" "$R")"; then pass "no personal paths in the clone's tracked files"
+  if out="$(bash "$R/scripts/find-personal-paths.sh" "$R")"; then pass "no personal paths in the clone's tracked files"
   else fail "personal paths in: $(echo "$out" | grep -v '^WARN ' | tr '\n' ' ')"; fi
   w="$(echo "$out" | sed -n 's/^WARN //p' | tr '\n' ' ')"
   [ -n "$w" ] && warn "personal paths in untracked files (not pushed, so not a failure): $w"
@@ -579,7 +579,7 @@ case "$SETTINGS" in
     # Your values win, statusLine included: with squid/plane the repo's statusLine is added only when you have none.
     $statusline_on || args=(--drop-key statusLine)
     tmp="$C/.settings.merge.$$"
-    "$PY" "$R/bin/merge-settings.py" "$R/settings.json" "$C/settings.json" "$tmp" ${args[@]+"${args[@]}"} | sed 's/^/  /'
+    "$PY" "$R/scripts/merge-settings.py" "$R/settings.json" "$C/settings.json" "$tmp" ${args[@]+"${args[@]}"} | sed 's/^/  /'
     settings_rules "$tmp"
     if $statusline_on && ! grep -qs 'statusline.sh' "$tmp"; then
       echo "  your settings.json has its own statusLine, which the merge keeps. To use this repo's, set it to:"
@@ -645,12 +645,12 @@ elif [ "$TERMINAL" = true ]; then
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *)
     grep -qs '.local/bin' "$RC" || { printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$RC"; echo "  added ~/.local/bin to PATH in $RC"; } ;;
   esac
-  link "$R/wsl/tmux.conf" "$HOME/.tmux.conf"
+  link "$R/terminal/tmux.conf" "$HOME/.tmux.conf"
   # Starship prompt (gruvbox-rainbow preset). The terminal needs a Nerd Font for the glyphs.
   if ! command -v starship >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/starship" ]; then
     curl -fsS "https://starship.rs/install.sh" | sh -s -- -y -b "$HOME/.local/bin" >/dev/null 2>&1 || echo "  starship install failed; see https://starship.rs"
   fi
-  link "$R/wsl/starship.toml" "$HOME/.config/starship.toml"
+  link "$R/terminal/starship.toml" "$HOME/.config/starship.toml"
   grep -qs "starship init $SH" "$RC" || printf '\neval "$(starship init %s)"\n' "$SH" >> "$RC"
   grep -qs 'CLAUDE_STATUSLINE_NF' "$RC" || echo 'export CLAUDE_STATUSLINE_NF=1' >> "$RC"
   # A reboot or WSL restart kills the runners of scheduled /run-agent runs. A systemd user service restarts them
@@ -727,7 +727,9 @@ for p in "$C"/local-tools/*; do   # a link from an earlier install (the old wsl/
   case "$mine" in *" ${p##*/} "*) continue ;; esac   # relinked below
   t="$(readlink "$p")"
   case "$t" in */wsl/local-tools/*|*/local-tools/wsl/*|*/local-tools/macos/*|*/local-tools/common/*) ;; *) continue ;; esac   # this installer's
-  rm "$p"; echo "  removed $p (was $t: not a tool of this OS)"
+  rm "$p"
+  if compgen -G "$R/local-tools/*/${p##*/}" >/dev/null; then why="not a tool of this OS"; else why="no longer in this repo"; fi
+  echo "  removed $p (was $t: $why)"
 done
 for d in common $TOOLS_OS; do
   for f in "$R/local-tools/$d"/*; do link "$f" "$C/local-tools/${f##*/}"; done

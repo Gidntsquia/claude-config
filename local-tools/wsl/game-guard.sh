@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: game-guard.sh [what...]   Without arguments: exit 0 and print "game: <name>" if a full-screen game is running,
 # exit 1 silently otherwise (how a session tells that Deadlock is open). With arguments it is an opener (win.sh,
-# term-open.sh, flash-test.sh) asking whether it may act: the answer is exit 1 (go ahead), game or not, because the
+# term-open.sh) asking whether it may act: the answer is exit 1 (go ahead), game or not, because the
 # openers put their window on screen while a game runs. Only with GAME_GUARD=refuse does a running game make it exit 0,
 # so the opener refuses (exit 3) and the request is appended to ~/.cache/claude-config/game-deferred.log.
 # Games: process names in GAME_GUARD_PROCS (default "deadlock project8"); GAME_GUARD=off disables the check.

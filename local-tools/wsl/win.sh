@@ -15,7 +15,7 @@
 #   (show takes an optional 7th arg: your terminal HWND, and 8th-11th: the terminal's place TX TY TW TH. A terminal lying over the
 #    item's place is moved there first; without TX.. the item stays hidden: `not shown: window <H> would overlap terminal <T> (...)`.
 #    A show that fails after the un-hide hides the window again: `not shown: window <H> <why> (...); tries: ...; hidden again`)
-#   win.sh showcheck "<title>" X Y W H s [save.png] -> show, then `z: HWND|topmost|cloaked|title` and `check: <p>` (open-streak.sh)
+#   win.sh showcheck "<title>" X Y W H s [save.png] -> show, then `z: HWND|topmost|cloaked|title` and `check: <p>`
 #   win.sh front|untop|close HWND       -> topmost on / topmost off / close
 #   win.sh place HWND X Y W H           -> un-minimize, move, size (no focus)
 #   win.sh rect HWND | fgrect | placefg X Y W H | list-topmost | list-all
@@ -26,7 +26,6 @@
 #                                          the title, saves "HWND L T W H MAX" in <state>/term; prints "me: HWND L T W H MAX [(text marker)]"
 #                                          2+ windows hold it (one tmux session in several terminals): the foreground one, else the
 #                                          topmost in z-order, and a second line "me: took <HWND> of <N>"; exit 0
-#                                          (proof without a visible window: me-two-test.sh)
 #   win.sh zlog <seconds>               -> every 100 ms "t HH:MM:SS.mmm" + "HWND|topmost|cloaked|iconic|L T W H|title" per window
 #   win.sh close-cloaked ["<title>"]    -> close every window this session registered (only those opened under <title>) that is still cloaked;
 #                                       one whose title changed to another page is left: `left cloaked: <HWND> opened as '<t>' now shows '<title>'`

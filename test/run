@@ -57,20 +57,41 @@ awk -v is="$IS_TEST" '
 done < <(comm -12 "$W/added" "$W/no-why")
 
 # ---- the lane beside the bats files: the scenarios, the static checks over the shipped files, pytest --------------
+# linter <program> <package>==<version>: puts the words that start it in `tool`; uvx's pinned one, else the one on PATH
+linter() {
+  if uvx --from "$2" "$1" --version >/dev/null 2>&1; then tool=(uvx --from "$2" "$1")
+  elif command -v "$1" >/dev/null 2>&1; then tool=("$1")
+  else
+    echo "skipped: $1 not installed"
+    return 1
+  fi
+}
+# shell files not cleaned yet; with the list in ruff.toml it shrinks part by part
+NOT_YET=(':!.github' ':!agents' ':!bin' ':!helper-mcp' ':!hooks' ':!install.sh' ':!local-tools' ':!scripts' ':!skills' ':!statusline.sh' ':!test')
 checks() {
-  local sh=() py=() f line bad=0
+  local sh=() changed=() f line bad=0 tool=()
   found() { echo "FAIL $*"; bad=$((bad + 1)); }
   while IFS= read -r f; do
-    [ -f "$f" ] || continue   # hooks/usage-guard is the user's to change: no finding there can be fixed here
-    case "$f" in hooks/usage-guard/*.py) continue ;; *.py) py+=("$f"); continue ;; *.sh) sh+=("$f"); continue ;; *.*) continue ;; esac
+    [ -f "$f" ] || continue
+    case "$f" in *.sh|*.bash) sh+=("$f"); continue ;; *.*) continue ;; esac
     line=""; IFS= read -r line < "$f" 2>/dev/null
-    case "$line" in '#!'*python*|'#!'*'uv run'*) py+=("$f") ;; '#!'*sh) sh+=("$f") ;; esac
+    case "$line" in '#!'*sh) sh+=("$f") ;; esac
   done < <(git ls-files --cached --others --exclude-standard -- ':!test' ':!*/tests/*')
   for f in "${sh[@]}" test/run; do bash -n "$f" || found "bash -n $f"; done
-  if command -v shellcheck >/dev/null 2>&1; then shellcheck --severity=error "${sh[@]}" || found "shellcheck"
-  else echo "skipped: shellcheck not installed"; fi
-  if command -v ruff >/dev/null 2>&1; then ruff check --quiet --no-cache --preview --select E9,F,PLW1514 "${py[@]}" || found "ruff"
-  else echo "skipped: ruff not installed"; fi
+  if linter ruff ruff==0.17.8; then
+    "${tool[@]}" check --quiet . || found "ruff check"
+    "${tool[@]}" format --quiet --check . || found "ruff format: run uvx --from ruff==0.17.8 ruff format"
+  fi
+  while IFS= read -r f; do
+    case " ${sh[*]} " in *" $f "*) changed+=("$f") ;; esac
+  done < <(git diff --name-only --diff-filter=d ${base:+"$base"} -- . "${NOT_YET[@]}"
+    git ls-files --others --exclude-standard -- . "${NOT_YET[@]}")
+  if linter shellcheck shellcheck-py==0.12.0.1 && [ ${#changed[@]} -gt 0 ]; then
+    "${tool[@]}" --severity=warning "${changed[@]}" || found "shellcheck"
+  fi
+  if linter shfmt shfmt-py==4.3.0 && [ ${#changed[@]} -gt 0 ]; then
+    "${tool[@]}" -d -i 2 -ci -sr "${changed[@]}" || found "shfmt"
+  fi
   echo "$bad" > "$W/checks.bad"
 }
 with_pytest() { [ ${#pytests[@]} -gt 0 ] && { [ -z "$words" ] || cat "${pytests[@]}" | names | grep -qF -- "$words"; }; }

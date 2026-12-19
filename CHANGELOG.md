@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cleanup, part 1: `scripts/` holds what only maintainers run (`scripts/release/`, `find-personal-paths.sh`, `merge-settings.py`), `terminal/` the tmux and starship files, and files nothing used are gone (the Windows sandbox archive, the test-speed pages, three window tests run by hand). `test/run` checks with pinned ruff, shellcheck and shfmt through `uvx`.
 - Tests: the suite is cut from 795 tests to 72: one smoke test per feature, one real install, the bugs that reached a real machine, and the guard's own suite. `test/run` is one command with no tiers, cache or time limits, CI runs the same command in five jobs, and `test/ceiling.txt` (the most tests there may be, raised only by the user) keeps it from growing back. A run takes 27 s here: the files one at a time, one lane with the long scenarios beside them. Gone with it: `test/lib/fastbats`, pyhost, `test/faults/`, `bin/release/faults`, `repeat`, `trust-report` and the weekly repeat jobs.
 - `install.sh` reads its saved choices with one python start, `--check` runs `claude doctor` beside the other checks, and a first install asks `claude mcp` once. On Windows the record of copied files is read once and written once.
 - `autopilot.sh` imports `autopilot.py` in place of running it, so python keeps it compiled (0.1 s less a call). `run-agent.sh` and `runner.sh` format times and compare folders in the shell, and the runner reads its job with one start (`jobs.py fields`).

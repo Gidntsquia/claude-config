@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# usage: bin/release/docker-image.sh
+# usage: scripts/release/docker-image.sh
 # Builds a fresh ubuntu:24.04 image with git, curl, python3, tmux and Claude Code (native installer), copies this
 # clone in (its git history and tags, plus the tracked and untracked files as they are now, not git-ignored ones),
-# and prints the image's name. test/run installs in it when it exists; bin/release/rehearsal.sh updates in it (from
+# and prints the image's name. test/run installs in it when it exists; scripts/release/rehearsal.sh updates in it (from
 # older releases, which is why the history is there). Needs Docker. The base image comes from mirror.gcr.io, because
 # Docker Hub answered the CI runner's shared address with 429; when that pull fails the next try builds from Docker
 # Hub. The build is tried up to 3 times, 20 s apart.

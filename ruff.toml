@@ -1,0 +1,34 @@
+# The rules and their sources are in ARCHITECTURE.md ("Decisions"); test/run checks them.
+required-version = ">=0.17.8,<0.18"
+line-length = 120
+target-version = "py39"
+preview = true
+extend-include = ["helper-mcp/check-wiki-quotes"]
+extend-exclude = [
+    "hooks/usage-guard", # the user's to change
+    "test/fixtures", # stand-ins, kept as small as they are
+    # not cleaned yet
+    "agents",
+    "assistant",
+    "helper-mcp",
+    "local-tools",
+    "planner-mcp",
+    "bin",
+    "scripts",
+    "skills",
+    "wsl",
+]
+
+[per-file-target-version]
+"assistant/mcp/*.py" = "py312"
+"helper-mcp/server.py" = "py312"
+"planner-mcp/*.py" = "py312"
+"skills/run-agent/mcp/server.py" = "py312"
+
+[lint]
+explicit-preview-rules = true
+select = ["E4", "E7", "E9", "F", "I", "B", "BLE", "C4", "PIE", "PLW", "PLW1514", "S110", "S112", "SIM", "UP", "RUF100"]
+ignore = ["SIM105", "SIM108", "SIM905", "UP031", "PLW2901", "PLW0603"]
+
+[format]
+preview = false

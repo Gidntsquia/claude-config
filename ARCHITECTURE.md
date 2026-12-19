@@ -7,7 +7,7 @@ to this repo.
 
 | Part | Folder or file | New work goes |
 |---|---|---|
-| Installer | `install.sh`, `bin/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install.sh` and a `--check` line |
+| Installer | `install.sh`, `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install.sh` and a `--check` line |
 | Installed global config | `CLAUDE.md`, `settings.json`, `statusline.sh` | `settings.json` is edited by the user, never by a Claude session |
 | Agents | `agents/` (hand-off rules `agents/USAGE.txt`) | one `agents/<name>.md` per agent |
 | Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | build steps in the first, checks and golden reports in the second |
@@ -21,16 +21,15 @@ to this repo.
 | Evaluator tools | `local-tools/common/`, `local-tools/macos/`, `local-tools/wsl/` | by the system that can run it; Mac-only helpers never in `common/` |
 | Assistant | `assistant/` | its server in `assistant/mcp/`, its guard hook in `assistant/hooks/` |
 | Helper | `agents/helper.md`, `helper-mcp/` (reads the wiki, cloned into `wiki/`) | the agent in `agents/helper.md`, its tools in `helper-mcp/server.py` |
-| Terminal setup | `bin/tmux-quad`, `iterm2/`, `wsl/` | per terminal or system |
+| Terminal setup | `terminal/` (tmux.conf, the starship prompt: every system), `bin/tmux-quad`, `iterm2/` (Mac), `wsl/` (Windows Terminal, the WSL notes) | per terminal or system |
 | Tests | `test/run`, `test/ceiling.txt` (the most tests there may be), `test/*.bats` by subject, `test/helpers/`, `test/fixtures/` | `TESTING.md`: a new test needs a reason, a deleted one does not |
-| Release tools | `bin/release/` (`rehearsal.sh`: an update on a lived-in machine, with its two `install-*.bash` helpers; `docker-image.sh`; `session-waits`: where a session log's minutes went; `speed-screens`) | run by hand |
-| Repo checks and project files | `bin/find-personal-paths.sh`, `pyproject.toml`, `uv.lock`, `LICENSE` | a repo-wide check goes in `bin/` with a test that runs it |
+| Release tools | `scripts/release/` (`rehearsal.sh`: an update on a lived-in machine, with its two `install-*.bash` helpers; `docker-image.sh`) | run by hand |
+| Repo checks and project files | `scripts/find-personal-paths.sh`, `ruff.toml`, `.shellcheckrc`, `.git-blame-ignore-revs` (the commits that only format), `pyproject.toml`, `uv.lock`, `LICENSE` | a repo-wide check goes in `scripts/` with a test that runs it; `bin/` holds commands users run |
 | CI | `.github/workflows/install.yml`, `.github/workflows/rerun-mac.yml` | five jobs (Linux, macOS, Windows, WSL, Docker) that each run `test/run` once, 5 minutes at most; the Linux one also runs the smoke tests under bash 3.2 (`.github/scripts/bash32.sh`); `rerun-mac` reruns a macOS job that got no runner (`.github/scripts/rerun-mac.sh`) |
 | Records | `ARCHITECTURE.md`, `TESTING.md`, `CHANGELOG.md`, `AGENTS.md`, `.claude/CLAUDE.md`, `README.md` | rewrite a stale line in place |
 | Writing guides | `docs/` | a guide the agents read: `docs/<name>.md` |
 | Sample project | `examples/first-project/` | the wiki's walkthrough project; change it with the wiki page |
-| Retired tools | `bin/archive/` | a tool nothing installs or calls moves here |
-| Plans and research | `plans/` (gitignored, this machine only) | research in `plans/research/`, listed in its README |
+| Plans and research | `plans/` (gitignored, this machine only) | research in `plans/research/`, one topic a file |
 
 ## Decisions
 
@@ -38,6 +37,7 @@ to this repo.
 - One test command, `test/run`, locally and in CI, so a pass means the same thing everywhere.
 - bats-core runs the tests: the maintained runner that works on bash 3.2 and Windows Git Bash.
 - The suite is small on purpose: one smoke test per feature, one real install, and the bugs that reached a real machine. 795 tests kept a small app waiting 10 minutes (2026-12-19). `test/ceiling.txt` stops it growing back: only the user raises it, a new test says why it is there, and any test may be deleted without another one covering it.
+- Code is written by Google's Python and shell style guides and PEP 8, with lines up to 120: one statement a line, one job a function, comments for reasons only. `ruff`, `shellcheck` and `shfmt` check what a program can check, at pinned versions through `uvx`, so every machine agrees.
 - Nothing fails on seconds. A run uses no result cache and picks no tests, so `PASS` always means all of them.
 - The test files run one at a time, so a run leaves the machine usable. Beside them goes one lane, no more: the long scenarios (`test/helpers/stories.bash`: an install, an unattended run, a container, the MCP servers), the static checks and pytest. A scenario runs once and its tests read what it left; the lane and fewer program starts took a run from 81 to 27 s.
 - Every test starts from a throwaway home; the install tests also start from a lived-in one, because 11 errors reached a real Mac while tests only began clean.
