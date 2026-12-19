@@ -59,6 +59,14 @@ function installedPlaywrights(projects) {
   return folders.map((folder) => `${folder}/playwright`).filter((dir) => existsSync(dir));
 }
 
+// Where playwright downloads its browsers.
+function browsersFolder() {
+  const { HOME, LOCALAPPDATA, PLAYWRIGHT_BROWSERS_PATH } = process.env;
+  if (PLAYWRIGHT_BROWSERS_PATH) return PLAYWRIGHT_BROWSERS_PATH;
+  if (process.platform === 'win32') return `${LOCALAPPDATA}/ms-playwright`;
+  return process.platform === 'darwin' ? `${HOME}/Library/Caches/ms-playwright` : `${HOME}/.cache/ms-playwright`;
+}
+
 // True when the Chromium build that this playwright launches is downloaded. Without it a launch fails.
 function hasBrowser(dir) {
   const lists = [`${dir}/../playwright-core/browsers.json`, `${dir}/node_modules/playwright-core/browsers.json`];
@@ -68,7 +76,7 @@ function hasBrowser(dir) {
   const shell = revisions['chromium-headless-shell'];
   // older playwrights have no chromium-headless-shell entry and launch the full chromium build
   const build = shell ? `chromium_headless_shell-${shell}` : `chromium-${revisions.chromium}`;
-  return existsSync(`${process.env.PLAYWRIGHT_BROWSERS_PATH || `${process.env.HOME}/.cache/ms-playwright`}/${build}`);
+  return existsSync(`${browsersFolder()}/${build}`);
 }
 
 function findPlaywright() {
