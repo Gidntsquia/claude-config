@@ -162,7 +162,7 @@ def _say(seat: Seat, command: Command, folder: str, started: Started, hidden: bo
 
 def _start(seat: Seat, command: Command, folder: str, window: str) -> Started:
     tab_note = ""
-    if window == "new-wt":
+    if window == "new-wt" and free_pet():
         title = f"{command.agent}-{os.path.basename(folder)}-{int(time.time()) % 10000}"
         tab, tab_note = _open_tab(re.sub(r"[.:]", "_", title))  # as tmux itself spells a session's name
         if tab:
