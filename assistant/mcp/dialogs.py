@@ -69,10 +69,7 @@ def answer_dialogs(pane_id: str, timeout: float = 20.0) -> dict:
 
 
 def _answer_trust(pane_id: str, pane: dict) -> bool:
-    if not pane["options"]:
-        press(pane_id, "Enter")  # the old dialog: one choice, `Yes, proceed`
-        return True
-    # never a blind Enter: the dialog opens with `No, exit` highlighted
+    """take its Yes, by name: the dialog opens with `No, exit` highlighted"""
     result = answer_dialog(pane_id, pane, "yes", "")
     if not result["ok"]:
         log.warning("trust dialog not answered: %s", result["reason"])
