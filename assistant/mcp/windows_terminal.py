@@ -66,7 +66,7 @@ def _refusal(session: str) -> str:
         return "not WSL: no terminal window opened"
     if not _wt_exe():
         return "wt.exe not found: no terminal window opened"
-    code, guard = _run([GAME_GUARD, f"assistant: open session {session}"])
+    code, guard = run_tool([GAME_GUARD, f"assistant: open session {session}"])
     if code == 0:
         return f"deferred: {guard.partition('\n')[0] or 'a game is running'}; not shown on screen"
     return ""
@@ -117,7 +117,7 @@ def _has_client(session: str) -> bool:
 def _my_terminal_window() -> tuple[str, list[int]]:
     """(handle, [left, top, width, height]) of the user's terminal, else of the window in front; ('', []) for neither"""
     for question in ("me", "fginfo"):
-        code, out = _run([WIN_SH, question])
+        code, out = run_tool([WIN_SH, question])
         found = WINDOW_RECT.search(out.split("\n")[0])
         if code == 0 and found:
             handle, *rect = found.groups()
@@ -130,7 +130,7 @@ def _place_below(session: str, own_handle: str, own_rect: list[int]) -> dict:
     handles: list[str] = []
 
     def found() -> bool:
-        code, out = _run([WIN_SH, "find", session])
+        code, out = run_tool([WIN_SH, "find", session])
         handle = re.match(r"(\d+)\b", out)
         if code == 0 and handle and handle.group(1) != own_handle:
             handles.append(handle.group(1))
@@ -138,19 +138,19 @@ def _place_below(session: str, own_handle: str, own_rect: list[int]) -> dict:
 
     if not wait_until(found, time.monotonic() + WT_WAIT):
         return {"note": f"window opened but win.sh did not find it (title {session}); not placed"}
-    _run([WIN_SH, "reg", handles[0], session])
+    run_tool([WIN_SH, "reg", handles[0], session])
     if not own_rect:
         return {"note": "win.sh found no terminal window of yours to place it under; opened where Windows put it"}
     left, top, width, height = own_rect
     place = [left, top + height, width, height]
-    code, out = _run([WIN_SH, "place", handles[0], *map(str, place)])
+    code, out = run_tool([WIN_SH, "place", handles[0], *map(str, place)])
     if code:
         return {"note": f"win.sh place failed: {out[:120]}"}
     numbers = " ".join(map(str, place))
     return {"placed": True, "below": f"{numbers} (under your window {left} {top} {width} {height})"}
 
 
-def _run(command: list[str]) -> tuple[int, str]:
+def run_tool(command: list[str]) -> tuple[int, str]:
     """(exit code, what it printed)"""
     try:
         done = subprocess.run(command, check=False, capture_output=True, text=True, timeout=30)

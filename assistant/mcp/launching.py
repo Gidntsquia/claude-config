@@ -3,7 +3,6 @@
 import os
 import re
 import shlex
-import subprocess
 import time
 from dataclasses import dataclass, field
 from typing import Literal
@@ -23,7 +22,7 @@ from settings import GAME_GUARD, PET_HOME, PROJECTS, TOOLS, log
 from times import now_et
 from tmux import address, in_tmux, my_session, pane_rows, tm, type_line, window_index
 from transcripts import transcript_slug
-from windows_terminal import is_on_screen, open_terminal_below, window_line
+from windows_terminal import is_on_screen, open_terminal_below, run_tool, window_line
 
 NEW_PANE = {"process": "", "cwd": "", "agent": "", "state": "", "last_line": "", "words": "a new pane"}
 
@@ -187,13 +186,12 @@ def _start(seat: Seat, command: Command, folder: str, window: str) -> Started:
 
 def _open_tab(title: str) -> tuple[str, str]:
     """a Windows Terminal tab on a tmux session of that name: (the session or '', the note's words)"""
-    guard = subprocess.run([GAME_GUARD], check=False, capture_output=True, text=True)
-    if guard.returncode == 0:
-        return "", "Windows Terminal tab skipped: " + (guard.stdout.strip() or "a game is running")
-    opener = [os.path.join(TOOLS, "term-open.sh"), title, PET_HOME]
-    tab = subprocess.run(opener, check=False, capture_output=True, text=True)
-    if tab.returncode:
-        return "", f"term-open.sh failed ({(tab.stdout + tab.stderr).strip()[:120]}); used a tmux window instead"
+    code, game = run_tool([GAME_GUARD])
+    if code == 0:
+        return "", "Windows Terminal tab skipped: " + (game or "a game is running")
+    code, output = run_tool([os.path.join(TOOLS, "term-open.sh"), title, PET_HOME])
+    if code:
+        return "", f"term-open.sh failed ({output[:120]}); used a tmux window instead"
     return title, f"Windows Terminal tab {title} opened"
 
 
