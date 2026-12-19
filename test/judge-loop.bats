@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The judge-loop script in number mode (a command prints the score, no session is started): two rounds run once for the
-# file, read by each test. Judge mode with a stand-in claude is one round of its own.
+# file, read by each test.
 load helpers/common
 
 JL="$REPO/skills/judge-loop/scripts/judge-loop.py"

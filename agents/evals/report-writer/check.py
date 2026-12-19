@@ -459,7 +459,6 @@ def check_traps(page, traps_path):
         return
     traps = parse_traps(traps_path)
     wom = box_text(page, "wrong-or-missing").lower()
-    table = box_text(page, "decision-table").lower()
     # text outside the box and the decision table
     rest = re.sub(r'<div id="wrong-or-missing".*?</div>', " ", page, flags=re.S)
     rest = re.sub(r'<div id="decision-table".*?</table></div>', " ", rest, flags=re.S)

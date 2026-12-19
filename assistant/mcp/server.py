@@ -2322,7 +2322,7 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
         fin = _finished_pane(path)
         return LaunchResult(launched=False, done=False, project=path, project_created=created, siblings=res["siblings"],
                             prompt=full_prompt, command=shown, refused=refused, time_et=now_et(), free_quarters=[],
-                            say=f"not launched: every quarter is in use and all four pets have a window; free quarters: none",
+                            say="not launched: every quarter is in use and all four pets have a window; free quarters: none",
                             note="Instead: close a finished pane on the user's order (assistant_layout close) and launch again"
                                  + (f", or, when the user's order says to make room, call again with force=True, confirmed=True: "
                                     f"{_mention(fin)}, {_pname(fin['cwd'])}'s {fin['state']} {fin.get('agent') or 'agent'}, would be closed and reused"
@@ -3640,6 +3640,7 @@ def assistant_schedule(agent: str = Field(description="planner | worker | evalua
     when = re.search(r" at ([^()]*?)(?: ET)?\s*(?:\(|$)", line)
     say = f"#{m.group(1)} starts {_pname(path)}'s {agent} at {when.group(1).strip() if when else d.get('at_shown', '')}"
     try:                                   # a start on the weekly reset says so itself: the reply needs no second time
+        from zoneinfo import ZoneInfo
         wk = usage_resets().get("weekly")
         wk = (datetime.datetime.fromtimestamp(wk, ZoneInfo("America/New_York")).strftime("%-I:%M %p")
               if wk and 0 < wk - time.time() < 86400 else "")

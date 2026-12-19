@@ -568,7 +568,6 @@ def split_html(spec, N, used):
     legend = []
     for i, (k, lab, v) in enumerate(zip(keys, labels, vals)):
         used.append(k)
-        share = v / ssum * 100 if ssum else 0
         legend.append(f'<div class="seg"><span class="sw" style="background:{SEG_FILL[i % len(SEG_FILL)]}"></span>'
                       f'<span class="sl">{H.escape(lab)}</span><span class="sv"><span class="n" data-key="{k}">{H.escape(text_value(N[k]))}</span></span></div>')
     tot = (f'<div class="tot">{H.escape(N[total].get("label", total))} <span class="n" data-key="{total}">{H.escape(text_value(N[total]))}</span></div>')
