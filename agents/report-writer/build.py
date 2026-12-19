@@ -121,7 +121,10 @@ def _derive_values(entries):
             values = [to_number(entries[k].get("value")) for k in rule.get("of", [])]
             if not all(map(is_number, values)):
                 continue
-            stored, value = entry.get("value"), derive(rule["op"], values)
+            try:
+                stored, value = entry.get("value"), derive(rule["op"], values)
+            except (ArithmeticError, LookupError, ValueError) as error:
+                raise BuildError(f"{key}: cannot derive it ({error})") from error
             tolerance = 1e-6 * max(1, abs(value)) + 10 ** -(precision(entry) + 1)
             if stored is not None and abs(float(stored) - value) > tolerance:
                 notes.append(f"{key}: stored {stored} replaced by recomputed {value:.6g}")
