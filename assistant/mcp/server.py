@@ -1712,6 +1712,15 @@ def resolve_project(project: str) -> dict:
     return {"path": path, "slug": slug, "siblings": sibs, "exists": exists, "is_repo": is_repo, "candidates": cands, "note": note}
 
 
+def _make_project(path: str) -> bool:
+    """create the folder and its git repo where they are missing; True when anything was made"""
+    if os.path.isdir(os.path.join(path, ".git")):
+        return False
+    os.makedirs(path, exist_ok=True)
+    subprocess.run(["git", "init", "-q", path], capture_output=True)
+    return True
+
+
 def _agent_model(agent: str, cwd: str, flags: list[str]) -> str:
     m = _flag(flags, "--model", "-m")
     if m:
@@ -2193,13 +2202,6 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
     if res["candidates"]:
         return LaunchResult(launched=False, done=False, candidates=res["candidates"], siblings=res["siblings"], note=res["note"], time_et=now_et())
     path = res["path"] or os.getcwd()
-    created = False
-    if not os.path.isdir(path):
-        os.makedirs(path)
-        created = True
-    if not os.path.isdir(os.path.join(path, ".git")):
-        subprocess.run(["git", "init", "-q", path], capture_output=True)
-        created = True
     # run-agent's defaults: '.' for worker/evaluator/helper, no prompt argument for the planner (and any other agent)
     full_prompt = prompt if prompt else ("." if agent in ("worker", "evaluator", "helper") else "")
     resumed: dict = {}
@@ -2207,7 +2209,7 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
     if resume:
         tr = latest_transcript(path)
         if not tr:
-            return LaunchResult(launched=False, project=path, project_created=created, siblings=res["siblings"], time_et=now_et(),
+            return LaunchResult(launched=False, project=path, siblings=res["siblings"], time_et=now_et(),
                                 note=f"no interactive Claude transcript for {tilde(path)} under {tilde(PROJECTS)}/{_slug(path)}: "
                                      f"nothing to resume; start it fresh (assistant_launch without resume) and say so")
         agent = tr["agent"] or agent
@@ -2236,10 +2238,10 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
             cmd += ["--name", f"{agent}: {os.path.basename(path)} ({model or 'default'})"]
     shown = " ".join(shlex.quote(x) for x in cmd)
     if not in_tmux():
-        return LaunchResult(launched=False, project=path, project_created=created, siblings=res["siblings"], prompt=full_prompt,
+        # the command handed back starts with `cd <path>`, so the folder has to be there
+        return LaunchResult(launched=False, project=path, project_created=_make_project(path), siblings=res["siblings"], prompt=full_prompt,
                             command=f"cd {shlex.quote(path)} && {shown}", time_et=now_et(),
                             note="not inside tmux: nothing launched")
-    trust = pretrust(path)
     prefer = session if isinstance(session, str) else ""
     session = my_session()
     NEW_SESSIONS.clear()
@@ -2255,7 +2257,7 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
     if own and not take:
         free = _free_quarters(ds0, path)
         has = _and([f"{_a(d['state'] + ' ' + (d.get('agent') or 'agent'))} in {d['name']}" for d in own])
-        return LaunchResult(launched=False, done=False, project=path, project_created=created, siblings=res["siblings"],
+        return LaunchResult(launched=False, done=False, project=path, siblings=res["siblings"],
                             prompt=full_prompt, command=shown, time_et=now_et(), free_quarters=free,
                             say=f"not launched: {proj} already has {has}, and a launch goes only into an empty shell; "
                                 f"free quarters: {_and(free) if free else 'none'}",
@@ -2265,7 +2267,7 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
                                  "one agent, so the free quarters are for other projects.")
     slot, replaced, fail = takeover(path) if own else ("", [], "")
     if fail:
-        return LaunchResult(launched=False, done=False, project=path, project_created=created, siblings=res["siblings"],
+        return LaunchResult(launched=False, done=False, project=path, siblings=res["siblings"],
                             prompt=full_prompt, command=shown, replaced=replaced, time_et=now_et(),
                             note=f"not launched: {fail} did not close (still not an idle shell); tell the user which pane and its state")
     before = {r["id"]: (r["cwd"], r["pane"]) for r in _pane_rows()}
@@ -2294,7 +2296,7 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
         refused += [m for m in more if m not in refused]
     if kind == "new" and not _free_pet() and not take:
         fin = _finished_pane(path)
-        return LaunchResult(launched=False, done=False, project=path, project_created=created, siblings=res["siblings"],
+        return LaunchResult(launched=False, done=False, project=path, siblings=res["siblings"],
                             prompt=full_prompt, command=shown, refused=refused, time_et=now_et(), free_quarters=[],
                             say="not launched: every quarter is in use and all four pets have a window; free quarters: none",
                             note="Instead: close a finished pane on the user's order (assistant_layout close) and launch again"
@@ -2315,11 +2317,13 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
             why = (f"{_mention(fin)} did not close" if fin else
                    "all four pet windows are full and no pane is done or idle with an empty box (running, waiting and "
                    "trust panes are not taken)")
-            return LaunchResult(launched=False, done=False, project=path, project_created=created, siblings=res["siblings"],
+            return LaunchResult(launched=False, done=False, project=path, siblings=res["siblings"],
                                 prompt=full_prompt, command=shown, replaced=replaced, refused=refused, time_et=now_et(),
                                 note=f"not launched: {why}; say so and name what each window holds")
         kind, target = "bash", fin["id"]
         held = _held(fin)
+    created = _make_project(path)
+    trust = pretrust(path)
     window_created = False
     pet_pane = ""
     wt_note = ""
@@ -3558,9 +3562,6 @@ def assistant_schedule(agent: str = Field(description="planner | worker | evalua
             raise ValueError(f"no pane {pane_id}; ids come from assistant_panes, e.g. pane_id=\"%7\"")
         path = row["cwd"]
     path = path or os.getcwd()
-    if not os.path.isdir(path):
-        os.makedirs(path)
-        subprocess.run(["git", "init", "-q", path], capture_output=True)
     at_words = at.strip() or "after window"
     at_words = re.sub(r"^after the window( resets?)?$", "after window", at_words, flags=re.I)
     if re.match(r"^\d{1,2}(:\d{2})?\s*(am|pm)$", at_words, re.I):
@@ -3584,6 +3585,8 @@ def assistant_schedule(agent: str = Field(description="planner | worker | evalua
     if not pane_id:
         k = args.index("--cwd")
         args = args[:k] + ["--target", "window"] + args[k:]
+    if not os.path.isdir(path):
+        _make_project(path)
     r = subprocess.run([ra_launch.S_REAL, *args], capture_output=True, text=True, cwd=path, env=_ra_env(pane_id, not pane_id))
     out = ((r.stdout or "") + (r.stderr or "")).strip()
     line = next((ln for ln in out.split("\n") if ln.startswith("scheduled #")), "")
