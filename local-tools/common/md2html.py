@@ -114,7 +114,10 @@ def item_body(text, more):
 
 def list_block(lines, i):
     spaces, mark, _ = LIST_ITEM.match(lines[i]).groups()
-    indent, tag = len(spaces), "ol" if mark[0].isdigit() else "ul"
+    indent, tag, start = len(spaces), "ul", ""
+    if mark[0].isdigit():
+        tag = "ol"
+        start = "" if int(mark[:-1]) == 1 else f' start="{int(mark[:-1])}"'
     items = []
     while i < len(lines):
         item = LIST_ITEM.match(lines[i])
@@ -129,7 +132,7 @@ def list_block(lines, i):
             end += 1
         items.append(item_body(item.group(3), lines[i + 1 : end]))
         i = end
-    return f"<{tag}>" + "".join(f"<li>{item}</li>" for item in items) + f"</{tag}>", i
+    return f"<{tag}{start}>" + "".join(f"<li>{item}</li>" for item in items) + f"</{tag}>", i
 
 
 def paragraph(lines, i):
