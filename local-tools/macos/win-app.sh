@@ -1,37 +1,101 @@
 #!/bin/bash
-# macOS opener of the evaluator; same command line, output-line prefixes and exit codes as the WSL win-app.sh.
-#   win-app.sh --hidden --title "<t>" firefox [-new-window] "<abs path or url>"
-#        Records the item and puts NOTHING on screen; prints `hidden: <id> 0 0 <t> (deferred)`. `win.sh show "<t>" ...`
-#        (the watcher, on the answer) opens it as a page in a Firefox of its own (win.sh): a page file-page.sh built,
-#        a .html file or an http(s) URL, each as itself.
-#        Failure is ONE line, exit 1: `not hidden: no such file: <path>` |
-#        `not hidden: no session state dir (set EVSHOW_STATE)`. Exit 2: usage (`--title is required`, unknown app).
-#   win-app.sh code ...       prints `not opened: VS Code is retired; use file-page.sh "<path>"`, exit 2, starts nothing.
-#   win-app.sh --path firefox prints the Firefox binary the show starts, or `open` when Firefox.app is absent.
-#   win-app.sh firefox <args> (no --hidden) runs `open` on them; the evaluator never uses it.
-here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-. "$here/maclib.sh"
-p=""; hidden=""; title=""
-while :; do case "${1:-}" in
-  --path) p=1; shift;; --hidden) hidden=1; shift;; --title) title="${2:-}"; shift; [ $# -gt 0 ] && shift;; *) break;; esac; done
-app="${1:-}"; [ -n "$app" ] || { echo "usage: win-app.sh [--path] [--hidden --title t] firefox [args...]" >&2; exit 2; }
-shift
-[ "$app" = code ] && { echo 'not opened: VS Code is retired; use file-page.sh "<path>"'; exit 2; }
-[ "$app" = firefox ] || { echo "win-app.sh: unknown app $app (firefox)" >&2; exit 2; }
-if [ -n "$p" ]; then if [ -x "$FF_APP/Contents/MacOS/firefox" ]; then echo "$FF_APP/Contents/MacOS/firefox"; else echo open; fi; exit 0; fi
-target=""; for a in "$@"; do case "$a" in -*) ;; *) target="$a";; esac; done
-if [ -z "$hidden" ]; then exec "$OPEN_BIN" ${target:+"$target"}; fi
-[ -n "$title" ] || { echo "not hidden: --title is required (the item is found by it)"; exit 2; }
-[ -n "$target" ] || { echo "not hidden: no path or url given"; exit 2; }
-mac_state || { echo "not hidden: no session state dir (set EVSHOW_STATE)"; exit 1; }
-kind=web
-case "$target" in
-  /*|~/*|./*|../*) f="$target"; case "$f" in "~/"*) f="$HOME/${f#\~/}";; esac
-      [ -e "$f" ] || { echo "not hidden: no such file: $target"; exit 1; }
-      target="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
-      [ -s "$target.src" ] && kind=file;;   # a file-page.sh page
+# macOS opener of the evaluator, with the command line, output lines and exit codes of the WSL win-app.sh. `--hidden` puts
+# nothing on screen: it records the item, and `win.sh show` opens it when the user has answered. What can be recorded: a page
+# file-page.sh built, a .html file or a URL. Without `--hidden` (the evaluator always gives it) the target opens at once.
+
+usage() {
+  cat <<'HELP'
+usage: win-app.sh [--path] [--hidden --title t] firefox [args...]
+  --hidden --title "<t>" firefox [-new-window] "<abs path or url>"
+                  "hidden: <id> 0 0 <t> (deferred)", or exit 1 "not hidden: <cause>"
+  --path firefox  the Firefox binary a show starts, or `open` when Firefox.app is absent
+  firefox <args>  opens them with `open`
+HELP
+}
+
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/maclib.sh"
+
+# absolute_file <path>: the path from the root, with ~ as the home folder; 1 = no such file
+absolute_file() {
+  local file=$1
+  case "$file" in
+    "~/"*) file="$HOME/${file#\~/}" ;;
+  esac
+  [ -e "$file" ] || return 1
+  echo "$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
+}
+
+# record_hidden <title> <target>
+record_hidden() {
+  local title=$1 target=$2 kind=web file line
+  [ -n "$title" ] || {
+    echo "not hidden: --title is required (the item is found by it)"
+    exit 2
+  }
+  [ -n "$target" ] || {
+    echo "not hidden: no path or url given"
+    exit 2
+  }
+  use_mac_state || {
+    echo "not hidden: no session state dir (set EVSHOW_STATE)"
+    exit 1
+  }
+  case "$target" in
+    /* | "~/"* | ./* | ../*)
+      file=$(absolute_file "$target") || {
+        echo "not hidden: no such file: $target"
+        exit 1
+      }
+      target=$file
+      if [ -s "$target.src" ]; then kind=file; fi # a page file-page.sh built
+      ;;
+  esac
+  line="hidden: $(item_new "$kind" "$title" "$target") 0 0 $title (deferred)"
+  echo "$(et) $line" >>"$STATE/hidden"
+  echo "$line"
+}
+
+print_path="" hidden="" title=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --path) print_path=1 ;;
+    --hidden) hidden=1 ;;
+    --title)
+      title="${2:-}"
+      [ $# -gt 1 ] && shift
+      ;;
+    *) break ;;
+  esac
+  shift
+done
+app="${1:-}"
+[ $# -gt 0 ] && shift
+case "$app" in
+  firefox) ;;
+  "")
+    usage >&2
+    exit 2
+    ;;
+  code)
+    echo 'not opened: VS Code is retired; use file-page.sh "<path>"'
+    exit 2
+    ;;
+  *)
+    echo "win-app.sh: unknown app $app (firefox)" >&2
+    exit 2
+    ;;
 esac
-id=$(inew "$kind" "$title" "$target")
-line="hidden: $id 0 0 $title (deferred)"
-echo "$(et) $line" >> "$D/hidden"
-echo "$line"
+if [ -n "$print_path" ]; then
+  if [ -x "$FF_BIN" ]; then echo "$FF_BIN"; else echo open; fi
+  exit
+fi
+
+target=""
+for argument in "$@"; do
+  case "$argument" in
+    -*) ;;
+    *) target="$argument" ;;
+  esac
+done
+[ -n "$hidden" ] || exec "$OPEN_BIN" ${target:+"$target"}
+record_hidden "$title" "$target"
