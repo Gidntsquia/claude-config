@@ -99,13 +99,12 @@ def quote(lines, i):
     return f"<blockquote>{render([line[1:].lstrip() for line in lines[i:end]])}</blockquote>", end
 
 
-def goes_on(line, indent):
-    """whether the line belongs to the list item above it, whose mark stands at `indent`"""
-    if not line.strip():
+def goes_on(lines, i, indent):
+    """whether lines[i] belongs to the list item above it, whose mark stands at `indent`"""
+    line = lines[i]
+    if not line.strip() or line == PART:
         return False
-    return line.startswith(" " * (indent + 2)) or not (
-        LIST_ITEM.match(line) or line.startswith("#") or is_table_row(line)
-    )
+    return line.startswith(" " * (indent + 2)) or not (is_table_row(line) or block_at(lines, i))
 
 
 def item_body(text, more):
@@ -129,7 +128,7 @@ def list_block(lines, i):
             items[-1] += nested
             continue
         end = i + 1
-        while end < len(lines) and goes_on(lines[end], indent):
+        while end < len(lines) and goes_on(lines, end, indent):
             end += 1
         items.append(item_body(item.group(3), lines[i + 1 : end]))
         i = end
