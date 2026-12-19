@@ -10,6 +10,7 @@ import html
 import os
 import pathlib
 import sys
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from ansi_html import COLOURS, ansi_html
@@ -71,7 +72,7 @@ def write_set_page(label, page_path, pictures):
     images = ""
     for number, picture in enumerate(pictures, 1):
         # a browser on another system (Windows Firefox under WSL) cannot follow this system's absolute paths
-        address = html.escape(os.path.relpath(picture, folder))
+        address = html.escape(urllib.parse.quote(os.path.relpath(picture, folder)))
         images += f'<img src="{address}" alt="card {number} of {len(pictures)}">'
     with open(page_path, "w", encoding="utf-8") as file:
         file.write(
