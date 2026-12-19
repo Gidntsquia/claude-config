@@ -7,7 +7,7 @@ from .checks import load_results, passed
 from .files import read_json
 from .findings import findings, lead_of
 from .runs import builders, dropped, job_says, load, phase_of, phase_rounds, round_rec, stopped_phase
-from .wording import count, et, listing, money, plural, span
+from .wording import cap, count, et, listing, money, plural, span
 
 PARTS = ("directions", "phase seed", "findings send-back", "checker tests", "reseed", "judge", "merge wait", "caps")
 
@@ -134,9 +134,8 @@ def _merge_line(run, st):
         return f"The kept version is merged, and {st['target']} is at {st['merged'][:10]}."
     if not st.get("kept_sha"):
         return "Nothing was merged."
-    if job_says(run, "m", st["round"], "done").startswith("undone"):
-        return "The merge was undone because a check failed after it."
-    return "The merge waits for your yes."
+    why = job_says(run, "m", st["round"], "why")
+    return f"{cap(why)}." if why else "The merge waits for your yes."
 
 
 def _idle_line(run, st, judged):

@@ -153,8 +153,10 @@ def _answer_kept(subject, checks):
     target = subject.target
     if subject.st.get("merged"):
         return f"The app is built and on {target}, and {checks}."
-    if job_says(subject.run, "m", subject.rnd, "done").startswith("undone"):
-        return f"The app is built but not on {target}: the merge was undone because a check failed after it."
+    why = job_says(subject.run, "m", subject.rnd, "why")
+    if why:
+        is_undone = job_says(subject.run, "m", subject.rnd, "done").startswith("undone")
+        return f"The app is built{f' but not on {target}:' if is_undone else ', but'} {why}."
     return f"The app is built and waits for your yes to go on {target}; {checks}."
 
 

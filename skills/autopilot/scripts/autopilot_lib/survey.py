@@ -31,8 +31,7 @@ def absorb(run, st):
     changed = ledger(run, st)
     merge = job_says(run, "m", rnd, "done").split()
     if merge and merge[0] == "ok" and not st.get("merged"):
-        st["merged"], st["before_merge"] = merge[1], merge[2]
-        st["merged_at"] = os.path.getmtime(job_file(run, "m", rnd, "done"))
+        st["merged"] = merge[1]
         mark_passes(run, f"main.r{rnd}")
         changed = True
     failed = job_file(run, "d", rnd, "failed")
