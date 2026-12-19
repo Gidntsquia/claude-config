@@ -8,7 +8,7 @@ Also: `parse.py --reset` prints the 5-hour window reset epoch, and `parse.py --w
 
 Env: RUN_AGENT_NOW (epoch, "now" for tests), RUN_AGENT_USAGE_FILE (JSON file standing in for the usage API, or
 `status:429` for an HTTP error), RUN_AGENT_NO_RETRY,
-RUN_AGENT_HOME (state dir), RUN_AGENT_TZ (zone name; default the machine's local zone).
+RUN_AGENT_HOME (state dir), RUN_AGENT_TZ (zone name; default America/New_York).
 """
 import json
 import os
@@ -54,14 +54,13 @@ def now_ts():
 
 
 def tz():
-    name = os.environ.get("RUN_AGENT_TZ")
-    if name:
-        try:
-            from zoneinfo import ZoneInfo
-            return ZoneInfo(name)
-        except Exception:
-            pass
-    return datetime.now().astimezone().tzinfo
+    """The zone every time is read and shown in: RUN_AGENT_TZ when set, else US Eastern. This machine's own zone
+    when python finds no zone data (Windows without tzdata)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError   # here: few starts of this file show a time
+    try:
+        return ZoneInfo(os.environ.get("RUN_AGENT_TZ") or "America/New_York")
+    except ZoneInfoNotFoundError:
+        return datetime.now().astimezone().tzinfo
 
 
 def local(ts):

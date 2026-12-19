@@ -92,10 +92,12 @@ real() {  # the nearest folder that exists, as it really is, and the rest of the
   d="$(cd -P "$d" && pwd -P)"; printf '%s\n' "${d%/}$rest"
 }
 inside() { local p d; p="$(real "$1")"; d="$(real "$2")"; case "$p/" in "${d%/}"/*) return 0 ;; *) return 1 ;; esac; }
+# US Eastern with its clock changes, spelled so that a system without zone names reads it too
+EASTERN="EST5EDT,M3.2.0,M11.1.0"
 # fmt <epoch> [format]: the time as parse.py's fmt_et shows it, 8:20 PM ET (GNU date reads -d @<epoch>, BSD date -r)
 fmt() {
   local t
-  t="$([ -z "${RUN_AGENT_TZ:-}" ] || export TZ="$RUN_AGENT_TZ"; export LC_ALL=C; f="+${2:-%I:%M %p}"
+  t="$(export TZ="${RUN_AGENT_TZ:-$EASTERN}" LC_ALL=C; f="+${2:-%I:%M %p}"
     date -d "@$1" "$f" 2>/dev/null || date -r "$1" "$f")"
   echo "${t#0} ET"
 }
@@ -422,7 +424,7 @@ if [ "$handoff" = 1 ]; then
   fi
   mkdir -p plans
   {
-    echo; echo "## Stopped at usage limit — $(TZ=America/New_York date '+%Y-%m-%d %-I:%M %p') ET"
+    echo; echo "## Stopped at usage limit — $(fmt "$(date +%s)" '%Y-%m-%d %-I:%M %p')"
     [ -n "$text" ] && printf '%s\n' "$text"
     echo "Uncommitted/dirty: ${dirty:-none}"
     echo "Left uncommitted (new files): ${left:-none}"
@@ -535,7 +537,7 @@ if [ -n "$at" ]; then
     if [ -n "$until_at" ] && [ "$reset" -gt "$until_at" ]; then
       line="skipped: reset $(fmt "$reset") is after until $(fmt "$until_at")"
       echo "$line"
-      mkdir -p "$STATE"; printf '%s  #-  %s  %s\n' "$(date '+%Y-%m-%d %I:%M %p ET')" "$line" "$shown" >> "$STATE/jobs.log"
+      mkdir -p "$STATE"; printf '%s  #-  %s  %s\n' "$(fmt "$(date +%s)" '%Y-%m-%d %I:%M %p')" "$line" "$shown" >> "$STATE/jobs.log"
       exit 0
     fi
   fi

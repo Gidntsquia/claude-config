@@ -118,15 +118,8 @@ def from_agent():
 
 
 def now_et():
-    import datetime
-    try:
-        from zoneinfo import ZoneInfo
-        tz = ZoneInfo(os.environ.get("RUN_AGENT_TZ", "America/New_York"))
-    except Exception:  # noqa: BLE001
-        tz = None
-    ts = float(os.environ.get("RUN_AGENT_NOW") or 0) or None
-    d = datetime.datetime.fromtimestamp(ts, tz) if ts else datetime.datetime.now(tz)
-    return d.strftime("%A %Y-%m-%d %-I:%M %p ET")
+    import parse
+    return parse.local(parse.now_ts()).strftime("%A %Y-%m-%d %-I:%M %p ET")
 
 
 def run_args(d, here=False):

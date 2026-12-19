@@ -28,7 +28,6 @@ import json
 import os
 import signal
 import sys
-from datetime import datetime
 
 HOME = os.environ.get("RUN_AGENT_HOME") or os.path.join(os.path.expanduser("~"), ".claude", "run-agent")
 # test mode (RUN_AGENT_TEST=1, exported by test.sh): only a scratch store, RUN_AGENT_HOME set and outside ~/.claude
@@ -45,7 +44,7 @@ KEEP_DAYS = 30
 BIG_MB = 50
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from parse import fmt_et, fmt_in, now_ts  # noqa: E402
+from parse import fmt_et, fmt_in, local, now_ts  # noqa: E402
 
 
 def ensure():
@@ -155,7 +154,7 @@ def alive(pid):
 
 def log(jid, outcome, note=""):
     ensure()
-    stamp = datetime.fromtimestamp(now_ts()).astimezone().strftime("%Y-%m-%d %I:%M %p ET")
+    stamp = local(now_ts()).strftime("%Y-%m-%d %I:%M %p ET")
     try:
         shown = load(jid).get("shown", "")
     except FileNotFoundError:
@@ -221,7 +220,7 @@ def failures(mark=False):
         oc = str(j.get("outcome", ""))
         fin = int(j.get("finished") or 0)
         if fin > seen and oc.startswith(("failed", "skipped")):
-            stamp = datetime.fromtimestamp(fin).astimezone().strftime("%Y-%m-%d %I:%M %p ET")
+            stamp = local(fin).strftime("%Y-%m-%d %I:%M %p ET")
             line = f"{stamp}  #{j.get('id', n[:-5])}  {oc}"
             if j.get("note"):
                 line += f" ({j['note']})"
