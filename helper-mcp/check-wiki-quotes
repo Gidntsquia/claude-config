@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SECTION = re.compile(r"^## .*\(`agents/(\w+)\.(?:md|txt)`\)")
+SECTION = re.compile(r"^## .*\(`agents/([\w-]+)\.(?:md|txt)`\)")
 
 
 def one_line(text: str) -> str:
@@ -23,9 +23,9 @@ def main() -> int:
     }
     agent, missing, total = None, 0, 0
     for line in (ROOT / "wiki" / "Workflow.md").read_text(encoding="utf-8").splitlines():
-        section = SECTION.match(line)
-        if section:
-            agent = section.group(1)
+        if line.startswith("## "):
+            section = SECTION.match(line)
+            agent = section.group(1) if section else None
             continue
         quote = one_line(line[2:]) if line.startswith("> ") else ""
         if not quote or agent is None:
