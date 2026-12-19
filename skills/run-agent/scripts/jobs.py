@@ -9,6 +9,7 @@ jobs.py get <id> <key>                          one field; a dot goes one level 
 jobs.py fields [--pid <pid>] <id> <key>...      several, each ended by a NUL; --pid records the runner's pid first
 jobs.py setpid <id> <pid> | set <id> <key> <value>
 jobs.py done <id> <outcome> [<note>] | log <id> <outcome> [<note>]          end a run | only log a line
+jobs.py log - <outcome> "" <shown>              log a run that was never saved
 jobs.py cancel [<id>] | clean                   stop a run | delete what ended over 30 days ago
 """
 

@@ -140,10 +140,9 @@ def state(job):
     return f"errored: {lines[-1]}" if lines else "dead"
 
 
-def log(jid, outcome, note=""):
-    """Add the run's line to jobs.log; returns it."""
+def log(jid, outcome, note="", shown=""):
+    """Add the run's line to jobs.log; returns it. A run that never became a job has no file, so it brings <shown>."""
     ensure()
-    shown = ""
     for path in (done_path(jid), job_path(jid)):
         with contextlib.suppress(FileNotFoundError):
             shown = read_json(path).get("shown", "")
