@@ -526,8 +526,10 @@ class Parse:
             cands = [h]
         elif pm_hint and h < 12:
             cands = [h + 12]  # "tonight at 9" = 9 PM
+        elif h == 12:
+            cands = [0, 12] if day is None else [12]  # 12 tomorrow is noon
         else:
-            cands = [h, h + 12]  # bare 1-12: next occurrence
+            cands = [h, h + 12]  # bare 1-11: next occurrence
         base = local(self.now)
         best = None
         days = (0, 1) if day is None else (day,)
