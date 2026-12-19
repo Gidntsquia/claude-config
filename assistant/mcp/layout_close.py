@@ -4,12 +4,12 @@ import re
 
 from closing import became_shell, exit_claude, graceful_close, in_full_window, loss_clauses
 from folders import project_name
-from layout_order import Order, Outcome, window_exists
+from layout_order import Order, Outcome
 from pane_lookup import find_pane, window_of
 from panes import is_busy, is_shell, last_line, mention
 from pet_windows import ensure_quarters
 from settings import log
-from tmux import pane_rows, self_pane, tm
+from tmux import pane_rows, self_pane, tm, window_number
 
 NAMES_A_WINDOW = re.compile(r"^(?:[\w-]+:)?\d+$|^window\s+\d+|^(?:the\s+)?(squid|cat|dog|capybara)\s+window", re.I)
 
@@ -25,6 +25,7 @@ def _close_window(order: Order) -> Outcome:
         return Outcome(False, f"no window {order.target!r}{where}; windows come from assistant_panes (session:window)")
     session, window = found
     panes = [p for p in order.panes if (p["session"], p["window"]) == found]
+    win_id = panes[0]["win_id"]
     busy = [f"{mention(p)} {p['state']}" + (f" — {p['why']}" if p["why"] else "") for p in panes if is_busy(p)]
     if busy and not order.force:
         return Outcome(
@@ -41,26 +42,26 @@ def _close_window(order: Order) -> Outcome:
     if own and not order.include_self:
         outcome.skipped_self = f"left my own pane alone: {mention(own)}"
         outcome.windows = {window}
-        if len(_window_rows(session, window)) > 1:
+        if len(_panes_left(win_id)) > 1:
             outcome.terminals += ensure_quarters(session, window)[1]
         return outcome
-    left = {row["id"] for row in _window_rows(session, window)}
+    left = _panes_left(win_id)
     if left:
         outcome.closed += [f"{mention(p)} closed (window)" for p in panes if p["id"] in left and p is not own]
-        tm("kill-window", "-t", f"={session}:{window}")
+        tm("kill-window", "-t", f"@{win_id}")
     last_window = all(p["window"] == window for p in order.panes if p["session"] == session)
     outcome.closed.append(f"window {session}:{window} closed" + (f" (session {session} gone)" if last_window else ""))
     outcome.say.append("the window is closed")
     if own:
         outcome.closed.append(f"{mention(own)} closed (window, last)")
     log.info("layout close window %s:%d", session, window)
-    if window_exists(session, window):
+    if _panes_left(win_id):
         outcome.done, outcome.reason = False, f"window {session}:{window} is still there"
     return outcome
 
 
-def _window_rows(session: str, window: int) -> list[dict]:
-    return [row for row in pane_rows(session) if row["window"] == window]
+def _panes_left(win_id: int) -> set[str]:
+    return {row["id"] for row in pane_rows() if row["win_id"] == win_id}
 
 
 def _close_pane(order: Order) -> Outcome:
@@ -76,7 +77,7 @@ def _close_pane(order: Order) -> Outcome:
         return outcome
     reset = in_full_window(pane, order.panes)
     _end(pane, reset, outcome)
-    if window_exists(session, window):
+    if (window := window_number(pane["win_id"])) is not None:
         outcome.terminals += ensure_quarters(session, window)[1]
     if reset and not became_shell(pane):
         outcome.done, outcome.reason = False, f"{mention(pane)} did not come back as an idle shell"

@@ -153,6 +153,12 @@ def window_index(pane_id: str) -> int:
     return int(tm("display", "-p", "-t", pane_id, "#{window_index}"))
 
 
+def window_number(win_id: int) -> int | None:
+    """its number now, None when the window is gone: with `renumber-windows on` a window that ends gives its number to
+    the next one"""
+    return next((row["window"] for row in pane_rows() if row["win_id"] == win_id), None)
+
+
 def last_pane_id(session: str, window: int) -> str:
     rows = [r for r in pane_rows(session) if r["window"] == window]
     return max(rows, key=lambda r: r["index"])["id"]
