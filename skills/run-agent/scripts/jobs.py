@@ -6,6 +6,7 @@
   setpid <id> <pid>                          -> records the runner's pid
   argv <id>                                  -> prints the claude argv NUL-separated
   get <id> <key>                             -> prints one field
+  fields <id> <key>...                       -> prints those fields, each ended by a NUL
   list                                       -> the --jobs listing (id, command, time, runner state)
   pending                                    -> ids of pending jobs, one per line
   state <id>                                 -> runner state: sleeping (pid N) | dead | errored: <last logs/<id>.log line>
@@ -78,6 +79,13 @@ def path(jid):
 def load(jid):
     with open(path(jid), encoding="utf-8") as f:
         return json.load(f)
+
+
+def value(job, key):
+    """One field as text; a dot goes one level down (env.PATH). A missing one is ''."""
+    for k in key.split("."):
+        job = job.get(k, "") if isinstance(job, dict) else ""
+    return "" if job is None or isinstance(job, (dict, list)) else str(job)
 
 
 def save(job):
@@ -296,10 +304,10 @@ def main():
     elif cmd == "argv":
         sys.stdout.write("\0".join(load(int(args[0]))["argv"]) + "\0")
     elif cmd == "get":
-        v = load(int(args[0]))
-        for k in args[1].split("."):  # env.PATH
-            v = v.get(k, "") if isinstance(v, dict) else ""
-        print("" if v is None or isinstance(v, (dict, list)) else v)
+        print(value(load(int(args[0])), args[1]))
+    elif cmd == "fields":  # several values with one start, each ended by a NUL
+        job = load(int(args[0]))
+        sys.stdout.write("".join(f"{value(job, k)}\0" for k in args[1:]))
     elif cmd == "pending":
         for j in pending():
             print(j)

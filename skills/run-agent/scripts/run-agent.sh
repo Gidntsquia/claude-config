@@ -83,8 +83,8 @@ start_of() {
   IFS=$'\t' read -r START MOVED < <(python3 "$HERE/startdir.py" "$1" 2>/dev/null) || true
   [ -n "$START" ] && [ -d "$START" ] || { START="$1"; MOVED=""; }
 }
-# rp <path>: the path with links resolved, whether or not it exists (GNU `realpath -m`; BSD realpath on macOS has no -m)
-rp() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+# inside <path> <dir>: links resolved, <path> is <dir> or under it, whether or not it exists (BSD realpath has no -m)
+inside() { python3 -c 'import os, sys; p, d = map(os.path.realpath, sys.argv[1:]); sys.exit(not (p + "/").startswith(d + "/"))' "$1" "$2"; }
 # trust_dir <dir>: before every start, mark <dir> (its git root inside a repo) trusted in ~/.claude.json, so the new
 # session never waits at the trust dialog (trust.py; `trust not saved: <folder>` on stderr when it cannot, and the
 # start goes on). Called in open_target and before the respawn below; runner.sh and launch.py call trust.py too.
@@ -97,7 +97,7 @@ tm_guard() {
   local s="$2" d="${RUN_AGENT_TEST_DIR:-}"
   if [ -n "$s" ]; then
     case "${s##*/}" in run-agent-test|run-agent-test-*) return 0 ;; esac
-    [ -n "$d" ] && case "$(rp "$s")" in "$(rp "$d")"/*) return 0 ;; esac
+    [ -n "$d" ] && inside "$s" "$d" && return 0
   fi
   echo "test mode: refusing tmux $1 on ${s:-default server}" >&2
   exit 2
@@ -105,9 +105,7 @@ tm_guard() {
 # store_guard: in test mode the job store must be a scratch one: RUN_AGENT_HOME set and outside ~/.claude.
 store_guard() {
   [ "${RUN_AGENT_TEST:-}" = 1 ] || return 0
-  if [ -n "${RUN_AGENT_HOME:-}" ]; then
-    case "$(rp "$RUN_AGENT_HOME")/" in "$(rp "$HOME/.claude")"/*) ;; *) return 0 ;; esac
-  fi
+  [ -n "${RUN_AGENT_HOME:-}" ] && ! inside "$RUN_AGENT_HOME" "$HOME/.claude" && return 0
   echo "test mode: refusing the real job store" >&2
   exit 2
 }

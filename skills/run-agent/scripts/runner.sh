@@ -22,8 +22,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 command -v tmux >/dev/null 2>&1 || export PATH="${PATH:-/usr/bin:/bin}:/opt/homebrew/bin:/usr/local/bin"
 J="$HERE/jobs.py"; P="$HERE/parse.py"
 
-# rp <path>: the path with links resolved, whether or not it exists (GNU `realpath -m`; BSD realpath on macOS has no -m)
-rp() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+# inside <path> <dir>: links resolved, <path> is <dir> or under it, whether or not it exists (BSD realpath has no -m)
+inside() { python3 -c 'import os, sys; p, d = map(os.path.realpath, sys.argv[1:]); sys.exit(not (p + "/").startswith(d + "/"))' "$1" "$2"; }
 # Test mode (RUN_AGENT_TEST=1, exported by test.sh; same two functions as run-agent.sh). tm_guard <subcommand> <socket>: a tmux command that changes
 # panes runs only on the test's own servers (socket named run-agent-test-*, or under $RUN_AGENT_TEST_DIR); on any
 # other socket, the default server included, it is not run: one line on stderr, exit 2. Without the flag: no-op.
@@ -32,7 +32,7 @@ tm_guard() {
   local s="$2" d="${RUN_AGENT_TEST_DIR:-}"
   if [ -n "$s" ]; then
     case "${s##*/}" in run-agent-test|run-agent-test-*) return 0 ;; esac
-    [ -n "$d" ] && case "$(rp "$s")" in "$(rp "$d")"/*) return 0 ;; esac
+    [ -n "$d" ] && inside "$s" "$d" && return 0
   fi
   echo "test mode: refusing tmux $1 on ${s:-default server}" >&2
   exit 2
@@ -40,9 +40,7 @@ tm_guard() {
 # store_guard: in test mode the job store must be a scratch one: RUN_AGENT_HOME set and outside ~/.claude.
 store_guard() {
   [ "${RUN_AGENT_TEST:-}" = 1 ] || return 0
-  if [ -n "${RUN_AGENT_HOME:-}" ]; then
-    case "$(rp "$RUN_AGENT_HOME")/" in "$(rp "$HOME/.claude")"/*) ;; *) return 0 ;; esac
-  fi
+  [ -n "${RUN_AGENT_HOME:-}" ] && ! inside "$RUN_AGENT_HOME" "$HOME/.claude" && return 0
   echo "test mode: refusing the real job store" >&2
   exit 2
 }
@@ -53,17 +51,14 @@ main() {
   python3 "$J" setpid "$id" "$$"
 
   now() { date +%s; }
-  field() { python3 "$J" get "$id" "$1"; }
   fmt() { python3 "$P" --fmt "$1"; }
   log() { python3 "$J" done "$id" "$1" "${2:-}" >/dev/null; }
 
   local run_at source socket pane session cwd agent folder shown target from_agent
   local claude_bin env_path env_home env_shell state_dir
-  run_at=$(field run_at); source=$(field source)
-  socket=$(field socket); pane=$(field pane); session=$(field session); cwd=$(field cwd)
-  agent=$(field agent); folder=$(field folder); shown=$(field shown); target=$(field target)
-  from_agent=$(field from_agent)
-  claude_bin=$(field claude_bin); env_path=$(field env.PATH); env_home=$(field env.HOME); env_shell=$(field env.SHELL)
+  { for _w in run_at source socket pane session cwd agent folder shown target from_agent claude_bin env_path env_home env_shell; do
+      IFS= read -r -d '' "${_w?}"
+    done; } < <(python3 "$J" fields "$id" run_at source socket pane session cwd agent folder shown target from_agent claude_bin env.PATH env.HOME env.SHELL)
   state_dir="${RUN_AGENT_HOME:-$HOME/.claude/run-agent}"
   [ -n "$env_shell" ] || env_shell="${SHELL:-bash}"
   rm -f "$state_dir/logs/$id.exit"

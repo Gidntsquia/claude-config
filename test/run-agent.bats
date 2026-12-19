@@ -5,8 +5,15 @@ load helpers/run-agent
 
 setup() { ra_setup; export RUN_AGENT_NO_RETRY=1; }
 teardown() { ra_teardown; }
-setup_file() { ra_file_server; }
-teardown_file() { ra_file_server_stop; }
+setup_file() {
+  ra_on_windows && return 0
+  ( window_runs ) > "$BATS_FILE_TMPDIR/window.log" 2>&1 &   # waits most of its time, so it waits beside the other tests
+  ra_file_server
+}
+teardown_file() {
+  ra_file_server_stop
+  T="$(cat "$BATS_FILE_TMPDIR/window.T" 2>/dev/null)"; unset RA_FILE_SOCK; ra_teardown
+}
 
 # tool <python expression using the MCP server module as s>: its value, printed (stand-in `mcp` package)
 tool() {
@@ -71,23 +78,22 @@ scheduling() { ra_tmux_setup; : > "$RA_OUT"; }
 
 # When a window ends the API already reports the next window's reset (run_at + 18000): the runner must not ask,
 # wait or skip. One run may start until 60 s after its time, the other until 6 h after.
-# why: bug 3 (escape:3) a job scheduled after a usage window ran late or was skipped
-@test "a window run fires at its stored time although the API moved on" {
-  scheduling
-  local R u
+# window_runs (from setup_file): both runs scheduled for the window's end, on a tmux server of their own, and then the
+# API moved on. The last test of this file reads what came of them.
+window_runs() {
+  unset RA_FILE_SOCK; BATS_TEST_NUMBER=window
+  ra_setup || return 1
+  echo "$T" > "$BATS_FILE_TMPDIR/window.T"
+  scheduling || return 1
+  local R
   TM new-session -d -s u -c "$T/repo" "$PANE_ENV bash --norc --noprofile"
-  ra_ready u
-  R=$(( $(date +%s) + 5 )); usage_at "$R"
+  ra_ready u || return 1
+  R=$(( $(date +%s) + 6 )); usage_at "$R"; echo "$R" > "$T/R"
   keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $(( R + 60 )) -- --model fable"
   TARGET=u keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $(( R + 21600 )) -- --model fable"
-  ra_asleep 1; ra_asleep 2
-  assert_equal "$(jget 1 run_at) $(jget 2 run_at)" "$R $R"
-  usage_at $(( R + 18000 ))
-  for u in 1 2; do
-    logged 60 "  #$u  "
-    fhas "$LOG" "  #$u  fired  $SHOWN  (due $(python3 "$RA_SRC/parse.py" --fmt-s "$R") live, woke 1\{0,1\}[0-9] s after)\$"
-  done
-  claude_ran 'arg=worker: repo (fable)'
+  ra_asleep 1 && ra_asleep 2 || return 1
+  echo "$(jget 1 run_at) $(jget 2 run_at)" > "$T/run_at"
+  usage_at $(( R + 18000 )); : > "$T/moved-on"
 }
 
 # why: branch skills/run-agent/scripts/runner.sh:late
@@ -138,4 +144,19 @@ handing_off() {
     echo "$id" >> "$T/ids"
   done
   assert_equal "$(sort -u "$T/ids" | wc -l)" 3
+}
+
+# why: bug 3 (escape:3) a job scheduled after a usage window ran late or was skipped
+@test "a window run fires at its stored time although the API moved on" {
+  local R u W
+  W="$(cat "$BATS_FILE_TMPDIR/window.T")"
+  wait_until 30 test -e "$W/moved-on" || fail "$(cat "$BATS_FILE_TMPDIR/window.log")"
+  export RUN_AGENT_HOME="$W/home" RA_OUT="$W/claude.out"; LOG="$RUN_AGENT_HOME/jobs.log"
+  export RUN_AGENT_TZ=America/New_York; R="$(cat "$W/R")"
+  assert_equal "$(cat "$W/run_at")" "$R $R"
+  for u in 1 2; do
+    logged 60 "  #$u  "
+    fhas "$LOG" "  #$u  fired  $SHOWN  (due $(python3 "$RA_SRC/parse.py" --fmt-s "$R") live, woke 1\{0,1\}[0-9] s after)\$"
+  done
+  wait_until 15 grep -q -- 'arg=worker: repo (fable)' "$RA_OUT" || fail "fake claude record: $(cat "$RA_OUT")"
 }

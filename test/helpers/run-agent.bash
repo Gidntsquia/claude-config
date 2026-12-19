@@ -27,8 +27,8 @@ ra_setup() {
   export RUN_AGENT_HUMAN=1 SHELL=/bin/sh TERM=xterm-256color
   # the runner's waits for claude to show (1 s between looks, 2 s once seen), cut for the tests
   export RUN_AGENT_POLL_S=0.1 RUN_AGENT_CONFIRM_S=0.2
-  # no __pycache__ in the scripts folder: on macOS temp_home sends compiled modules to a cache of the test file's
-  if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then export PYTHONDONTWRITEBYTECODE=1; fi
+  # no __pycache__ in the scripts folder: compiled modules go to one cache of this run (temp_home does so on macOS)
+  export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$BATS_RUN_TMPDIR/pycache}"
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
   ra_tree "$T" || return 1
   export RUN_AGENT_AGENTS_DIR="$T/agents"
