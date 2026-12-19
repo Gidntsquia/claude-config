@@ -68,18 +68,18 @@ resolve() {
   fi
 }
 
-# list_agents [<start folder>]: each name once
+# list_agents [<start folder>]: the agents a run may name there or in this folder; each once. An agent file has a
+# `name:`, which the README beside it has not.
 list_agents() {
   local dir file
   local dirs=("$HOME/.claude/agents" "$PWD/.claude/agents" ${1:+"$1/.claude/agents"})
   [ -z "${RUN_AGENT_AGENTS_DIR:-}" ] || dirs=("$RUN_AGENT_AGENTS_DIR") # tests: one fixed agents folder
   {
     for dir in "${dirs[@]}"; do
-      for file in "$dir"/*.md; do
-        [ -f "$file" ] || continue
+      while IFS= read -r file; do
         file="${file##*/}"
         echo "${file%.md}"
-      done
+      done < <(grep -ls '^name:' "$dir"/*.md)
     done
     printf '%s\n' "${BUILTINS[@]}"
   } | awk '!seen[$0]++'
