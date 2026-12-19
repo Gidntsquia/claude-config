@@ -2,14 +2,14 @@
 
 import os
 import time
-from collections.abc import Callable
 from typing import NamedTuple
 
 from folders import project_name
-from panes import is_pet_window, last_line, list_panes, mention, window_panes
+from panes import is_pet_window, last_line, list_panes, mention, whose, window_panes
 from processes import only_shell_runs
 from project_panes import by_activity, project_panes
 from settings import PET_HOME, log
+from times import wait_until
 from tmux import default_shell, pane_alive, pane_by_id, press, test_fail, tm, type_line
 
 CLOSE_GRACE = float(os.environ.get("ASSISTANT_CLOSE_GRACE") or 5)  # seconds a pane gets to end by itself
@@ -62,7 +62,7 @@ def became_shell(pane: dict) -> bool:
         now = next((p for p in list_panes(pane["session"]) if p["id"] == pane["id"]), None)
         return bool(now and now["state"] == "idle-bash")
 
-    return _wait(is_idle_shell, time.monotonic() + 3, every=0.25)
+    return wait_until(is_idle_shell, time.monotonic() + 3, every=0.25)
 
 
 def graceful_close(pane: dict, reset: bool) -> str:
@@ -79,14 +79,14 @@ def graceful_close(pane: dict, reset: bool) -> str:
         tm("set-option", "-p", "-t", pane_id, "remain-on-exit", "on")
     if pane["process"] == "claude":
         exit_claude(pane_id)
-        ended = _wait(lambda: _program_left(pane_id, shell_pid), deadline)
+        ended = wait_until(lambda: _program_left(pane_id, shell_pid), deadline)
     elif pane["state"] != "idle-bash" and not only_shell_runs(shell_pid):
         press(pane_id, "C-c")
-        ended = _wait(lambda: _program_left(pane_id, shell_pid), deadline, every=0.25)
+        ended = wait_until(lambda: _program_left(pane_id, shell_pid), deadline, every=0.25)
     if not reset and ended and pane_alive(pane_id):
         press(pane_id, "C-u")
         type_line(pane_id, "exit")
-        ended = _wait(lambda: not pane_alive(pane_id), deadline)
+        ended = wait_until(lambda: not pane_alive(pane_id), deadline)
     if pane_alive(pane_id):
         if reset:
             _reset_pane(pane_id)
@@ -105,14 +105,6 @@ def _program_left(pane_id: str, shell_pid: str) -> bool:
     return row is None or row["dead"] or only_shell_runs(shell_pid)
 
 
-def _wait(condition: Callable[[], bool], deadline: float, every: float = 0.5) -> bool:
-    while time.monotonic() < deadline:
-        time.sleep(every)
-        if condition():
-            return True
-    return False
-
-
 def _reset_pane(pane_id: str) -> None:
     """an idle shell at ~ in the pane, which keeps its %id; without an explicit command tmux would start the pane's
     original one again, the agent"""
@@ -124,7 +116,7 @@ def _reset_pane(pane_id: str) -> None:
 
 def loss_clauses(pane: dict) -> list[str]:
     """the reply's clause when live work was ended; none for a pane that was finished or idle"""
-    who = f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'}"
+    who = whose(pane)
     if pane["state"] == "running":
         last = last_line(pane, 90)
         return [f"{who} was cut off mid-run{f' at "{last}"' if last else ''}; its transcript can be resumed"]

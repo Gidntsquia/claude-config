@@ -7,6 +7,7 @@ from ansi import drop_ghost, strip_ansi
 from menus import PROMPT, RULE, read_menu, unbox
 from processes import Process, is_at_prompt
 from settings import flag_value
+from wording import first_group
 
 RUNNING = re.compile(r"esc to interrupt|⎿\s+Running…|^\s*[✻✶✳✢·✽⠂⠐⠒⠈⠁⠄⠠⠐]\s\S.*…", re.M)
 SPINNER_LINE = re.compile(r"^\s*[✻✶✳✢·✽*]\s.*…", re.M)
@@ -102,16 +103,11 @@ def _without_claude(processes: list[Process]) -> dict:
     return {"state": "idle-bash" if is_at_prompt(processes) else "running", "process": innermost or "?"}
 
 
-def _first_group(pattern: re.Pattern, text: str) -> str:
-    m = pattern.search(text)
-    return m.group(1) if m else ""
-
-
 def _agent_and_model(argv: list[str], text: str, written: list[str]) -> tuple[str, str]:
     """from Claude's flags, else its --name, else its header, else (the model) its status line"""
     name = flag_value(argv, "--name", "-n")
-    agent = flag_value(argv, "--agent") or _first_group(NAME_AGENT, name) or _first_group(HEADER_AGENT, text)
-    model = flag_value(argv, "--model", "-m") or _first_group(NAME_MODEL, name) or _first_group(HEADER_MODEL, text)
+    agent = flag_value(argv, "--agent") or first_group(NAME_AGENT, name) or first_group(HEADER_AGENT, text)
+    model = flag_value(argv, "--model", "-m") or first_group(NAME_MODEL, name) or first_group(HEADER_MODEL, text)
     if not model:
         status = STATUS_MODEL.search("".join(written[-2:][:1]))
         model = status.group(0) if status else ""
@@ -177,7 +173,7 @@ def _state_from_transcript(transcript: list[str], below_box: list[str], prompt_t
         return {**facts, "state": "running", "why": background}
     closing = any(CLOSING.match(line) for line in last[-3:])
     if ERROR.search("\n".join(recent)) and not closing:
-        reset = _first_group(USAGE, "\n".join(recent)).strip()
+        reset = first_group(USAGE, "\n".join(recent)).strip()
         return {**facts, "state": "error", "error": _error_text(recent), "reset_text": reset}
     next_line = next((m for m in map(NEXT_LINE.match, reversed(last)) if m), None)
     if next_line:
@@ -206,12 +202,12 @@ def _background(transcript: list[str], below_box: list[str]) -> str:
     The done line or the status bar counts it (`2 shells, 1 monitor`); a bar without a count means everything ended.
     Without a bar, a transcript line that started something counts until a later line ends it."""
     done_line = next((line for line in reversed(transcript) if DONE_LINE.match(line)), "")
-    counted = _first_group(BACKGROUND_IN_DONE_LINE, done_line)
+    counted = first_group(BACKGROUND_IN_DONE_LINE, done_line)
     if counted:
         return counted.strip()
     bar = next((line for line in below_box if "⏵⏵" in line), None)
     if bar is not None:
-        return _first_group(BACKGROUND_IN_BAR, bar).strip()
+        return first_group(BACKGROUND_IN_BAR, bar).strip()
     for i in range(len(transcript) - 1, -1, -1):
         started = BACKGROUND_START.search(transcript[i])
         if started:

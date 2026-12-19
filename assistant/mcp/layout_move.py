@@ -6,7 +6,7 @@ from pane_lookup import one_pane, window_of
 from panes import is_shell, last_line, list_panes, mention, quarter_names, window_panes
 from pet_windows import close_empty_pet_windows, ensure_quarters, join_into, tidy_window
 from quarters import list_free_quarters
-from tmux import last_pane_id, pane_by_id, self_pane, test_fail, tm, window_index, window_number
+from tmux import join_pane, last_pane_id, pane_by_id, self_pane, tm, window_index, window_number
 from wording import and_list
 
 READ_AGAIN = "read assistant_panes before any other step"
@@ -143,9 +143,7 @@ def _into_window(pane: dict, top_left: dict) -> list[dict]:
     if top_left["state"] == "pet":
         join_into(pane["id"], session, window)
         return ensure_quarters(session, window_index(pane["id"]), keep=pane["id"])[1]
-    if test_fail("ASSISTANT_TEST_FAIL_MOVE", pane["id"]):
-        raise RuntimeError("tmux join-pane failed: the pane did not move")
-    tm("join-pane", "-d", "-s", pane["id"], "-t", last_pane_id(session, window))
+    join_pane(pane["id"], last_pane_id(session, window))
     tidy_window(session, window_index(pane["id"]))
     return []
 

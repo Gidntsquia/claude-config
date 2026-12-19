@@ -5,7 +5,7 @@ import os
 from folders import project_name, repo_root
 from panes import is_agent_pane, list_panes
 from tmux import tm
-from wording import and_list, with_article
+from wording import and_list, number_word, with_article
 
 
 def project_panes(panes: list[dict], folder: str) -> list[dict]:
@@ -48,8 +48,7 @@ def duplicates_now() -> list[str]:
 
 def _duplicate_line(group: list[dict]) -> str:
     """`shop has two agents open: a running worker and an idle planner; the older is the running worker.`"""
-    count = {2: "two", 3: "three", 4: "four"}.get(len(group), str(len(group)))
     agents = [f"{p['state']} {p['agent'] or 'agent'}" for p in group]
     name = project_name(group[0]["cwd"])
     listed = and_list([with_article(agent) for agent in agents])
-    return f"{name} has {count} agents open: {listed}; the older is the {agents[0]}."
+    return f"{name} has {number_word(len(group))} agents open: {listed}; the older is the {agents[0]}."

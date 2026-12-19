@@ -5,9 +5,9 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Callable
 
 from settings import GAME_GUARD, WIN_SH, WT_EXE, WT_PROFILE, WT_WAIT
+from times import wait_until
 from tmux import attached_sessions, tm, tmux_command
 
 WINDOW_RECT = re.compile(r"(\d+) (-?\d+) (-?\d+) (\d+) (\d+)")  # handle, left, top, width, height
@@ -48,7 +48,7 @@ def open_terminal_below(session: str) -> dict:
         return {**window, "note": f"{problem}; {window['attach']}"}
     window["opened"] = True
     _opened_here.add(session)
-    if _wait(lambda: _has_client(session)):
+    if wait_until(lambda: _has_client(session), time.monotonic() + WT_WAIT):
         window["attached"] = True
     return {**window, **_place_below(session, own_handle, own_rect)}
 
@@ -139,7 +139,7 @@ def _place_below(session: str, own_handle: str, own_rect: list[int]) -> dict:
             handles.append(handle.group(1))
         return bool(handles)
 
-    if not _wait(found):
+    if not wait_until(found, time.monotonic() + WT_WAIT):
         return {"note": f"window opened but win.sh did not find it (title {session}); not placed"}
     _run([WIN_SH, "reg", handles[0], session])
     if not own_rect:
@@ -151,14 +151,6 @@ def _place_below(session: str, own_handle: str, own_rect: list[int]) -> dict:
         return {"note": f"win.sh place failed: {out[:120]}"}
     numbers = " ".join(map(str, place))
     return {"placed": True, "below": f"{numbers} (under your window {left} {top} {width} {height})"}
-
-
-def _wait(condition: Callable[[], bool]) -> bool:
-    for _ in range(int(WT_WAIT * 2)):
-        if condition():
-            return True
-        time.sleep(0.5)
-    return False
 
 
 def _run(command: list[str]) -> tuple[int, str]:

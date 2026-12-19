@@ -13,10 +13,9 @@ from project_steps import project_step, project_steps
 from settings import FILES
 from times import now_et, short_time
 from tmux import in_tmux, my_session
-from wording import and_list
+from wording import and_list, number_word
 
 ResponseFormat = Literal["concise", "detailed"]
-COUNTS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
 
 
 def read_panes(session: str, response_format: ResponseFormat) -> PanesResult:
@@ -55,7 +54,7 @@ def _status_line(steps: list[dict]) -> str:
     finished = [_whose(step) for step in others if step["state"] == "done"]
     parts = []
     if on_user:
-        count = COUNTS.get(len(on_user), str(len(on_user)))
+        count = number_word(len(on_user)).capitalize()
         opening = "One thing needs you" if len(on_user) == 1 else f"{count} things need you"
         parts.append(f"{opening}: {'; '.join(on_user)}.")
     running = [step for step in steps if step["state"] == "running"]

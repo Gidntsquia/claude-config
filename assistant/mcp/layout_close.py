@@ -4,7 +4,7 @@ from closing import became_shell, exit_claude, graceful_close, in_full_window, l
 from folders import project_name
 from layout_order import Order, Outcome
 from pane_lookup import find_pane, names_a_window, window_of
-from panes import is_busy, is_shell, last_line, mention
+from panes import is_busy, is_shell, last_line, mention, whose
 from pet_windows import ensure_quarters
 from settings import log
 from tmux import pane_rows, self_pane, tm, window_number
@@ -119,7 +119,7 @@ def _refusal(order: Order, pane: dict | list[dict] | None) -> Outcome | None:
 def _end(pane: dict, reset: bool, outcome: Outcome) -> None:
     route = graceful_close(pane, reset)
     if pane["process"] == "claude":
-        outcome.say.append(f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'} is closed")
+        outcome.say.append(f"{whose(pane)} is closed")
         outcome.losses += loss_clauses(pane)
     outcome.closed.append(f"{mention(pane)} {'reset' if reset else 'closed'} ({route})")
     log.info("layout %s %s (%s)", "reset" if reset else "close", pane["id"], route)

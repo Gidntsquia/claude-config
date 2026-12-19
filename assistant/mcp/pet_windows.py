@@ -6,7 +6,7 @@ from typing import NamedTuple
 from panes import is_shell, list_panes, mention, window_panes
 from pets import free_pet, pet_command
 from settings import PET_HOME
-from tmux import default_shell, last_pane_id, pane_rows, self_pane, test_fail, tm, type_line, window_index
+from tmux import default_shell, join_pane, last_pane_id, pane_rows, self_pane, tm, type_line, window_index
 from windows_terminal import next_session_name, open_terminal_below
 
 
@@ -95,15 +95,13 @@ def _place_after(pane_id: str, session: str, window: int) -> dict | None:
 
 def join_into(pane_id: str, session: str, window: int) -> None:
     """move a pane into a pet window, in the place of an idle shell when the window has its four panes"""
-    if test_fail("ASSISTANT_TEST_FAIL_MOVE", pane_id):
-        raise RuntimeError("tmux join-pane failed: the pane did not move")
     placed = window_panes(list_panes(session), session, window)
     shells = [p for p in placed[1:] if is_shell(p)]
     if shells and len(placed) >= 4:
-        tm("join-pane", "-d", "-s", pane_id, "-t", shells[-1]["id"])
+        join_pane(pane_id, shells[-1]["id"])
         tm("kill-pane", "-t", shells[-1]["id"])
     else:
-        tm("join-pane", "-d", "-s", pane_id, "-t", last_pane_id(session, window))
+        join_pane(pane_id, last_pane_id(session, window))
     tidy_window(session, window_index(pane_id))
 
 

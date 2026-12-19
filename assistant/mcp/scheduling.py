@@ -9,6 +9,7 @@ import time
 from typing import Literal
 
 from folders import make_project, project_name
+from launch_command import is_agent_name
 from launches import log_launch
 from models import Job, JobsResult, ScheduleResult
 from project_lookup import resolve_project
@@ -24,7 +25,7 @@ START_TIME = re.compile(r" at ([^()]*?)(?: ET)?\s*(?:\(|$)")
 
 
 def schedule(agent: str, prompt: str, project: str, flags: str, at: str, pane_id: str) -> ScheduleResult:
-    if not agent or not re.match(r"^[\w.-]+$", agent):
+    if not is_agent_name(agent):
         raise ValueError(
             "agent must be a name like worker; example: "
             'assistant_schedule(agent="worker", at="after window", pane_id="%7")'

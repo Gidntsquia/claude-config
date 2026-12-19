@@ -256,6 +256,13 @@ def read_pane(pane_id: str, lines: int = 60) -> dict | None:
     return inspect_pane(row, lines) if row else None
 
 
+def join_pane(pane_id: str, beside: str) -> None:
+    """move a pane into the window of another, split off that one"""
+    if test_fail("ASSISTANT_TEST_FAIL_MOVE", pane_id):
+        raise RuntimeError("tmux join-pane failed: the pane did not move")
+    tm("join-pane", "-d", "-s", pane_id, "-t", beside)
+
+
 def test_fail(name: str, pane_id: str) -> bool:
     """harness only: the panes listed in the tmux variable `name` stand for a step that does not land (there is no
     honest way to make tmux fail on demand), so the failure paths can be exercised"""

@@ -84,6 +84,11 @@ def mention(pane: dict) -> str:
     return f"{pane['name']} ({pane['pane']}, {pane['id']})"
 
 
+def whose(pane: dict) -> str:
+    """`shop's worker`"""
+    return f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'}"
+
+
 def last_line(pane: dict, length: int) -> str:
     return pane["tail"][-1].strip()[:length] if pane["tail"] else ""
 

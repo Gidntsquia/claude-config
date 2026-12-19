@@ -7,6 +7,7 @@ from dialogs import answer_dialog
 from folders import project_name
 from launches import last_model, log_launch
 from models import SendItem, SendResult
+from panes import whose
 from settings import log
 from times import now_et
 from tmux import in_tmux, inspect_pane, pane_by_id, type_into
@@ -87,7 +88,7 @@ def _on_a_dialog(pane: dict) -> SendItem:
         options=pane["options"],
         reason=f"pane is {pane['state']} on a dialog ({pane['question_kind']}): {pane['question']!r} — options "
         f"{pane['options']}. Pass answer=N / 'yes' / 'free' (+text) to answer it, or quote it to the user",
-        say=f"{_who(pane)} is on a question and took no text",
+        say=f"{whose(pane)} is on a question and took no text",
     )
 
 
@@ -95,7 +96,7 @@ def _answer(pane: dict, text: str, answer: str) -> SendItem:
     asked = {"state_before": pane["state"], "question": pane["question"], "options": pane["options"]}
     result = answer_dialog(pane["id"], pane, answer, text)
     if not result["ok"]:
-        say = f"{_who(pane)} did not take the answer: {result['reason'][:80]}"
+        say = f"{whose(pane)} did not take the answer: {result['reason'][:80]}"
         return _item(pane, **asked, sent=False, reason=result["reason"], say=say)
     log_launch(pane["id"], pane["agent"] or "answer", pane["cwd"], f"answer {answer}: {text}")
     kind = "folder-trust" if pane["state"] == "trust" else pane["question_kind"] or "menu"
@@ -106,7 +107,7 @@ def _answer(pane: dict, text: str, answer: str) -> SendItem:
         accepted=result["accepted"],
         answered=result["answered"],
         note=result["note"],
-        say=f"{_who(pane)} had its {kind} prompt answered",
+        say=f"{whose(pane)} had its {kind} prompt answered",
     )
 
 
@@ -119,7 +120,7 @@ def _takes_no_text(pane: dict) -> SendItem:
         state_before=pane["state"],
         sent=False,
         reason=f"pane is {pane['state']}; {why}",
-        say=f"{_who(pane)} is {pane['state']} and took no text",
+        say=f"{whose(pane)} is {pane['state']} and took no text",
     )
 
 
@@ -131,7 +132,7 @@ def _type(pane: dict, text: str, enter: bool, note: str) -> SendItem:
     log_launch(pane["id"], pane["agent"] or "send", pane["cwd"], line)
     say = _typed_clause(pane, text)
     if enter and not typed["accepted"]:
-        say = f"{_who(pane)} did not take the line; it is still in its box"
+        say = f"{whose(pane)} did not take the line; it is still in its box"
     if unsent:
         say += f', and your unsent text "{unsent[:80]}" was cleared from its box'
     return _item(
@@ -164,12 +165,8 @@ def _typed_clause(pane: dict, text: str) -> str:
     bare = BARE_RUN_AGENT.match(text)
     if bare:
         return f"{project_name(pane['cwd'])}'s {bare.group(1)} is starting"
-    return f"{_who(pane)} {'was told to retry' if text.startswith('Retry:') else 'got the line'}"
+    return f"{whose(pane)} {'was told to retry' if text.startswith('Retry:') else 'got the line'}"
 
 
 def _item(pane: dict, **fields: object) -> SendItem:
     return SendItem(pane_id=pane["id"], pane=pane["pane"], **fields)
-
-
-def _who(pane: dict) -> str:
-    return f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'}"

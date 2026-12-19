@@ -1,6 +1,7 @@
 """The `claude` command line of a launch: a fresh agent, or the project's last session reopened."""
 
 import os
+import re
 import shlex
 from typing import NamedTuple
 
@@ -10,6 +11,10 @@ from transcripts import latest_transcript
 
 TAKE_A_DOT = ("worker", "evaluator", "helper")  # run-agent's default prompt for them; a planner starts without one
 RESUMED_KEYS = ("id", "agent", "model", "last_time_et", "last_line", "transcript")
+
+
+def is_agent_name(agent: str) -> bool:
+    return bool(re.fullmatch(r"[\w.-]+", agent or ""))
 
 
 class Command(NamedTuple):

@@ -8,6 +8,7 @@ from folders import same_dir
 from settings import HOME, LOG_TSV, flag_value, log
 from times import now_et
 from transcripts import latest_transcript
+from wording import first_group
 
 MODEL_WORD = re.compile(r"\b(opus|sonnet|haiku|fable|claude-[\w.-]+)\b")
 EFFORT_WORD = re.compile(r"\b(low|medium|high|xhigh|max)\b")
@@ -31,11 +32,11 @@ class Launch(NamedTuple):
         command = CLAUDE_COMMAND.search(self.command)
         if command:
             agent, rest = command.group(1).strip("'\""), command.group(2)
-            return agent, _first_group(MODEL_FLAG, rest), _first_group(EFFORT_FLAG, rest)
+            return agent, first_group(MODEL_FLAG, rest), first_group(EFFORT_FLAG, rest)
         line = RUN_AGENT_LINE.match(self.command)
         if line:
             rest = QUOTED.sub(" ", line.group(2))  # a quoted prompt may hold the words high or max
-            return line.group(1), _first_group(MODEL_WORD, rest), _first_group(EFFORT_WORD, rest)
+            return line.group(1), first_group(MODEL_WORD, rest), first_group(EFFORT_WORD, rest)
         return "", "", ""
 
 
@@ -96,11 +97,6 @@ def last_model(agent: str, folder: str, transcript: bool = True) -> tuple[str, s
     if newest and newest["agent"] == agent and newest["model"]:
         return newest["model"], "", "its newest transcript"
     return "", "", ""
-
-
-def _first_group(pattern: re.Pattern, text: str) -> str:
-    m = pattern.search(text)
-    return m.group(1) if m else ""
 
 
 def _one_cell(text: str) -> str:

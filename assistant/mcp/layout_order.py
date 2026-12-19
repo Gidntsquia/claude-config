@@ -3,9 +3,8 @@
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from folders import project_name
 from models import Move
-from panes import is_busy, mention
+from panes import is_busy, mention, whose
 from tmux import pane_rows
 
 
@@ -58,7 +57,7 @@ def window_exists(session: str, window: int) -> bool:
 def who(pane: dict) -> str:
     """the pane as a reply names it: `shop's worker (kelp)`"""
     if pane["process"] == "claude":
-        return f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'} ({pane['name']})"
+        return f"{whose(pane)} ({pane['name']})"
     return f"the {pane['process'] or 'pane'} in {pane['name']}"
 
 

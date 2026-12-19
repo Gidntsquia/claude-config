@@ -11,7 +11,7 @@ from typing import Literal
 from dialogs import answer_dialogs
 from folder_trust import pretrust
 from folders import make_project, project_name, tilde
-from launch_command import Command, fresh_command, keep_shell_after, resume_command
+from launch_command import Command, fresh_command, is_agent_name, keep_shell_after, resume_command
 from launch_seat import NotLaunched, Seat, find_seat
 from launches import log_launch
 from models import LaunchResult
@@ -51,7 +51,7 @@ def launch(
     force: bool,
     confirmed: bool,
 ) -> LaunchResult:
-    if not agent or not re.match(r"^[\w.-]+$", agent):
+    if not is_agent_name(agent):
         raise ValueError(
             "agent must be a name like planner, worker or evaluator; example: "
             'assistant_launch(agent="planner", project="a new badminton simulator")'
