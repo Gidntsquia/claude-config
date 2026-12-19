@@ -1,32 +1,25 @@
 #!/bin/bash
-# macOS show helper of the evaluator. Same subcommands, output-line prefixes and exit codes (1 failed, 2 usage) as the WSL
-# win.sh; a window id stands where HWND does (see maclib.sh: the id is this session's number for the item).
-# Every item is shown as a PAGE IN A FIREFOX OF ITS OWN. No window is moved or sized (your terminal may be full screen and
-# is never touched), no picture is taken, and X Y W H are accepted and ignored.
-#   win.sh me                           -> where the evaluator runs; prints "me: <tmux pane or tty> 0 0 0 0 0"; none: exit 1 "not found: 0 windows hold ..."
-#   win.sh show "<title>" X Y W H [s]   -> shows the recorded item whose title holds <title> (the openers only record it);
-#                                          prints "shown: <id> <title> mode=firefox" (or mode=browser, below); exit 1 "not shown: <cause>"
-#   win.sh start "<title>" X Y W H s TX TY TW TH <term id> [picture.png]   -> show (evshow.sh, first item)
-#   win.sh next <old id> "<title>" X Y W H s <term id> [picture.png] [TX TY TW TH] -> close the old item, then show (evshow.sh)
-#   win.sh close <id>                   -> kills the Firefox this session started for that item, deletes its profile; prints "closed: <id>"
-#   win.sh find "<title>"               -> "<id> <title>" of exactly ONE item of this session; else exit 1 "not found: N windows hold ..."
-#   win.sh close-cloaked ["<title>"]    -> forget every item (only those under <title>) that was recorded and never shown;
-#                                          with no title also kills any Firefox of this run still alive and deletes the run's profiles
-#   win.sh setwin ...                   -> prints "now unchanged" (the terminal is never moved)
-#   win.sh front|untop|place|rect|geom|list-topmost|quit -> nothing to do here; exit 0
-# What a show opens:
-#   file page (file-page.sh)            that page
-#   http(s) URL, .html file             itself
-#   terminal item (term-open.sh)        a static page built at the show: the text of `tmux capture-pane -e -p -S -` on its
-#                                       session, colours kept (termpage.py). It is a snapshot: it does not update.
-# How: the previous item's Firefox pid is killed first; then <Firefox.app>/Contents/MacOS/firefox -new-instance
-#   -profile <state>/ffprof/<id> -new-window <page>, on a fresh profile (no welcome, restore or default-browser prompt);
-#   its pid is recorded in <state>/item/<id>.pid. Only a pid whose command line holds that profile path is ever killed.
-# `shown: ... mode=firefox` = that Firefox is running and has written its profile's prefs.js (about 0.5 s before its
-# window is drawn), or is still running 10 s after its start.
-# Firefox.app absent, or its process gone within those 10 s: ONE line `firefox failed: <reason>`, then `open "<page>"`
-# (your default browser; that page is never closed) and `shown: <id> <title> mode=browser`. `open` failing too:
-# `not shown: open: <its text>`, exit 1.
+# The macOS win.sh: the subcommands, output lines and exit codes (1 failed, 2 usage) of WSL's, with an item's id where a window
+# handle stands there (maclib.sh). A show builds the page of a terminal item (a snapshot of its tmux session: termpage.py), ends
+# the Firefox of the item before, and starts one on a fresh profile; the pid is kept in <state>/item/<id>.pid.
+
+usage() {
+  cat <<'HELP'
+usage: win.sh <command>     the evaluator's items on a Mac, each a page in a Firefox of its own; <id> = this session's number for one
+  show "<title>" [...]             "shown: <id> <title> mode=firefox", or exit 1 "not shown: <cause>"
+  start "<title>" [...]            the same (evshow.sh, first item)
+  next <old id> "<title>" [...]    closes the old item, then shows this one (evshow.sh)
+  close <id>                       ends the Firefox started for that item: "closed: <id>"
+  find "<title>"                   "<id> <title>" of the one item that matches, else exit 1 "not found: N windows hold ..."
+  close-cloaked ["<title>"]        forgets items never shown; without a title also ends every Firefox of this run
+  me                               where the evaluator runs: "me: <tmux pane or tty> 0 0 0 0 0"
+  setwin ...                       "now unchanged": the terminal is never moved
+  front|untop|place|rect|list-topmost|quit     nothing to do on a Mac; exit 0
+The arguments of WSL's win.sh are taken and places (X Y W H) are ignored: no window is moved or sized, no picture is taken.
+"mode=browser" after a line "firefox failed: <reason>": the page opened in the default browser and stays open.
+HELP
+}
+
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 . "$here/maclib.sh"
 mac_state || { echo "error: no session state dir (no transcript for this cwd; set EVSHOW_STATE)"; exit 1; }
@@ -181,6 +174,6 @@ case "$cmd" in
     fi
     exit 0;;
   setwin) echo "now unchanged";;
-  front|untop|place|rect|geom|list-topmost|quit) exit 0;;
-  *) sed -n '2,28p' "$0"; exit 2;;
+  front|untop|place|rect|list-topmost|quit) exit 0;;
+  *) usage; exit 2;;
 esac

@@ -1,36 +1,33 @@
 #!/bin/bash
-# Phone path of the evaluator: render one item to PNG(s) for the Read tool (no window is opened).
-#   phone-shot.sh <out-base> url  <url>                 a web page or running app
-#   phone-shot.sh <out-base> html <file.html>           an HTML file
-#   phone-shot.sh <out-base> md   <file.md>             markdown rendered to HTML (headings, lists, tables, code, emphasis,
-#                                                       pictures linked by relative path)
-#   phone-shot.sh <out-base> screens <file.md>          a file written as screens (plans/EVAL.md): one picture per screen,
-#                                                       banner, title and Answer on each (md2screens.py; else one line
-#                                                       `not screens: <why>`, exit 1)
-#   phone-shot.sh <out-base> card <label> <title> <answer> [png|html|md|tmux <source>] [K/N]
-#                                                       one card in the look of a screen: banner "<label> - k of n", the
-#                                                       title, a bold Answer line of one sentence, then the content (a PNG
-#                                                       picture, an HTML file or URL, a markdown file, a tmux pane you
-#                                                       created; none = the Answer alone). Content too tall for one phone
-#                                                       screen goes on in further cards with the same banner. K/N = this
-#                                                       card's place in a set, shown in the banner. `not a card: <why>`, exit 1.
-#   phone-shot.sh <out-base> set <label> <png>...       no picture: writes <out-base>.html, one page holding those pictures in
-#                                                       order at phone width, for a desk window; prints
-#                                                       `page: <html path>|<title>` (title = <label> cs-<6 random characters>,
-#                                                       the page's <title>, so one window matches it). `not a set: <why>`, exit 1.
-#   phone-shot.sh <out-base> text <file> [A-B]          plain text / log / source with line numbers (optional line range)
-#   phone-shot.sh <out-base> tmux <session> [--no-ansi] a tmux pane you created: capture-pane -e, ANSI colours kept
-# Output: <out-base>.png, as tall as the content (or <out-base>-pN.png parts, each at most one phone screen, 780x1688,
-# ending between text lines, table rows and pictures); prints "png <path> WxH" per part. <out-base>.cuts.json holds the
-# page's height and the places a picture of it may end (css px, measured in the page by phone-cuts.js).
-# WSL/Linux: Playwright Chromium (390 css px, 2x) via phone-shot.mjs; if node/playwright is missing it says so and falls back to
-# headless Firefox (--screenshot, window 390x844, 1x, first screen only; a scratch profile of its own, ended after
-# PHONE_FF_WAIT seconds, 60; PHONE_FALLBACK_FIREFOX=<program> names the Firefox).
-# macOS: the installed Firefox only, headless, over WebDriver BiDi (phone-bidi.py: 390 css px, 2x, the whole page, the same
-# parts and `png` lines). No picture: ONE line `phone-shot.sh: no picture: <reason>`, exit 1, no file left.
+# The evaluator's pictures of an item at phone size.
+# Linux and WSL: Playwright's Chromium (phone-shot.mjs), else headless Firefox (first screen only, 1x). macOS: the installed
+# Firefox, headless (phone-bidi.py). Settings: PLAYWRIGHT_DIR, PHONE_SETTLE_MS; for the Firefox of the fallback
+# PHONE_FALLBACK_FIREFOX=<program> and PHONE_FF_WAIT=<seconds>, 60.
+
+usage() {
+  cat <<'HELP'
+usage: phone-shot.sh <out-base> <kind> <source> [...]     a picture of one item at phone size; no window is opened
+  url  <url>                      a web page or a running app
+  html <file.html>
+  md   <file.md>                  rendered; pictures it links by relative path show
+  screens <file.md>               a file written as screens (plans/EVAL.md): one picture a screen (md2screens.py)
+  text <file> [A-B]               plain text, log or source with line numbers; A-B = only these lines
+  tmux <session> [--no-ansi]      what a tmux pane shows, its colours kept
+  card <label> <title> <answer> [png|html|md|tmux <source>] [K/N]
+                                  one card: the banner "<label> - K of N", the title, the answer in bold, then the
+                                  content; content too tall for a phone screen goes on in further cards
+  set  <label> <png>...           no picture: <out-base>.html, a page of those pictures at phone width;
+                                  prints "page: <path>|<title>"
+Writes <out-base>.png, or <out-base>-p1.png, -p2.png ... when the page is taller than a phone screen (780x1688), and
+prints "png <path> WxH" for each. <out-base>.cuts.json: the page's height and where a picture of it may end.
+What cannot be made is one line: "not screens: <why>", "not a card: <why>", "not a set: <why>",
+"phone-shot.sh: no picture: <reason>"; exit 1.
+HELP
+}
+
 set -e
 base="$1"; kind="$2"; src="$3"; arg4="$4"
-[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { sed -n 2,25p "$0"; exit 2; }
+[ -n "$base" ] && [ -n "$kind" ] && [ -n "$src" ] || { usage; exit 2; }
 if [ -L "$0" ]; then here="$(readlink -f "$0")"; here="${here%/*}"; else here="$(CDPATH= cd "${0%/*}" && pwd -P)"; fi
 case "$base" in */*) basedir="${base%/*}" ;; *) basedir=. ;; esac
 [ -d "${basedir:-/}" ] || mkdir -p "$basedir"

@@ -1,35 +1,33 @@
 #!/bin/bash
-# Shows evaluator items the instant the user's AskUserQuestion answer lands, without waiting for the model's next command.
-# It watches THIS session's transcript (~/.claude/projects/<cwd slug>/<session id>.jsonl). ALL items are opened HIDDEN
-# (win-app.sh --hidden / term-open.sh: hooked at creation, off-screen + alpha 0, no taskbar button) before
-# arming; nothing is launched after the readiness answer.
-#   evshow.sh arm first "<title1>" ["<title2>" ...]   -> before the readiness question. Queue of every item's unique title,
-#        in asking order, all already opened hidden. Starts the watcher and a gate-capture loop (captures the screen every
-#        ~2.5 s while the question is open). On the answer "Yes": fginfo + place terminal 0 0 1020 1400 + show "<title1>"
-#        1030 0 1530 1400 + capture, in ONE PowerShell process; picks the last gate capture finished while the question was open.
-#   evshow.sh wait [timeout-s]        -> the FIRST command after every answer. Blocks until the show (and its capture) is done,
-#        prints the log: answer time, shown:, elapsed s, capture path; copies the capture to <state>/shown.png (and the
-#        gate capture to <state>/gate.png after the readiness answer). Then it auto-arms the NEXT title of the queue
-#        (on that answer: untop+close the current item, show the next, capture). If the watcher did not fire within 1.5 s it
-#        fires the show itself. Exit 1 on "not shown". Ask the item question right after `shown:`; read the captures only
-#        on `not shown` or an answer other than Works.
-#   evshow.sh arm next <oldHWND> "<title>"  -> manual re-arm (e.g. after a reopen with a fresh title); 0 = nothing to close.
-#   evshow.sh end                     -> after the last answer: untop+close the current item, restore the terminal with the
-#        saved fginfo line (prints the `now` line), disarm, list-topmost.
-#   evshow.sh path shown|gate|zlog|dir -> this session's shown.png / gate.png / zlog (100 ms z-order samples) / state dir path
-#   evshow.sh noflash                 -> "no-flash: PASS (...)" or "no-flash: FAIL (...)": no run window un-cloaked and on-screen in
-#        the zlog before its own show-start, every hidden: line's exposure (hidden-ms - visible-ms) <= 16 (exit 1 on FAIL); quote it in EVAL.md
-#   evshow.sh disarm | status | history
-# State is PER SESSION: ~/.claude/local-tools/evshow.state/<session id>/ (EVSHOW_STATE=<dir> overrides; see evsession.sh).
-# wait / next / end act only on windows in that session's launched.txt and restore only that session's terminal;
-# with nothing armed for this session they print `no session` and exit 1.
-# Geometry: terminal 0 0 1020 1400, item 1030 0 1530 1400 (EVSHOW_TERM="X Y W H" EVSHOW_ITEM="X Y W H" override);
-# EVSHOW_TRANSCRIPTS=<dir> takes the newest *.jsonl there as the transcript (eval harness); EVSHOW_BEHIND=1 = windows
-# go to the very bottom of the z-order (see win.sh). EVSHOW_TERMHWND=<HWND> uses that window as the terminal (tests).
-# This file is the same on every OS; the window work is in win.sh, of which each install has its own OS's (wsl/ or macos/).
-# EVOS: wsl = whole-display captures, gate loop, z-order sampler, pixel geometry above; mac = the item opens as a
-# page in a Firefox of its own (win.sh: `shown: <id> <title> mode=firefox`), no geometry is used, there is no picture
-# (`path shown` prints `no picture (macOS)`), `noflash` is not measured, and `end` prints `now unchanged`: the terminal is never moved.
+# Shows evaluator items the instant the user's AskUserQuestion answer lands, without waiting for the model's next command:
+# a watcher (evshow_watch.py) follows this session's transcript and runs `evshow.sh fired`. Every item is opened hidden before
+# it is armed (win-app.sh --hidden, term-open.sh), so a show only has to move a window. State is per session: evsession.sh.
+#
+# The window work is in win.sh, of which each install has its own OS's. On WSL the show is followed by a capture of the
+# display; while the readiness question is open a loop captures it too, and a sampler notes the order of the windows (noflash).
+# On a Mac the item opens as a page in a Firefox of its own: no capture, no places, and the terminal is never moved.
+#
+# Settings: EVSHOW_TERM and EVSHOW_ITEM = "X Y W H", where the terminal and the item go. For tests: EVSHOW_OS=wsl|mac|other,
+# EVSHOW_TOOLS=<folder of the tools>, EVSHOW_WIN=<stand-in for win.sh>, EVSHOW_TERMHWND=<window taken for the terminal>,
+# EVSHOW_TRANSCRIPTS=<folder>, EVSHOW_BEHIND=1 (windows stay under all others).
+
+usage() {
+  cat <<'HELP'
+usage: evshow.sh <command>     shows the evaluator's items, each the moment the user answers the question before it
+  arm first "<title1>" ["<title2>" ...]   before the readiness question, with every item already opened hidden, in the
+                              order they are asked: the answer "Yes" shows the first one
+  wait [seconds]              the first command after every answer: waits for the show, prints its log ("shown: ...",
+                              exit 1 "not shown: ...") and arms the next title
+  end                         after the last answer: closes the current item and puts the terminal back
+  arm next <old id> "<title>" arms one title by hand, after an item was opened again; <old id> 0 = nothing to close
+  path shown|gate|zlog|dir    where this session's picture after a show, picture of the open question, window samples or
+                              state folder is
+  noflash                     "no-flash: PASS (...)", or "no-flash: FAIL (...)" and exit 1: did a window show too early?
+  disarm | status | history
+With nothing armed for this session: "no session", exit 1.
+HELP
+}
+
 case "$(uname -s)" in Darwin) EVOS=mac;; *) if grep -qi microsoft /proc/version 2>/dev/null; then EVOS=wsl; else EVOS=other; fi;; esac
 EVOS=${EVSHOW_OS:-$EVOS}   # EVSHOW_OS=wsl|mac|other (tests)
 T="${EVSHOW_TOOLS:-$HOME/.claude/local-tools}"   # EVSHOW_TOOLS=<dir> = where the tools are (tests run them from the repo)
@@ -218,5 +216,5 @@ case "${1:-}" in
     echo "disarmed ($(basename "$D"))";;
   status) D=$(ev_state_dir) || { echo "no session"; exit 1; }; echo "state $D"; ls -la "$D"; cat "$D/log" 2>/dev/null;;
   history) D=$(ev_state_dir) || { echo "no session"; exit 1; }; cat "$D/history" 2>/dev/null;;
-  *) sed -n '2,26p' "$0"; exit 1;;
+  *) usage; exit 1;;
 esac
