@@ -28,7 +28,7 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from md2html import inline
+from md2html import inline, without_frontmatter
 
 # line_h: scripts outside this repo load this file and measure their screens with the same names
 from phone_screen import SCREEN_H, ans_h, bar_h, line_h, pages, plain_rows, png_size, title_h  # noqa: F401
@@ -172,7 +172,7 @@ def parse(path):
         raise NotDrawn(f"{path} is not a file")
     with open(path, encoding="utf-8", errors="replace") as file:
         text = file.read().replace("\r", "")
-    text = re.sub(r"^---\n.*?\n---\n", "", text, count=1, flags=re.S)
+    text = without_frontmatter(text)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     lines = [line.rstrip() for line in text.lstrip("\n").split("\n")]
     while len(lines) > 1 and not lines[0]:

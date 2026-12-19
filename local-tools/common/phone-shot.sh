@@ -164,8 +164,8 @@ shoot_with_firefox() {
       ;;
   esac
   ! command -v timeout > /dev/null 2>&1 || limit=(timeout "${PHONE_FF_WAIT:-60}")
-  # Its own profile and no hand-over to a Firefox that is open: two fallbacks at once on the default profile left one
-  # waiting for ever (a CI run, 900 s).
+  # Its own profile and no hand-over to a Firefox that is open: of two fallbacks at once on the default profile, one would
+  # wait for ever.
   ${limit[@]+"${limit[@]}"} "$firefox" --headless --no-remote --profile "$profile" --screenshot "$target" \
     --window-size=390,844 "$url" > "$tmp/firefox.log" 2>&1 || echo "phone-shot.sh: firefox ended with exit code $?" >&2
   if [ ! -s "$out" ]; then
@@ -173,11 +173,11 @@ shoot_with_firefox() {
     echo "phone-shot.sh: firefox fallback produced no file"
     return 1
   fi
-  echo "png $out $(png_size "$out")"
+  echo "png $out $(picture_size "$out")"
 }
 
 # Sets profile to a folder in the Windows temp folder: files a Windows Firefox writes into a WSL folder can belong to another
-# user there, and then the scratch folder cannot be removed (seen in CI: `rm: ... Permission denied`).
+# user there, and then the scratch folder cannot be removed.
 use_windows_profile() {
   local cmd temp
   cmd="$(command -v cmd.exe || echo /mnt/c/Windows/System32/cmd.exe)"
@@ -190,11 +190,9 @@ use_windows_profile() {
   profile="$(wslpath -w "$profile")"
 }
 
-# a PNG's width and height: four bytes each, from byte 16
-png_size() {
-  local bytes
-  read -r -a bytes <<< "$(od -An -v -tu1 -j16 -N8 "$1")"
-  echo "$((bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]))x$((bytes[4] << 24 | bytes[5] << 16 | bytes[6] << 8 | bytes[7]))"
+# picture_size <png>: prints its size as WxH
+picture_size() {
+  PYTHONPATH="$here" python3 -c 'import sys; from phone_screen import png_size; print("%dx%d" % png_size(sys.argv[1]))' "$1"
 }
 
 remove_scratch() {

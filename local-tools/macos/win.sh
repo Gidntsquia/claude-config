@@ -179,7 +179,7 @@ terminal_page() {
   if ! "$TMUX_BIN" capture-pane -e -p -S - -t "=$session:" > "$capture" 2> "$errors"; then
     ERR="tmux: $(tr '\n' ' ' < "$errors")"
     rc=1
-  elif ! TZ="$EASTERN" python3 -I "$MAC_TOOLS/termpage.py" "$session" "$session" "$PAGE" < "$capture" 2> "$errors"; then
+  elif ! TZ="$EASTERN" python3 -I "$MAC_TOOLS/termpage.py" "$session" "$PAGE" < "$capture" 2> "$errors"; then
     ERR="termpage.py: $(tail -1 "$errors")"
     rc=1
   fi

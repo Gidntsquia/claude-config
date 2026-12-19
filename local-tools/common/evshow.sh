@@ -141,7 +141,7 @@ start_watcher() {
 }
 
 # Pictures of the screen while the question is open, the last four kept. It ends with the answer, with the session's
-# watcher, or after 30 minutes: without that, an unanswered question left three of these running for a day.
+# watcher, or after 30 minutes, so that an unanswered question does not leave it running.
 gateloop() {
   local i=0 start=$SECONDS watcher picture
   watcher=$(state pid)

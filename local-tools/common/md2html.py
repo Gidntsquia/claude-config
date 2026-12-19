@@ -180,6 +180,10 @@ def render(lines):
     return "\n".join(blocks)
 
 
+def without_frontmatter(text):
+    return re.sub(r"^---\n.*?\n---\n", "", text, count=1, flags=re.S)
+
+
 def without_comments(text):
     """the text without its HTML comments, a `<!-- part -->` line turned into PART; code fences are left alone"""
     pieces = re.split(r"(?m)(^```.*?^```[^\n]*$)", text, flags=re.S)  # every second piece is a fence
@@ -193,8 +197,7 @@ def file_body(path):
     """the HTML of a markdown file, its frontmatter left out"""
     with open(path, encoding="utf-8", errors="replace") as file:
         text = file.read()
-    text = re.sub(r"^---\n.*?\n---\n", "", text, count=1, flags=re.S)
-    return render(without_comments(text.replace("\r", "")).split("\n"))
+    return render(without_comments(without_frontmatter(text.replace("\r", ""))).split("\n"))
 
 
 def main():

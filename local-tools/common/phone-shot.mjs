@@ -51,7 +51,7 @@ async function launch() {
 
 const WIDTH = 390;
 const SCREEN = 844;
-const SCALE = +(process.env.PHONE_SCALE ?? 2);
+const SCALE = 2;
 
 async function openPage(browser) {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: SCREEN }, deviceScaleFactor: SCALE });

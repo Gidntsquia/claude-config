@@ -14,7 +14,7 @@ PHONE_FIREFOX_APP=<Firefox.app>   another Firefox than /Applications/Firefox.app
 PHONE_PORT_WAIT=<s>               how long its port may stay silent, 20
 PHONE_SETTLE_MS=<ms>              the wait after the page has loaded, 500
 PHONE_OVERLAY_SCROLLBARS=0        gives the page classic scroll bars (the test of the 375 px case)
-PHONE_KEEP=<folder>               keeps the Firefox for the next run with the same folder: a start takes about 6 s on a CI Mac"""
+PHONE_KEEP=<folder>               keeps the Firefox for the next run with the same folder, which saves its start"""
 
 import base64
 import contextlib

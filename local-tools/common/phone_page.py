@@ -9,12 +9,11 @@ usage: phone_page.py md <file>
 import html
 import os
 import pathlib
-import secrets
-import string
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from ansi_html import COLOURS, ansi_html
+from file_page import random_mark
 from md2html import file_body
 
 # two blues and a magenta are darker than on a terminal's own page
@@ -67,8 +66,7 @@ def terminal_page(session, capture):
 
 def write_set_page(label, page_path, pictures):
     """pictures drawn for 390 px, at that width: text on them is the size it has on a phone. Returns the page's title."""
-    mark = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6))
-    title = f"{label} cs-{mark}"
+    title = f"{label} cs-{random_mark()}"
     folder = os.path.dirname(os.path.abspath(page_path))
     images = ""
     for number, picture in enumerate(pictures, 1):

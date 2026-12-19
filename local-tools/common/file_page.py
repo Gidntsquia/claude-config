@@ -28,7 +28,7 @@ from md2html import file_body
 MAX_BYTES = int(os.environ.get("FILE_PAGE_MAX_BYTES") or 2 * 1024 * 1024)
 TAIL_LINES = int(os.environ.get("FILE_PAGE_TAIL") or 5000)
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
-TOKEN_LETTERS = string.ascii_lowercase + string.digits
+MARK_LETTERS = string.ascii_lowercase + string.digits
 CSS = """
 html{background:#fff}body{margin:0;color:#1b1b1b;font:17px/1.6 system-ui,"Segoe UI",sans-serif}
 header{position:sticky;top:0;background:#f4f4f1;border-bottom:1px solid #d6d6d0;padding:7px 22px;font:13px/1.4 ui-monospace,Consolas,monospace;color:#444;overflow-wrap:anywhere}
@@ -76,6 +76,11 @@ def line_range(text):
 
 
 # ---- a markdown file ---------------------------------------------------------------------------------------------------
+
+
+def random_mark():
+    """ends a page's title, so that its window is found among others of the same name"""
+    return "".join(secrets.choice(MARK_LETTERS) for _ in range(6))
 
 
 def file_url(path):
@@ -202,7 +207,7 @@ def build(folder, source, range_text):
         note = ""
     else:
         body, note = text_body(path, wanted, too_big)
-    title = f"{name} fp-{''.join(secrets.choice(TOKEN_LETTERS) for _ in range(6))}"
+    title = f"{name} fp-{random_mark()}"
     note_line = f'\n<span class="note">{note}</span>' if note else ""
     page = (
         f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'

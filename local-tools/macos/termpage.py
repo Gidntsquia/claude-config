@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """A terminal item as a static page, in the look of file-page.sh's pages.
-usage: termpage.py <title> <tmux session> <out.html>   reads `tmux capture-pane -e -p -S -` text on stdin, colours kept"""
+usage: termpage.py <tmux session> <out.html>   reads `tmux capture-pane -e -p -S -` text on stdin, colours kept"""
 
 import datetime
 import html
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "common"))
-from ansi_html import ansi_html
+from ansi_html import ESCAPE, ansi_html
 
-ESCAPE = re.compile(r"\x1b\[[0-9;:?]*[A-Za-z]")
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{title}</title><style>
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{session}</title><style>
 html{{background:#16181d}}body{{margin:0;color:#1b1b1b;font:17px/1.6 system-ui,sans-serif}}
 header{{position:sticky;top:0;background:#f4f4f1;border-bottom:1px solid #d6d6d0;padding:7px 22px;font:13px/1.4 ui-monospace,Menlo,monospace;color:#444;overflow-wrap:anywhere}}
 header b{{color:#111;font-weight:600}}
@@ -30,15 +28,14 @@ def without_empty_end(lines):
 
 
 def main():
-    if len(sys.argv) != 4:
-        print("usage: termpage.py <title> <tmux session> <out.html> < capture", file=sys.stderr)
+    if len(sys.argv) != 3:
+        print("usage: termpage.py <tmux session> <out.html> < capture", file=sys.stderr)
         return 2
-    title, session, page_path = sys.argv[1:4]
+    session, page_path = sys.argv[1:]
     capture = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     lines = without_empty_end([line.rstrip() for line in capture.split("\n")])
     now = datetime.datetime.now()  # Eastern: win.sh sets TZ to it
     page = PAGE.format(
-        title=html.escape(title),
         session=html.escape(session),
         taken=f"{now:%Y-%m-%d} {now.hour % 12 or 12}:{now:%M:%S %p} ET",
         count=len(lines),
