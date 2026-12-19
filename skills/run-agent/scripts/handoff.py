@@ -83,7 +83,8 @@ def write_note(text, found, relaunch):
 def in_progress(text):
     """The first line of the text's In progress part."""
     _, _, after = f"\n{text}".partition("\nIn progress:")
-    for n, line in enumerate(after.splitlines()):
+    part, _, _ = after.partition("\nNext:")
+    for n, line in enumerate(part.splitlines()):
         if line.strip():
             return line.strip() if n == 0 else re.sub(r"^[-*] ", "", line)
     return ""
