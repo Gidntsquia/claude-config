@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -108,16 +109,21 @@ mcp = FastMCP("assistant", instructions=(
 
 
 # ============================================================================ time / tmux
+def _eastern(ts: float) -> datetime.datetime:
+    return datetime.datetime.fromtimestamp(ts, ZoneInfo("America/New_York"))
+
+
+def _clock(d: datetime.datetime) -> str:
+    """'9:05 PM'; strftime's %-I fails on Windows"""
+    return f"{d.hour % 12 or 12}:{d:%M %p}"
+
+
 def now_et() -> str:
-    try:
-        from zoneinfo import ZoneInfo
-        d = datetime.datetime.now(ZoneInfo("America/New_York"))
-    except Exception:  # noqa: BLE001
-        d = datetime.datetime.now()
+    d = _eastern(time.time())
     off = os.environ.get("ASSISTANT_CLOCK_OFFSET_MIN", "")   # the replay harness ages the clock between two turns
     if off.strip():
         d += datetime.timedelta(minutes=int(off))
-    return d.strftime("%Y-%m-%d %-I:%M %p %Z")
+    return f"{d:%Y-%m-%d} {_clock(d)} {d:%Z}"
 
 
 def _env() -> dict:
@@ -1083,11 +1089,8 @@ def _mtime(p: str) -> float:
 def _fmt_ts(ts: float) -> str:
     if not ts:
         return ""
-    try:
-        from zoneinfo import ZoneInfo
-        return datetime.datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).strftime("%m-%d %-I:%M %p %Z")
-    except Exception:  # noqa: BLE001
-        return datetime.datetime.fromtimestamp(ts).strftime("%m-%d %H:%M")
+    d = _eastern(ts)
+    return f"{d:%m-%d} {_clock(d)} {d:%Z}"
 
 
 def _repos() -> list[str]:
@@ -2146,9 +2149,7 @@ def latest_transcript(path: str) -> dict | None:
         et = ""
         if last_ts:
             try:
-                from zoneinfo import ZoneInfo
-                et = datetime.datetime.fromisoformat(last_ts.replace("Z", "+00:00")).astimezone(
-                    ZoneInfo("America/New_York")).strftime("%m-%d %-I:%M %p %Z")
+                et = _fmt_ts(datetime.datetime.fromisoformat(last_ts.replace("Z", "+00:00")).timestamp())
             except ValueError:
                 et = last_ts
         return {"id": os.path.basename(f)[:-6], "agent": agent, "model": model, "last_time_et": et, "last_line": last_line, "transcript": f}
@@ -3596,13 +3597,9 @@ def assistant_schedule(agent: str = Field(description="planner | worker | evalua
         return ScheduleResult(scheduled=False, line=out, project=path, note="run-agent did not schedule; its output is in `line`")
     when = re.search(r" at ([^()]*?)(?: ET)?\s*(?:\(|$)", line)
     say = f"#{m.group(1)} starts {_pname(path)}'s {agent} at {when.group(1).strip() if when else d.get('at_shown', '')}"
-    try:                                   # a start on the weekly reset says so itself: the reply needs no second time
-        from zoneinfo import ZoneInfo
-        wk = usage_resets().get("weekly")
-        wk = (datetime.datetime.fromtimestamp(wk, ZoneInfo("America/New_York")).strftime("%-I:%M %p")
-              if wk and 0 < wk - time.time() < 86400 else "")
-    except Exception:
-        wk = ""
+    # a start on the weekly reset says so itself: the reply needs no second time
+    reset = usage_resets()["weekly"]
+    wk = _clock(_eastern(reset)) if reset and 0 < reset - time.time() < 86400 else ""
     if when and wk and when.group(1).strip().endswith(wk):
         say += ", when the weekly limit resets"
     return ScheduleResult(scheduled=True, line=line, job_id=int(m.group(1)), pane_id=pane_id, run_at_et=d.get("at_shown", ""),
@@ -3689,8 +3686,8 @@ def usage_resets() -> dict:
 
 
 def _fmt_day_et(ts: float) -> str:
-    from zoneinfo import ZoneInfo
-    return datetime.datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).strftime("%a %b %-d, %-I:%M %p %Z")
+    d = _eastern(ts)
+    return f"{d:%a %b} {d.day}, {_clock(d)} {d:%Z}"
 
 
 def _recent_jobs(n: int = 8) -> list[str]:
