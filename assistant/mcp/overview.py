@@ -65,6 +65,8 @@ def _status_line(steps: list[dict]) -> str:
         parts.append(f"Stopped: {'; '.join(stopped)}.")
     if finished:
         parts.append(f"Finished: {and_list(finished)}.")
+    if steps and not parts:
+        parts.append(f"Open and idle: {and_list([_whose(step) for step in steps])}.")
     return "\n".join(parts) or "No agent is open."
 
 
