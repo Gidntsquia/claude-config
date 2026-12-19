@@ -1348,7 +1348,7 @@ def assistant_projects(response_format: Literal["concise", "detailed"] = Field(d
             stage = "no-plan"
         elif te >= tn and te >= tp:
             stage = "evaluated"
-        elif tn >= tp:
+        elif tn > tp:
             stage = "worked"
         else:
             stage = "planned"
