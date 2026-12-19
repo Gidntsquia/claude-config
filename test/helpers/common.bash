@@ -64,8 +64,8 @@ story() {
 # temp_home: a home under $BATS_TEST_TMPDIR, exported as HOME and TEST_HOME. No test reads or changes the home of the
 # person running the suite; REAL_HOME names it.
 temp_home() {
-  mkdir -p "${1:-$BATS_TEST_TMPDIR/home}"
-  TEST_HOME="$(cd "${1:-$BATS_TEST_TMPDIR/home}" && pwd -P)"
+  local h="${1:-${BATS_TEST_TMPDIR:?temp_home: no test folder in setup_file, name one}/home}"
+  mkdir -p "$h"; TEST_HOME="$(cd "$h" && pwd -P)"
   export TEST_HOME HOME="$TEST_HOME"
   # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home
   case "${OSTYPE:-}" in darwin*) export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache" ;; esac

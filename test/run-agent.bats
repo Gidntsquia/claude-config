@@ -80,7 +80,7 @@ scheduling() { ra_tmux_setup; : > "$RA_OUT"; }
 # window_runs (from setup_file): both runs scheduled for the window's end, on a tmux server of their own, and then the
 # API moved on. The last test of this file reads what came of them.
 window_runs() {
-  unset RA_FILE_SOCK; BATS_TEST_NUMBER=window
+  unset RA_FILE_SOCK; BATS_TEST_NUMBER=window BATS_TEST_TMPDIR="$BATS_FILE_TMPDIR/window"
   ra_setup || return 1
   echo "$T" > "$BATS_FILE_TMPDIR/window.T"
   scheduling || return 1
@@ -91,6 +91,7 @@ window_runs() {
   keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $(( R + 60 )) -- --model fable"
   TARGET=u keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $(( R + 21600 )) -- --model fable"
   ra_asleep 1 && ra_asleep 2 || return 1
+  [ "$(jget 1 pane)" != "$(jget 2 pane)" ] || { echo "both runs sit in one pane: the second would kill the first"; return 1; }
   echo "$(jget 1 run_at) $(jget 2 run_at)" > "$T/run_at"
   usage_at $(( R + 18000 )); : > "$T/moved-on"
 }
@@ -109,7 +110,7 @@ handing_off() {
   scheduling
   H="$T/handoff"; mkdir -p "$H"
   git -C "$H" init -q; echo a > "$H/a.txt"; git -C "$H" add a.txt; git -C "$H" commit -q -m source; echo more >> "$H/a.txt"
-  TMUX="$(TM display -p '#{socket_path}'),0,0"; TMUX_PANE="$(TM display -p -t t '#{pane_id}')"; export TMUX TMUX_PANE
+  TMUX="$(TM display -p '#{socket_path}'),0,0"; TMUX_PANE="$(TM display -p -t =t: '#{pane_id}')"; export TMUX TMUX_PANE
   usage_at $(( $(date +%s) + 600 ))
 }
 

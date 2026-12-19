@@ -194,10 +194,12 @@ ra_server() {
   PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" >/dev/null 2>&1 || return 1
   ra_ready t
 }
-ra_prompt() { TM capture-pane -p -t "$1" | grep -q '\$ *$'; }
+# A session is named "=<name>:", in full: a bare "t" is also the start of "tmux", the name a window has for its first
+# half second, and that window wins over the session t.
+ra_prompt() { TM capture-pane -p -t "=$1:" | grep -q '\$ *$'; }
 ra_ready() { wait_until 15 ra_prompt "$1" || { echo "no shell prompt in pane $1" >&2; return 1; }; }
-# keys <command line>: type it into pane $TARGET (default: session t) and press Enter
-keys() { TM send-keys -t "${TARGET:-t}" "$1" Enter; }
+# keys <command line>: type it into session $TARGET (default: t) and press Enter
+keys() { TM send-keys -t "=${TARGET:-t}:" "$1" Enter; }
 # usage_at <epoch>: the fake usage API now reports that reset time
 usage_at() {
   local at; at="$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S)"
@@ -215,4 +217,4 @@ ra_id() {
 # logged <seconds> <regex>: wait for a jobs.log line
 logged() { wait_until "$1" grep -q -- "$2" "$LOG" || { printf 'jobs.log has no: %s\n' "$2" >&2; cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log >&2; return 1; }; }
 # claude_ran <regex>: wait for the fake claude's record
-claude_ran() { wait_until 15 grep -q -- "$1" "$RA_OUT" || { printf 'fake claude record has no: %s\n' "$1" >&2; cat "$RA_OUT" >&2; TM capture-pane -p -t t >&2; return 1; }; }
+claude_ran() { wait_until 15 grep -q -- "$1" "$RA_OUT" || { printf 'fake claude record has no: %s\n' "$1" >&2; cat "$RA_OUT" >&2; TM capture-pane -p -t =t: >&2; return 1; }; }
