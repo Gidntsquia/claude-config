@@ -43,9 +43,18 @@ make_set() {
   echo "page: $(cd "$(dirname "$base")" && pwd)/${base##*/}.html|$title"
 }
 
+# exact_target <session, session:window.pane or %pane>: the same for tmux without its search by the start of a name
+exact_target() {
+  case "$1" in
+    %*) echo "$1" ;;
+    *:*) echo "=$1" ;;
+    *) echo "=$1:" ;;
+  esac
+}
+
 # page_of <kind> <source> [A-B|--no-ansi]: sets url to the page of one item
 page_of() {
-  local kind="$1" src="$2" option="${3:-}" colours=(-e)
+  local kind="$1" src="$2" option="${3:-}" target colours=(-e)
   case "$kind" in
     html | md | text)
       if [ ! -r "$src" ] || [ -d "$src" ]; then fail "phone-shot.sh: no picture: no file $src"; fi
@@ -59,9 +68,10 @@ page_of() {
     text) python3 "$here/phone_page.py" text "$src" "$option" > "$tmp/page.html" ;;
     screens) screens_page "$src" ;;
     tmux)
-      tmux has-session -t "$src" 2> /dev/null || fail "phone-shot.sh: no tmux session '$src'"
+      target="$(exact_target "$src")"
+      tmux has-session -t "$target" 2> /dev/null || fail "phone-shot.sh: no tmux session '$src'"
       [ "$option" != "--no-ansi" ] || colours=()
-      tmux capture-pane ${colours[@]+"${colours[@]}"} -p -t "$src" |
+      tmux capture-pane ${colours[@]+"${colours[@]}"} -p -t "$target" |
         python3 "$here/phone_page.py" tmux "$src" > "$tmp/page.html"
       ;;
     *) fail "phone-shot.sh: unknown kind '$kind' (url|html|md|screens|card|set|text|tmux)" 2 ;;
