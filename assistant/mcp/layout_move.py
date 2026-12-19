@@ -6,7 +6,7 @@ from pane_lookup import one_pane, window_of
 from panes import is_shell, last_line, list_panes, mention, quarter_names, window_panes
 from pet_windows import close_empty_pet_windows, ensure_quarters, join_into, tidy_window
 from quarters import list_free_quarters
-from tmux import last_pane_id, pane_by_id, self_pane, test_fail, tm
+from tmux import last_pane_id, pane_by_id, self_pane, test_fail, tm, window_index, window_number
 from wording import and_list
 
 READ_AGAIN = "read assistant_panes before any other step"
@@ -133,7 +133,7 @@ def _carry_out(order: Order, pane: dict, destination: list[dict]) -> Outcome:
             f"nothing else was changed. {READ_AGAIN.capitalize()}"
         )
     elif not same:
-        _put_source_in_order(pane["session"], pane["window"], outcome)
+        _put_source_in_order(pane["session"], pane["win_id"], outcome)
     return outcome
 
 
@@ -142,11 +142,11 @@ def _into_window(pane: dict, top_left: dict) -> list[dict]:
     session, window = top_left["session"], top_left["window"]
     if top_left["state"] == "pet":
         join_into(pane["id"], session, window)
-        return ensure_quarters(session, window, keep=pane["id"])[1]
+        return ensure_quarters(session, window_index(pane["id"]), keep=pane["id"])[1]
     if test_fail("ASSISTANT_TEST_FAIL_MOVE", pane["id"]):
         raise RuntimeError("tmux join-pane failed: the pane did not move")
     tm("join-pane", "-d", "-s", pane["id"], "-t", last_pane_id(session, window))
-    tidy_window(session, window)
+    tidy_window(session, window_index(pane["id"]))
     return []
 
 
@@ -164,11 +164,13 @@ def _into_quarter(pane: dict, top_left: dict, slot: str) -> dict | None:
     return next((p for p in list_panes() if p["id"] == pane["id"]), None)
 
 
-def _put_source_in_order(session: str, window: int, outcome: Outcome) -> None:
+def _put_source_in_order(session: str, win_id: int, outcome: Outcome) -> None:
     """the window the pane left closes when only its pet and shells are there, else its gap is filled"""
     try:
-        outcome.closed += close_empty_pet_windows(session, [window])
-        outcome.terminals += ensure_quarters(session, window)[1]
+        outcome.closed += close_empty_pet_windows(session, [win_id])
+        window = window_number(win_id)
+        if window is not None:
+            outcome.terminals += ensure_quarters(session, window)[1]
     except RuntimeError as e:
         outcome.say.append(f"the window it left was not put back in order ({e})")
 

@@ -96,21 +96,22 @@ def join_into(pane_id: str, session: str, window: int) -> None:
         tm("kill-pane", "-t", shells[-1]["id"])
     else:
         tm("join-pane", "-d", "-s", pane_id, "-t", last_pane_id(session, window))
-    tidy_window(session, window)
+    tidy_window(session, window_index(pane_id))
 
 
 def only_pet_and_shells(placed: list[dict]) -> bool:
     return bool(placed) and placed[0]["state"] == "pet" and all(p["state"] == "pet" or is_shell(p) for p in placed)
 
 
-def close_empty_pet_windows(session: str, windows: list[int]) -> list[str]:
-    """Kill those of `windows` that hold only a pet and idle shells; a session keeps its last window. The highest
+def close_empty_pet_windows(session: str, win_ids: list[int]) -> list[str]:
+    """Kill those of the windows that hold only a pet and idle shells; a session keeps its last window. The highest
     goes first: with `renumber-windows on` a kill shifts the windows above it down."""
     lines = []
-    for window in sorted(set(windows), reverse=True):
+    windows = {p["window"]: p["win_id"] for p in list_panes(session) if p["win_id"] in win_ids}
+    for window, win_id in sorted(windows.items(), reverse=True):
         panes = list_panes(session)
         if len({p["window"] for p in panes}) > 1 and only_pet_and_shells(window_panes(panes, session, window)):
-            tm("kill-window", "-t", f"={session}:{window}")
+            tm("kill-window", "-t", f"@{win_id}")
             lines.append(f"window {session}:{window} closed")
     return lines
 

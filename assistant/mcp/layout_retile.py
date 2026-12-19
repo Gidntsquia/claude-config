@@ -102,6 +102,7 @@ class _Progress:
 
 def _carry_out(plans: list[Plan], order: Order, outcome: Outcome) -> None:
     panes = {p["id"]: p for p in order.panes}
+    win_ids = {(p["session"], p["window"]): p["win_id"] for p in order.panes}
     progress = _Progress()
     windows: set[int] = set()
     for plan in plans:
@@ -118,7 +119,8 @@ def _carry_out(plans: list[Plan], order: Order, outcome: Outcome) -> None:
                 windows |= {move.to_window, source_window(move)}
         if not progress.failed:
             try:
-                _close_and_fill(plan, outcome)
+                emptied = [win_ids[plan.session, window] for window in plan.to_close]
+                _close_and_fill(plan.session, emptied, outcome)
             except RuntimeError as e:
                 progress.failed.append(f"the windows of session {plan.session} were not put in order ({e})")
     _name_where_they_landed(progress.moved)
@@ -151,9 +153,8 @@ def _move_agent(move: Move, session: str) -> None:
         raise RuntimeError(f"it is in {row['pane']}, not in window {session}:{move.to_window}")
 
 
-def _close_and_fill(plan: Plan, outcome: Outcome) -> None:
-    session = plan.session
-    outcome.closed += close_empty_pet_windows(session, plan.to_close)
+def _close_and_fill(session: str, emptied: list[int], outcome: Outcome) -> None:
+    outcome.closed += close_empty_pet_windows(session, emptied)
     for window in sorted({p["window"] for p in list_panes(session)}):
         if is_pet_window(list_panes(session), session, window):
             lines, terminals = ensure_quarters(session, window)
