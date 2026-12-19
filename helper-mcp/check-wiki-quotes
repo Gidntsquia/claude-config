@@ -5,8 +5,7 @@ import re, sys
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 wf = (R / "wiki" / "Workflow.md").read_text().splitlines()
-files = {"planner": "planner.md", "worker": "worker.md", "evaluator": "evaluator.md", "USAGE": "USAGE.txt"}
-agent_text = {k: (R / "agents" / v).read_text() for k, v in files.items()}
+agent_text = {p.stem: p.read_text() for p in (R / "agents").iterdir() if p.suffix in (".md", ".txt")}
 # normalise whitespace so a wrapped quote still matches
 norm = lambda s: re.sub(r"\s+", " ", s).strip()
 agent_norm = {k: norm(v) for k, v in agent_text.items()}
@@ -21,7 +20,7 @@ for line in wf:
         if not q or current is None:
             continue
         total += 1
-        ok = q in agent_norm[current]
+        ok = q in agent_norm.get(current, "")
         missing += 0 if ok else 1
         print(("OK      " if ok else "MISSING ") + f"[{current}] {q[:90]}")
     # inline code quotes marked with backticks after "It only talks" etc. are not checked
