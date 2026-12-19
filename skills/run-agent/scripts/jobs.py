@@ -120,12 +120,9 @@ def create(job):
 
 
 def pending():
+    """The ids of the jobs still to run, lowest first; a file not named by a number is no job."""
     ensure()
-    out = []
-    for n in sorted(os.listdir(JOBS), key=lambda s: int(s[:-5]) if s[:-5].isdigit() else 0):
-        if n.endswith(".json"):
-            out.append(int(n[:-5]))
-    return out
+    return sorted(int(n[:-5]) for n in os.listdir(JOBS) if n.endswith(".json") and n[:-5].isdigit())
 
 
 def alive(pid):
