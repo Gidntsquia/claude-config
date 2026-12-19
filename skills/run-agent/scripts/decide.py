@@ -38,10 +38,17 @@ def split_runs(line):
     return [part for part in parts if part] or [""]
 
 
+LIST_WORDS = ("jobs", "list", "scheduled", "pending")
+
+
+def first_word(line):
+    return line.split()[0].lower() if line.strip() else ""
+
+
 def job_command(line):
-    """The step for `jobs`, `clean` and `cancel [<id>]`; None for a line that starts an agent."""
-    first = line.split()[0].lower() if line else ""
-    if first in ("jobs", "list", "scheduled", "pending"):
+    """The step for `jobs`, `clean` and `cancel [<id>]`, done here; None for a line that starts an agent."""
+    first = first_word(line)
+    if first in LIST_WORDS:
         return Say(answer_of("--jobs")[1])
     if first == "clean":
         return Say(answer_of("--clean")[1])
@@ -99,11 +106,11 @@ def decide_group(lines):
     """The one step for several runs."""
     runs = []
     for n, line in enumerate(lines, 1):
+        if first_word(line) in (*LIST_WORDS, "clean", "cancel"):
+            return Say(f"run {n}: jobs and cancel cannot be combined with other runs", 2)
         step = check(line)
         if isinstance(step, Say):
             return Say(f"run {n} ({line}): {step.text}", step.code or 2)
-        if isinstance(step, Ask) and step.kind == "cancel":
-            return Say(f"run {n}: jobs and cancel cannot be combined with other runs", 2)
         if isinstance(step, Ask) and step.kind in NOT_IN_A_GROUP:
             return Say(f"run {n} ({line}): {NOT_IN_A_GROUP[step.kind].format(step.detail)}", 2)
         runs += step.runs
