@@ -27,28 +27,25 @@ claude flags), AUTOPILOT_STALL_MIN (15), AUTOPILOT_POLL (5 s), AUTOPILOT_PHONE_S
 seconds until the usage reset), AUTOPILOT_CHECK_TIMEOUT, AUTOPILOT_RUN_AGENT (run-agent.sh), AUTOPILOT_PROJECTS (the
 folder of interactive session logs, default ~/.claude/projects). Stdlib only; Python 3.8+.
 """
+# hashlib, html, shutil and textwrap are imported where they are used: a run starts this file some sixty times, and they
+# are a fifth of its start
 import argparse
 import datetime
 import glob
-import hashlib
-import html
 import json
 import os
 import re
 import shlex
-import shutil
 import signal
 import struct
 import subprocess
 import sys
-import textwrap
 import threading
 import time
-import urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SH = os.path.join(HERE, "autopilot.sh")
-ME = os.path.realpath(__file__)
+START = "import sys; sys.path[0] = sys.argv.pop(1); import autopilot; autopilot.main()"   # as autopilot.sh does
 POLL = float(os.environ.get("AUTOPILOT_POLL", "5"))
 WAIT = POLL / 5  # the fixed waits below are these seconds at the default poll and shrink with it (tests set 0.1)
 CHECK_TIMEOUT = float(os.environ.get("AUTOPILOT_CHECK_TIMEOUT", "1800"))
@@ -380,6 +377,7 @@ def gallery_items(run):
 def crit_hash(items, gallery=None):
     """a fingerprint of everything but `passes`; the newer fields count only where present, so a run started before
     they existed keeps its fingerprint"""
+    import hashlib
     core = []
     for c in items:
         d = {k: str(c.get(k) or "") for k in ("id", "text", "check", "screen", "serve")}
@@ -458,6 +456,7 @@ def kill_group(pid, wait=3.0):
 
 def start_server(serve, screen, cwd, env, logfile):
     """start a criterion's or gallery item's `serve` command and wait until its url answers (30 s at most)"""
+    import urllib.request   # here, because it takes 40 ms of every other call
     server = subprocess.Popen(["bash", "-c", serve], cwd=cwd, stdin=subprocess.DEVNULL, env=env,
                               stdout=open(logfile, "wb"), stderr=subprocess.STDOUT, start_new_session=True)
     url = screen.split(" ", 1)[1] if screen.startswith("url ") else ""
@@ -543,6 +542,7 @@ def run_checks(run, items, cwd, label):
 
 def copy_protected(run, cwd):
     """copy <run>/protected/ (check files the director wrote) over cwd; the number of files copied"""
+    import shutil
     src = os.path.join(run, "protected")
     n = sum(len(files) for _, _, files in os.walk(src))
     if n:
@@ -614,6 +614,7 @@ def checkout(st, name, sha):
 
 
 def drop_checkout(st, name):
+    import shutil
     path = wt(st, name)
     if os.path.isdir(path):
         git(st["project"], "worktree", "remove", "--force", path, check=False)
@@ -714,7 +715,7 @@ def spawn(run, st, job, restart=False):
     os.makedirs(os.path.dirname(log), exist_ok=True)
     os.makedirs(os.path.join(run, "jobs"), exist_ok=True)
     with open(log, "ab") as f:
-        p = subprocess.Popen([sys.executable, ME, "_job", run, job, str(rnd), str(attempt)], stdin=subprocess.DEVNULL,
+        p = subprocess.Popen([sys.executable, "-c", START, HERE, "_job", run, job, str(rnd), str(attempt)], stdin=subprocess.DEVNULL,
                              stdout=f, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
                              cwd=st["project"])
     write(jf(run, job, rnd, "pid"), str(p.pid))
@@ -1051,6 +1052,7 @@ def keep_only(run, st, rnd, k):
 
 
 def job_judge(run, st, items, rnd, log):
+    import shutil
     ps = clean_builds(run, st, rnd)
     p = phase_of(st, rnd)
     d = os.path.join(run, "judge", f"r{rnd}")
@@ -1140,6 +1142,7 @@ img{{display:block;width:100%;border-top:1px solid #ccc;border-bottom:1px solid 
 
 def write_gallery(run, st, recs):
     """gallery/gallery.json and gallery/index.html: per item its title, the input, then the output's pictures"""
+    import html
     d = os.path.join(run, "gallery")
     parts = []
     for r in recs:
@@ -1155,6 +1158,7 @@ def write_gallery(run, st, recs):
 
 def job_gallery(run, st, rnd, log):
     """capture each gallery item on the kept build: its `run` command (if any), then a picture of its `screen`"""
+    import shutil
     d = os.path.join(run, "gallery")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
@@ -1497,6 +1501,7 @@ def assumed(run, who, text, not_done=False):
 
 # ------------------------------------------------------------------------------------------------ subcommands
 def cmd_init(a):
+    import shutil
     proj = project_root(os.getcwd())
     if not git_ok(proj, "rev-parse", "HEAD"):
         die("refused: this repository has no commit yet; make one first")
@@ -1935,6 +1940,7 @@ def cmd_assume(a):
 
 
 def cmd_cleanup(a):
+    import shutil
     run = find_run(a.run)
     st = load(run)
     n = 0
@@ -2010,6 +2016,7 @@ PIC_TOP, MORE_H = 8, 98   # css px over a screen's picture (margin and rule), an
 # How tall PAGE draws a thing, in css px, never under what a browser gives it: the characters per row are fewer than
 # fit, so a screen filled by these numbers is at most one phone screen. cmd_report checks the picture that comes back.
 def rows(text, per):
+    import textwrap
     return max(1, len(textwrap.wrap(str(text), per)))
 
 
@@ -2028,6 +2035,7 @@ def line_h(line):
 def pages(title, lines, top):
     """split lines into screens no taller than a phone screen (`top`: the banner's height), between lines; a line
     taller than a whole screen goes on, after a clause, on the next. Nothing is cut."""
+    import textwrap
     room = SCREEN_H - top - title_h(title + " (9)")
     out, cur, used = [], [], 0
     for line in lines:
@@ -2196,6 +2204,7 @@ def count(n):
 def report_gallery(run, st, items, rnd, label):
     """the gallery items as records; for a run without gallery items, the first 4 screen captures of its checks
     (`label` names whose: the kept build's, or main's after the merge)"""
+    import shutil
     try:
         recs = json.loads(read(os.path.join(run, "gallery", "gallery.json"), ""))
         if isinstance(recs, list) and recs:
@@ -2602,6 +2611,7 @@ def hide(text):
 
 
 def cmd_report(a):
+    import html, shutil
     run = find_run(a.run)
     st = absorb(run, load(run))
     tool = phone_shot()

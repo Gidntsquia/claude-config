@@ -44,7 +44,7 @@ OS="${CLAUDE_CONFIG_INSTALL_OS:-$OS}"  # tests only: pretend to be linux|wsl|mac
 case "$OS" in wsl) TOOLS_OS=wsl ;; mac) TOOLS_OS=macos ;; *) TOOLS_OS="" ;; esac
 tool_names() {  # tool_names <folder under local-tools/>...: the file names in them, one per line
   local d f
-  for d in "$@"; do for f in "$R/local-tools/$d"/*; do [ -e "$f" ] && basename "$f"; done; done
+  for d in "$@"; do for f in "$R/local-tools/$d"/*; do [ -e "$f" ] && echo "${f##*/}"; done; done
   return 0
 }
 # Git Bash makes copies for ln -s unless told to make real Windows symlinks (needs Developer Mode or admin).
@@ -73,15 +73,20 @@ resolve() { readlink -f "$1" 2>/dev/null || "$PY" -c 'import os,sys; print(os.pa
 # in_clone <path> [repo path]: <path> is a link into this clone. On Windows, where an account without symlink rights
 # gets copies, an identical copy of [repo path] counts too.
 in_clone() {
-  if [ -L "$1" ]; then case "$(resolve "$1")" in "$R"|"$R"/*) return 0 ;; esac; fi
+  if [ -L "$1" ]; then
+    [ -n "${2:-}" ] && [ "$1" -ef "$2" ] && return 0   # bash answers this itself; resolve starts a process
+    case "$(resolve "$1")" in "$R"|"$R"/*) return 0 ;; esac
+  fi
   [ "$OS" = windows ] && [ -n "${2:-}" ] && [ -e "$1" ] && diff -rq "$1" "$2" >/dev/null 2>&1
 }
 # Windows copies: $C/claude-config.copies holds a hash for every file this installer copied. A copy whose files all
-# still match was not edited, so a later run may replace it with the repo's newer one.
-copies() {  # copies record|unedited <path>
-  "$PY" - "$1" "$2" "$C/claude-config.copies" <<'PYEOF'
+# still match was not edited, so a later run may replace it with the repo's newer one. A python start is slow there, so
+# the store is read once, for every path in it, and written once, when the run ends.
+copies() {  # copies record <path>...|unedited: the second prints each file and folder of $C that was not edited
+  "$PY" - "$C" "$@" <<'PYEOF'
 import hashlib, io, json, os, sys
-mode, top, store = sys.argv[1], os.path.abspath(sys.argv[2]), sys.argv[3]
+root, mode, tops = os.path.abspath(sys.argv[1]), sys.argv[2], [os.path.abspath(p) for p in sys.argv[3:]]
+store = os.path.join(root, "claude-config.copies")
 def files(p):
     if os.path.isfile(p):
         yield p
@@ -90,31 +95,60 @@ def files(p):
         for n in names:
             if n != ".DS_Store":
                 yield os.path.join(d, n)
-def digest(p):
-    with open(p, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+def digest(p, done={}):
+    if p not in done:
+        with open(p, "rb") as f:
+            done[p] = hashlib.sha256(f.read()).hexdigest()
+    return done[p]
 try:
     with io.open(store, encoding="utf-8") as f:
         seen = json.load(f)
 except (OSError, ValueError):
     seen = {}
 if mode == "record":
-    seen = {k: v for k, v in seen.items() if k != top and not k.startswith(top + os.sep)}
-    seen.update((p, digest(p)) for p in files(top))
-    with open(store, "w") as f:
+    for top in tops:
+        seen = {k: v for k, v in seen.items() if k != top and not k.startswith(top + os.sep)}
+        seen.update((p, digest(p)) for p in files(top))
+    with open(store, "w", encoding="utf-8") as f:
         json.dump(seen, f, indent=0, sort_keys=True)
 else:
-    found = list(files(top))
-    sys.exit(0 if found and all(seen.get(p) == digest(p) for p in found) else 1)
+    asked = set()
+    for p in seen:
+        while p.startswith(root + os.sep):
+            asked.add(p)
+            p = os.path.dirname(p)
+    sys.stdout.reconfigure(encoding="utf-8")
+    for top in sorted(asked):
+        found = list(files(top))
+        if found and all(seen.get(p) == digest(p) for p in found):
+            print(os.path.relpath(top, root).replace(os.sep, "/"))
 PYEOF
 }
-old_copy() { [ "$OS" = windows ] && [ ! -L "$1" ] && [ -e "$1" ] && copies unedited "$1"; }
+COPIED=() UNEDITED=""
+[ "$OS" != windows ] || [ ! -f "$C/claude-config.copies" ] || UNEDITED="$(copies unedited | tr -d '\r')"
+old_copy() {
+  [ "$OS" = windows ] && [ ! -L "$1" ] && [ -e "$1" ] && case "
+$UNEDITED
+" in *"
+${1#"$C"/}
+"*) true ;; *) false ;; esac
+}
 # replaceable <path> <repo path>: this installer put it there and you have not changed it
 replaceable() { in_clone "$1" "$2" || old_copy "$1"; }
 expand() { case "$1" in "~") echo "$HOME" ;; "~/"*) echo "$HOME/${1#\~/}" ;; *) echo "$1" ;; esac; }
 # native <path>: on Windows the C:/... form, which Windows programs (python, node) can open; elsewhere unchanged
 native() { if [ "$OS" = windows ] && command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
-saved() { [ -f "$CFG" ] && "$PY" -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else (str(v).lower() if isinstance(v,bool) else v))' "$CFG" "$1" 2>/dev/null || true; }
+# saved <key>: that key's value in claude-config.json as it was when this run started (read once, with one python start)
+SAVED=""
+[ ! -f "$CFG" ] || SAVED="$("$PY" -c 'import json, sys
+for k, v in json.load(open(sys.argv[1], encoding="utf-8")).items():
+    print(k + "=" + ("" if v is None else str(v).lower() if isinstance(v, bool) else str(v)))' "$CFG" 2>/dev/null | tr -d '\r')" || true
+saved() {
+  local line
+  while IFS= read -r line; do case "$line" in "$1="*) printf '%s\n' "${line#*=}"; return 0 ;; esac; done <<EOF
+$SAVED
+EOF
+}
 
 # ---- flags ------------------------------------------------------------------------------------------------------
 PROJECTS="" TERMINAL="" DEFPROF="" STATUSLINE="" SETTINGS="" CLASH="" CHECK="" NFLAGS=0
@@ -230,7 +264,7 @@ PYEOF
 settings_generate() { cp "$R/settings.json" "$1" && settings_rules "$1"; }
 # ---- repo contents ----------------------------------------------------------------------------------------------
 repo_agents() { for f in "$R"/agents/*.md; do head -5 "$f" | grep -q '^name:' && basename "$f" .md; done; }
-repo_skills() { for s in "$R"/skills/*/; do [ -f "$s/SKILL.md" ] && basename "$s"; done; }
+repo_skills() { for s in "$R"/skills/*/; do s="${s%/}"; [ -f "$s/SKILL.md" ] && echo "${s##*/}"; done; }
 # ~/.claude/agents is either a link to the repo's agents/ (whole folder) or the user's own folder (one link per agent).
 agents_whole() { [ ! -e "$C/agents" ] && [ ! -L "$C/agents" ] || replaceable "$C/agents" "$R/agents"; }
 # run-agent's MCP server (agents hand off through its tools, so the auto-mode classifier never reads a handoff).
@@ -238,10 +272,12 @@ agents_whole() { [ ! -e "$C/agents" ] && [ ! -L "$C/agents" ] || replaceable "$C
 mcp_server() { if in_clone "$C/skills/run-agent" "$R/skills/run-agent"; then echo "$C/skills/run-agent/mcp/server.py"; else echo "$R/skills/run-agent/mcp/server.py"; fi; }
 mcp_add_cmd() { echo "claude mcp add --transport stdio --scope user run-agent -- $(mcp_server)"; }
 # mcp_registered: ~/.claude.json has a user-scope run-agent server whose command is this clone's server.py
+# (exit 0), another one (1) or none (3)
 mcp_registered() {
   "$PY" - "$HOME/.claude.json" "$R/skills/run-agent/mcp/server.py" <<'EOF' 2>/dev/null
 import json, os, sys
-s = json.load(open(sys.argv[1])).get("mcpServers", {}).get("run-agent") or {}
+s = json.load(open(sys.argv[1])).get("mcpServers", {}).get("run-agent") if os.path.exists(sys.argv[1]) else None
+if s is None: sys.exit(3)
 c = s.get("command", "")
 sys.exit(0 if c and os.path.realpath(os.path.expanduser(c)) == os.path.realpath(sys.argv[2]) else 1)
 EOF
@@ -256,6 +292,8 @@ if [ -n "$CHECK" ]; then
   fail() { echo "FAIL $*"; fails=$((fails + 1)); }
   skip() { echo "SKIP $*"; }
   warn() { echo "WARN $*"; }
+  # claude doctor takes about a second: it runs beside the other checks, and its exit code is read at its own place
+  doctor=""; if command -v claude >/dev/null 2>&1; then claude doctor </dev/null >/dev/null 2>&1 & doctor=$!; fi
   linked() {  # linked <path> <label>: path is a symlink resolving into the clone (or, on Windows without symlinks, a copy)
     if in_clone "$1"; then pass "$2 -> $(resolve "$1")"
     elif [ "$OS" = windows ] && [ -e "$1" ] && [ -n "${3:-}" ] && diff -rq "$1" "$3" >/dev/null 2>&1; then pass "$2 (copy of $3)"
@@ -305,8 +343,8 @@ if [ -n "$CHECK" ]; then
     else skip "settings.json differs from the repo's (edited since install; rerun install.sh to regenerate)"; fi
     rm -f "$gen"
   fi
-  if command -v claude >/dev/null 2>&1; then
-    if claude doctor </dev/null >/dev/null 2>&1; then pass "claude doctor"; else fail "claude doctor exited non-zero"; fi
+  if [ -n "$doctor" ]; then
+    if wait "$doctor"; then pass "claude doctor"; else fail "claude doctor exited non-zero"; fi
   else fail "claude not on PATH (install: curl -fsSL https://claude.ai/install.sh | bash)"; fi
   if [ "$STATUSLINE" = keep ]; then skip "status line (kept yours)"
   else
@@ -388,7 +426,7 @@ PYEOF
   fi
   # Evaluator tools: one line per tool of this OS, and a FAIL for a tool of another OS found installed.
   for d in common $TOOLS_OS; do
-    for f in "$R/local-tools/$d"/*; do n="$(basename "$f")"; linked "$C/local-tools/$n" "local-tools/$n ($d)" "$f"; done
+    for f in "$R/local-tools/$d"/*; do n="${f##*/}"; linked "$C/local-tools/$n" "local-tools/$n ($d)" "$f"; done
   done
   mine=" $(tool_names common $TOOLS_OS | tr '\n' ' ')"
   for d in wsl macos; do
@@ -422,18 +460,21 @@ clash_mode() {  # clash_mode <name>: keep|replace|skip from --agent-clash, or em
 }
 # link <src> <dst>: make <dst> a link to <src>. A link already there is replaced; a real file of yours stays where it
 # is and the repo's is not installed. It never writes inside the clone and never fails without saying why.
+LINK_DIR="" LINK_REAL=""   # the folder of the last link and where it really is
 link() {
-  local src="$1" dst="$2" rdst err
-  rdst="$(resolve "$(dirname "$dst")")/$(basename "$dst")"
+  local src="$1" dst="$2" rdst err force=""   # -f -n: one start replaces the old link, also one to a folder
+  [ "${dst%/*}" = "$LINK_DIR" ] || { LINK_DIR="${dst%/*}"; LINK_REAL="$(resolve "$LINK_DIR")"; }
+  rdst="$LINK_REAL/${dst##*/}"
   case "$rdst" in "$R"|"$R"/*)
     echo "install: refusing to link $dst: it resolves to $rdst, inside the clone ($R). Remove the link at $(dirname "$dst") and rerun." >&2; exit 1 ;;
   esac
-  if [ -L "$dst" ]; then rm "$dst"
+  if [ -L "$dst" ]; then force=fn
   elif [ -e "$dst" ] && replaceable "$dst" "$src"; then rm -rf "$dst"  # Windows: our own earlier copy
   elif [ -e "$dst" ]; then echo "  kept yours: $dst (repo's not installed)"; return 0; fi
-  if err="$(ln -s "$src" "$dst" 2>&1)"; then return 0; fi
+  if err="$(ln "-s$force" "$src" "$dst" 2>&1)"; then return 0; fi
+  [ -z "$force" ] || rm -f "$dst"
   if [ "$OS" = windows ] && cp -R "$src" "$dst" 2>/dev/null; then
-    copies record "$dst"
+    COPIED+=("$dst"); trap 'copies record "${COPIED[@]}"' EXIT
     echo "  (copied $dst: this Windows account cannot make symlinks; rerun install.sh after updates)"; return 0
   fi
   echo "install: could not link $dst: ${err:-ln -s failed}" >&2; exit 1
@@ -503,7 +544,7 @@ for s in $(repo_skills); do
   if replaceable "$d" "$R/skills/$s" || { [ ! -e "$d" ] && [ ! -L "$d" ]; }; then link "$R/skills/$s" "$d"; continue; fi
   case "$(clash_mode "$s")" in
     keep)    k="$C/skills/$s-claude-config"; rm -rf "$k"; mkdir -p "$k"
-             for f in "$R/skills/$s"/*; do [ "$(basename "$f")" = SKILL.md ] || link "$f" "$k/$(basename "$f")"; done
+             for f in "$R/skills/$s"/*; do [ "${f##*/}" = SKILL.md ] || link "$f" "$k/${f##*/}"; done
              sed "s/^name: *$s *\$/name: $s-claude-config/" "$R/skills/$s/SKILL.md" > "$k/SKILL.md"
              echo "  skill $s: kept yours; the repo's is /$s-claude-config" ;;
     replace) rm -rf "$d"; link "$R/skills/$s" "$d"; echo "  skill $s: now the repo's (yours deleted)" ;;
@@ -586,9 +627,9 @@ if [ "$OS" != windows ]; then
   if ! command -v claude >/dev/null 2>&1; then
     echo "  run-agent MCP server: claude is not on PATH. After installing Claude Code, run:"
     echo "      $(mcp_add_cmd)"
-  elif mcp_registered; then echo "  run-agent MCP server: already registered"
+  elif reg=0; mcp_registered || reg=$?; [ "$reg" = 0 ]; then echo "  run-agent MCP server: already registered"
   else
-    claude mcp remove --scope user run-agent >/dev/null 2>&1 || true   # an older registration pointing elsewhere
+    [ "$reg" = 3 ] || claude mcp remove --scope user run-agent >/dev/null 2>&1 || true   # an older registration pointing elsewhere
     if claude mcp add --transport stdio --scope user run-agent -- "$(mcp_server)" >/dev/null 2>&1; then echo "  run-agent MCP server: registered (user scope, $(mcp_server))"
     else echo "  run-agent MCP server: not registered (claude mcp add failed). Run: $(mcp_add_cmd)"; fi
   fi
@@ -683,13 +724,13 @@ mkdir -p "$C/local-tools"
 mine=" $(tool_names common $TOOLS_OS | tr '\n' ' ')"
 for p in "$C"/local-tools/*; do   # a link from an earlier install (the old wsl/local-tools/, another OS's folder, a moved clone)
   [ -L "$p" ] || continue
-  case "$mine" in *" $(basename "$p") "*) continue ;; esac   # relinked below
+  case "$mine" in *" ${p##*/} "*) continue ;; esac   # relinked below
   t="$(readlink "$p")"
   case "$t" in */wsl/local-tools/*|*/local-tools/wsl/*|*/local-tools/macos/*|*/local-tools/common/*) ;; *) continue ;; esac   # this installer's
   rm "$p"; echo "  removed $p (was $t: not a tool of this OS)"
 done
 for d in common $TOOLS_OS; do
-  for f in "$R/local-tools/$d"/*; do link "$f" "$C/local-tools/$(basename "$f")"; done
+  for f in "$R/local-tools/$d"/*; do link "$f" "$C/local-tools/${f##*/}"; done
 done
 echo "  evaluator tools: local-tools/common${TOOLS_OS:+ and local-tools/$TOOLS_OS} linked into $C/local-tools"
 if [ "$OS" = mac ] && [ ! -d "${CLAUDE_CONFIG_FIREFOX_APP:-/Applications/Firefox.app}" ]; then
