@@ -61,15 +61,15 @@ wrap() {  # wrap <title> <body-html-file> -> $tmp/page.html
 }
 # shoot <out-base> <url>: the picture(s) of a page; prints "png <path> WxH" per part
 shoot() {
-  local base="$1" url="$2" bidi rc n FF out
+  local base="$1" url="$2" bidi rc FF out
   if case "$OSTYPE" in darwin*) true ;; *) false ;; esac; then
     bidi="$here/phone-bidi.py"; [ -f "$bidi" ] || bidi="$here/../macos/phone-bidi.py"
     [ -f "$bidi" ] || { echo "phone-shot.sh: no picture: phone-bidi.py is not installed (run ./install.sh)"; return 1; }
     rc=0; python3 -I "$bidi" "$base" "$url" || rc=$?
     return "$rc"
   fi
-  # node: the nvm install if the shell has no node on PATH
-  command -v node >/dev/null 2>&1 || { for n in "$HOME"/.nvm/versions/node/*/bin; do PATH="$n:$PATH"; done; }
+  # node: the newest nvm install if the shell has no node on PATH
+  command -v node >/dev/null 2>&1 || PATH="$(printf '%s\n' "$HOME"/.nvm/versions/node/*/bin | sort -V | tail -n 1):$PATH"
   if command -v node >/dev/null 2>&1 && node "$here/phone-shot.mjs" "$base" "$url"; then return 0; fi
   echo "phone-shot.sh: playwright screenshot failed; falling back to headless Firefox (1x, no split)" >&2
   FF="${PHONE_FALLBACK_FIREFOX:-}"
