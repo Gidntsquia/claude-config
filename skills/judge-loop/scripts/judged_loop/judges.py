@@ -9,7 +9,7 @@ from judged_loop.files import now_et, one_line, read_json, write_json
 from judged_loop.messages import Briefing, after_comma, file_blocks, parse_claims, parse_piece, prompt_sections, text_block
 from judged_loop.session import launch, no_session
 
-JUDGES = 3  # an odd panel; the loop this is copied from converged with three
+JUDGES = 3  # an odd panel, so a majority is always there
 AT_ONCE = 2  # the usage guard allows two headless sessions at once
 # Outside the project, so that no project file, path or commit message reaches a judge.
 JUDGE_HOME = os.path.join(os.path.expanduser("~"), ".cache", "judge-loop")

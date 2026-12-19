@@ -129,11 +129,8 @@ def _allow_note():
     return f"start is refused until settings.json allows it, allow rule: {ALLOW_RULE} ; "
 
 
-def start(args):
-    run = find_run(args.run)
-    st = load(run)
-    if st.get("base"):
-        return f"started: already, {st['builders']} builders from {st['base'][:10]} on {st['target']}; next: worktrees"
+def _ready_to_start(run, st, args):
+    """(criteria, gallery, the branch the run starts from); refused while something is missing"""
     try:
         items, gallery = load_criteria(run, strict=True)
     except Invalid as error:
@@ -151,6 +148,16 @@ def start(args):
     target = git(project, "branch", "--show-current")
     if not target:
         raise Refused("refused: the project is on no branch (detached HEAD)")
+    return items, gallery, target
+
+
+def start(args):
+    run = find_run(args.run)
+    st = load(run)
+    if st.get("base"):
+        return f"started: already, {st['builders']} builders from {st['base'][:10]} on {st['target']}; next: worktrees"
+    items, gallery, target = _ready_to_start(run, st, args)
+    project = st["project"]
     base, phases = git(project, "rev-parse", "HEAD"), n_phases(items)
     st.update(
         builders=args.builders,

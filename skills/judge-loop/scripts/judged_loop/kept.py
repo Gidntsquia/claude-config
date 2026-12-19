@@ -21,12 +21,19 @@ def baseline(loop):
         raise Stop(f"baseline: the kept best {kept['sha']} is already scored ({score_text(kept['score'])})")
     need_clean_repo(loop)
 
+    if not state:
+        state = {
+            "start": time.time(),
+            "start_et": now_et(),
+            "home": loop.branch(),
+            "round": 1,
+            "cands": {},
+        }
     sha = loop.head()
-    start = time.time()
-    rescore = f"rescore-{next_number(loop.dir, 'rescore')}" if state else None
+    rescore = f"rescore-{next_number(loop.dir, 'rescore')}" if state.get("kept") else None
     folder = f"{rescore or 'round-0'}/kept"
     score, cost = score_head(loop, folder, rescore or "0.kept")
-    number = state["round"] - 1 if state else 0
+    number = state["round"] - 1
     loop.add_row(
         round=number,
         cand="kept",
@@ -37,20 +44,11 @@ def baseline(loop):
         time=now_et(),
         prompt=hashes["prompt"],
         filter=hashes["filter"],
-        fault="the kept best scored again under changed prompts" if state else "the first attempt",
+        fault="the kept best scored again under changed prompts" if rescore else "the first attempt",
         change="-",
         dir=folder,
     )
-    if not state:
-        state = {
-            "start": start,
-            "start_et": now_et(),
-            "home": loop.branch(),
-            "round": 1,
-            "cands": {},
-            "mode": loop.section.mode,
-            "ends": {"0": time.time()},
-        }
+    state.setdefault("ends", {"0": time.time()})
     state["kept"] = kept_record(sha, score, folder, hashes)
     state["pending"] = False
     clauses = follow_up(loop, state, number)
@@ -113,6 +111,29 @@ def confirm_pass(loop, state):
     again, every judge fails every wrong anchor and no reference anchor has a confirmed major. Returns the clause for
     the caller's line."""
     kept = state["kept"]
+    record, result = second_judging(loop, state)
+    state.setdefault("confirms", []).append(record)
+    state["pending"] = False
+    if record["ok"]:
+        state["passed"] = {"sha": kept["sha"], "score": 0, "time": record["time"], "round": record["round"]}
+        return f"PASS: {kept['sha']} scored 0 twice and the anchors held"
+    if record["score"]:
+        kept["score"] = record["score"]
+        kept["result"] = f"confirm/run-{record['run']}/kept"
+        log_faults(loop, f"confirm-{record['run']}", result)
+        return f"pass not confirmed: the second judging scored {record['score']}, which is the kept best's score now"
+    # the result held but the judges misjudged an anchor: the prompts are not to be trusted until a check passes
+    state["pending"] = True
+    remove_if_there(loop.checked)
+    return (
+        f"pass not confirmed: {'; '.join(record['misses'])}: tighten plans/loop/judge_prompt.txt, run check, "
+        "then baseline to judge the kept best again"
+    )
+
+
+def second_judging(loop, state):
+    """(what the state keeps of it, the kept best's result)"""
+    kept = state["kept"]
     anchors = find_anchors(loop)
     run = next_number(loop.path("confirm"), "run")
     folder = f"confirm/run-{run}"
@@ -127,7 +148,6 @@ def confirm_pass(loop, state):
         raise Stop(f"the kept best scored 0 but its second judging failed ({result['error']}): run round again")
 
     misses = anchor_misses(anchors, anchor_results)
-    stands = result["score"] == 0 and not misses
     record = {
         "run": run,
         "round": state["round"] - 1,
@@ -140,25 +160,9 @@ def confirm_pass(loop, state):
             {"name": a.name, "kind": a.kind, "marks": r.get("marks", ["ERROR"]), "score": r.get("score")}
             for a, r in zip(anchors, anchor_results)
         ],
-        "ok": stands,
+        "ok": result["score"] == 0 and not misses,
     }
-    state.setdefault("confirms", []).append(record)
-    state["pending"] = False
-    if stands:
-        state["passed"] = {"sha": kept["sha"], "score": 0, "time": record["time"], "round": record["round"]}
-        return f"PASS: {kept['sha']} scored 0 twice and the anchors held"
-    if result["score"]:
-        kept["score"] = result["score"]
-        kept["result"] = f"{folder}/kept"
-        log_faults(loop, f"confirm-{run}", result)
-        return f"pass not confirmed: the second judging scored {result['score']}, which is the kept best's score now"
-    # the result held but the judges misjudged an anchor: the prompts are not to be trusted until a check passes
-    state["pending"] = True
-    remove_if_there(loop.checked)
-    return (
-        f"pass not confirmed: {'; '.join(misses)}: tighten plans/loop/judge_prompt.txt, run check, "
-        "then baseline to judge the kept best again"
-    )
+    return record, result
 
 
 def passed_line(state):

@@ -118,12 +118,16 @@ def _said_by_checker(said, verdict, carried):
             title, _, reason = line.partition(" | ")
             if word == "left" and not reason.strip():
                 continue
-            for finding in carried:
-                if finding.get("kind") != "test" and same(finding["title"], title):
-                    finding["state"], finding["reason"] = word, flat(reason)
+            _settle(carried, title, word, flat(reason))
     if verdict == "fail" and not new and not any(finding["state"] == "open" for finding in carried):
         new.append(finding_of(flat(said) or "the checker failed the build and gave no reason", "finding"))
     return new
+
+
+def _settle(carried, title, state, reason):
+    for finding in carried:
+        if finding.get("kind") != "test" and same(finding["title"], title):
+            finding["state"], finding["reason"] = state, reason
 
 
 def _labelled(said, word):

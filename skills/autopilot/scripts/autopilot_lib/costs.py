@@ -96,13 +96,15 @@ def interactive_tokens(project, since, until):
     for path in glob.glob(os.path.join(folder, "**", "*.jsonl"), recursive=True):
         if os.path.getmtime(path) < since:
             continue
-        with open(path, encoding="utf-8", errors="replace") as file:
-            for line in file:
-                found = _message_tokens(line, since, until) if '"usage"' in line else None
-                if found:
-                    message, tokens = found
-                    used[message] = max(tokens, used.get(message, 0))
+        for message, tokens in _transcript_tokens(path, since, until):
+            used[message] = max(tokens, used.get(message, 0))
     return sum(used.values())
+
+
+def _transcript_tokens(path, since, until):
+    with open(path, encoding="utf-8", errors="replace") as file:
+        found = (_message_tokens(line, since, until) for line in file if '"usage"' in line)
+        yield from filter(None, found)
 
 
 def _message_tokens(line, since, until):

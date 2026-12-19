@@ -34,29 +34,9 @@ def merge(job, items):
     if blocked:
         job.finish(f"blocked {blocked}")
         return
-    account = os.path.join(run, "results", f"main.r{job.rnd}.md")
     _say_why(job, "")
     before = _before_the_merge(project, st["kept_sha"])
-    subject = f"autopilot {st['run']}: merge {keep} (the kept build)"
-    done = subprocess.run(
-        ["git", "merge", "--no-ff", "-m", subject, st["kept_sha"]],
-        cwd=project,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    if done.returncode != 0:
-        conflicts = git(project, "diff", "--name-only", "--diff-filter=U")
-        git(project, "merge", "--abort", check=False)
-        said = (done.stdout + done.stderr).strip()
-        write(account, f"`git merge` of {keep} into {target} at {before[:10]} stopped:\n\n```\n{said}\n```\n")
-        if conflicts:
-            _say_why(job, f"the merge was undone because it had conflicts with {target}")
-            job.finish(f"undone the merge of {keep} into {target} had conflicts")
-        else:
-            _say_why(job, "git refused the merge")
-            job.finish(f"undone git refused the merge of {keep} into {target}: {clip(flat(said), 200)}")
+    if not _git_merge(job, before):
         return
     after = git(project, "rev-parse", "HEAD")
     note(f"m: merged {keep} into {target} at {after[:10]}; checks on {target}")
@@ -66,20 +46,55 @@ def merge(job, items):
     if passed(results) == len(results):
         job.finish(f"ok {after}")
         return
-    is_undone = _undo(project, before, after)
-    if is_undone:
+
+    failed = f"{failing(results)} failed on {target} after the merge of {keep}"
+    if _undo(project, before, after):
         now = f"the merge was undone ({target} is back at {before[:10]})"
-        _say_why(job, "the merge was undone because a check failed after it")
-        job.finish(f"undone {failing(results)} failed on {target} after the merge of {keep}")
+        why = "the merge was undone because a check failed after it"
+        outcome = f"undone {failed}"
     else:
         now = f"{target} moved after the merge, so the merge commit {after[:10]} is still there"
-        _say_why(job, f"a check failed after the merge, which is still on {target} because {target} changed meanwhile")
-        job.finish(f"blocked {failing(results)} failed on {target} after the merge of {keep}, and {now}")
-    write(
-        account,
+        why = f"a check failed after the merge, which is still on {target} because {target} changed meanwhile"
+        outcome = f"blocked {failed}, and {now}"
+    _write_account(
+        job,
         f"After the merge of {keep} into {target} these checks failed on {target}; {now}.\n\n"
         f"{results_md(items, results)}\n",
     )
+    _say_why(job, why)
+    job.finish(outcome)
+
+
+def _git_merge(job, before):
+    """whether git took the kept build; when it did not, the job is finished with what stood in the way"""
+    st = job.st
+    project, target, keep = st["project"], st["target"], st["kept"]
+    subject = f"autopilot {st['run']}: merge {keep} (the kept build)"
+    done = subprocess.run(
+        ["git", "merge", "--no-ff", "-m", subject, st["kept_sha"]],
+        cwd=project,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if done.returncode == 0:
+        return True
+    conflicts = git(project, "diff", "--name-only", "--diff-filter=U")
+    git(project, "merge", "--abort", check=False)
+    said = (done.stdout + done.stderr).strip()
+    _write_account(job, f"`git merge` of {keep} into {target} at {before[:10]} stopped:\n\n```\n{said}\n```\n")
+    if conflicts:
+        _say_why(job, f"the merge was undone because it had conflicts with {target}")
+        job.finish(f"undone the merge of {keep} into {target} had conflicts")
+    else:
+        _say_why(job, "git refused the merge")
+        job.finish(f"undone git refused the merge of {keep} into {target}: {clip(flat(said), 200)}")
+    return False
+
+
+def _write_account(job, text):
+    write(os.path.join(job.run, "results", f"main.r{job.rnd}.md"), text)
 
 
 def _not_mergeable(project, target):

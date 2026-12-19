@@ -1,30 +1,9 @@
 #!/usr/bin/env python3
-"""autopilot.py: the steps of an unattended run, one subcommand each, one status line each (see autopilot.sh).
+"""The steps of an unattended run, one subcommand and one status line each; autopilot.sh starts it and lists them.
 
-A run lives in <project>/plans/auto/<run-id>/: DIRECTIVE.md (with a `## Phase <n>` section per phase), criteria.json
-(a `phase` on every criterion), state.json, directions/p<phase>/b<k>.md (builder k's Name: and Direction: for a phase), protected/ (check files
-copied over a build before its checks), ASSUMED.md, NOTDONE.md, JUDGE.md, jobs/ (pid, done and wait files), logs/,
-results/ (check output), checks/ (what each checker said), findings/ (b<k>.r<n>.json: the findings on a build, and
-b<k>.r<n>.md: what builder k gets in the next round), checker-tests/p<phase>/ (tests the checkers wrote), judge/,
-gallery/ (the app's real outputs on the kept build), report/. Worktrees are outside the project, under
-$AUTOPILOT_HOME/wt/<project>-<run-id>/ (default ~/.claude/autopilot), so criteria and checks are never inside one.
-
-A run goes phase by phase. In a round every builder builds the phase in a new session; when all have finished or
-dropped out, each build's checks (phases 1 to p) run in a clean checkout, a checker reviews each build that passes
-them, and a build is clean when it has no open finding. No clean build: the next round starts every builder on the
-round's best build with its findings. A clean build: it is kept (a judge picks among two or more) and the next phase
-starts every builder on it. After the last phase the kept build is branch auto/<run-id>/kept; `merge` runs only after
-the report, on the user's yes.
-
-Jobs (b<k> a builder, k<k> the checker of builder k, j the judge, m the merge, g the gallery) run detached in their own process
-group and are known by their files, so an orchestrator that died loses nothing: `status` reads the files again.
-Caps: every headless session gets `--max-budget-usd` (start --session-usd, default 6) and a phase has at most
-start --rounds rounds (default 3); at that cap the run ends capped, unmerged. A single check command is stopped after
-CHECK_TIMEOUT seconds and counts as failed, so one hung command cannot hold a run for ever.
-
-Env: AUTOPILOT_HOME, AUTOPILOT_CLAUDE (the claude binary; tests use a stand-in), AUTOPILOT_CLAUDE_FLAGS (extra
-claude flags), AUTOPILOT_STALL_MIN (15), AUTOPILOT_POLL (5 s), AUTOPILOT_PHONE_SHOT, AUTOPILOT_RESET_IN (tests:
-seconds until the usage reset), AUTOPILOT_RUN_AGENT (run-agent.sh). Stdlib only.
+Env: AUTOPILOT_HOME (the worktrees' place, default ~/.claude/autopilot), AUTOPILOT_CLAUDE (the claude binary),
+AUTOPILOT_CLAUDE_FLAGS (extra claude flags), AUTOPILOT_STALL_MIN (15), AUTOPILOT_POLL (5 s), AUTOPILOT_PHONE_SHOT,
+AUTOPILOT_RESET_IN (seconds until the usage reset, for the tests), AUTOPILOT_RUN_AGENT (run-agent.sh).
 """
 
 import argparse
@@ -33,6 +12,44 @@ import sys
 
 from autopilot_lib.files import GitFailed, Refused, read
 from autopilot_lib.settings import ROUNDS_CAP, SESSION_USD, SH
+
+
+WHICH = ("which", {})
+RESTART = ("--restart", {"action": "store_true"})
+# subcommand: (its module in autopilot_lib, its function, its options beside --run)
+COMMANDS = {
+    "init": ("director", "init", [("--from", {"dest": "from_run", "default": ""})]),
+    "validate": ("director", "validate", []),
+    "try": ("director", "try_checks", []),
+    "start": (
+        "director",
+        "start",
+        [
+            ("--builders", {"type": int, "default": 3}),
+            ("--stall-min", {"type": float, "default": 0}),
+            ("--session-usd", {"type": float, "default": SESSION_USD}),
+            ("--rounds", {"type": int, "default": ROUNDS_CAP}),
+        ],
+    ),
+    "worktrees": ("orchestrator", "worktrees", []),
+    "launch": ("orchestrator", "launch", [WHICH, RESTART]),
+    "directions": ("orchestrator", "directions", [RESTART]),
+    "check": ("orchestrator", "check", [WHICH, RESTART]),
+    "drop": ("orchestrator", "drop", [WHICH]),
+    "status": ("orchestrator", "status", []),
+    "wait": ("orchestrator", "wait", [("--minutes", {"type": float, "default": 8})]),
+    "judge": ("orchestrator", "judge", [RESTART]),
+    "merge": ("ending", "merge", [RESTART]),
+    "round": ("orchestrator", "next_round_of_phase", []),
+    "phase": ("orchestrator", "next_phase", []),
+    "report": ("report", "report", [("--against", {"default": ""})]),
+    "cleanup": ("ending", "cleanup", []),
+    "self-check": ("building", "self_check", []),
+    "finish": ("building", "finish", [("--what", {"default": ""}), ("--start", {"default": ""})]),
+    "gallery": ("ending", "gallery", [RESTART]),
+    "evaluator": ("ending", "evaluator", []),
+    "assume": ("building", "assume", [("text", {}), ("--not-done", {"action": "store_true"})]),
+}
 
 
 def main():
@@ -60,45 +77,13 @@ def end(line, code=0):
 def parse(words):
     parser = argparse.ArgumentParser(prog="autopilot.sh")
     commands = parser.add_subparsers(dest="cmd")
-
-    def add(name, module, function="", options=()):
+    for name, (module, function, options) in COMMANDS.items():
         command = commands.add_parser(name)
-        command.set_defaults(does=(module, function or name))
+        command.set_defaults(does=(module, function))
         command.add_argument("--run", default="")
         for option, kinds in options:
             command.add_argument(option, **kinds)
-
-    which = ("which", {})
-    restart = ("--restart", {"action": "store_true"})
-    add("init", "director", options=[("--from", {"dest": "from_run", "default": ""})])
-    add("validate", "director")
-    add("try", "director", "try_checks")
-    start = [
-        ("--builders", {"type": int, "default": 3}),
-        ("--stall-min", {"type": float, "default": 0}),
-        ("--session-usd", {"type": float, "default": SESSION_USD}),
-        ("--rounds", {"type": int, "default": ROUNDS_CAP}),
-    ]
-    add("start", "director", options=start)
-    add("worktrees", "orchestrator")
-    add("launch", "orchestrator", options=[which, restart])
-    add("directions", "orchestrator", options=[restart])
-    add("check", "orchestrator", options=[which, restart])
-    add("drop", "orchestrator", options=[which])
-    add("status", "orchestrator")
-    add("wait", "orchestrator", options=[("--minutes", {"type": float, "default": 8})])
-    add("judge", "orchestrator", options=[restart])
-    add("merge", "ending", options=[restart])
-    add("round", "orchestrator", "next_round_of_phase")
-    add("phase", "orchestrator", "next_phase")
-    add("report", "report", options=[("--against", {"default": ""})])
-    add("cleanup", "ending")
-    add("self-check", "building", "self_check")
-    add("finish", "building", options=[("--what", {"default": ""}), ("--start", {"default": ""})])
-    add("gallery", "ending", options=[restart])
-    add("evaluator", "ending")
-    add("assume", "building", options=[("text", {}), ("--not-done", {"action": "store_true"})])
-    job = commands.add_parser("_job")
+    job = commands.add_parser("_job")  # what a detached job of a run starts with
     job.set_defaults(does=("work", "run_job"))
     for name in ("rundir", "job", "round", "attempt"):
         job.add_argument(name)
@@ -107,9 +92,13 @@ def parse(words):
         end(f"unknown subcommand: {words[0]}", 1)
     args = parser.parse_args(words)
     if not args.cmd:
-        usage = read(SH).split("\n", 1)[1].split("\nhere=")[0]
-        end(usage, 2)
+        end(usage(), 2)
     return args
+
+
+def usage():
+    """the comment at the top of autopilot.sh"""
+    return read(SH).split("\n", 1)[1].split("\nhere=")[0]
 
 
 if __name__ == "__main__":

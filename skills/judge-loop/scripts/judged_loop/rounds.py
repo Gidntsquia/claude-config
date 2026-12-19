@@ -21,7 +21,7 @@ def ready(loop, who):
         return state, f"stopped: time limit, kept best {kept['sha']} score {score_text(kept['score'])}"
     loop.need_check(who)
     if kept["hashes"] != loop.hashes():
-        raise Stop(f"{who}: the kept best was scored under other prompts: run baseline to score it again")
+        raise Stop(f"{who}: the kept best was scored under other prompts, references or Wanted: run baseline to score it again")
     return state, None
 
 
@@ -39,6 +39,21 @@ def add_candidate(loop, number, fault, change):
     if loop.branch() != state["home"]:
         raise Stop(f"cand: candidates are built on {state['home']}, from the kept best")
 
+    entry = build_candidate(loop, state, number, fault, change)
+    state["cands"][str(number)] = entry
+    loop.save(state)
+    line = f"round {round_number} candidate {number}: {entry['sha']} on {entry['branch']}; "
+    if entry["crash"]:
+        return f"{line}CRASH: {entry['crash']}"
+    if not loop.judged:
+        return f"{line}metric score {score_text(entry['score'])}"
+    files = len(paths_in(pieces_of(loop.path(entry["dir"], "out"))))
+    return f"{line}captured {files} file(s) in plans/loop/{entry['dir']}/out"
+
+
+def build_candidate(loop, state, number, fault, change):
+    """Commit and capture it; what the state keeps of it."""
+    round_number = state["round"]
     branch = f"loop/r{round_number}-c{number}"
     folder = f"round-{round_number}/cand-{number}"
     commit_on(loop, branch, state["home"], f"Loop round {round_number} candidate {number}: {one_line(change)[:200]}")
@@ -50,7 +65,7 @@ def add_candidate(loop, number, fault, change):
             score, error = loop.metric()
     finally:
         loop.git("checkout", "-q", "-f", state["home"])
-    state["cands"][str(number)] = {
+    return {
         "sha": sha,
         "branch": branch,
         "fault": fault,
@@ -59,14 +74,6 @@ def add_candidate(loop, number, fault, change):
         "dir": folder,
         "score": score,
     }
-    loop.save(state)
-    line = f"round {round_number} candidate {number}: {sha} on {branch}; "
-    if error:
-        return f"{line}CRASH: {error}"
-    if not loop.judged:
-        return f"{line}metric score {score_text(score)}"
-    files = len(paths_in(pieces_of(loop.path(folder, "out"))))
-    return f"{line}captured {files} file(s) in plans/loop/{folder}/out"
 
 
 def commit_on(loop, branch, home, subject):
@@ -103,7 +110,7 @@ def run_round(loop):
         state["kept"] = kept_record(winner["sha"], winner["score"], winner["dir"], hashes)
     state["round"] = number + 1
     state["cands"] = {}
-    state.setdefault("ends", {})[str(number)] = time.time()
+    state["ends"][str(number)] = time.time()
     loop.save(state)
     line = f"round {number}: {line}"
     try:

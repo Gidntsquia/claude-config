@@ -9,7 +9,7 @@ import threading
 from judged_loop.files import one_line
 from judged_loop.messages import message, text_block
 
-STEP_TIMEOUT = 900  # seconds a judge may take for one reply; a judged picture set took under 4 minutes
+STEP_TIMEOUT = 900  # seconds a judge may take for one reply
 END_TIMEOUT = 120  # seconds a session may take to end after its last reply
 # A judge has no tools and no session file, and stops at 6 dollars or 40 turns (the usage guard needs both caps).
 CLAUDE = [
