@@ -120,10 +120,11 @@ def projects_root():
         root = json.loads(CONFIG.read_text(encoding="utf-8")).get("projects")
     except (OSError, ValueError) as e:
         raise NoCatalog(f"the config file {CONFIG} could not be read ({e}).") from e
-    if not root or not isinstance(root, str) or not Path(native(root)).is_dir():
+    written = os.path.expanduser(root) if isinstance(root, str) else ""
+    if not written or not Path(native(written)).is_dir():
         raise NoCatalog(f"`projects` in {CONFIG} names no folder (it holds {root!r}).")
-    out = Root(native(root))
-    out.written = root
+    out = Root(native(written))
+    out.written = written
     return out
 
 
