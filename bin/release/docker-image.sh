@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# usage: bin/release/docker-image.sh [--build-only]
+# usage: bin/release/docker-image.sh
 # Builds a fresh ubuntu:24.04 image with git, curl, python3, tmux and Claude Code (native installer), copies this
 # clone in (its git history and tags, plus the tracked and untracked files as they are now, not git-ignored ones),
-# and runs the install scenarios (test/machine/install-*.bats, one bats per file under a `== <file>` line) as a normal
-# user. Exits non-zero on any failure. Needs Docker. The base image comes from mirror.gcr.io, because Docker Hub
-# answered the CI runner's shared address with 429; when that pull fails the next try builds from Docker Hub. The
-# build is tried up to 3 times, 20 s apart.
-# The history is there because the oldtag, plist and dirty scenarios install from older commits; SCN_NEED_OLDTAG=1
-# makes a clone without them a failure. --build-only stops after the build and prints the image name
-# (bin/release/rehearsal.sh uses it).
+# and prints the image's name. test/run installs in it when it exists; bin/release/rehearsal.sh updates in it (from
+# older releases, which is why the history is there). Needs Docker. The base image comes from mirror.gcr.io, because
+# Docker Hub answered the CI runner's shared address with 429; when that pull fails the next try builds from Docker
+# Hub. The build is tried up to 3 times, 20 s apart.
 set -eu
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IMG=claude-config-install-test
@@ -27,7 +24,7 @@ cat > "$CTX/Dockerfile" <<'DOCKER'
 ARG BASE
 FROM $BASE
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      git curl ca-certificates python3 tmux bash bats && rm -rf /var/lib/apt/lists/*
+      git curl ca-certificates python3 tmux bash && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -d /tester -s /bin/bash tester
 USER tester
 WORKDIR /tester
@@ -48,6 +45,4 @@ while :; do
   sleep 20
 done
 echo "docker-image.sh: built from $BASE" >&2
-if [ "${1:-}" = --build-only ]; then echo "$IMG"; exit 0; fi
-docker run --rm --init -e SCN_NEED_OLDTAG="${SCN_NEED_OLDTAG:-}" "$IMG" \
-  bash -lc 'cd ~/claude-config && { [ -d .git ] || git init -q; } && rc=0 && for f in test/machine/install-*.bats; do echo "== $f"; bats --tap "$f" || rc=1; done; exit "$rc"'
+echo "$IMG"

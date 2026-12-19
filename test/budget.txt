@@ -1,3 +1,0 @@
-# seconds the quick files may take, added up, in the ubuntu quick step of CI: twice the 58 s of run 50198812647
-# (2c98ceb), rounded up to 10. Raise it only with a measured run in the commit message.
-120

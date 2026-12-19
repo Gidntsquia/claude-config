@@ -1,4 +1,4 @@
-# Shared by test/quick/run-agent-*.bats.
+# Shared by the run-agent tests.
 #
 # Each test gets a folder of its own, "$T" (short, under /tmp: a tmux socket path has a length limit), holding
 # the job store, a git repo, sibling folders, fake agents and every tmux socket (TMUX_TMPDIR). The caller's
@@ -19,11 +19,8 @@ ra_setup() {
   temp_home
   # the config every start marks its folder trusted in (trust.py); without one each start says `trust not saved`
   printf '{}\n' > "$TEST_HOME/.claude.json"
-  if [ -n "${RA_FILE_ROOT:-}" ]; then T="$RA_FILE_ROOT/$BATS_TEST_NUMBER"
-  else
-    T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
-    T="$(cd "$T" && pwd -P)" || return 1
-  fi
+  T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
+  T="$(cd "$T" && pwd -P)" || return 1
   S="$RA_SRC/run-agent.sh"
   SOCK="run-agent-test-$$-$BATS_TEST_NUMBER"
   export RUN_AGENT_TEST=1 RUN_AGENT_TEST_DIR="$T" RUN_AGENT_HOME="$T/home" TMUX_TMPDIR="$T"
@@ -33,7 +30,7 @@ ra_setup() {
   # no __pycache__ in the scripts folder: on macOS temp_home sends compiled modules to a cache of the test file's
   if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then export PYTHONDONTWRITEBYTECODE=1; fi
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
-  if [ -n "${RA_FILE_ROOT:-}" ]; then cp -R "$RA_FILE_ROOT/template" "$T" || return 1; else ra_tree "$T" || return 1; fi
+  ra_tree "$T" || return 1
   export RUN_AGENT_AGENTS_DIR="$T/agents"
   case "${OSTYPE:-}" in darwin*)
     # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux.
@@ -56,21 +53,6 @@ ra_tree() {
   printf '#!/bin/sh\necho "stub claude was run: $*" >&2\nexit 99\n' > "$T/path/claude"
   chmod +x "$T/path/claude"
   git -C "$T/repo" init -q
-}
-
-# ra_file_root (setup_file) and ra_file_root_stop (teardown_file), for a file whose tests schedule and start nothing:
-# each test's folder is a copy of one tree, all under one root, and what a test may have left running is looked for
-# once, at the end of the file. Such a file has no `teardown` (a test's own setup and end were 65 of its 100 ms).
-ra_file_root() {
-  if ra_on_windows; then return 0; fi
-  RA_FILE_ROOT="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
-  RA_FILE_ROOT="$(cd "$RA_FILE_ROOT" && pwd -P)" || return 1
-  export RA_FILE_ROOT
-  ra_tree "$RA_FILE_ROOT/template"
-}
-ra_file_root_stop() {
-  local T="${RA_FILE_ROOT:-}"
-  ra_teardown
 }
 
 # Kill everything this test started: the runners named in any job store under "$T" (each leads its own process
@@ -148,29 +130,7 @@ ra_nofds() {
   )
 }
 
-# no <command...>: succeeds when the command fails (`! cmd` does not fail a test in bash 3.2).
-no() { if "$@"; then echo "expected to fail: $*" >&2; return 1; fi; }
-
-# line <n> <text>: line n of the text.
-line() { printf '%s\n' "$2" | sed -n "$1p"; }
-
-# ra_check <want exit> <want last line> <run-agent arguments...>
-ra_check() {
-  local want_rc="$1" want="$2"; shift 2
-  run ra "$@"
-  assert_equal "$status" "$want_rc"
-  assert_equal "${output##*"$RA_NL"}" "$want"
-}
-
 # ---- clock, usage API, parse ----------------------------------------------------------------------------------
-# ep '<YYYY-MM-DD HH:MM>': that New York wall-clock time as an epoch (BSD date has no -d).
-ep() { python3 -c 'import sys, datetime, zoneinfo; print(int(datetime.datetime.strptime(sys.argv[1], "%Y-%m-%d %H:%M").replace(tzinfo=zoneinfo.ZoneInfo("America/New_York")).timestamp()))' "$1"; }
-# mtime <epoch> <file>...: set the files' modification time
-mtime() { python3 -c 'import os, sys
-for f in sys.argv[2:]:
-    open(f, "a").close(); os.utime(f, (int(sys.argv[1]),) * 2)' "$@"; }
-# pargs <pid>: the process's arguments, one per line
-pargs() { python3 "$RA_SRC/proc.py" argv "$1"; }
 # BSD wc pads its count with spaces, GNU does not
 wc() { command wc "$@" | tr -d ' '; }
 
@@ -182,67 +142,6 @@ ra_clock() {
   printf '{"five_hour":{"utilization":29.0,"resets_at":"2026-10-23T00:20:00.251269+00:00"}}' > "$T/usage.json"
 }
 
-# Values the parse tests share: overrides for a launch with typed flags, and the reset time of the fake API.
-FL='"flags":"--model fable --effort medium","command":"claude --agent worker \".\" --model fable --effort medium --name \"worker: repo (fable)\"","run":"S worker . -- --model fable --effort medium"'
-FLOW='"flags":"--model fable --effort low","command":"claude --agent worker \".\" --model fable --effort low --name \"worker: repo (fable)\"","run":"S worker . -- --model fable --effort low"'
-RESET='"reset":1792714800,"reset_shown":"8:20 PM ET"'
-FLJ='"flags":"--model fable --effort low","command":"claude --agent worker \".\" --model fable --effort low --name \"worker: repo (fable)\"","_run":"-- --model fable --effort low"'
-
-# pcheck <raw> <json overrides>: the --parse output is exactly the base object plus the overrides.
-pcheck() {
-  local got diff
-  got="$(ra --parse "$1" 2>&1)"
-  diff="$(printf '%s' "$got" | python3 "$RA_FIX/pcheck.py" "$2")" || { echo "pcheck.py failed on: $got"; return 1; }
-  [ -z "$diff" ] || { printf '%s\n' "--parse $1" "$diff"; return 1; }
-}
-
-# tcheck <raw> <epoch> <at_text> <derived text or ""> [<extra json>]: an at + at_shown + run (+ --at-shown)
-tcheck() {
-  local over
-  over="$(python3 "$RA_FIX/tover.py" "$RA_SRC" "$2" "$3" "$4" "${5:-}" "{$RESET}")" || return 1
-  pcheck "$1" "$over"
-}
-
-# pcases: a case list on stdin, one case a line: `<what is typed> => <json overrides>`, each checked by pcheck.
-# `\n` in the typed part is a line break; empty lines and lines starting with # are skipped. `case: <typed>` is
-# printed before each case: test/run puts the last one in the FAILED line, so a failure names its case.
-pcases() { ra_cases pcheck; }
-# tcases: the same for tcheck: `<what is typed> => <epoch or YYYY-MM-DD HH:MM ET> | <at_text> [| <derived text> [| <extra json>]]`
-tcases() { ra_cases ra_tcase; }
-ra_tcase() {
-  local when text shown extra
-  IFS='|' read -r when text shown extra <<<"$2"
-  when="$(ra_trim "$when")"
-  case "$when" in ????-??-??\ ??:??) when="$(ep "$when")" ;; esac
-  tcheck "$1" "$when" "$(ra_trim "$text")" "$(ra_trim "$shown")" "$(ra_trim "$extra")"
-}
-ra_trim() { local v="$1"; v="${v#"${v%%[! ]*}"}"; printf '%s' "${v%"${v##*[! ]}"}"; }
-# ra_cases <check>: the list is read whole first, so nothing a case runs can eat the rest of it. The first case goes
-# through run-agent.sh as typed, a process of its own (pcheck, tcheck); the rest are answered by parse.py's main() in
-# one python process (test/fixtures/run-agent/pbatch.py): a process per case was most of these tests' time. Later lists
-# of the same file go to that process whole: how run-agent.sh hands --parse on does not depend on the list.
-ra_cases() {
-  local l list=() n=0 nl='
-' kind=p TAB="$(printf '\t')"
-  [ "$1" = ra_tcase ] && kind=t
-  while IFS= read -r l; do
-    case "$l" in ''|'#'*) continue ;; esac
-    case "$l" in *' => '*) ;; *) echo "not a case line (wanted: <typed> => <expected>): $l"; return 1 ;; esac
-    list[${#list[@]}]="$l"
-  done
-  [ "${#list[@]}" -gt 0 ] || { echo "an empty case list"; return 1; }
-  if [ ! -f "$BATS_FILE_TMPDIR/ra-typed-$kind" ]; then
-    l="${list[0]}"
-    echo "case: ${l%% => *}"
-    "$1" "$(ra_typed "${l%% => *}" "$nl")" "${l#* => }" || return 1
-    : >"$BATS_FILE_TMPDIR/ra-typed-$kind"
-    [ "${#list[@]}" -gt 1 ] || return 0
-    list=("${list[@]:1}")
-  fi
-  for l in "${list[@]}"; do printf '%s\n' "${l%% => *}$TAB${l#* => }"; done | ra_nofds python3 "$RA_FIX/pbatch.py" "$RA_SRC" "$kind" "{$RESET}" 2>&1
-}
-ra_typed() { local v="$1"; printf '%s' "${v//\\n/$2}"; }
-
 # ---- tmux ------------------------------------------------------------------------------------------------------
 need_tmux() {
   if ra_on_windows; then skip "run-agent needs tmux, which Windows Git Bash lacks"; fi
@@ -251,14 +150,14 @@ need_tmux() {
 ra_on_windows() { case "${OSTYPE:-}" in msys*|mingw*|cygwin*) return 0 ;; *) return 1 ;; esac; }
 # TM: tmux on the test's server: the file's shared one (ra_file_server), else one of the test's own.
 TM() {
-  if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_nofds tmux -S "$RA_FILE_SOCK" "$@"
+  if [ -n "${RA_FILE_SOCK:-}" ]; then ra_nofds tmux -S "$RA_FILE_SOCK" "$@"
   else ra_nofds tmux -L "$SOCK" "$@"; fi
 }
 
 # ---- one tmux server per test file ------------------------------------------------------------------------------
 # ra_file_server (in setup_file): one server for the whole file, held open by a session `keeper`. Each test still
 # gets its own session `t`, its own folders and its own environment (ra_server), and ra_teardown ends every session
-# but the keeper. A test that kills the server starts one of its own first: ra_own_server.
+# but the keeper.
 # The socket is named run-agent-test-*, the name run-agent's test mode lets a test change panes on.
 ra_file_server() {
   ra_on_windows && return 0
@@ -279,9 +178,6 @@ ra_file_server_stop() {
 # ra_env_sync: the shared server's environment becomes this test's (what a server started by the test would hold),
 # and its default shell the test's.
 ra_env_sync() { ra_nofds python3 "$RA_FIX/envsync.py" "$RA_FILE_SOCK" "$T"; }
-# ra_own_server: from here the test has a server of its own (socket under "$T"), with its session t.
-ra_own_server() { RA_OWN_SERVER=1; ra_server; }
-
 # has <text> <grep regex>: a line of the text matches; shows the text when none does.
 has() { grep -q -- "$2" <<<"$1" || { printf 'no line matches: %s\nin:\n%s\n' "$2" "$1" >&2; return 1; }; }
 # fhas <file> <grep regex>
@@ -305,7 +201,7 @@ ra_tmux_setup() {
   ra_server
 }
 ra_server() {
-  if [ -n "${RA_FILE_SOCK:-}" ] && [ -z "${RA_OWN_SERVER:-}" ]; then ra_env_sync || return 1; fi
+  if [ -n "${RA_FILE_SOCK:-}" ]; then ra_env_sync || return 1; fi
   PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" >/dev/null 2>&1 || return 1
   ra_ready t
 }
@@ -319,19 +215,6 @@ jget() { python3 "$RA_SRC/jobs.py" get "$1" "$2"; }
 ra_asleep_now() { local p; p="$(jget "$1" pid)"; [ -n "$p" ] && [ "$p" != 0 ]; }
 # ra_asleep <id>: wait until the job's runner pid is recorded
 ra_asleep() { wait_until 15 ra_asleep_now "$1" || { echo "job $1 has no runner" >&2; return 1; }; }
-ra_dead_now() { no kill -0 "$1" 2>/dev/null; }
-ra_dead() { wait_until 15 ra_dead_now "$1" || { echo "pid $1 is still alive" >&2; return 1; }; }
-# fire_now <id>: the job's sleeper is still alive (it outlived whatever the test just closed); its wait ends now.
-# A run due in a few seconds fired before the test had closed the pane on a slow machine, so the time is far off
-# and the test ends the wait itself.
-fire_now() {
-  local pid; pid="$(jget "$1" pid)"
-  kill -0 "$pid" 2>/dev/null || { echo "job $1: its sleeper (pid $pid) did not outlive the pane" >&2; return 1; }
-  ra_kill_runner "$pid"; ra_dead "$pid" || return 1
-  python3 -c 'import json, sys, time; j = json.load(open(sys.argv[1])); j["run_at"] = int(time.time()); json.dump(j, open(sys.argv[1], "w"))' "$RUN_AGENT_HOME/jobs/$1.json" || return 1
-  ra_nofds bash "$RA_SRC/runner.sh" "$1" >/dev/null 2>&1 &
-  echo $! >> "$T/runners"
-}
 # ra_id <file>: wait for the "scheduled #N:" line in the file, set ID
 ra_id() {
   wait_until 20 grep -q '^scheduled #[0-9]' "$1" || { echo "nothing scheduled:" >&2; cat "$1" >&2; return 1; }

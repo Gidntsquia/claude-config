@@ -1,0 +1,1 @@
+{"model": "my-model", "statusLine": {"type": "command", "command": "my-status"}, "permissions": {"deny": ["Bash(my-deny *)"]}, "env": {"CLAUDE_CODE_PLUGIN_DIRS": "/my/mod"}}

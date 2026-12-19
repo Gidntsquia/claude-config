@@ -1,3 +1,0 @@
-#!/bin/bash
-# Fake claude that stays open in its pane.
-sleep 30

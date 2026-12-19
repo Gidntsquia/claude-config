@@ -39,7 +39,7 @@ if [ "${1:-}" != --inside ]; then
     exit 2
   fi
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || { echo "rehearsal.sh: docker is not answering (brew install colima docker && colima start)" >&2; exit 2; }
-  IMG="$(bash "$R/bin/release/docker-image.sh" --build-only)" || { echo "rehearsal.sh: the image did not build" >&2; exit 2; }
+  IMG="$(bash "$R/bin/release/docker-image.sh")" || { echo "rehearsal.sh: the image did not build" >&2; exit 2; }
   rc=0
   for FROM in ${REHEARSAL_FROM:-v1.2.1 v1.3.0-beta.5}; do
     O="$OUT/$FROM"; rm -rf "$O"; mkdir -p "$O"; chmod 777 "$O"
@@ -62,7 +62,7 @@ OUT="${2:-$R/rehearsal-out}"; mkdir -p "$OUT"
 ( : > "$OUT/.w" ) 2>/dev/null && rm -f "$OUT/.w" || { echo "rehearsal.sh: cannot write to $OUT (with Colima the out dir must be under your home folder, which is what it shares with the container)" >&2; exit 2; }
 FROM="${REHEARSAL_FROM:-v1.2.1}"
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "rehearsal.sh: CLAUDE_CODE_OAUTH_TOKEN is not set" >&2; exit 2; }
-REAL_HOME="$HOME"; TERMFLAG=--terminal; . "$R/test/helpers/install-lib.bash"; . "$R/test/helpers/install-dirty.bash"
+REAL_HOME="$HOME"; TERMFLAG=--terminal; . "$R/bin/release/install-lib.bash"; . "$R/bin/release/install-dirty.bash"
 SENTENCE="$(sed -n 's/^To update, tell Claude: "\(.*\)"\. The steps.*/\1/p' "$R/README.md")"
 [ -n "$SENTENCE" ] || { echo "rehearsal.sh: README.md has no 'To update, tell Claude: \"...\"' line" >&2; exit 2; }
 H="$(mktemp -d "${TMPDIR:-/tmp}/cc-rehearsal.XXXX")"; H="$(cd "$H" && pwd -P)"; CUR_H="$H"
