@@ -157,7 +157,7 @@ def confirm_pass(loop, state):
     remove_if_there(loop.checked)
     return (
         f"pass not confirmed: {'; '.join(misses)}: tighten plans/loop/judge_prompt.txt, run check, "
-        "then round to judge the kept best again"
+        "then baseline to judge the kept best again"
     )
 
 
