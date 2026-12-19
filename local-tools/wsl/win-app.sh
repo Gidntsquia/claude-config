@@ -144,8 +144,15 @@ if "$HOME/.claude/local-tools/game-guard.sh" "$request" > /dev/null 2>&1; then
   exit 3
 fi
 if [ "$app" = firefox ]; then
-  mapfile -d '' -t args < <(with_file_urls "$@")
-  set -- "${args[@]}"
+  arguments=$(mktemp)
+  with_file_urls "$@" > "$arguments" || {
+    rm -f "$arguments"
+    echo "win-app.sh: a path could not be made a file:/// URL (wslpath)" >&2
+    exit 1
+  }
+  set --
+  while IFS= read -r -d '' argument; do set -- "$@" "$argument"; done < "$arguments"
+  rm -f "$arguments"
   # With Shift down at launch (the user is typing) Firefox opens its "Troubleshoot Mode" prompt instead of the page; this
   # makes it ignore the key
   export MOZ_DISABLE_SAFE_MODE_KEY=1 WSLENV="${WSLENV:+$WSLENV:}MOZ_DISABLE_SAFE_MODE_KEY"
