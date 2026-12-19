@@ -30,6 +30,7 @@ winctl_session() {
   local state
   state=$(ev_state_dir create) || return 1
   EVSHOW_LAUNCHED="$(wslpath -w "$state/launched.txt")"
+  # shellcheck disable=SC2034  # used by the scripts that source this file
   WINCTL=(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")")
   export EVSHOW_LAUNCHED WSLENV="EVSHOW_LAUNCHED:EVSHOW_BEHIND:WINCTL_LINE${WSLENV:+:$WSLENV}"
 }
