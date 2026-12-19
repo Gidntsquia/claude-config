@@ -102,7 +102,7 @@ def tmux_denial(cmd: str) -> str:
     return ""
 
 
-def guard_bash(data: dict, inp: dict) -> None:
+def guard_bash(inp: dict) -> None:
     cmd = str(inp.get("command") or "")
     if truthy(inp.get("run_in_background")):
         block("blocked: no background commands and no watch scripts. Nothing runs between the user's messages; a step for "
@@ -129,7 +129,7 @@ def main() -> None:
     tool = data.get("tool_name", "")
     inp = data.get("tool_input") or {}
     if tool == "Bash":
-        guard_bash(data, inp)
+        guard_bash(inp)
     if tool == "mcp__assistant__assistant_launch":
         if truthy(inp.get("force")) and not truthy(inp.get("confirmed")):
             block("blocked: assistant_launch(force=True) takes an occupied pane and needs confirmed=True, set when the pane is "

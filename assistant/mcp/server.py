@@ -388,10 +388,8 @@ def read_menu(plain: list[str]) -> dict | None:
     block = None
     for b in reversed(blocks):
         if len(b) >= 2 and any(mark for _, mark, _, _ in b):
-            tail = plain[b[-1][0] + 1:b[-1][0] + 6]
-            if any(MENU_FOOT.search(x) for x in tail) or any(mark for _, mark, _, _ in b):
-                block = b
-                break
+            block = b
+            break
     if block is None:
         arrow = _arrow_list(plain, lo)
         if arrow:
@@ -1803,40 +1801,32 @@ def _held_text(h: dict) -> str:
             f"state={h.get('state') or '-'} last={h.get('last_line', '')}")
 
 
-def _free_for(d: dict, path: str) -> tuple[str, bool]:
-    """('' when the inspected pane is free for a launch into `path`, else why not; whether a moment's wait could change
-    it). Free: its state is idle-bash (nothing but the shell runs there: no claude, no other child) and the cwd is ~,
+def _free_for(d: dict, path: str) -> str:
+    """'' when the inspected pane is free for a launch into `path`, else why not. Free: its state is idle-bash (nothing but the shell runs there: no claude, no other child) and the cwd is ~,
     ~/files or the launch's own project. The prompt character on screen plays no part: a shell whose prompt ends in a
     glyph this file has not heard of is as free as one ending in `$`. A shell sitting in another project's folder is
     that project's."""
     if d["id"] == _self_pane():
-        return "it is my own pane", False
+        return "it is my own pane"
     if d["state"] != "idle-bash":
         what = d.get("agent") or d.get("process") or "something"
-        return f"it holds a {d['state']} {what}", False
+        return f"it holds a {d['state']} {what}"
     cwd, proj = os.path.realpath(d["cwd"]), os.path.realpath(path)
     if cwd in {os.path.realpath(x) for x in (HOME, PET_HOME, FILES)} or cwd == proj or cwd.startswith(proj + os.sep):
-        return "", False
+        return ""
     files = os.path.realpath(FILES)
     if cwd.startswith(files + os.sep):
-        return f"its shell sits in {tilde(d['cwd'])}, which is {cwd[len(files) + 1:].split(os.sep)[0]}'s", False
-    return f"its shell sits in {tilde(d['cwd'])}, not ~, ~/files or the project", False
+        return f"its shell sits in {tilde(d['cwd'])}, which is {cwd[len(files) + 1:].split(os.sep)[0]}'s"
+    return f"its shell sits in {tilde(d['cwd'])}, not ~, ~/files or the project"
 
 
 def _check_free(pane_id: str, path: str) -> tuple[dict | None, str]:
-    """re-read a pane right before typing into it: (inspected pane, why it is not free or ''). A shell that was just
-    respawned gets up to 2 s to print its prompt."""
-    d, why = None, "the pane is gone"
-    for _ in range(8):
-        row = _pane_by_id(pane_id)
-        if row is None:
-            return None, "the pane is gone"
-        d = _inspect(row, 40)
-        why, wait = _free_for(d, path)
-        if not why or not wait:
-            break
-        time.sleep(0.25)
-    return d, why
+    """re-read a pane right before typing into it: (inspected pane, why it is not free or '')"""
+    row = _pane_by_id(pane_id)
+    if row is None:
+        return None, "the pane is gone"
+    d = _inspect(row, 40)
+    return d, _free_for(d, path)
 
 
 def _free_quarters(ds: list[dict], path: str = "") -> list[str]:
@@ -1848,7 +1838,7 @@ def _free_quarters(ds: list[dict], path: str = "") -> list[str]:
         if not prs or prs[0]["state"] != "pet" or len(prs) > 4:
             continue
         for d in prs[1:]:
-            if _is_shell(d) and (not path or not _free_for(d, path)[0]):
+            if _is_shell(d) and (not path or not _free_for(d, path)):
                 out.append(_mention(d))
         if len(prs) < 4:
             out.append(f"a new quarter in window {s}:{w}")
@@ -1868,21 +1858,6 @@ def _test_fail(name: str, pid: str) -> bool:
     except RuntimeError:
         return False
     return pid in v.split("=", 1)[-1].split(",")
-
-
-def _test_hook(name: str, target: str = "") -> None:
-    """harness only: a shell command in the tmux global `name` is run once at this point (e.g. something starts in the
-    picked pane between pick and type), then the variable is removed"""
-    if not os.environ.get("ASSISTANT_TEST_SOCKET"):
-        return
-    try:
-        v = tm("show-environment", "-g", name)
-    except RuntimeError:
-        return
-    if "=" not in v:
-        return
-    tm("set-environment", "-g", "-u", name)
-    subprocess.run(["bash", "-c", v.split("=", 1)[1]], capture_output=True, env={**_env(), "TARGET": target})
 
 
 SHOWN_SESSIONS: set[str] = set()     # sessions whose terminal window this server opened (the client attaches a moment later)
@@ -1934,7 +1909,7 @@ def _pick_slot(session: str, path: str, prefer: str = "", skip: tuple = ()) -> t
                 d = _inspect(r, 40)
                 if d["state"] != "idle-bash":
                     continue
-                why, _wait = _free_for(d, path)
+                why = _free_for(d, path)
                 if not why:
                     return "bash", r["id"], skipped
                 skipped.append(f"{_mention(d)}: {why}")
@@ -2308,7 +2283,6 @@ def assistant_launch(agent: str = Field(description="agent name: planner | worke
         kind, target = "new", ""
     # a shell is read again right before typing: anything that started there since the pick means another pane
     while kind == "bash":
-        _test_hook("ASSISTANT_TEST_BEFORE_TYPE", target)
         d, why = _check_free(target, path)
         if not why:
             held = held or _held(d)
@@ -2630,10 +2604,10 @@ def _reset_pane(pane_id: str) -> None:
     time.sleep(0.3)
 
 
-def graceful_close(d: dict, force: bool = False, reset: bool = False) -> str:
+def graceful_close(d: dict, reset: bool = False) -> str:
     """end a pane the orderly way, whoever started it: a Claude pane gets Escape, Ctrl-U, `/exit`, Enter (Claude finishes
     writing its transcript, the shell prompt returns), then `exit`, Enter; a plain shell gets `exit` at once; a shell
-    with a foreground program (force) gets Ctrl-C first. Polls every 0.5 s; the pane still there after CLOSE_GRACE
+    with a foreground program gets Ctrl-C first. Polls every 0.5 s; the pane still there after CLOSE_GRACE
     seconds is killed with kill-pane. With reset=True the quarter is kept: once Claude has left (or at the deadline)
     the pane is respawned as an idle shell at ~ and keeps its %id. Returns the route: 'exit' or 'killed after N s'."""
     pid, ppid = d["id"], ""
@@ -2673,7 +2647,7 @@ def graceful_close(d: dict, force: bool = False, reset: bool = False) -> str:
                 tm("kill-pane", "-t", pid)
             return f"killed after {int(CLOSE_GRACE)} s"
     elif d["state"] not in ("idle-bash",) and not _shell_only(ppid):
-        tm("send-keys", "-t", pid, "C-c")       # a foreground program (vim, ssh, a build): only after force
+        tm("send-keys", "-t", pid, "C-c")       # a foreground program (vim, ssh, a build)
         time.sleep(0.4)
     if reset:
         if _pane_alive(pid):
@@ -2804,7 +2778,7 @@ def _end_pane(d: dict, ds: list[dict]) -> tuple[str, bool]:
         return "still " + d["state"] + " (did not close)", False
     prs = _window_panes(ds, d["session"], d["window"])
     reset = _is_pet_window(ds, d["session"], d["window"]) and len(prs) <= 4
-    route = graceful_close(d, force=True, reset=reset)
+    route = graceful_close(d, reset=reset)
     ok = False
     for _ in range(12):
         if not _pane_alive(d["id"]):
@@ -2839,7 +2813,7 @@ def takeover(path: str, keep: str = "") -> tuple[str, list[str], str]:
         if d is slot_d and _test_fail("ASSISTANT_TEST_UNCLOSABLE", d["id"]):
             route, ok = _end_pane(d, ds)
         elif d is slot_d:
-            route = graceful_close(d, force=True, reset=True)
+            route = graceful_close(d, reset=True)
             ok = False
             for _ in range(12):
                 fresh = next((x for x in list_panes(d["session"]) if x["id"] == d["id"]), None)
@@ -3001,8 +2975,8 @@ def _is_shell(d: dict) -> bool:
 NEW_SESSIONS: list[dict] = []     # open_terminal_below results of this call (read into the layout / launch result)
 
 
-def _new_pet_window(session: str, name: str = "pet") -> tuple[str, int]:
-    """R5: a place beyond every pet window of `session` is a NEW tmux session (next free numeric name) with a pet
+def _new_pet_window(name: str = "pet") -> tuple[str, int]:
+    """R5: a place beyond every pet window of a session is a NEW tmux session (next free numeric name) with a pet
     window, shown in its own terminal window below the user's (never a detached window in the current session, which
     the user cannot see). Returns (new session name, window index). Call ensure_quarters after the first pane is in."""
     s, _ = new_session_with_pet(name)
@@ -3039,7 +3013,7 @@ def place_pane(pane_id: str, session: str, exclude: tuple[str, int] | None = Non
         if len(prs) < 4 or any(_is_shell(d) for d in prs[1:]):
             _join_into(pane_id, session, w)
             return session, w
-    ns, w = _new_pet_window(session)
+    ns, w = _new_pet_window()
     tm("join-pane", "-d", "-h", "-s", pane_id, "-t", f"={ns}:{w}")
     ensure_quarters(ns, w)
     return ns, w
@@ -3059,7 +3033,7 @@ def ensure_quarters(session: str, window: int, keep: str = "") -> list[str]:
         return out
     me = _self_pane()
     while len(prs) > 4:
-        extras = [d for d in prs[4:]] if len(prs) > 4 else []
+        extras = prs[4:]
         shells = [d for d in prs[1:] if _is_shell(d) and d["id"] != keep]
         if shells:                                  # a spare shell is just a gap: drop it, the agents stay
             tm("kill-pane", "-t", shells[-1]["id"])
@@ -3127,29 +3101,9 @@ def plan_retile(ds: list[dict], session: str) -> tuple[list[Move], list[int], li
     return moves, sorted(set(closed)), busy
 
 
-plan_fill = lambda ds, session: plan_retile(ds, session)[:2]    # noqa: E731  (old name)
-
-
 def _last_pane_id(session: str, window: int) -> str:
     rows = [r for r in _pane_rows(session) if r["window"] == window]
     return max(rows, key=lambda r: r["index"])["id"]
-
-
-def _do_moves(session: str, moves: list[Move]) -> list[int]:
-    touched = []
-    for mv in moves:
-        src_win = int(mv.from_pane.split(":")[1].split(".")[0])
-        _join_into(mv.pane_id, session, mv.to_window)
-        touched += [src_win, mv.to_window]
-        still = [r for r in _pane_rows(session) if r["window"] == src_win]
-        if still:
-            tidy_window(session, src_win)
-    fresh = {x["id"]: x for x in list_panes(session)}
-    for mv in moves:
-        nd = fresh.get(mv.pane_id)
-        if nd:
-            mv.to_name, mv.line = nd["name"], f"{mv.from_name} ({mv.from_pane}, {mv.pane_id}) → {nd['name']} ({nd['pane']})"
-    return sorted(set(touched))
 
 
 def _close_empty_pet_windows(session: str, wins: list[int]) -> list[str]:
@@ -3253,7 +3207,7 @@ def assistant_layout(action: Literal["close", "move", "swap", "tidy", "retile", 
         return f"{_pname(d['cwd'])}'s {d.get('agent') or 'agent'} ({d['name']})" if d.get("process") == "claude" else f"the {d.get('process') or 'pane'} in {d['name']}"
 
     def close_one(d: dict, reset: bool) -> None:
-        route = graceful_close(d, force, reset=reset)
+        route = graceful_close(d, reset=reset)
         if d.get("process") == "claude":
             said.append(f"{_pname(d['cwd'])}'s {d.get('agent') or 'agent'} is closed")
             if _loss(d):
@@ -3787,11 +3741,5 @@ if __name__ == "__main__":
         # classify() as JSON; procs-json is the optional process tree, e.g. [["1","terminal-pet",["terminal-pet","--pet","dog"]]]
         procs = [tuple(x) for x in json.loads(sys.argv[2])] if len(sys.argv) > 2 else []
         print(json.dumps(classify(sys.stdin.read(), procs)))
-        sys.exit(0)
-    if sys.argv[1:2] == ["--usage"]:
-        # dev helper: the reset times assistant_jobs returns, read the same way
-        u = usage_resets()
-        print(json.dumps({"five_hour_reset_et": ra_parse.fmt_et(u["five_hour"]) if u["five_hour"] else "",
-                          "weekly_reset_et": _fmt_day_et(u["weekly"]) if u["weekly"] else "", "usage_note": u["note"]}))
         sys.exit(0)
     mcp.run(transport="stdio")
