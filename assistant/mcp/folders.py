@@ -45,7 +45,8 @@ def repo_root(cwd: str) -> str:
 
 def project_name(cwd: str) -> str:
     """how replies name a project: its repo root's folder name"""
-    return os.path.basename(repo_root(cwd).rstrip("/")) or "a"
+    root = repo_root(cwd)
+    return os.path.basename(root) or root
 
 
 def make_project(path: str) -> bool:
