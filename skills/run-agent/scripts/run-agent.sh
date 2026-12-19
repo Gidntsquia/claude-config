@@ -294,7 +294,7 @@ main() {
   # bin/run-agent and the agents; --open, --reset-shown and --revive are for this folder's scripts and install.sh
   case "$mode" in
     --help | -h) echo "$USAGE" ;;
-    --list) list_agents ;;
+    --list) list_agents "$@" ;;
     --resolve)
       [ $# -eq 1 ] || usage_error
       resolve "$1"

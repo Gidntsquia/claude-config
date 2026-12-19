@@ -26,8 +26,8 @@ from words import accepted
 RUN_AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-agent.sh")
 
 
-def list_agents():
-    r = subprocess.run([RUN_AGENT, "--list"], stdout=subprocess.PIPE, text=True, timeout=10, check=True)
+def list_agents(folder):
+    r = subprocess.run([RUN_AGENT, "--list", folder], stdout=subprocess.PIPE, text=True, timeout=10, check=True)
     return [line.strip() for line in r.stdout.splitlines() if line.strip()]
 
 
@@ -173,7 +173,7 @@ def has_prompt(request):
 
 def describe(line):
     """The JSON block of a line. A key that says something unusual is there only when it applies."""
-    agents = list_agents()
+    agents = list_agents(startdir.start_dir(startdir.here()))
     request = Request(line, agents)
     block = {
         "agent": request.agent,
