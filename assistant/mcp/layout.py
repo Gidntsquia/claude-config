@@ -27,6 +27,9 @@ ACTIONS: dict[str, Callable[[Order], Outcome]] = {
 PANE_ADDRESS = re.compile(r"\s*\([\w-]+:\d+\.\d+, %\d+\)")
 
 
+RETILES = ("retile", "fill-gaps")
+
+
 def change_layout(
     action: Literal["close", "move", "swap", "tidy", "retile", "fill-gaps"],
     target: str,
@@ -40,6 +43,8 @@ def change_layout(
 ) -> LayoutResult:
     if not in_tmux():
         raise ValueError("not inside tmux: no panes to arrange")
+    if dry_run and action not in RETILES:
+        raise ValueError(f"dry_run plans a retile; {action} has no dry run, and nothing was changed")
     order = Order(
         list_panes(),
         target,
@@ -57,7 +62,7 @@ def change_layout(
 
 
 def _result(action: str, order: Order, outcome: Outcome) -> LayoutResult:
-    is_dry = order.dry_run and action in ("retile", "fill-gaps")
+    is_dry = order.dry_run
     shown, several = _panes_now(order, outcome) if outcome.done or is_dry else ([], duplicates_now())
     return LayoutResult(
         action=action,
@@ -94,7 +99,7 @@ def _panes_now(order: Order, outcome: Outcome) -> tuple[list[dict], list[str]]:
 def _say(action: str, outcome: Outcome, several: list[str], is_dry: bool) -> str:
     """the reply's clauses; a failure's reason goes in without the pane names and ids"""
     parts = list(outcome.say)
-    if action in ("retile", "fill-gaps", "tidy") and not outcome.needs_force:
+    if action in (*RETILES, "tidy") and not outcome.needs_force:
         parts += [f"{line.rstrip('.')}, and both stay open until a close order names one" for line in several]
     moved = sum(bool(m.pane_id) for m in outcome.moves)
     if moved and outcome.done and action != "close":
