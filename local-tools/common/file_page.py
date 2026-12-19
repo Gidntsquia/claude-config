@@ -108,7 +108,7 @@ def with_resolved_links(body, folder):
 
     def target(url):
         name, _, fragment = html.unescape(url).partition("#")
-        path = name if name.startswith("/") else os.path.join(folder, urllib.parse.unquote(name))
+        path = os.path.join(folder, urllib.parse.unquote(name))  # an absolute name stays as it is
         return os.path.normpath(path), f"#{fragment}" if fragment else ""
 
     def image(match):
