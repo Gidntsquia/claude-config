@@ -941,8 +941,6 @@ def check_microcosm_thread(page):
 
 
 # ---------- --prose: style, the golden's essence in loose terms (2026-10-23) ------------------------------------------------
-STOP = set("the a an of to in on and or for with that this it its is was were be as at by from than then so but if any one "
-           "two three per each every all some no not what which who when where how into over under about after before".split())
 EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF☀-➿⬀-⯿⌀-⏿]")
 GOLDEN_MD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden", "r5", "B", "report.md")
 GOLDEN_HTML = os.path.join(os.path.dirname(GOLDEN_MD), "report.html")
