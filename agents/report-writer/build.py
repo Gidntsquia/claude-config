@@ -901,7 +901,7 @@ def build(outdir, data, cards=True, md="report.md", numbers="numbers.json"):
         items, used = render_blocks(blocks, N, max_rows)
     except (KeyError, BuildError) as ex:
         sys.exit(f"build.py: {ex.args[0] if ex.args else ex}")
-    title = next((re.sub(r"<[^>]+>", "", h) for k, h, _ in items if k == "h1"), os.path.basename(os.path.dirname(outdir) or outdir))
+    title = next((H.unescape(re.sub(r"<[^>]+>", "", h)) for k, h, _ in items if k == "h1"), os.path.basename(os.path.dirname(outdir) or outdir))
     if not cards:
         groups = [[it for it in items if it[0] != "break"]]
     else:
