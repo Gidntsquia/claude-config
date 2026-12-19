@@ -40,10 +40,12 @@ HOME = _home()
 RA_SCRIPTS = os.path.join(HOME, ".claude", "skills", "run-agent", "scripts")
 # run-agent's modules are found through the home this server was given (a test's, or the real one), so they come after it
 sys.path.insert(0, RA_SCRIPTS)
+import caller as run_agent_caller  # noqa: E402,F401
+import calls as run_agent_calls  # noqa: E402,F401
+import clock as run_agent_clock  # noqa: E402,F401
 import jobs as run_agent_jobs  # noqa: E402,F401
-import launch as run_agent_launch  # noqa: E402,F401
-import parse as run_agent_parse  # noqa: E402,F401
 import proc as run_agent_proc  # noqa: E402,F401
+import usage_window as run_agent_usage  # noqa: E402,F401
 
 PET_HOME = os.environ.get("ASSISTANT_HOME") or HOME
 

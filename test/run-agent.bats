@@ -34,7 +34,7 @@ $(ra --next evaluator .)"
   assert_equal "$(ra --jobs)" "no scheduled runs"
 }
 
-# why: branch skills/run-agent/scripts/launch.py:step
+# why: branch skills/run-agent/scripts/confirm.py:step
 @test "a run aimed at a folder that does not exist asks before creating it" {
   ra_clock
   run ra --step "worker $T/new-folder"

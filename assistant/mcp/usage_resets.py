@@ -7,7 +7,7 @@ import time
 import urllib.request
 from typing import NamedTuple
 
-from settings import HOME, LOG_TSV, log, run_agent_parse
+from settings import HOME, LOG_TSV, log, run_agent_usage
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 CREDENTIALS = os.path.join(HOME, ".claude", ".credentials.json")
@@ -74,7 +74,7 @@ def _window(usage: dict, key: str) -> tuple[float | None, float | None]:
 
 def _run_agents_cached_reset() -> float | None:
     try:
-        reset = _read_json(run_agent_parse.cache_path()).get("reset")
+        reset = _read_json(run_agent_usage.cache_path()).get("reset")
     except (OSError, ValueError):
         return None
     return reset if reset and reset > time.time() else None
