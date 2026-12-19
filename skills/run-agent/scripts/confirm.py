@@ -14,7 +14,7 @@ import sys
 import uuid
 from typing import NamedTuple
 
-from caller import agent_calls
+from caller import AGENTS, agent_calls
 from calls import RUN_AGENT, answer_of, make_folder, run_args, tmux_guard, trust
 from clock import fmt_et, now_et
 from decide import (
@@ -160,11 +160,12 @@ def tell_time(line, run, here):
 
 
 def tell_agent(line, step, here):
-    others = ", ".join(step.detail.split()[4:])
+    options = ", ".join(f'"{agent}"' for agent in AGENTS)
+    others = ", ".join(agent for agent in step.detail.split() if agent not in AGENTS)
     return ask_user(
         "Agent",
         f'question "Which agent? (also: {others})", ',
-        'options "planner", "worker", "evaluator", "helper".',
+        f"options {options}.",
         line,
         here,
         "the chosen agent name",
