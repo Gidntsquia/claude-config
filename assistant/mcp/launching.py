@@ -96,20 +96,11 @@ def _launch_into(
     trusted = pretrust(folder)
     started = _start(seat, command, folder, window)
     answered = answer_dialogs(started.pane_id)
-    moved = _moved_since(before)
     pane = address(started.pane_id)
     log_launch(started.pane_id, command.agent, folder, command.shown, held_text(started.held))
     landed = pane.split(":")[0]
     hidden = not started.new_session and landed != my_session() and not is_on_screen(landed)
-    notes = [
-        started.how,
-        f"replaced {len(seat.replaced)} pane(s) of this project (one agent per project)" if seat.replaced else "",
-        f"pre-trust wrote {trusted['keys']}" if trusted["keys"] else "",
-        f"answered the trust dialog in {pane}" if answered["trust_answered"] else "",
-        f"WARNING pane addresses changed: {moved}" if moved else "",
-        *pets_fixed,
-    ]
-    note = "; ".join(filter(None, notes))
+    note = _note(seat, started, {**trusted, **answered}, pane, _moved_since(before), pets_fixed)
     log.info("launch %s -> %s (%s)", command.agent, pane, note)
     return LaunchResult(
         launched=True,
@@ -139,6 +130,18 @@ def _launch_into(
         off_screen=f"off screen: session {landed} has no terminal attached" if hidden else "",
         say=_say(seat, command, folder, started, hidden),
     )
+
+
+def _note(seat: Seat, started: Started, trust: dict, pane: str, moved: list[str], pets_fixed: list[str]) -> str:
+    notes = [
+        started.how,
+        f"replaced {len(seat.replaced)} pane(s) of this project (one agent per project)" if seat.replaced else "",
+        f"pre-trust wrote {trust['keys']}" if trust["keys"] else "",
+        f"answered the trust dialog in {pane}" if trust["trust_answered"] else "",
+        f"WARNING pane addresses changed: {moved}" if moved else "",
+        *pets_fixed,
+    ]
+    return "; ".join(filter(None, notes))
 
 
 def _say(seat: Seat, command: Command, folder: str, started: Started, hidden: bool) -> str:

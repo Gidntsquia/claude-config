@@ -1,11 +1,13 @@
 """Where a launch may go: the empty quarters of the pet windows, and the finished pane to take when none is left."""
 
 import os
+from collections.abc import Iterator
 from typing import NamedTuple
 
 from folders import repo_root, tilde
 from panes import is_agent_pane, is_pet_window, is_shell, list_panes, mention, window_panes
 from pets import free_pet
+from processes import ProcessTable
 from project_panes import by_activity
 from settings import FILES, HOME, PET_HOME
 from tmux import attached_sessions, inspect_pane, pane_rows, read_pane, self_pane
@@ -58,27 +60,30 @@ def list_free_quarters(panes: list[dict], folder: str = "") -> list[str]:
 def pick_slot(session: str, folder: str, prefer: str = "", skip: tuple = ()) -> Slot:
     """The first free quarter for a launch into `folder`: in `prefer` (the session an earlier launch of the same
     order opened), then the assistant's own window, the rest of its session, the sessions on screen, the others."""
-    rows = pane_rows()
-    own = next((row for row in rows if row["id"] == self_pane()), None)
+    processes = ProcessTable()
     skipped: list[str] = []
-    for name in _session_order(session, prefer):
-        own_window = own["window"] if own and own["session"] == name else None
-        windows = {row["window"] for row in rows if row["session"] == name}
-        for window in sorted(windows, key=lambda w: (w != own_window, w)):
-            placed = window_panes(rows, name, window)
-            if len(placed) > 4 or inspect_pane(placed[0], 20)["state"] != "pet":
-                continue
-            if len(placed) < 4:
-                return Slot("split", f"={name}:{window}", skipped)
-            for row in placed[1:]:
-                pane = inspect_pane(row, 40)
-                if pane["id"] in skip or not is_shell(pane):
-                    continue
-                why = not_free(pane, folder)
-                if not why:
-                    return Slot("bash", pane["id"], skipped)
-                skipped.append(f"{mention(pane)}: {why}")
+    for placed in _windows_in_order(session, prefer):
+        if len(placed) > 4 or inspect_pane(placed[0], 20, processes)["state"] != "pet":
+            continue
+        if len(placed) < 4:
+            return Slot("split", f"={placed[0]['session']}:{placed[0]['window']}", skipped)
+        panes = (inspect_pane(row, 40, processes) for row in placed[1:] if row["id"] not in skip)
+        for pane in filter(is_shell, panes):
+            why = not_free(pane, folder)
+            if not why:
+                return Slot("bash", pane["id"], skipped)
+            skipped.append(f"{mention(pane)}: {why}")
     return Slot("new", "", skipped)
+
+
+def _windows_in_order(session: str, prefer: str) -> Iterator[list[dict]]:
+    """the pane rows of one window after another, each from top left to bottom right"""
+    rows = pane_rows()
+    own = next(((row["session"], row["window"]) for row in rows if row["id"] == self_pane()), None)
+    for name in _session_order(session, prefer):
+        windows = {row["window"] for row in rows if row["session"] == name}
+        for window in sorted(windows, key=lambda number: ((name, number) != own, number)):
+            yield window_panes(rows, name, window)
 
 
 def _session_order(session: str, prefer: str) -> list[str]:

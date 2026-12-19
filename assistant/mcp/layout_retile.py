@@ -119,19 +119,22 @@ def _carry_out(plans: list[Plan], order: Order, outcome: Outcome) -> None:
         outcome.windows = windows
     log.info("layout retile: %d moved, %d failed, closed %s", len(progress.moved), len(progress.failed), outcome.closed)
     if progress.failed:
-        moved, not_tried = (
-            and_list([who(panes[m.pane_id]) for m in moves]) if moves else ""
-            for moves in (progress.moved, progress.not_tried)
-        )
-        outcome.done = False
-        outcome.reason = "; ".join(
-            [
-                f"moved: {moved}" if moved else "nothing moved",
-                f"did not move: {and_list(progress.failed)}",
-                *([f"not attempted: {not_tried}"] if not_tried else []),
-                "no agent pane was closed and nothing further was done",
-            ]
-        )
+        outcome.done, outcome.reason = False, _what_failed(progress, panes)
+
+
+def _what_failed(progress: _Progress, panes: dict[str, dict]) -> str:
+    moved, not_tried = (
+        and_list([who(panes[m.pane_id]) for m in moves]) if moves else ""
+        for moves in (progress.moved, progress.not_tried)
+    )
+    return "; ".join(
+        [
+            f"moved: {moved}" if moved else "nothing moved",
+            f"did not move: {and_list(progress.failed)}",
+            *([f"not attempted: {not_tried}"] if not_tried else []),
+            "no agent pane was closed and nothing further was done",
+        ]
+    )
 
 
 def _move_agent(move: Move, session: str) -> None:
