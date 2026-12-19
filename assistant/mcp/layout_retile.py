@@ -1,6 +1,5 @@
 """Putting every window in order: tidy fills the gaps of each window, retile moves the agents together first."""
 
-import re
 from dataclasses import dataclass, field
 
 from layout_order import Order, Outcome, who, window_exists
@@ -33,20 +32,12 @@ def tidy(order: Order) -> Outcome:
 
 
 def _fill_quarters(session: str, window: int, outcome: Outcome) -> None:
-    lines, terminals = ensure_quarters(session, window)
+    shifts, terminals = ensure_quarters(session, window)
     outcome.terminals += terminals
-    for line in lines:
-        pane_id = re.search(r"%\d+", line)
-        outcome.moves.append(
-            Move(
-                pane_id=pane_id.group(0) if pane_id else "",
-                from_name="",
-                from_pane="",
-                to_name="",
-                to_window=window,
-                line=line,
-            )
-        )
+    outcome.moves += [
+        Move(pane_id=shift.moved, from_name="", from_pane="", to_name="", to_window=window, line=shift.line)
+        for shift in shifts
+    ]
 
 
 def retile(order: Order) -> Outcome:
@@ -157,11 +148,7 @@ def _close_and_fill(session: str, emptied: list[int], outcome: Outcome) -> None:
     outcome.closed += close_empty_pet_windows(session, emptied)
     for window in sorted({p["window"] for p in list_panes(session)}):
         if is_pet_window(list_panes(session), session, window):
-            lines, terminals = ensure_quarters(session, window)
-            outcome.terminals += terminals
-            outcome.moves += [
-                Move(pane_id="", from_name="", from_pane="", to_name="", to_window=window, line=line) for line in lines
-            ]
+            _fill_quarters(session, window, outcome)
 
 
 def _name_where_they_landed(moved: list[Move]) -> None:

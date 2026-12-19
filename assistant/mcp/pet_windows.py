@@ -1,12 +1,20 @@
 """The pet window: a pet top-left and three quarters. Making one, filling its gaps, and moving a pane into one."""
 
 import time
+from typing import NamedTuple
 
 from panes import is_shell, list_panes, mention, window_panes
 from pets import free_pet, pet_command
 from settings import PET_HOME
 from tmux import default_shell, last_pane_id, pane_rows, self_pane, test_fail, tm, type_line, window_index
 from windows_terminal import next_session_name, open_terminal_below
+
+
+class Shift(NamedTuple):
+    """what became of a window's fifth pane"""
+
+    line: str
+    moved: str  # its id, in the window it is in now; '' for a spare shell, which was dropped
 
 
 def new_session_with_pet(window_name: str) -> tuple[str, str]:
@@ -36,37 +44,37 @@ def tidy_window(session: str, window: int) -> None:
     tm("select-layout", "-t", target, _layout_string(pet["win_w"], pet["win_h"], rows))
 
 
-def ensure_quarters(session: str, window: int, keep: str = "") -> tuple[list[str], list[dict]]:
+def ensure_quarters(session: str, window: int, keep: str = "") -> tuple[list[Shift], list[dict]]:
     """Bring a pet window to exactly four panes. A missing quarter becomes an idle shell; of too many, a spare shell
-    is dropped, else a pane other than the pet, `keep` and our own goes to the next window with room. Returns (one
-    line per pane that moved, the terminal windows opened for them). A window without a pet is only tidied."""
-    lines: list[str] = []
+    is dropped, else a pane other than the pet, `keep` and our own goes to the next window with room. Returns (what
+    became of those, the terminal windows opened for them). A window without a pet is only tidied."""
+    shifts: list[Shift] = []
     opened: list[dict] = []
     placed = window_panes(list_panes(session), session, window)
     if not placed:
-        return lines, opened
+        return shifts, opened
     while placed[0]["state"] == "pet" and len(placed) != 4:
         if len(placed) < 4:
             tm("split-window", "-d", "-t", last_pane_id(session, window), "-c", PET_HOME, default_shell())
         else:
-            line, terminal = _drop_one(placed, keep)
-            lines.append(line)
+            shift, terminal = _drop_one(placed, keep)
+            shifts.append(shift)
             opened += [terminal] if terminal else []
         placed = window_panes(list_panes(session), session, window)
     tidy_window(session, window)
-    return lines, opened
+    return shifts, opened
 
 
-def _drop_one(placed: list[dict], keep: str) -> tuple[str, dict | None]:
+def _drop_one(placed: list[dict], keep: str) -> tuple[Shift, dict | None]:
     shells = [p for p in placed[1:] if is_shell(p) and p["id"] != keep]
     if shells:
         tm("kill-pane", "-t", shells[-1]["id"])
-        return f"{mention(shells[-1])} shell dropped (window had {len(placed)} panes)", None
+        return Shift(f"{mention(shells[-1])} shell dropped (window had {len(placed)} panes)", ""), None
     movable = [p for p in placed[1:] if p["id"] not in (self_pane(), keep) and p["state"] != "pet"]
     pane = movable[-1]
     terminal = _place_after(pane["id"], pane["session"], pane["window"])
     landed = next((p for p in list_panes() if p["id"] == pane["id"]), pane)
-    return f"{mention(pane)} → {landed['name']} ({landed['pane']})", terminal
+    return Shift(f"{mention(pane)} → {landed['name']} ({landed['pane']})", pane["id"]), terminal
 
 
 def _place_after(pane_id: str, session: str, window: int) -> dict | None:
