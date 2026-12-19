@@ -6,63 +6,61 @@ import subprocess
 from settings import FILES, HOME
 
 
-def mtime(p: str) -> float:
+def mtime(path: str) -> float:
+    """0 when the file is not there"""
     try:
-        return os.stat(p).st_mtime
+        return os.stat(path).st_mtime
     except OSError:
         return 0.0
 
 
+def is_repo(path: str) -> bool:
+    return os.path.isdir(os.path.join(path, ".git"))
+
+
 def project_folders() -> list[str]:
-    out = []
+    """the git repos directly under the projects root"""
     try:
         names = sorted(os.listdir(FILES))
     except OSError:
-        return out
-    for n in names:
-        d = os.path.join(FILES, n)
-        if os.path.isdir(os.path.join(d, ".git")):
-            out.append(d)
-    return out
+        return []
+    return [folder for folder in (os.path.join(FILES, name) for name in names) if is_repo(folder)]
 
 
 def repo_root(cwd: str) -> str:
     """the project a folder belongs to: the nearest folder at or above it that holds `.git` (a worker started in
     `plans/` belongs to the repo, not to a project called plans); the folder itself when none does"""
-    try:
-        p = os.path.realpath(cwd)
-    except OSError:
-        return cwd
-    q = p
-    while q and q != os.path.dirname(q):
-        if os.path.exists(os.path.join(q, ".git")):
-            return q
-        if q in (os.path.realpath(HOME), os.path.realpath(FILES)):
+    start = os.path.realpath(cwd)
+    stops = (os.path.realpath(HOME), os.path.realpath(FILES))
+    folder = start
+    while folder != os.path.dirname(folder):
+        if os.path.exists(os.path.join(folder, ".git")):
+            return folder
+        if folder in stops:
             break
-        q = os.path.dirname(q)
-    return p
+        folder = os.path.dirname(folder)
+    return start
 
 
 def project_name(cwd: str) -> str:
     """how replies name a project: its repo root's folder name"""
-    return os.path.basename(repo_root(cwd or "").rstrip("/")) or "a"
+    return os.path.basename(repo_root(cwd).rstrip("/")) or "a"
 
 
 def make_project(path: str) -> bool:
     """create the folder and its git repo where they are missing; True when anything was made"""
-    if os.path.isdir(os.path.join(path, ".git")):
+    if is_repo(path):
         return False
     os.makedirs(path, exist_ok=True)
-    subprocess.run(["git", "init", "-q", path], capture_output=True)
+    git = subprocess.run(["git", "init", "-q", path], check=False, capture_output=True, text=True)
+    if git.returncode:
+        raise RuntimeError(f"git init failed in {path}: {git.stderr.strip()}")
     return True
 
 
-def tilde(p: str) -> str:
-    return "~" + p[len(HOME) :] if p == HOME or p.startswith(HOME + "/") else p
+def tilde(path: str) -> str:
+    return "~" + path[len(HOME) :] if path == HOME or path.startswith(HOME + "/") else path
 
 
 def same_dir(a: str, b: str) -> bool:
-    try:
-        return os.path.realpath(a) == os.path.realpath(b)
-    except OSError:
-        return a == b
+    return os.path.realpath(a) == os.path.realpath(b)

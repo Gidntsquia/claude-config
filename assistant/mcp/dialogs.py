@@ -1,178 +1,162 @@
-"""Claude Code's dialogs in a pane: answering a menu, and trusting a project folder."""
+"""Answering Claude Code's dialogs in a pane: menus, permission prompts, y/n questions, the folder-trust dialog."""
 
-import json
-import os
 import re
-import tempfile
 import time
+from typing import NamedTuple
 
-from screen import strip_ansi
-from settings import CLAUDE_JSON, log
-from tmux import inspect_pane, pane_by_id, tm
+from settings import log
+from tmux import press, read_pane, tm, type_line, visible_text
 
-
-def answer_dialog(pane_id: str, d: dict, answer: str, text: str) -> dict:
-    """press the key(s) that answer the dialog on screen: option N as the digit (Claude Code selects and submits on
-    it; Enter follows only if the menu is still up with N highlighted), 'free' = the free-text option's digit, then
-    `text`, Enter; a (y/n) line gets y/n + Enter. Returns ok, answered ('\"question\" → option'), accepted."""
-    opts = d.get("options") or []
-    kind = d.get("question_kind") or ""
-    a = (answer or "").strip().lower()
-    q = d.get("question") or ""
-    if kind == "yn":
-        key = "y" if a in ("y", "yes", "1") else "n" if a in ("n", "no", "2") else ""
-        if not key:
-            return {"ok": False, "reason": f"answer {answer!r} is not y/n for {q!r}"}
-        tm("send-keys", "-t", pane_id, "-l", key)
-        time.sleep(0.15)
-        tm("send-keys", "-t", pane_id, "Enter")
-        time.sleep(0.5)
-        return {"ok": True, "answered": f'"{q}" → {key}', "accepted": True}
-    plain = [re.sub(r"^❯\s*", "", o) for o in opts]  # 'N. text'
-    n = 0
-    if a == "free":
-        n = d.get("free_option") or 0
-        if not n:
-            return {"ok": False, "reason": f"no free-text option in {opts}; answer with a number"}
-        if not text:
-            return {"ok": False, "reason": "answer='free' needs text"}
-    elif a.isdigit():
-        n = int(a)
-    elif a in ("yes", "no", "y", "n"):
-        word = "yes" if a in ("yes", "y") else "no"
-        n = next((int(o.split(".")[0]) for o in plain if re.match(rf"^\d+\.\s*{word}\b", o, re.I)), 0)
-        if not n:
-            return {"ok": False, "reason": f"no option starting with {word!r} in {opts}"}
-    else:
-        n = next((int(o.split(".")[0]) for o in plain if a in o.lower()), 0)
-        if not n:
-            return {"ok": False, "reason": f"answer {answer!r} matches no option in {opts}: pass its number"}
-    if not any(int(o.split(".")[0]) == n for o in plain):
-        return {"ok": False, "reason": f"no option {n} in {opts}"}
-    chosen = next(o for o in plain if int(o.split(".")[0]) == n)
-    chosen_text = chosen.split(".", 1)[1].strip()
-    before = strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
-    note = ""
-    if d.get("unnumbered"):
-        steps = n - (d.get("highlighted") or 1)
-        for _ in range(abs(steps)):
-            tm("send-keys", "-t", pane_id, "Down" if steps > 0 else "Up")
-            time.sleep(0.15)
-        time.sleep(0.3)
-        row = pane_by_id(pane_id)
-        d2 = inspect_pane(row, 60) if row else {}
-        if not (d2 and d2.get("question") == q and d2.get("highlighted") == n):
-            return {
-                "ok": False,
-                "reason": f"cursor did not reach option {n} ({chosen_text}) in {opts}; nothing confirmed",
-            }
-        tm("send-keys", "-t", pane_id, "Enter")
-        time.sleep(0.6)
-        note = f"cursor moved {abs(steps)} to option {n}; Enter sent"
-        after = strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
-        row = pane_by_id(pane_id)
-        d3 = inspect_pane(row, 60) if row else {}
-        gone = not (d3 and d3.get("state") in ("waiting", "trust") and d3.get("question") == q)
-        return {
-            "ok": True,
-            "answered": f'"{q}" → {chosen_text}',
-            "accepted": bool(after != before and gone),
-            "note": note,
-        }
-    tm("send-keys", "-t", pane_id, "-l", str(n))
-    time.sleep(0.6)
-    if a == "free" or (n == d.get("free_option") and text):
-        tm("send-keys", "-t", pane_id, "-l", text)
-        time.sleep(0.2)
-        tm("send-keys", "-t", pane_id, "Enter")
-        time.sleep(0.5)
-        chosen_text = text
-        note = f"typed through option {n} ({chosen.split('.', 1)[1].strip()})"
-    else:
-        row = pane_by_id(pane_id)
-        d2 = inspect_pane(row, 60) if row else {}
-        if d2 and d2.get("state") in ("waiting", "trust") and d2.get("question") == q and d2.get("highlighted") == n:
-            tm("send-keys", "-t", pane_id, "Enter")  # a dialog that only moves the cursor on the digit
-            time.sleep(0.5)
-            note = "digit moved the cursor; Enter sent"
-    after = strip_ansi(tm("capture-pane", "-p", "-J", "-t", pane_id, "-S", "-60"))
-    row = pane_by_id(pane_id)
-    d3 = inspect_pane(row, 60) if row else {}
-    gone = not (d3 and d3.get("state") in ("waiting", "trust") and d3.get("question") == q)
-    return {"ok": True, "answered": f'"{q}" → {chosen_text}', "accepted": bool(after != before and gone), "note": note}
+YES, NO = ("yes", "y"), ("no", "n")
 
 
-def _claude_json_load() -> tuple[str, dict]:
+class NoSuchAnswer(Exception):
+    """the answer fits none of the dialog's options; the message goes into the reply as the reason"""
+
+
+class Option(NamedTuple):
+    number: int
+    text: str
+
+
+def answer_dialog(pane_id: str, pane: dict, answer: str, text: str) -> dict:
+    """Take the option `answer` names (a number, yes, no, some of its words, or `free` with `text` for the free-text
+    one): {ok, answered: '"question" → option', accepted: the dialog is gone, note}, or {ok: False, reason}."""
+    answer = (answer or "").strip().lower()
+    before = visible_text(pane_id)
     try:
-        raw = open(CLAUDE_JSON, encoding="utf-8").read()
-    except OSError:
-        return "", {}
-    return raw, json.loads(raw)
-
-
-def pretrust(path: str) -> dict:
-    """set projects.<path>.hasTrustDialogAccepted (+ hooks key when the file uses it) with an atomic write after a
-    JSON round-trip check; returns what changed"""
-    if os.environ.get("ASSISTANT_PRETRUST", "1") == "0":
-        return {"pretrusted": False, "keys": [], "note": "ASSISTANT_PRETRUST=0"}
-    raw, data = _claude_json_load()
-    if not raw:
-        return {"pretrusted": False, "keys": [], "note": f"{CLAUDE_JSON} missing or unreadable"}
-    if json.loads(json.dumps(data)) != data:
-        return {"pretrusted": False, "keys": [], "note": "round-trip check failed; file left alone"}
-    projects = data.setdefault("projects", {})
-    uses_hooks = any(isinstance(v, dict) and "hasTrustDialogHooksAccepted" in v for v in projects.values())
-    entry = projects.setdefault(path, {})
-    keys = []
-    if entry.get("hasTrustDialogAccepted") is not True:
-        entry["hasTrustDialogAccepted"] = True
-        keys.append("hasTrustDialogAccepted")
-    if uses_hooks and entry.get("hasTrustDialogHooksAccepted") is not True:
-        entry["hasTrustDialogHooksAccepted"] = True
-        keys.append("hasTrustDialogHooksAccepted")
-    if not keys:
-        return {"pretrusted": True, "keys": [], "note": "already trusted"}
-    indent = 2 if re.match(r"\{\n {2}\S", raw) else None
-    out = json.dumps(data, indent=indent, ensure_ascii=False)
-    if raw.endswith("\n"):
-        out += "\n"
-    d = os.path.dirname(CLAUDE_JSON) or "."
-    fd, tmp = tempfile.mkstemp(prefix=".claude.json.", dir=d)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(out)
-    try:
-        os.chmod(tmp, os.stat(CLAUDE_JSON).st_mode & 0o777)
-    except OSError:
-        pass
-    os.replace(tmp, CLAUDE_JSON)
-    return {"pretrusted": True, "keys": keys, "note": ""}
+        if pane["question_kind"] == "yn":
+            chosen, note = _answer_yes_no(pane_id, pane, answer), ""
+            return {"ok": True, "answered": f'"{pane["question"]}" → {chosen}', "accepted": True, "note": note}
+        option = _choose(pane, answer, text)
+        if pane["unnumbered"]:
+            chosen, note = option.text, _move_cursor_and_enter(pane_id, pane, option)
+        elif text and (answer == "free" or option.number == pane["free_option"]):
+            chosen, note = text, _type_through(pane_id, option, text)
+        else:
+            chosen, note = option.text, _press_digit(pane_id, pane, option)
+    except NoSuchAnswer as e:
+        return {"ok": False, "reason": str(e)}
+    now = read_pane(pane_id)
+    still_asks = bool(now and now["state"] in ("waiting", "trust") and now["question"] == pane["question"])
+    return {
+        "ok": True,
+        "answered": f'"{pane["question"]}" → {chosen}',
+        "accepted": visible_text(pane_id) != before and not still_asks,
+        "note": note,
+    }
 
 
 def answer_dialogs(pane_id: str, timeout: float = 20.0) -> dict:
-    """poll the pane up to `timeout` s: answer trust / .mcp.json / hooks dialogs with their Yes option (cursor moved to
-    it; the 2.1 folder-trust dialog highlights `No, exit` by default, so never a blind Enter); a
-    permission prompt or AskUserQuestion is left for assistant_send(answer=); stop at a ❯ prompt. Returns trust_answered, final state, seconds."""
-    t0 = time.time()
-    answered = False
+    """After a start: answer the trust, .mcp.json and hooks dialogs with yes until Claude Code's prompt is there, and
+    leave every other question to assistant_send: {trust_answered, state, seconds}."""
+    start = time.monotonic()
+    trust_answered = False
     state = "other"
-    while time.time() - t0 < timeout:
-        row = pane_by_id(pane_id)
-        if row is None:
+    while time.monotonic() - start < timeout:
+        pane = read_pane(pane_id, 40)
+        state = pane["state"] if pane else state
+        if not pane or state in ("idle", "done", "waiting", "error"):
             break
-        d = inspect_pane(row, 40)
-        state = d["state"]
-        if state == "trust":
-            if d.get("options"):
-                r = answer_dialog(pane_id, d, "yes", "")
-                if not r.get("ok"):
-                    log.warning("trust dialog not answered: %s", r.get("reason"))
-                    break
-            else:
-                tm("send-keys", "-t", pane_id, "Enter")  # legacy dialog: only `Yes, proceed` highlighted
-            answered = True
-            time.sleep(0.7)
+        if state != "trust":
+            time.sleep(0.5)
             continue
-        if state in ("idle", "done", "waiting", "error"):
+        if not _answer_trust(pane_id, pane):
             break
-        time.sleep(0.5)
-    return {"trust_answered": answered, "state": state, "seconds": round(time.time() - t0, 1)}
+        trust_answered = True
+        time.sleep(0.7)
+    return {"trust_answered": trust_answered, "state": state, "seconds": round(time.monotonic() - start, 1)}
+
+
+def _answer_trust(pane_id: str, pane: dict) -> bool:
+    if not pane["options"]:
+        press(pane_id, "Enter")  # the old dialog: one choice, `Yes, proceed`
+        return True
+    # never a blind Enter: the dialog opens with `No, exit` highlighted
+    result = answer_dialog(pane_id, pane, "yes", "")
+    if not result["ok"]:
+        log.warning("trust dialog not answered: %s", result["reason"])
+    return result["ok"]
+
+
+def _choose(pane: dict, answer: str, text: str) -> Option:
+    shown = pane["options"]
+    options = [_option(line) for line in shown]
+    if answer == "free":
+        if not pane["free_option"]:
+            raise NoSuchAnswer(f"no free-text option in {shown}; answer with a number")
+        if not text:
+            raise NoSuchAnswer("answer='free' needs text")
+        answer = str(pane["free_option"])
+    if answer.isdigit():
+        hits = [o for o in options if o.number == int(answer)]
+        reason = f"no option {int(answer)} in {shown}"
+    elif answer in YES + NO:
+        word = "yes" if answer in YES else "no"
+        hits = [o for o in options if re.match(rf"{word}\b", o.text, re.I)]
+        reason = f"no option starting with {word!r} in {shown}"
+    else:
+        hits = [o for o in options if answer in f"{o.number}. {o.text}".lower()]
+        reason = f"answer {answer!r} matches no option in {shown}: pass its number"
+    if not hits:
+        raise NoSuchAnswer(reason)
+    return hits[0]
+
+
+def _option(line: str) -> Option:
+    """`❯ 2. Cat` → (2, 'Cat')"""
+    number, text = line.lstrip("❯ ").split(".", 1)
+    return Option(int(number), text.strip())
+
+
+def _answer_yes_no(pane_id: str, pane: dict, answer: str) -> str:
+    """a shell's (y/n) line"""
+    key = "y" if answer in (*YES, "1") else "n" if answer in (*NO, "2") else ""
+    if not key:
+        raise NoSuchAnswer(f"answer {answer!r} is not y/n for {pane['question']!r}")
+    type_line(pane_id, key)
+    time.sleep(0.5)
+    return key
+
+
+def _press_digit(pane_id: str, pane: dict, option: Option) -> str:
+    """Claude Code selects and submits on the digit; a dialog that only moves its cursor there gets Enter as well"""
+    tm("send-keys", "-t", pane_id, "-l", str(option.number))
+    time.sleep(0.6)
+    now = read_pane(pane_id)
+    if not now or not _cursor_on(now, pane, option):
+        return ""
+    press(pane_id, "Enter")
+    time.sleep(0.35)
+    return "digit moved the cursor; Enter sent"
+
+
+def _type_through(pane_id: str, option: Option, text: str) -> str:
+    tm("send-keys", "-t", pane_id, "-l", str(option.number))
+    time.sleep(0.6)
+    type_line(pane_id, text)
+    time.sleep(0.5)
+    return f"typed through option {option.number} ({option.text})"
+
+
+def _move_cursor_and_enter(pane_id: str, pane: dict, option: Option) -> str:
+    """a menu without numbers: arrow keys, and Enter only once the cursor is seen on the option"""
+    steps = option.number - (pane["highlighted"] or 1)
+    press(pane_id, *["Down" if steps > 0 else "Up"] * abs(steps))
+    time.sleep(0.3)
+    now = read_pane(pane_id)
+    if not now or not _cursor_on(now, pane, option):
+        raise NoSuchAnswer(
+            f"cursor did not reach option {option.number} ({option.text}) in {pane['options']}; nothing confirmed"
+        )
+    press(pane_id, "Enter")
+    time.sleep(0.45)
+    return f"cursor moved {abs(steps)} to option {option.number}; Enter sent"
+
+
+def _cursor_on(now: dict, asked: dict, option: Option) -> bool:
+    return (
+        now["state"] in ("waiting", "trust")
+        and now["question"] == asked["question"]
+        and now["highlighted"] == option.number
+    )

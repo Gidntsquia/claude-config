@@ -2,177 +2,145 @@
 
 import os
 import time
+from collections.abc import Callable
+from typing import NamedTuple
 
 from folders import project_name
-from panes import is_pet_window, list_panes, mention, window_panes
-from projects import by_activity, project_panes
-from quarters import idle_shell_command
+from panes import is_pet_window, last_line, list_panes, mention, window_panes
+from processes import only_shell_runs
+from project_panes import by_activity, project_panes
 from settings import PET_HOME, log
-from tmux import only_shell_runs, pane_alive, pane_by_id, test_fail, tm
+from tmux import default_shell, pane_alive, pane_by_id, press, test_fail, tm, type_line
 
-CLOSE_GRACE = float(os.environ.get("ASSISTANT_CLOSE_GRACE") or 5)
+CLOSE_GRACE = float(os.environ.get("ASSISTANT_CLOSE_GRACE") or 5)  # seconds a pane gets to end by itself
+
+
+class Takeover(NamedTuple):
+    slot: dict | None  # the pane that was reset for the new agent, as it was before
+    replaced: list[str]  # a line per pane that was ended
+    losses: list[str]  # the reply's clause per live run that was cut off
+    stuck: str  # the pane that would not close; '' when all went
+
+
+def takeover(folder: str, keep: str = "") -> Takeover:
+    """End every agent pane of the project but `keep`: a project has one. Without `keep` the most recently active
+    pane is reset in its place and becomes the slot for the new agent."""
+    panes = list_panes()
+    ending = by_activity([p for p in project_panes(panes, folder) if p["id"] != keep])
+    slot = ending[-1] if ending and not keep else None
+    replaced, losses, stuck = [], [], ""
+    for pane in ending:
+        route, ended = end_pane(pane, reset=pane is slot or in_full_window(pane, panes))
+        replaced.append(f"{cut_off_line(pane)}; {route}")
+        losses += loss_clauses(pane)
+        if not ended:
+            stuck = mention(pane)
+    if ending:
+        log.info("takeover %s: %d replaced, stuck %r", folder, len(replaced), stuck)
+    return Takeover(None if stuck else slot, replaced, losses, stuck)
+
+
+def in_full_window(pane: dict, panes: list[dict]) -> bool:
+    """True where closing the pane must leave an idle shell: in a pet window, which keeps its four quarters"""
+    session, window = pane["session"], pane["window"]
+    return is_pet_window(panes, session, window) and len(window_panes(panes, session, window)) <= 4
+
+
+def end_pane(pane: dict, reset: bool) -> tuple[str, bool]:
+    """close the pane, or with `reset` turn it into an idle shell: (how it went, whether it is so now)"""
+    if test_fail("ASSISTANT_TEST_UNCLOSABLE", pane["id"]):
+        return f"still {pane['state']} (did not close)", False
+    route = graceful_close(pane, reset)
+    ended = became_shell(pane) if reset else not pane_alive(pane["id"])
+    return f"{'reset' if reset else 'closed'} ({route})", ended
+
+
+def became_shell(pane: dict) -> bool:
+    """wait for the idle shell: a login shell takes a moment to print its prompt"""
+
+    def is_idle_shell() -> bool:
+        now = next((p for p in list_panes(pane["session"]) if p["id"] == pane["id"]), None)
+        return bool(now and now["state"] == "idle-bash")
+
+    return _wait(is_idle_shell, time.monotonic() + 3, every=0.25)
+
+
+def graceful_close(pane: dict, reset: bool) -> str:
+    """End what runs in the pane, whoever started it: Claude gets `/exit`, so that it finishes its transcript, and
+    another program Ctrl-C. Then the shell gets `exit`, or with `reset` a fresh shell at ~ takes its place under the
+    same %id. A pane still busy after CLOSE_GRACE seconds is killed. Returns 'exit' or 'killed after N s'."""
+    pane_id = pane["id"]
+    row = pane_by_id(pane_id)
+    shell_pid = row["pane_pid"] if row else ""
+    deadline = time.monotonic() + CLOSE_GRACE
+    ended = True
+    if reset:
+        # a pane whose only process is Claude, with no shell behind it, would vanish on /exit
+        tm("set-option", "-p", "-t", pane_id, "remain-on-exit", "on")
+    if pane["process"] == "claude":
+        exit_claude(pane_id)
+        ended = _wait(lambda: _program_left(pane_id, shell_pid), deadline)
+    elif pane["state"] != "idle-bash" and not only_shell_runs(shell_pid):
+        press(pane_id, "C-c")
+        time.sleep(0.25)
+    if not reset and ended and pane_alive(pane_id):
+        press(pane_id, "C-u")
+        type_line(pane_id, "exit")
+        ended = _wait(lambda: not pane_alive(pane_id), deadline)
+    if pane_alive(pane_id):
+        if reset:
+            _reset_pane(pane_id)
+        else:
+            tm("kill-pane", "-t", pane_id)
+    return "exit" if ended else f"killed after {int(CLOSE_GRACE)} s"
+
+
+def exit_claude(pane_id: str) -> None:
+    press(pane_id, "Escape", "C-u")
+    type_line(pane_id, "/exit")
+
+
+def _program_left(pane_id: str, shell_pid: str) -> bool:
+    row = pane_by_id(pane_id)
+    return row is None or row["dead"] or only_shell_runs(shell_pid)
+
+
+def _wait(condition: Callable[[], bool], deadline: float, every: float = 0.5) -> bool:
+    while time.monotonic() < deadline:
+        time.sleep(every)
+        if condition():
+            return True
+    return False
 
 
 def _reset_pane(pane_id: str) -> None:
-    """turn the pane into an idle shell at ~ keeping its %id: respawn-pane kills whatever ran there and starts the
-    shell (an explicit command — without one tmux would re-run the pane's original command, the agent launch)"""
-    tm("respawn-pane", "-k", "-c", PET_HOME, "-t", pane_id, idle_shell_command())
+    """an idle shell at ~ in the pane, which keeps its %id; without an explicit command tmux would start the pane's
+    original one again, the agent"""
+    tm("respawn-pane", "-k", "-c", PET_HOME, "-t", pane_id, default_shell())
     tm("set-option", "-p", "-t", pane_id, "-u", "remain-on-exit")
     tm("clear-history", "-t", pane_id)
     time.sleep(0.3)
 
 
-def graceful_close(d: dict, reset: bool = False) -> str:
-    """end a pane the orderly way, whoever started it: a Claude pane gets Escape, Ctrl-U, `/exit`, Enter (Claude finishes
-    writing its transcript, the shell prompt returns), then `exit`, Enter; a plain shell gets `exit` at once; a shell
-    with a foreground program gets Ctrl-C first. Polls every 0.5 s; the pane still there after CLOSE_GRACE
-    seconds is killed with kill-pane. With reset=True the quarter is kept: once Claude has left (or at the deadline)
-    the pane is respawned as an idle shell at ~ and keeps its %id. Returns the route: 'exit' or 'killed after N s'."""
-    pid, ppid = d["id"], ""
-    row = pane_by_id(pid)
-    if row:
-        ppid = row["pane_pid"]
-    t0 = time.monotonic()
-    deadline = t0 + CLOSE_GRACE
-    if reset:
-        # a pane whose only process is Claude (no shell behind it) would vanish on /exit: keep it until the respawn
-        tm("set-option", "-p", "-t", pid, "remain-on-exit", "on")
-
-    def dead() -> bool:
-        r = pane_by_id(pid)
-        return bool(r and r["dead"])
-
-    if d.get("process") == "claude":
-        tm("send-keys", "-t", pid, "Escape")
-        time.sleep(0.15)
-        tm("send-keys", "-t", pid, "C-u")
-        time.sleep(0.1)
-        tm("send-keys", "-t", pid, "-l", "/exit")
-        time.sleep(0.15)
-        tm("send-keys", "-t", pid, "Enter")
-        exited = False
-        while time.monotonic() < deadline:
-            time.sleep(0.5)
-            if not pane_alive(pid):
-                return "exit"
-            if dead() or only_shell_runs(ppid):
-                exited = True
-                break
-        if not exited:
-            if reset:
-                _reset_pane(pid)
-            else:
-                tm("kill-pane", "-t", pid)
-            return f"killed after {int(CLOSE_GRACE)} s"
-    elif d["state"] not in ("idle-bash",) and not only_shell_runs(ppid):
-        tm("send-keys", "-t", pid, "C-c")  # a foreground program (vim, ssh, a build)
-        time.sleep(0.4)
-    if reset:
-        if pane_alive(pid):
-            _reset_pane(pid)
-        return "exit"
-    if pane_alive(pid):
-        tm("send-keys", "-t", pid, "C-u")
-        time.sleep(0.1)
-        tm("send-keys", "-t", pid, "-l", "exit")
-        time.sleep(0.1)
-        tm("send-keys", "-t", pid, "Enter")
-    while time.monotonic() < deadline:
-        time.sleep(0.5)
-        if not pane_alive(pid):
-            return "exit"
-    if pane_alive(pid):
-        tm("kill-pane", "-t", pid)
-        return f"killed after {int(CLOSE_GRACE)} s"
-    return "exit"
+def loss_clauses(pane: dict) -> list[str]:
+    """the reply's clause when live work was ended; none for a pane that was finished or idle"""
+    who = f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'}"
+    if pane["state"] == "running":
+        last = last_line(pane, 90)
+        return [f"{who} was cut off mid-run{f' at "{last}"' if last else ''}; its transcript can be resumed"]
+    if pane["state"] in ("waiting", "trust"):
+        question = pane["question"].strip()[:90]
+        prompt = f'"{question}"' if question else "a prompt"
+        return [f"{who} was closed while it waited on {prompt}; its transcript can be resumed"]
+    return []
 
 
-def loss_line(d: dict) -> str:
-    """the clause for live work that was ended, project and agent first; '' when the pane was finished or idle"""
-    who = f"{project_name(d.get('cwd', ''))}'s {d.get('agent') or 'agent'}"
-    last = d["tail"][-1].strip()[:90] if d.get("tail") else ""
-    if d.get("state") == "running":
-        return f"{who} was cut off mid-run" + (f' at "{last}"' if last else "") + "; its transcript can be resumed"
-    if d.get("state") in ("waiting", "trust"):
-        q = (d.get("question") or "").strip()[:90]
-        return (
-            f"{who} was closed while it waited on "
-            + (f'"{q}"' if q else "a prompt")
-            + "; its transcript can be resumed"
-        )
-    return ""
-
-
-LOSSES: list[str] = []  # loss clauses of the tool call in hand (takeover and close add to it)
-
-
-def cut_off_line(d: dict) -> str:
-    last = d["tail"][-1][:160] if d.get("tail") else ""
-    s = f"{mention(d)} {d.get('agent') or 'claude'} {d['state']}" + (f" ({d['why']})" if d.get("why") else "")
-    if d["state"] in ("waiting", "trust") and d.get("question"):
-        s += f"; was on the menu {d['question']!r}" + (f" {d['options']}" if d.get("options") else "")
-    return s + f"; last line: {last}; transcript resumable (reopen {project_name(d['cwd'])})"
-
-
-def end_pane(d: dict, ds: list[dict]) -> tuple[str, bool]:
-    """close one project pane for a takeover: in a pet window of 4 or fewer it is reset to an idle shell (the quarter
-    keeps its place), elsewhere it is removed. Returns (route, ok): ok when the pane is a shell or gone afterwards."""
-    if test_fail("ASSISTANT_TEST_UNCLOSABLE", d["id"]):
-        return "still " + d["state"] + " (did not close)", False
-    prs = window_panes(ds, d["session"], d["window"])
-    reset = is_pet_window(ds, d["session"], d["window"]) and len(prs) <= 4
-    route = graceful_close(d, reset=reset)
-    ok = False
-    for _ in range(12):
-        if not pane_alive(d["id"]):
-            ok = not reset
-            break
-        fresh = next((x for x in list_panes(d["session"]) if x["id"] == d["id"]), None)
-        if fresh and fresh["state"] == "idle-bash":
-            ok = True
-            break
-        time.sleep(0.25)
-    return ("reset" if reset else "closed") + f" ({route})", ok
-
-
-LAST_TOOK: dict = {}  # the finished pane of another project a launch closed and reused
-LAST_TAKEN: dict = {}  # the pane takeover() reset as the slot, as it was before (the launch's `held`)
-
-
-def takeover(path: str, keep: str = "") -> tuple[str, list[str], str]:
-    """R1/R2: a project has one agent pane. Every agent pane whose cwd is `path` (other than `keep`) is ended; the
-    most recently active one is reset in place and its id returned as the slot for the new agent (keep='' only).
-    Returns (slot pane id or '', replaced lines, failure: the pane that would not close, '' when all went)."""
-    ds = list_panes()
-    others = [d for d in project_panes(ds, path) if d["id"] != keep]
-    if not others:
-        return "", [], ""
-    others = by_activity(others)
-    slot_d = None if keep else others[-1]
-    if slot_d:
-        LAST_TAKEN.update(slot_d)
-    replaced, slot, fail = [], "", ""
-    for d in others:
-        if d is slot_d and test_fail("ASSISTANT_TEST_UNCLOSABLE", d["id"]):
-            route, ok = end_pane(d, ds)
-        elif d is slot_d:
-            route = graceful_close(d, reset=True)
-            ok = False
-            for _ in range(12):
-                fresh = next((x for x in list_panes(d["session"]) if x["id"] == d["id"]), None)
-                if fresh and fresh["state"] == "idle-bash":
-                    ok = True
-                    break
-                time.sleep(0.25)
-            route = f"reset ({route})"
-            if ok:
-                slot = d["id"]
-        else:
-            route, ok = end_pane(d, ds)
-        replaced.append(cut_off_line(d) + f"; {route}")
-        if loss_line(d):
-            LOSSES.append(loss_line(d))
-        if not ok:
-            fail = mention(d)
-    log.info("takeover %s: %d replaced, slot %s, fail %r", path, len(replaced), slot, fail)
-    return slot, replaced, fail
+def cut_off_line(pane: dict) -> str:
+    """what the pane held, for the result's `replaced` and `took`"""
+    line = f"{mention(pane)} {pane['agent'] or 'claude'} {pane['state']}"
+    if pane["why"]:
+        line += f" ({pane['why']})"
+    if pane["state"] in ("waiting", "trust") and pane["question"]:
+        line += f"; was on the menu {pane['question']!r}" + (f" {pane['options']}" if pane["options"] else "")
+    reopen = f"transcript resumable (reopen {project_name(pane['cwd'])})"
+    return f"{line}; last line: {last_line(pane, 160)}; {reopen}"

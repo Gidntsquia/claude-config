@@ -21,12 +21,12 @@ from pydantic import Field
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # the modules beside this file, also through a link
 
-import launching  # noqa: E402
-import layout  # noqa: E402
-import overview  # noqa: E402
-import scheduling  # noqa: E402
-import sending  # noqa: E402
-from models import (  # noqa: E402
+import launching
+import layout
+import overview
+import scheduling
+import sending
+from models import (
     JobsResult,
     LaunchResult,
     LayoutResult,
@@ -37,10 +37,10 @@ from models import (  # noqa: E402
 )
 
 # not used here: the assistant project's tests read these from this module
-from panes import SESSIONS_CACHE as _CS_CACHE  # noqa: E402, F401
-from panes import list_panes  # noqa: E402, F401
-from panes import one_pane as _one  # noqa: E402, F401
-from tmux import tm  # noqa: E402, F401
+from pane_lookup import one_pane as _one  # noqa: F401
+from panes import list_panes  # noqa: F401
+from sessions import SESSIONS_CACHE as _CS_CACHE  # noqa: F401
+from tmux import tm  # noqa: F401
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="assistant: %(message)s")
 
@@ -296,7 +296,7 @@ def assistant_layout(
     assistant's own pane is skipped by sweeps (`skipped_self`) and refused with `this closes me too` until
     include_self=True. A name matching several panes comes back `ambiguous`. `done` is true only when tmux changed
     as the entries say; `say` holds the reply's clauses."""
-    return layout.change_layout(action, target, to, slot, other, force, include_self, session, dry_run, confirmed, self)
+    return layout.change_layout(action, target, to, slot, other, force, include_self or self, session, dry_run)
 
 
 @mcp.tool(

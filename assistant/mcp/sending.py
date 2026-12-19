@@ -2,7 +2,7 @@
 
 import re
 
-from closing import LOSSES, takeover
+from closing import takeover
 from dialogs import answer_dialog
 from folders import project_name
 from launches import last_model, log_launch
@@ -11,10 +11,13 @@ from settings import log
 from times import now_et
 from tmux import in_tmux, inspect_pane, pane_by_id, type_into
 
+STARTS_AGENT = re.compile(r"^\s*/run-agent\b")
+BARE_RUN_AGENT = re.compile(r"^\s*/run-agent\s+([\w.-]+)\s*(?:\"[^\"]*\"|'[^']*')?\s*$")  # names no model or effort
+
 
 def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool, self: bool, answer: str) -> SendResult:
     if isinstance(pane_ids, str):
-        pane_ids = [x for x in re.split(r"[\s,]+", pane_ids) if x]
+        pane_ids = re.findall(r"[^\s,]+", pane_ids)
     if not pane_ids or not isinstance(pane_ids, list) or not all(isinstance(p, str) and p for p in pane_ids):
         raise ValueError(
             "pane_ids must be a non-empty list of pane ids from assistant_panes, e.g. "
@@ -24,147 +27,144 @@ def send(pane_ids: list[str] | str, text: str, enter: bool, allow_running: bool,
         raise ValueError("not inside tmux: there is no pane to type into")
     if not text and not answer:
         raise ValueError('text is empty; example: assistant_send(pane_ids=["%5"], text="/run-agent worker")')
-    sent, refused, replaced = [], [], []
-    LOSSES.clear()
-    starts_agent = bool(re.match(r"^\s*/run-agent\b", text))
-
-    def who(row: dict, d: dict | None = None) -> str:
-        return f"{project_name(row['cwd'])}'s {(d or row).get('agent') or 'agent'}"
-
-    for pid in pane_ids:
-        row = pane_by_id(pid)
+    items: list[SendItem] = []
+    replaced: list[str] = []
+    losses: list[str] = []
+    for pane_id in pane_ids:
+        row = pane_by_id(pane_id)
         if row is None:
-            refused.append(
-                SendItem(
-                    pane_id=pid, sent=False, reason="no such pane; ids come from assistant_panes (e.g. %5 or 1:1.3)"
-                )
-            )
+            reason = "no such pane; ids come from assistant_panes (e.g. %5 or 1:1.3)"
+            items.append(SendItem(pane_id=pane_id, sent=False, reason=reason))
             continue
-        if starts_agent:
-            # R1/R2: a /run-agent line starts an agent in this pane's project — its other panes end first
-            _slot, rep, fail = takeover(row["cwd"], keep=row["id"])
-            replaced += rep
-            if fail:
-                refused.append(
-                    SendItem(
-                        pane_id=row["id"],
-                        pane=row["pane"],
-                        sent=False,
-                        reason=f"not typed: {fail} runs the same project and did not close",
-                        say=f"{who(row)} got nothing: the project's other pane did not close",
-                    )
-                )
+        if STARTS_AGENT.match(text):
+            taken = takeover(row["cwd"], keep=row["id"])  # one project has one agent: its other panes end first
+            replaced += taken.replaced
+            losses += taken.losses
+            if taken.stuck:
+                items.append(_other_pane_stuck(row, taken.stuck))
                 continue
-        d = inspect_pane(row)
-        note = ""
-        if d["state"] in ("waiting", "trust") and (d.get("options") or d.get("question")):
-            if not answer:
-                refused.append(
-                    SendItem(
-                        pane_id=row["id"],
-                        pane=row["pane"],
-                        state_before=d["state"],
-                        sent=False,
-                        question=d["question"],
-                        options=d["options"],
-                        reason=f"pane is {d['state']} on a dialog ({d['question_kind']}): {d['question']!r} — options "
-                        f"{d['options']}. Pass answer=N / 'yes' / 'free' (+text) to answer it, or quote it to the user",
-                        say=f"{who(row, d)} is on a question and took no text",
-                    )
-                )
-                continue
-            r = answer_dialog(row["id"], d, answer, text)
-            if r["ok"]:
-                sent.append(
-                    SendItem(
-                        pane_id=row["id"],
-                        pane=row["pane"],
-                        state_before=d["state"],
-                        sent=True,
-                        accepted=r["accepted"],
-                        answered=r["answered"],
-                        question=d["question"],
-                        options=d["options"],
-                        note=r.get("note", ""),
-                        say=f"{who(row, d)} had its {'folder-trust' if d['state'] == 'trust' else d.get('question_kind') or 'menu'} prompt answered",
-                    )
-                )
-                log_launch(row["id"], d.get("agent") or "answer", row["cwd"], f"answer {answer}: {text}")
-            else:
-                refused.append(
-                    SendItem(
-                        pane_id=row["id"],
-                        pane=row["pane"],
-                        state_before=d["state"],
-                        sent=False,
-                        question=d["question"],
-                        options=d["options"],
-                        reason=r["reason"],
-                        say=f"{who(row, d)} did not take the answer: {r['reason'][:80]}",
-                    )
-                )
-            continue
-        if d["state"] == "running" and d.get("why"):
-            typable, note = True, f"typed into a pane with {d['why']}"
-        elif d["state"] == "running" and allow_running:
-            typable, note = True, "queued behind the running turn"
-        else:
-            typable = d["state"] in ("done", "idle") or (d["state"] == "error" and d.get("has_prompt"))
-        if not typable:
-            why = (
-                "; its turn is live (spinner): pass allow_running=True only if the user named this pane"
-                if d["state"] == "running"
-                else "; only done, idle, running-with-background-work or error panes with a ❯ box take text"
-            )
-            refused.append(
-                SendItem(
-                    pane_id=row["id"],
-                    pane=row["pane"],
-                    state_before=d["state"],
-                    sent=False,
-                    reason=f"pane is {d['state']}{why}",
-                    say=f"{who(row, d)} is {d['state']} and took no text",
-                )
-            )
-            continue
-        cleared = d["prompt_text"]  # typed by the user, unsent: Ctrl-U first (a dim suggestion needs no clearing)
-        if cleared:
-            note = (note + "; " if note else "") + f"cleared: {cleared}"
-        line = text
-        m = re.match(r"^\s*/run-agent\s+([\w.-]+)\s*((?:\"[^\"]*\"|'[^']*')?)\s*$", text)
-        if m:  # R16: no model or effort in the line, so the project's last launch of this agent supplies them
-            lm, le, _src = last_model(m.group(1), row["cwd"], transcript=False)
-            if lm or le:
-                line = " ".join(x for x in (text.strip(), lm, le) if x)
-                note = (
-                    note + "; " if note else ""
-                ) + f"reused {' '.join(x for x in (lm, le) if x)}, this project's last {m.group(1)} (launches.tsv)"
-        r = type_into(row["id"], line, enter, clear=bool(cleared))
-        proj = project_name(row["cwd"])
-        if m:
-            clause = f"{proj}'s {m.group(1)} is starting"
-        elif text.startswith("Retry:"):
-            clause = f"{who(row, d)} was told to retry"
-        else:
-            clause = f"{who(row, d)} got the line"
-        if not r["accepted"] and enter:
-            clause = f"{who(row, d)} did not take the line; it is still in its box"
-        if cleared:
-            clause += f', and your unsent text "{cleared[:80]}" was cleared from its box'
-        sent.append(
-            SendItem(
-                pane_id=row["id"],
-                pane=row["pane"],
-                state_before=d["state"],
-                sent=True,
-                accepted=r["accepted"],
-                cleared=cleared,
-                note=note,
-                typed=line if line != text else "",
-                say=clause,
-            )
-        )
-        log_launch(row["id"], d.get("agent") or "send", row["cwd"], line)
+        items.append(_send_to(inspect_pane(row), text, enter, allow_running, answer))
+    sent = [item for item in items if item.sent]
+    refused = [item for item in items if not item.sent]
     log.info("send %r -> sent %d refused %d", text[:60], len(sent), len(refused))
-    say = "; ".join([x.say for x in sent + refused if x.say] + LOSSES)
+    say = "; ".join([item.say for item in sent + refused if item.say] + losses)
     return SendResult(text=text, sent=sent, refused=refused, replaced=replaced, time_et=now_et(), say=say)
+
+
+def _send_to(pane: dict, text: str, enter: bool, allow_running: bool, answer: str) -> SendItem:
+    if pane["state"] in ("waiting", "trust") and (pane["options"] or pane["question"]):
+        return _answer(pane, text, answer) if answer else _on_a_dialog(pane)
+    note = ""
+    if pane["state"] == "running" and pane["why"]:
+        note = f"typed into a pane with {pane['why']}"
+    elif pane["state"] == "running" and allow_running:
+        note = "queued behind the running turn"
+    elif pane["state"] not in ("done", "idle") and not (pane["state"] == "error" and pane["has_prompt"]):
+        return _takes_no_text(pane)
+    return _type(pane, text, enter, note)
+
+
+def _other_pane_stuck(row: dict, stuck: str) -> SendItem:
+    return _item(
+        row,
+        sent=False,
+        reason=f"not typed: {stuck} runs the same project and did not close",
+        say=f"{project_name(row['cwd'])}'s agent got nothing: the project's other pane did not close",
+    )
+
+
+def _on_a_dialog(pane: dict) -> SendItem:
+    return _item(
+        pane,
+        state_before=pane["state"],
+        sent=False,
+        question=pane["question"],
+        options=pane["options"],
+        reason=f"pane is {pane['state']} on a dialog ({pane['question_kind']}): {pane['question']!r} — options "
+        f"{pane['options']}. Pass answer=N / 'yes' / 'free' (+text) to answer it, or quote it to the user",
+        say=f"{_who(pane)} is on a question and took no text",
+    )
+
+
+def _answer(pane: dict, text: str, answer: str) -> SendItem:
+    asked = {"state_before": pane["state"], "question": pane["question"], "options": pane["options"]}
+    result = answer_dialog(pane["id"], pane, answer, text)
+    if not result["ok"]:
+        say = f"{_who(pane)} did not take the answer: {result['reason'][:80]}"
+        return _item(pane, **asked, sent=False, reason=result["reason"], say=say)
+    log_launch(pane["id"], pane["agent"] or "answer", pane["cwd"], f"answer {answer}: {text}")
+    kind = "folder-trust" if pane["state"] == "trust" else pane["question_kind"] or "menu"
+    return _item(
+        pane,
+        **asked,
+        sent=True,
+        accepted=result["accepted"],
+        answered=result["answered"],
+        note=result["note"],
+        say=f"{_who(pane)} had its {kind} prompt answered",
+    )
+
+
+def _takes_no_text(pane: dict) -> SendItem:
+    why = "only done, idle, running-with-background-work or error panes with a ❯ box take text"
+    if pane["state"] == "running":
+        why = "its turn is live (spinner): pass allow_running=True only if the user named this pane"
+    return _item(
+        pane,
+        state_before=pane["state"],
+        sent=False,
+        reason=f"pane is {pane['state']}; {why}",
+        say=f"{_who(pane)} is {pane['state']} and took no text",
+    )
+
+
+def _type(pane: dict, text: str, enter: bool, note: str) -> SendItem:
+    """type the line, over whatever the user left unsent in the box"""
+    unsent = pane["prompt_text"]
+    line, reused = _with_last_model(text, pane["cwd"])
+    typed = type_into(pane["id"], line, enter, clear=bool(unsent))
+    log_launch(pane["id"], pane["agent"] or "send", pane["cwd"], line)
+    say = _typed_clause(pane, text)
+    if enter and not typed["accepted"]:
+        say = f"{_who(pane)} did not take the line; it is still in its box"
+    if unsent:
+        say += f', and your unsent text "{unsent[:80]}" was cleared from its box'
+    return _item(
+        pane,
+        state_before=pane["state"],
+        sent=True,
+        accepted=typed["accepted"],
+        cleared=unsent,
+        note="; ".join(filter(None, [note, f"cleared: {unsent}" if unsent else "", reused])),
+        typed=line if line != text else "",
+        say=say,
+    )
+
+
+def _with_last_model(text: str, folder: str) -> tuple[str, str]:
+    """a /run-agent line that names no model or effort gets those of the project's last launch of that agent: (the
+    line, the note about it)"""
+    bare = BARE_RUN_AGENT.match(text)
+    if not bare:
+        return text, ""
+    agent = bare.group(1)
+    model, effort, _ = last_model(agent, folder, transcript=False)
+    words = " ".join(filter(None, [model, effort]))
+    if not words:
+        return text, ""
+    return f"{text.strip()} {words}", f"reused {words}, this project's last {agent} (launches.tsv)"
+
+
+def _typed_clause(pane: dict, text: str) -> str:
+    bare = BARE_RUN_AGENT.match(text)
+    if bare:
+        return f"{project_name(pane['cwd'])}'s {bare.group(1)} is starting"
+    return f"{_who(pane)} {'was told to retry' if text.startswith('Retry:') else 'got the line'}"
+
+
+def _item(pane: dict, **fields: object) -> SendItem:
+    return SendItem(pane_id=pane["id"], pane=pane["pane"], **fields)
+
+
+def _who(pane: dict) -> str:
+    return f"{project_name(pane['cwd'])}'s {pane['agent'] or 'agent'}"

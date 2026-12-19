@@ -1,150 +1,107 @@
-"""launches.tsv (what was started where) and Claude Code's transcripts."""
+"""launches.tsv: what was started where, one line per launch or typed `/run-agent` line."""
 
-import datetime
-import json
 import os
 import re
+from typing import NamedTuple
 
-from folders import mtime, same_dir
-from settings import HOME, LOG_TSV, PROJECTS, flag_value, log
-from times import now_et, short_time
+from folders import same_dir
+from settings import HOME, LOG_TSV, flag_value, log
+from times import now_et
+from transcripts import latest_transcript
+
+MODEL_WORD = re.compile(r"\b(opus|sonnet|haiku|fable|claude-[\w.-]+)\b")
+EFFORT_WORD = re.compile(r"\b(low|medium|high|xhigh|max)\b")
+MODEL_FLAG = re.compile(r"--model[ =]['\"]?([\w.\[\]-]+)")
+EFFORT_FLAG = re.compile(r"--effort[ =]['\"]?(\w+)")
+CLAUDE_COMMAND = re.compile(r"claude --agent (\S+)(.*)")
+RUN_AGENT_LINE = re.compile(r"\s*/run-agent\s+([\w.-]+)(.*)")
+QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 
 
-def log_launch(pane: str, agent: str, d: str, cmd: str, held: str = "") -> None:
-    """append to launches.tsv (time ET, pane, agent, dir, command[, held: what the pane was just before a launch])"""
+class Launch(NamedTuple):
+    time: str  # US Eastern
+    pane_id: str
+    agent: str
+    folder: str
+    command: str
+    held: str = ""  # what the pane was just before
+
+    def started(self) -> tuple[str, str, str]:
+        """(agent, model, effort) the command names, each '' when it does not say"""
+        command = CLAUDE_COMMAND.search(self.command)
+        if command:
+            agent, rest = command.group(1).strip("'\""), command.group(2)
+            return agent, _first_group(MODEL_FLAG, rest), _first_group(EFFORT_FLAG, rest)
+        line = RUN_AGENT_LINE.match(self.command)
+        if line:
+            rest = QUOTED.sub(" ", line.group(2))  # a quoted prompt may hold the words high or max
+            return line.group(1), _first_group(MODEL_WORD, rest), _first_group(EFFORT_WORD, rest)
+        return "", "", ""
+
+
+def log_launch(pane_id: str, agent: str, folder: str, command: str, held: str = "") -> None:
+    columns = [now_et(), pane_id, agent, folder, _one_cell(command)] + ([_one_cell(held)] if held else [])
     try:
         os.makedirs(os.path.dirname(LOG_TSV), exist_ok=True)
         with open(LOG_TSV, "a", encoding="utf-8") as f:
-            cols = [now_et(), pane, agent, d, cmd.replace("\t", " ").replace("\n", "⏎")]
-            if held:
-                cols.append(held.replace("\t", " ").replace("\n", "⏎"))
-            f.write("\t".join(cols) + "\n")
+            f.write("\t".join(columns) + "\n")
     except OSError as e:
         log.warning("launches.tsv: %s", e)
 
 
-def agent_model(agent: str, cwd: str, flags: list[str]) -> str:
-    m = flag_value(flags, "--model", "-m")
-    if m:
-        return m
-    for d in (os.path.join(cwd, ".claude", "agents"), os.path.join(HOME, ".claude", "agents")):
-        f = os.path.join(d, agent + ".md")
-        try:
-            for ln in open(f, encoding="utf-8"):
-                if ln.startswith("model:"):
-                    return ln.split(":", 1)[1].strip().strip("'\"")
-        except OSError:
-            continue
-    return ""
-
-
-MODEL_WORD = r"(?:opus|sonnet|haiku|fable|claude-[\w.-]+)"
-EFFORT_WORD = r"(?:low|medium|high|xhigh|max)"
-
-
-def last_model(agent: str, path: str, transcript: bool = True) -> tuple[str, str, str]:
-    """(model, effort, source) of the project's last launch of `agent`: the newest launches.tsv row for that folder
-    that starts the agent (a `claude --agent <agent>` command or a `/run-agent <agent>` line), else the model of the
-    newest transcript when it is that agent's. ('', '', '') when the last launch named none."""
+def read_launches(folder: str = "") -> list[Launch]:
+    """every row, or those of one project folder, oldest first"""
     try:
-        lines = open(LOG_TSV, encoding="utf-8").read().split("\n")
+        with open(LOG_TSV, encoding="utf-8") as f:
+            rows = [line.rstrip("\n").split("\t") for line in f]
     except OSError:
-        lines = []
-    for ln in reversed(lines):
-        c = ln.split("\t")
-        if len(c) < 5 or not same_dir(c[3], path):
-            continue
-        text = c[4]
-        m = re.search(r"claude --agent (\S+)(.*)", text)
-        if m and m.group(1).strip("'\"") == agent:
-            mm = re.search(r"--model[ =]['\"]?([\w.\[\]-]+)", m.group(2))
-            me = re.search(r"--effort[ =]['\"]?(\w+)", m.group(2))
-            return (mm.group(1) if mm else ""), (me.group(1) if me else ""), "launches.tsv"
-        m = re.match(r"\s*/run-agent\s+([\w.-]+)(.*)", text)
-        if m and m.group(1) == agent:
-            rest = re.sub(r"\"[^\"]*\"|'[^']*'", " ", m.group(2))
-            mm = re.search(rf"\b({MODEL_WORD})\b", rest)
-            me = re.search(rf"\b({EFFORT_WORD})\b", rest)
-            return (mm.group(1) if mm else ""), (me.group(1) if me else ""), "launches.tsv"
-    if transcript:
-        tr = latest_transcript(path)
-        if tr and tr.get("agent") == agent and tr.get("model"):
-            return tr["model"], "", "its newest transcript"
-    return "", "", ""
+        return []  # nothing was launched yet
+    launches = [Launch(*row[:6]) for row in rows if len(row) >= 5]
+    return [x for x in launches if not folder or same_dir(x.folder, folder)]
 
 
 def launch_held() -> dict[str, str]:
-    """pane id → `<time> <agent> for <project> went into <held>` from the newest launches.tsv row that recorded it"""
-    out: dict[str, str] = {}
-    try:
-        lines = open(LOG_TSV, encoding="utf-8").read().split("\n")[-400:]
-    except OSError:
-        return out
-    for ln in lines:
-        c = ln.split("\t")
-        if len(c) >= 6 and c[5].strip():
-            out[c[1]] = f"{c[0]}: {c[2]} for {os.path.basename(c[3])} went into {c[5]}"[:300]
-    return out
+    """pane id → `<time> <agent> for <project> went into <held>` from the newest row that recorded it"""
+    return {
+        x.pane_id: f"{x.time}: {x.agent} for {os.path.basename(x.folder)} went into {x.held}"[:300]
+        for x in read_launches()[-400:]
+        if x.held.strip()
+    }
 
 
-def transcript_slug(path: str) -> str:
-    """Claude Code's project folder name under ~/.claude/projects: every non-alphanumeric character becomes '-'"""
-    return re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(path))
-
-
-def latest_transcript(path: str) -> dict | None:
-    """the newest interactive Claude Code transcript for a project folder: {id, agent, model, last_time_et, last_line,
-    transcript}; headless runs (`claude -p`: user entries with entrypoint sdk-cli / promptSource sdk) are skipped"""
-    folder = os.path.join(PROJECTS, transcript_slug(path))
-    try:
-        files = sorted(
-            (os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".jsonl")), key=mtime, reverse=True
-        )
-    except OSError:
-        return None
-    for f in files:
-        agent = model = last_ts = last_line = ""
-        headless = False
-        users = 0
+def agent_model(agent: str, folder: str, flags: list[str]) -> str:
+    """the model a start will use: its flag, else the `model:` line of the agent's file, the project's before the user's"""
+    named = flag_value(flags, "--model", "-m")
+    if named:
+        return named
+    for root in (folder, HOME):
         try:
-            with open(f, encoding="utf-8", errors="replace") as fh:
-                for ln in fh:
-                    try:
-                        d = json.loads(ln)
-                    except ValueError:
-                        continue
-                    t = d.get("type")
-                    if t == "agent-setting":
-                        agent = d.get("agentSetting") or agent
-                    elif t == "user":
-                        users += 1
-                        if d.get("entrypoint") == "sdk-cli" or d.get("promptSource") == "sdk":
-                            headless = True
-                            break
-                        last_ts = d.get("timestamp") or last_ts
-                    elif t == "assistant":
-                        msg = d.get("message") or {}
-                        model = msg.get("model") or model
-                        last_ts = d.get("timestamp") or last_ts
-                        for c in msg.get("content") or []:
-                            if isinstance(c, dict) and c.get("type") == "text" and c.get("text", "").strip():
-                                last_line = c["text"].strip().split("\n")[-1][:200]
+            with open(os.path.join(root, ".claude", "agents", agent + ".md"), encoding="utf-8") as f:
+                line = next((line for line in f if line.startswith("model:")), "")
         except OSError:
             continue
-        if headless or not users:
-            continue
-        et = ""
-        if last_ts:
-            try:
-                et = short_time(datetime.datetime.fromisoformat(last_ts.replace("Z", "+00:00")).timestamp())
-            except ValueError:
-                et = last_ts
-        return {
-            "id": os.path.basename(f)[:-6],
-            "agent": agent,
-            "model": model,
-            "last_time_et": et,
-            "last_line": last_line,
-            "transcript": f,
-        }
-    return None
+        if line:
+            return line.split(":", 1)[1].strip().strip("'\"")
+    return ""
+
+
+def last_model(agent: str, folder: str, transcript: bool = True) -> tuple[str, str, str]:
+    """(model, effort, source) of the project's last launch of `agent`, else the model of its newest transcript when
+    that is the agent's; ('', '', '') when neither says"""
+    for launch in reversed(read_launches(folder)):
+        started, model, effort = launch.started()
+        if started == agent:
+            return model, effort, "launches.tsv"
+    newest = latest_transcript(folder) if transcript else None
+    if newest and newest["agent"] == agent and newest["model"]:
+        return newest["model"], "", "its newest transcript"
+    return "", "", ""
+
+
+def _first_group(pattern: re.Pattern, text: str) -> str:
+    m = pattern.search(text)
+    return m.group(1) if m else ""
+
+
+def _one_cell(text: str) -> str:
+    return text.replace("\t", " ").replace("\n", "⏎")

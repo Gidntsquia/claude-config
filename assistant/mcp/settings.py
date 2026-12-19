@@ -15,7 +15,9 @@ def native(path: str, windows: bool = os.name == "nt") -> str:
     no folder as it stands goes through `cygpath -m` when cygpath is on PATH; anything else comes back unchanged"""
     if windows and path.startswith("/") and not os.path.isdir(path) and shutil.which("cygpath"):
         try:
-            out = subprocess.run(["cygpath", "-m", path], capture_output=True, text=True, timeout=10).stdout.strip()
+            out = subprocess.run(
+                ["cygpath", "-m", path], check=False, capture_output=True, text=True, timeout=10
+            ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             out = ""
         return out or path
@@ -38,9 +40,10 @@ def _home() -> str:
 HOME = _home()
 RA_SCRIPTS = os.path.join(HOME, ".claude", "skills", "run-agent", "scripts")
 sys.path.insert(0, RA_SCRIPTS)
-import jobs as run_agent_jobs  # noqa: E402, F401
-import launch as run_agent_launch  # noqa: E402, F401
-import parse as run_agent_parse  # noqa: E402, F401
+import jobs as run_agent_jobs  # noqa: E402,F401
+import launch as run_agent_launch  # noqa: E402,F401
+import parse as run_agent_parse  # noqa: E402,F401
+import proc as run_agent_proc  # noqa: E402,F401
 
 PET_HOME = os.environ.get("ASSISTANT_HOME") or HOME
 
@@ -68,8 +71,7 @@ CLAUDE_JSON = os.environ.get("ASSISTANT_CLAUDE_JSON") or os.path.join(
 )
 LOG_TSV = os.environ.get("ASSISTANT_LOG") or os.path.join(HOME, ".cache", "assistant-agent", "launches.tsv")
 TOOLS = os.path.join(HOME, ".claude", "local-tools")
-# the WSL window tools (R5): a new tmux session is shown in its own Windows Terminal window placed below the user's;
-# tests point these at stubs (tests/bin) so the harness runs anywhere
+# the WSL window tools; tests name stand-ins for them
 WIN_SH = os.environ.get("ASSISTANT_WIN_SH") or os.path.join(TOOLS, "win.sh")
 GAME_GUARD = os.environ.get("ASSISTANT_GAME_GUARD") or os.path.join(TOOLS, "game-guard.sh")
 WT_EXE = os.environ.get("ASSISTANT_WT") or ""  # '' = wt.exe on PATH (WSL)
