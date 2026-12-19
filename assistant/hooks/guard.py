@@ -122,10 +122,7 @@ def targets_of_send(inp: dict) -> list[str]:
 
 
 def main() -> None:
-    try:
-        data = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        sys.exit(0)
+    data = json.load(sys.stdin)
     tool = data.get("tool_name", "")
     inp = data.get("tool_input") or {}
     if tool == "Bash":
@@ -142,10 +139,7 @@ def main() -> None:
     srv = load_server()
     if not srv.in_tmux():
         sys.exit(0)
-    try:
-        ds = srv.list_panes()
-    except RuntimeError:
-        sys.exit(0)
+    ds = srv.list_panes()
     me = srv._self_pane()
     mention = srv._mention
 
@@ -187,4 +181,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001 - any other exit code than 2 lets the call run unchecked
+        print(f"blocked: the assistant's guard failed before it could check this call ({type(e).__name__}: {e})",
+              file=sys.stderr)
+        sys.exit(2)
