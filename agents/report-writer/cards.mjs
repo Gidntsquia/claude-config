@@ -1,6 +1,6 @@
 // Measures a report-writer page at 390 css px and, in phone mode, shoots one PNG per <section class="card">.
 //
-//   node cards.mjs <outdir> desktop|phone      (called by render.py; PLAYWRIGHT_DIR overrides the playwright install)
+//   node cards.mjs <outdir> desktop|phone      (called by build.py; PLAYWRIGHT_DIR overrides the playwright install)
 //
 // Writes <outdir>/cards/measure.json: per card {index, slug, css_height_px, scroll_width_px, png, png_width_px, png_height_px, scale},
 // per block (::bars/::table/::split/::pair) {card, kind, css_height_px, scroll_width_px, right_px}, per paragraph
@@ -96,39 +96,8 @@ const info = await page.evaluate(() => {
   const horizontal_scroll = page_scroll_width_px > document.documentElement.clientWidth + 1;
   // text past its box: any element whose scrollWidth exceeds its clientWidth and that is not a scroll container
   const overflow = [...document.querySelectorAll('p, li, td, th, h1, h2, figcaption')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'auto').map((e) => e.textContent.trim().slice(0, 60));
-  // first screen: how far down the page (css px from the top) the last first-screen element ends
-  const bottom = (sel) => { const e = document.querySelector(sel); return e ? Math.ceil(e.getBoundingClientRect().bottom + window.scrollY) : null; };
-  // only what is on card 1 counts; blocks the report moved to the "The numbers" card (first.move_down) are listed as moved
-  const fsel = { problem: '#problem', verdict: '#verdict', points: '#points', next_action: '#next-action', deciding: '#deciding', wrong_or_missing: '#wrong-or-missing', decision_chart: '#decision-chart', decision_table: '#decision-table' };
-  const first_screen = {};
-  const moved = [];
-  for (const [k, sel] of Object.entries(fsel)) {
-    if (k === 'points' && !document.querySelector(sel)) continue;  // main points are optional
-    if (document.querySelector('#numbers ' + sel)) { moved.push(k); continue; }
-    first_screen[k] = bottom(sel);
-  }
-  first_screen.bottom_px = Math.max(...Object.values(first_screen).filter((v) => v !== null));
-  first_screen.moved = moved;
-  return { cards, blocks, paragraphs, ellipsis, page_scroll_width_px, horizontal_scroll, overflow, first_screen };
+  return { cards, blocks, paragraphs, ellipsis, page_scroll_width_px, horizontal_scroll, overflow };
 });
-// the same page as the user sees it in desktop mode, in a 1530 x 1250 css px window (Firefox at 1530 x 1400 minus chrome)
-const dpage = await browser.newPage({ viewport: { width: 1530, height: 1250 } });
-await dpage.goto(`file://${page_path}`);
-await dpage.waitForLoadState('load');
-const desktop_first_screen = await dpage.evaluate(() => {
-  const bottom = (sel) => { const e = document.querySelector(sel); return e ? Math.ceil(e.getBoundingClientRect().bottom + window.scrollY) : null; };
-  const o = {};
-  for (const [k, sel] of Object.entries({ problem: '#problem', verdict: '#verdict', points: '#points', next_action: '#next-action', deciding: '#deciding', wrong_or_missing: '#wrong-or-missing', decision_chart: '#decision-chart', decision_table: '#decision-table' })) {
-    if (k === 'points' && !document.querySelector(sel)) continue;
-    if (!document.querySelector('#numbers ' + sel)) o[k] = bottom(sel);
-  }
-  o.bottom_px = Math.max(...Object.values(o).filter((v) => v !== null));
-  o.viewport_px = 1250;
-  return o;
-});
-await dpage.close();
-info.desktop_first_screen = desktop_first_screen;
-
 const out = { mode, scale: SCALE, css_width_px: 390, phone_viewport_px: 844, ...info };
 if (mode === 'phone') {
   const sections = await page.$$('section.card');
@@ -147,4 +116,4 @@ unlinkSync(tmp);
 writeFileSync(resolve(dir, 'measure.json'), JSON.stringify(out, null, 1));
 const tall = out.cards.filter((c) => c.css_height_px > 1500).length;
 const long = out.paragraphs.filter((p) => p.lines > 3).length;
-console.log(`cards.mjs: first screen ends at ${out.first_screen.bottom_px} css px of 844 on the phone, ${out.desktop_first_screen.bottom_px} of 1250 on the desktop; ${out.cards.length} cards at 390 css px (${SCALE}x), ${tall} over 1500 css px tall, ${long} paragraphs over 3 lines, ${out.ellipsis} ellipses, horizontal scroll ${out.horizontal_scroll ? 'YES' : 'no'}, ${out.overflow.length} overflowing boxes${mode === 'phone' ? `, PNGs in ${dir}` : ''}`);
+console.log(`cards.mjs: ${out.cards.length} cards at 390 css px (${SCALE}x), ${tall} over 1500 css px tall, ${long} paragraphs over 3 lines, ${out.ellipsis} ellipses, horizontal scroll ${out.horizontal_scroll ? 'YES' : 'no'}, ${out.overflow.length} overflowing boxes${mode === 'phone' ? `, PNGs in ${dir}` : ''}`);

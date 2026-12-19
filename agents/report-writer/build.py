@@ -907,7 +907,6 @@ def build(outdir, data, cards=True, md="report.md", numbers="numbers.json"):
                     changed = True
             if not changed:
                 break
-            used = []
             items, used = render_blocks(blocks, N, max_rows)
         groups = pack(items, h)
     unused = sorted(set(N) - set(used) - {k for u in used for k in N[u].get("derived", {}).get("of", [])})

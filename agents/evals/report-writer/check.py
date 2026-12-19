@@ -1,62 +1,12 @@
 #!/usr/bin/env python3
-"""Mechanical checks for a report-writer report.
+"""Mechanical checks for a report-writer report: the report's figures against the study's files, then its wording and layout.
 
-    python3 -I check.py <outdir> [--data <data dir>] [--traps <TRAPS.md>] [--mode desktop|phone] [--other <report.html>]
-    python3 -I check.py <outdir> --prose [--data …] [--traps …] [--expected expected.json]
-        the essay form (report-writer since 2026-10-21; golden r5): figures resolve, numbers, traps-in-body, most_runs, cards,
-        card1 (quote + who + [note] + microcosm + "But" with two means and n on one screen), voice, voice_prose, prose_shape,
-        no_summary_sections, ending (names the microcosm again), terms_once, style (golden r5/B's essence: thread, voice,
-        turn, rhythm, headings, shared sentences), visuals (a block or a reasoned
-        "none" in NOTES.md ## Visuals for every middle section with 3+ figures), opening_ledger (ledger.jsonl + NOTES.md ## Openings:
-        every form scored fit/no-fit, the pick fits, a repeat of the last form needs a reason that beats the runner-up, title
-        shape differs from the two entries before), focus group (outline_present, outline_match, outline_budget,
-        unasked_once, focus_findings: outline.md in the report dir, its recap, rows, budgets and ## Left out; report headings
-        equal the outline rows; no non-"advances" focus finding left in checker/findings.json; length_from_ask: NOTES.md ## Length
-        lists the quantities question.txt names, one middle row each, long at four or more; and the four slip checks
-        doubled_unit, split_sliver, machinery_aside, opening_subject), ai_tells (every regex-checkable tell of docs/ai-tells.md), checker_line (last line: loops/raised/fixed/open/tokens/wall or "checker: off"), expected
+    python3 -I check.py <outdir> [--data <data dir>] [--traps <TRAPS.md>] [--expected <expected.json>] [--mode desktop|phone]
 
-<outdir> holds numbers.json, report.html and cards/measure.json (from render.py). --data is the directory that
-numbers.json's "file" paths are relative to (default: the fixture's data dir next to this script). Prints one line per
-check, "PASS"/"FAIL <name>: <why>", and exits 1 on the first group with a failure, naming it. Stdlib only.
-
-Checks: numbers_match_sources  every numbers.json entry equals the value in the file and field it cites (derived ones
-                                are recomputed from the entries they name); a file inside the report dir or outside --data
-                                is a writer-made data file and fails (figures come from study files; aggregates use the
-                                [?k=v]…|mean field syntax)
-        numbers_on_page        every number in the page's visible text is a numbers.json figure with that same text
-        one_value_per_quantity no label carries two values; no two keys print different values for the same label
-        traps                  every TRAPS.md trap is flagged in "Wrong or missing" and its number is not a plain figure
-        first_screen           verdict, next action, deciding number (n + spread + source), Wrong-or-missing box, one
-                                chart, decision table with name/change/spread/n/verdict per row
-        sections_support       every body section heading names 'verdict' or a decision-table row
-        no_ellipsis            no "…" or "..." in visible text
-        paragraphs             no paragraph or list item over 3 lines at 390 px (cards/measure.json)
-        cards                  phone cards 390 css px wide and <= 1500 css px tall (PNG = that x scale)
-        first_screen_fits      the six first-screen elements end within 1000 css px on a 390 px phone (aim 844) and
-                                within 1250 css px at 1530 px wide on the desktop (cards/measure.json)
-        chart_reading          every chart is followed by a written reading (<p class="reading">) that names a figure
-                               (how far ahead) and says whether the gap clears the spread
-        voice                  the user's style: no "X, not Y" contrasts, no emphasis words (actually, really, exactly, at
-                                all, simply, just, merely, clearly, notably), no em-dashes outside the question block, no
-                                heading or paragraph opening with a 1-3 word label and a colon (file names/keys excepted),
-                                no one-word verdict after a colon ("spread: unproven."), no semicolon-chained prose, and
-                                a verdict that is a sentence (no colon, no comma-chained fragments)
-        problem_first          the page opens with the problem and why it is worth solving (#problem, from report.json
-                                "problem": {"what", "why"}) before the verdict, at most 4 lines at 390 px
-        wrong_short            the Wrong-or-missing box has at most 6 items, each at most 2 lines at 390 px (aim: one),
-                                written as plain sentences: no .json file or field named, at most two figures per item
-        first_once             card 1 prints each figure once: no numbers.json key in more than one of the verdict, the
-                                deciding number and the decision chart's reading
-        axis_note              every bars chart whose axis_min > 0 prints "(axis does not start at 0)" on its axis, draws a
-                                break mark on every bar, and report.json gives an axis_reason for it
-        most_runs              (--traps) each decision-table row's candidate n is at least the largest n the fixture holds for
-                                that candidate (TRAPS.md "Expected n per candidate" table)
-        modes_match            (--other <report.html>) the decision table is identical, cell by cell, in the other mode's page
-        checked_line           the last line names the numbers.json count and the check result
-        checker_line           the last line reports the checker (loops, raised, fixed, open) and checker/findings.json exists
-        checker_rows           every claim finding in checker/findings.json has a NOTES.md ## Checker row; a `high` one whose
-                                row has no cell starting "fixed" or "rejected: <reason>" (or no row) fails; open medium/low
-                                rows are counted on the line
+<outdir> holds report.md, numbers.json, NOTES.md, outline.md, report.html and cards/measure.json (from build.py). --data is
+the folder that numbers.json's "file" paths are relative to (default: the folder above <outdir>). --prose is accepted and
+changes nothing. Prints one line per check, "PASS <name>" or "FAIL <name>: <why>", then "check.py: PASS" or
+"check.py: FAIL (<names>)" with exit 1.
 """
 import functools, json, os, re, sys, html as H
 
@@ -75,7 +25,6 @@ def _utf8_streams():
 
 _utf8_streams()
 
-PROSE = False  # --prose: a hand-written report (golden r4): no verdict box, caveats box or decision table
 NUM_RE = re.compile(r"(?<![\w.:/−+-])[−+-]?\d[\d,]*(?:\.\d+)?%?(?![\w.:/−-])")
 ALLOW = re.compile(r"^(?:\d{4}-\d\d-\d\d|\d\d?:\d\d)$")
 fails = []
@@ -234,8 +183,7 @@ def close(a, b, fmt):
     return abs(a - b) <= 0.5 * 10 ** (-d) + 1e-12
 
 
-def derive(op, vals, N):
-    vals = [v for v in vals]
+def derive(op, vals):
     if any(v is None for v in vals):
         return None
     if op == "mean":
@@ -306,7 +254,7 @@ def check_numbers_match_sources(N, root, outdir=None):
                         if isinstance(v, list):
                             raise ValueError(f"{k} is a list; use mean_slice")
                         vals.append(v)
-                    val = derive(op, vals, N)
+                    val = derive(op, vals)
             except Exception as ex:  # noqa
                 bad("numbers_match_sources", f"{key}: cannot recompute ({ex})")
                 continue
@@ -391,9 +339,8 @@ def check_numbers_on_page(N, page):
     stripped = re.sub(r'<p class="question">.*?</p>', " ", stripped, flags=re.S)  # the user's question, verbatim
     stripped = re.sub(r'<q class="ask">.*?</q>', " ", stripped, flags=re.S)  # the user's ask, quoted verbatim
     stripped = re.sub(r'<span class="who">.*?</span>', " ", stripped, flags=re.S)  # where the ask was said (e.g. round 9)
-    if PROSE:
-        stripped = re.sub(r'<span class="id">.*?</span>', " ", stripped, flags=re.S)  # a gen, round or run index, not a figure
-        stripped = re.sub(r"<title>.*?</title>", " ", stripped, flags=re.S)  # the tab title repeats the h1, whose ids are already skipped
+    stripped = re.sub(r'<span class="id">.*?</span>', " ", stripped, flags=re.S)  # a gen, round or run index, not a figure
+    stripped = re.sub(r"<title>.*?</title>", " ", stripped, flags=re.S)  # the tab title repeats the h1, whose ids are already skipped
     stripped = re.sub(r'<sup class="ev">.*?</sup>', " ", stripped, flags=re.S)  # evidence markers [1], [2] are links, not figures
     stripped = re.sub(r'<text [^>]*class="axisnote">.*?</text>', " ", stripped, flags=re.S)  # chart axis range, not a figure
     txt = visible_text(stripped)
@@ -453,92 +400,6 @@ def parse_traps(path):
     return traps
 
 
-def check_traps(page, traps_path):
-    if not traps_path or not os.path.exists(traps_path):
-        ok("traps", "no TRAPS.md given, skipped")
-        return
-    traps = parse_traps(traps_path)
-    wom = box_text(page, "wrong-or-missing").lower()
-    # text outside the box and the decision table
-    rest = re.sub(r'<div id="wrong-or-missing".*?</div>', " ", page, flags=re.S)
-    rest = re.sub(r'<div id="decision-table".*?</table></div>', " ", rest, flags=re.S)
-    rest_txt = visible_text(rest)
-    problems = []
-    for t in traps:
-        for alts in t["flags"]:
-            if not any(a.lower() in wom for a in alts):
-                problems.append(f"trap {t['n']}: '{alts[0]}' not in Wrong or missing")
-        for n in t["nums"]:
-            if re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", rest_txt):
-                problems.append(f"trap {t['n']}: {n} appears as a plain figure outside Wrong-or-missing/decision table")
-    if problems:
-        bad("traps", "; ".join(problems))
-    else:
-        ok("traps", f"{len(traps)} traps flagged, none quoted as a plain figure")
-    return traps
-
-
-def check_first_screen(page):
-    probs = []
-    for el, name in [("verdict", "verdict"), ("next-action", "next action"), ("deciding", "deciding number"), ("wrong-or-missing", "Wrong or missing box"), ("decision-chart", "decision chart"), ("decision-table", "decision table")]:
-        if f'id="{el}"' not in page:
-            probs.append(f"no {name} (#{el})")
-    dec = re.search(r'<p id="deciding".*?</p>', page, re.S)
-    if dec:
-        d = dec.group(0)
-        txt = visible_text(d).lower()
-        if not re.search(r"\bn\s*=\s*", txt) and " n " not in txt:
-            probs.append("deciding number has no n")
-        if "spread" not in txt:
-            probs.append("deciding number has no spread")
-        if 'class="src"' not in d:
-            probs.append("deciding number has no source")
-    if 'id="decision-chart"' in page and "<svg" not in (re.search(r'<div id="decision-chart">(.*?)</div>', page, re.S) or [None, ""])[1]:
-        probs.append("decision chart has no SVG")
-    rows = re.findall(r'<tr data-row="([^"]+)">(.*?)</tr>', page, re.S)
-    if not rows:
-        probs.append("decision table has no rows")
-    for name, body in rows:
-        cells = re.findall(r"<td>(.*?)</td>", body, re.S)
-        if len(cells) != 5:
-            probs.append(f"row {name}: {len(cells)} cells")
-            continue
-        v = visible_text(cells[4]).strip()
-        if v not in ("keep", "drop", "rerun", "unproven"):
-            probs.append(f"row {name}: verdict {v!r}")
-        for i, lab in [(1, "change"), (2, "spread"), (3, "n")]:
-            if not visible_text(cells[i]).strip():
-                probs.append(f"row {name}: empty {lab}")
-    first_cards = re.findall(r'<section class="card first"', page)
-    if len(first_cards) < 1:
-        probs.append("no first-screen cards")
-    if probs:
-        bad("first_screen", "; ".join(probs))
-    else:
-        ok("first_screen", f"all elements present, {len(rows)} decision rows")
-    return [H.unescape(n) for n, _ in rows]
-
-
-def check_sections(page, rows):
-    probs = []
-    secs = re.findall(r'<section class="card body" id="([^"]+)" data-supports="([^"]*)">\s*<h2>(.*?)</h2>', page, re.S)
-    for sid, sup, h in secs:
-        sup = H.unescape(sup)
-        htxt = visible_text(h)
-        if sup == "verdict":
-            if "supports: verdict" not in htxt:
-                probs.append(f"{sid}: heading does not say it supports the verdict")
-        elif sup.startswith("row: ") and sup[5:] in rows:
-            if f"supports: {sup}" not in htxt:
-                probs.append(f"{sid}: heading does not name its row")
-        else:
-            probs.append(f"{sid}: supports {sup!r}, not a verdict or a decision-table row")
-    if probs:
-        bad("sections_support", "; ".join(probs))
-    else:
-        ok("sections_support", f"{len(secs)} sections, each names what it supports")
-
-
 def check_ellipsis(page, measure):
     txt = visible_text(page)
     n = txt.count("…") + len(re.findall(r"\.\.\.", txt))
@@ -548,7 +409,7 @@ def check_ellipsis(page, measure):
         ok("no_ellipsis")
 
 
-def check_paragraphs(measure, limit=3):
+def check_paragraphs(measure, limit=8):
     if not measure:
         bad("paragraphs", "cards/measure.json missing (render.py runs cards.mjs)")
         return
@@ -580,75 +441,6 @@ def check_cards(measure, mode):
         bad("cards", "; ".join(probs))
     else:
         ok("cards", f"{len(measure['cards'])} cards ≤ 1500 css px tall" + (f", PNGs {390 * scale} px wide ({scale}x of 390)" if mode == "phone" else ""))
-
-
-def check_first_screen_fits(measure, mode):
-    if not measure or "first_screen" not in measure:
-        bad("first_screen_fits", "cards/measure.json has no first_screen measurement (rerun render.py)")
-        return
-    fs = measure["first_screen"]
-    probs = []
-    missing = [k for k, v in fs.items() if v is None and k not in ("bottom_px", "moved")]
-    if missing:
-        probs.append(f"not on the page: {', '.join(missing)}")
-    if fs["bottom_px"] > 1000:
-        probs.append(f"ends at {fs['bottom_px']} css px on a 390 px phone (hard limit 1000, aim 844)")
-    ds = measure.get("desktop_first_screen") or {}
-    if mode == "desktop" and ds.get("bottom_px", 0) > 1250:
-        probs.append(f"ends at {ds['bottom_px']} css px at 1530 px wide (limit 1250: no scrolling in Firefox)")
-    if probs:
-        bad("first_screen_fits", "; ".join(probs))
-    else:
-        note = f"phone: ends at {fs['bottom_px']} css px of 844" + (" (over the 844 aim, under the 1000 limit)" if fs["bottom_px"] > 844 else "")
-        if ds:
-            note += f"; desktop: {ds.get('bottom_px')} of 1250"
-        if fs.get("moved"):
-            note += f"; moved to the numbers card: {', '.join(fs['moved'])}"
-        ok("first_screen_fits", note)
-
-
-def charts(page, R):
-    """(id/title, svg html, spec) for every bars chart on the page, paired with its report.json spec by title order."""
-    specs = []
-    F = (R or {}).get("first", {})
-    if F.get("chart", {}).get("type") == "bars":
-        specs.append(F["chart"])
-    for sec in (R or {}).get("sections", []):
-        for bl in sec.get("blocks", []):
-            if bl.get("chart", {}).get("type") == "bars":
-                specs.append(bl["chart"])
-    svgs = re.findall(r'<svg class="chart values"[^>]*>.*?</svg>', page, re.S)
-    return list(zip(svgs, specs)) if len(svgs) == len(specs) else [(sv, None) for sv in svgs]
-
-
-SPREAD_WORDS = ("spread", "noise", "within", "inside", "outside", "clears", "clear of", "overlap", "beyond")
-
-
-def check_chart_reading(page):
-    figs = re.findall(r'<figure class="fig">(.*?)</figure>', page, re.S)
-    if not figs:
-        bad("chart_reading", "no chart on the page")
-        return
-    probs = []
-    for i, f in enumerate(figs):
-        title = re.search(r'<figcaption>([^<]*)', f)
-        title = title.group(1).strip() if title else f"chart {i + 1}"
-        m = re.search(r'<p class="reading">(.*?)</p>', f, re.S)
-        if not m or not m.group(1).strip():
-            probs.append(f"chart {i + 1} ({title!r}): no reading under the chart")
-            continue
-        t = re.sub(r"<[^>]+>", "", m.group(1)).replace("Reading", "", 1).strip()
-        if len(t) < 20:
-            probs.append(f"chart {i + 1} ({title!r}): reading too short ({t!r})")
-            continue
-        if not re.search(r"\d", t):
-            probs.append(f"chart {i + 1} ({title!r}): reading gives no figure (by how much?): {t[:80]!r}")
-        if not any(w in t.lower() for w in SPREAD_WORDS):
-            probs.append(f"chart {i + 1} ({title!r}): reading does not say whether the gap clears the spread: {t[:80]!r}")
-    if probs:
-        bad("chart_reading", "; ".join(probs))
-    else:
-        ok("chart_reading", f"{len(figs)} charts, each with a reading that gives a figure and speaks to the spread")
 
 
 # ---------- voice (the user's style, skills/write-readme/references/style.md) -----------------------------------------
@@ -712,129 +504,6 @@ def check_voice(page):
         ok("voice", f"{len(voice_blocks(page))} headings/paragraphs/items, no contrast, emphasis, em-dash, semicolon or colon-tagline tells; verdict is a sentence")
 
 
-def check_problem_first(page, R, measure):
-    """The report opens with the problem being solved and why it is worth solving, before the verdict (user, round 3)."""
-    probs = []
-    P = (R or {}).get("problem")
-    if not isinstance(P, dict) or not (str(P.get("quote", "")).strip() or str(P.get("what", "")).strip()) or not str(P.get("why", "")).strip():
-        probs.append('report.json has no "problem": {"quote" (or "what"), "why"}')
-    i_p, i_v = page.find('id="problem"'), page.find('id="verdict"')
-    if i_p < 0:
-        probs.append("no #problem paragraph on the page")
-    elif i_v >= 0 and i_p > i_v:
-        probs.append("#problem comes after the verdict")
-    txt = box_text(page, "problem")
-    if 'class="problem quoted"' in page:
-        # quoted ask: the quote is the user's verbatim words (any length); the "why" after it is one or two sentences
-        m = re.search(r'id="problem".*?<span class="why">(.*?)</span></p>', page, re.S)
-        why = visible_text(m.group(1)).strip() if m else ""
-        if not why:
-            probs.append("quoted ask has no 'why' sentence after it")
-        txt = ""
-        # the quote must make sense on its own: a pointer to a numbered item from an earlier page ("number 4",
-        # "option 2") needs a [bracketed note] right after it saying what that item was (user, golden r3)
-        q = re.sub(r"\[[^\]]*\]", "[]", str((P or {}).get("quote", "")))  # notes themselves are not scanned
-        for m in re.finditer(r"\b(?:number|option|item|line|rec(?:ommendation)?|point|step)\s*#?\d+\b(?!\s*\[)", q, re.I):
-            probs.append(f"quote points at {m.group(0)!r} without a [note] saying what it was")
-        sents = [x for x in re.split(r"(?<=[.!?])\s+", why) if x]
-        if len(sents) > 2:
-            probs.append(f"why-it-matters line has {len(sents)} sentences (at most 2)")
-    if txt:
-        sents = [x for x in re.split(r"(?<=[.!?])\s+", txt.strip()) if x]
-        if len(sents) < 2:
-            probs.append(f"problem paragraph is one sentence; it needs the problem and why it is worth solving: {txt[:80]!r}")
-        if len(sents) > 4:
-            probs.append(f"problem paragraph has {len(sents)} sentences (at most 4)")
-    if measure and 'class="problem quoted"' not in page:
-        for q in measure.get("paragraphs", []):
-            if q.get("box") == "problem" and q["lines"] > 4:
-                probs.append(f"problem paragraph runs {q['lines']} lines at 390 px (at most 4)")
-    if probs:
-        bad("problem_first", "; ".join(probs))
-    else:
-        ok("problem_first", f"opens with the problem ({len(sents)} sentences) before the verdict")
-
-
-def check_wrong_short(page, measure):
-    """The Wrong-or-missing box stays a short list: at most 6 items, none over 2 lines at 390 px (aim one line each)."""
-    m = re.search(r'<div id="wrong-or-missing".*?</div>', page, re.S)
-    items = re.findall(r"<li>(.*?)</li>", m.group(0) if m else "", re.S)
-    probs = []
-    if len(items) > 6:
-        probs.append(f"{len(items)} items (at most 6; details go in a section that supports the verdict)")
-    if measure:
-        long = [q for q in measure.get("paragraphs", []) if q.get("box") == "wrong-or-missing" and q["lines"] > 2]
-        for q in long:
-            probs.append(f"item runs {q['lines']} lines at 390 px: {q['text'][:60]!r}")
-        one = sum(1 for q in measure.get("paragraphs", []) if q.get("box") == "wrong-or-missing" and q["lines"] <= 1)
-    else:
-        one = "?"
-    for it in items:
-        t = re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", it))).strip()
-        if re.search(r"\.json\b", t):
-            probs.append(f"item names a .json file or field (say it in words; the file goes in a section): {t[:60]!r}")
-        nfig = len(re.findall(r'class="n[^"]*" data-key=', it))
-        if nfig > 2:
-            probs.append(f"item carries {nfig} figures (at most two, the two sides of a conflict; the rest go in a section): {t[:60]!r}")
-    if probs:
-        bad("wrong_short", "; ".join(probs))
-    else:
-        ok("wrong_short", f"{len(items)} items, {one} of them one line at 390 px, none over 2")
-
-
-def check_first_once(page):
-    """Card 1 says each figure once: verdict, deciding number and the decision chart's reading share no key (user: "wall of AI text")."""
-    blocks = {}
-    for el in ("verdict", "deciding"):
-        m = re.search(rf'<[^>]+id="{el}"[^>]*>(.*?)</(div|p)>', page, re.S)
-        blocks[el] = m.group(1) if m else ""
-    m = re.search(r'id="decision-chart".*?<p class="reading">(.*?)</p>', page, re.S)
-    blocks["reading"] = m.group(1) if m else ""
-    keys = {b: set(re.findall(r'class="n[^"]*" data-key="([^"]+)"', t)) for b, t in blocks.items()}
-    probs = []
-    names = list(keys)
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            for k in sorted(keys[a] & keys[b]):
-                probs.append(f"{k} printed in both the {a} and the {b}")
-    if probs:
-        bad("first_once", "; ".join(probs))
-    else:
-        ok("first_once", f"verdict {len(keys['verdict'])}, deciding {len(keys['deciding'])}, reading {len(keys['reading'])} figures, none repeated")
-
-
-def check_axis_note(page, R):
-    probs, n_above = [], 0
-    pairs = charts(page, R)
-    if not pairs:
-        bad("axis_note", "no bars chart on the page")
-        return
-    for i, (svg, spec) in enumerate(pairs):
-        m = re.search(r'data-axis-min="([\d.eE+-]+)"', svg)
-        amin = float(m.group(1)) if m else 0.0
-        title = (spec or {}).get("title") or re.search(r'aria-label="([^"]*)"', svg).group(1)
-        if spec is not None and float(spec.get("axis_min", 0) or 0) != amin:
-            probs.append(f"chart {i + 1} ({title!r}): report.json axis_min {spec.get('axis_min')} but the SVG says {amin:g}")
-        if amin <= 0:
-            continue
-        n_above += 1
-        note = re.search(r'class="axisnote">([^<]*)<', svg)
-        if not note or "axis does not start at 0" not in note.group(1):
-            probs.append(f"chart {i + 1} ({title!r}): axis_min {amin:g} but no '(axis does not start at 0)' axis label")
-        bars = len(re.findall(r'<rect [^>]*class="bar[ "]', svg))
-        breaks = len(re.findall(r'class="break"', svg))
-        if breaks < bars:
-            probs.append(f"chart {i + 1} ({title!r}): {bars} bars but {breaks} break marks")
-        if spec is None:
-            probs.append(f"chart {i + 1} ({title!r}): cannot pair with report.json (chart count differs), axis_reason unchecked")
-        elif not str(spec.get("axis_reason", "")).strip():
-            probs.append(f"chart {i + 1} ({title!r}): axis_min {amin:g} > 0 but no axis_reason in report.json")
-    if probs:
-        bad("axis_note", "; ".join(probs))
-    else:
-        ok("axis_note", f"{len(pairs)} bars charts, {n_above} with an axis above 0, each labelled with break marks and a reason")
-
-
 def parse_expected_n(path):
     """TRAPS.md table under 'Expected n per candidate': rows | <pattern or pattern> | <n> | <source> |, in order."""
     rows, inside = [], False
@@ -848,111 +517,6 @@ def parse_expected_n(path):
         if len(cells) >= 2 and cells[1].isdigit():
             rows.append(([w.strip().lower() for w in cells[0].split(" or ")], int(cells[1]), cells[2] if len(cells) > 2 else ""))
     return rows
-
-
-def decision_rows(page):
-    """[(name, [change, spread, n, verdict])] from the rendered decision table."""
-    out = []
-    for name, body in re.findall(r'<tr data-row="([^"]+)">(.*?)</tr>', page, re.S):
-        cells = [re.sub(r"\s+", " ", visible_text(c)).strip() for c in re.findall(r"<td>(.*?)</td>", body, re.S)]
-        out.append((H.unescape(name), cells[1:] if len(cells) == 5 else cells))
-    return out
-
-
-def check_most_runs(page, traps_path):
-    if not traps_path or not os.path.exists(traps_path):
-        ok("most_runs", "no TRAPS.md given, skipped")
-        return
-    expected = parse_expected_n(traps_path)
-    if not expected:
-        ok("most_runs", "TRAPS.md has no 'Expected n per candidate' table, skipped")
-        return
-    probs, seen = [], 0
-    for name, cells in decision_rows(page):
-        low = name.lower()
-        exp = next(((n, src) for pats, n, src in expected if any(p in low for p in pats)), None)
-        if exp is None or len(cells) < 3:
-            continue
-        seen += 1
-        m = re.search(r"\d+", cells[2])
-        got = int(m.group(0)) if m else 0
-        if got < exp[0]:
-            probs.append(f"row {name!r}: n = {cells[2]!r} but the fixture holds {exp[0]} runs ({exp[1]})")
-    if probs:
-        bad("most_runs", "; ".join(probs))
-    else:
-        ok("most_runs", f"{seen} rows use the source with the most runs")
-
-
-def check_modes_match(page, other_path):
-    if not other_path:
-        ok("modes_match", "no --other page given, skipped")
-        return
-    if not os.path.exists(other_path):
-        bad("modes_match", f"{other_path} not found (build the other mode first)")
-        return
-    a = decision_rows(page)
-    b = decision_rows(open(other_path, encoding="utf-8").read())
-    if a == b:
-        ok("modes_match", f"decision table identical in both modes ({len(a)} rows)")
-        return
-    diffs = []
-    for (na, ca), (nb, cb) in zip(a, b):
-        if na != nb:
-            diffs.append(f"row {na!r} vs {nb!r}")
-        for lab, x, y in zip(("change", "spread", "n", "verdict"), ca, cb):
-            if x != y:
-                diffs.append(f"{na} {lab}: {x!r} vs {y!r}")
-    if len(a) != len(b):
-        diffs.append(f"{len(a)} vs {len(b)} rows")
-    bad("modes_match", "; ".join(diffs[:6]))
-
-
-def check_checker_line(page, outdir):
-    m = re.search(r'<p id="checked"[^>]*>(.*?)</p>', page, re.S)
-    t = visible_text(m.group(1)) if m else ""
-    probs = []
-    cm = re.search(r"checker: (.*?)(?:;|$)", t)
-    if not cm:
-        probs.append("the 'How this was checked' line has no 'checker:' part")
-    else:
-        for w in ("loop", "raised", "fixed", "open"):
-            if w not in cm.group(1):
-                probs.append(f"checker part lacks '{w}': {cm.group(1)[:80]!r}")
-    fp = os.path.join(outdir, "checker", "findings.json")
-    if not os.path.exists(fp):
-        probs.append("checker/findings.json missing")
-    else:
-        try:
-            f = json.load(open(fp, encoding="utf-8"))
-            if not isinstance(f, list):
-                probs.append("checker/findings.json is not a list")
-        except ValueError as ex:
-            probs.append(f"checker/findings.json unreadable: {ex}")
-    if not os.path.exists(os.path.join(outdir, "checker", "cold.md")):
-        probs.append("checker/cold.md missing")
-    if probs:
-        bad("checker_line", "; ".join(probs))
-    else:
-        ok("checker_line", cm.group(1)[:80])
-
-
-def check_checked_line(page, N):
-    m = re.search(r'<p id="checked"[^>]*>(.*?)</p>', page, re.S)
-    if not m:
-        bad("checked_line", "no 'How this was checked' line")
-        return
-    t = visible_text(m.group(1))
-    after = visible_text(page[m.end():]).strip()
-    if str(len(N)) not in t:
-        bad("checked_line", f"does not name the numbers.json count {len(N)}: {t[:80]}")
-    elif "check.py" not in t:
-        bad("checked_line", "does not name the check.py result")
-    elif after:
-        bad("checked_line", f"is not the last line of the page (text after it: {after[:60]!r})")
-    else:
-        ok("checked_line", t[:100])
-
 
 
 # ---------- --prose: a hand-written report (golden round 4) --------------------------------------------------------------
@@ -1587,7 +1151,7 @@ def golden_values():
     out_lines[:], fails[:] = saved
 
 
-def check_checker_line_prose(page, outdir, no_checker_ok=True):
+def check_checker_line_prose(page, outdir):
     """last line prints 'checker: N loops, N raised, N fixed, N open; checker tokens N, wall N s' or 'checker: off'"""
     m = re.search(r'<p[^>]*id="checked"[^>]*>(.*?)</p>', page, re.S)
     if not m:
@@ -1640,7 +1204,7 @@ def check_figures_resolve(outdir, N):
         ok("figures", f"{len(set(keys))} keys in report.md all resolve; no digit typed in prose")
 
 
-def check_expected(outdir, N, page, exp_path, traps_path):
+def check_expected(N, page, exp_path, traps_path):
     """--expected expected.json: deciding figures within tolerance, the ask's state words in the ending, trap list complete"""
     if not exp_path or not os.path.exists(exp_path):
         return
@@ -2372,15 +1936,6 @@ def check_doubled_unit(outdir, N):
         ok("doubled_unit", "no {key} followed by its own unit word, no abbreviation followed by its expansion")
 
 
-def _section_prose_sentences(body):
-    out = []
-    for para in re.split(r"\n\s*\n", body):
-        ls = [l for l in para.splitlines() if l.strip() and not l.strip().startswith(("#", ">", "~ ", "::", "📚", "---"))]
-        if ls:
-            out += sentences(" ".join(ls))
-    return out
-
-
 def _num(v):
     try:
         return float(v)
@@ -2397,7 +1952,7 @@ def check_split_sliver(outdir, N):
         return
     probs, seen = [], 0
     for head, body in report_sections(src):
-        sents = _section_prose_sentences(body)
+        sents = body_sentences(body)
         for m in re.finditer(r"^::split\s+(.*)$", body, re.M):
             parts = [x.strip() for x in m.group(1).split("|")]
             total = _num((N.get(parts[0].strip("{}")) or {}).get("value")) if parts else None
@@ -2439,7 +1994,7 @@ def check_machinery_aside(outdir):
     probs, n = [], 0
     for head, body in middle_sections(src):
         keys = set(rows.get(" ".join(head.split()), []))
-        for s in _section_prose_sentences(body):
+        for s in body_sentences(body):
             m = MACHINERY_RE.search(s)
             if not m:
                 continue
@@ -2547,19 +2102,15 @@ def main():
     if not a:
         sys.exit(__doc__)
     outdir = a[0]
-    here = os.path.dirname(os.path.abspath(__file__))
-    data = a[a.index("--data") + 1] if "--data" in a else os.path.join(here, "fixture", "data")
-    traps = a[a.index("--traps") + 1] if "--traps" in a else (os.path.join(here, "fixture", "TRAPS.md") if "--data" not in a else None)
+    data = a[a.index("--data") + 1] if "--data" in a else os.path.dirname(os.path.abspath(outdir))
+    traps = a[a.index("--traps") + 1] if "--traps" in a else None
     global QUESTION   # the study's question.txt (beside --data or one level up): the ask that may name candidates
     for qp in (os.path.join(data, "question.txt"), os.path.join(os.path.dirname(os.path.abspath(data)), "question.txt")):
         if os.path.exists(qp):
             QUESTION = open(qp, encoding="utf-8").read()
             break
     mode = a[a.index("--mode") + 1] if "--mode" in a else None
-    other = a[a.index("--other") + 1] if "--other" in a else None
     expected = a[a.index("--expected") + 1] if "--expected" in a else None
-    rpath = os.path.join(outdir, "report.json")
-    R = json.load(open(rpath, encoding="utf-8")) if os.path.exists(rpath) else None
     N = json.load(open(os.path.join(outdir, "numbers.json"), encoding="utf-8"))
     page = open(os.path.join(outdir, "report.html"), encoding="utf-8").read()
     if mode is None:
@@ -2567,76 +2118,49 @@ def main():
         mode = mm.group(1) if mm else "desktop"
     mpath = os.path.join(outdir, "cards", "measure.json")
     measure = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else None
-    global PROSE
-    PROSE = "--prose" in a
     check_numbers_match_sources(N, data, outdir)
     check_numbers_on_page(N, page)
     check_one_value(N, page)
-    if PROSE:
-        check_figures_resolve(outdir, N)
-        check_traps_prose(page, traps)
-        check_most_runs_prose(N, traps)
-        check_ellipsis(page, measure)
-        check_paragraphs(measure, limit=8)
-        check_cards(measure, mode)
-        check_card1(page, measure)
-        check_voice(page)
-        check_voice_prose(page)
-        check_prose_shape(page)
-        check_no_summary_sections(page)
-        check_ending(page)
-        check_terms_once(page)
-        check_ask_quote(page)
-        check_lead_answer(page)
-        check_headings_ask(page)
-        check_microcosm_thread(page)
-        golden_values()
-        check_style(page, outdir, N)
-        check_ai_tells(page, N)
-        check_visuals(outdir)
-        check_opening_ledger(outdir)
-        check_outline_present(outdir, N)
-        check_outline_match(outdir)
-        check_outline_budget(outdir)
-        check_unasked_once(outdir)
-        check_focus_findings(outdir)
-        check_length_from_ask(outdir)
-        check_doubled_unit(outdir, N)
-        check_split_sliver(outdir, N)
-        check_machinery_aside(outdir)
-        check_opening_subject(outdir, N)
-        check_checker_line_prose(page, outdir)
-        check_checker_rows(outdir)
-        check_expected(outdir, N, page, expected, traps)
-        print("\n".join(out_lines))
-        if fails:
-            print(f"check.py: FAIL ({len(fails)} failing: {', '.join(dict.fromkeys(fails))})")
-            sys.exit(1)
-        print(f"check.py: PASS (prose: {len(out_lines)} checks, {len(N)} figures)")
-        return
-    check_traps(page, traps)
-    rows = check_first_screen(page)
-    check_sections(page, rows)
+    check_figures_resolve(outdir, N)
+    check_traps_prose(page, traps)
+    check_most_runs_prose(N, traps)
     check_ellipsis(page, measure)
     check_paragraphs(measure)
     check_cards(measure, mode)
-    check_first_screen_fits(measure, mode)
-    check_problem_first(page, R, measure)
-    check_wrong_short(page, measure)
-    check_first_once(page)
-    check_axis_note(page, R)
-    check_chart_reading(page)
+    check_card1(page, measure)
     check_voice(page)
-    check_most_runs(page, traps)
-    check_modes_match(page, other)
-    check_checked_line(page, N)
-    check_checker_line(page, outdir)
+    check_voice_prose(page)
+    check_prose_shape(page)
+    check_no_summary_sections(page)
+    check_ending(page)
+    check_terms_once(page)
+    check_ask_quote(page)
+    check_lead_answer(page)
+    check_headings_ask(page)
+    check_microcosm_thread(page)
+    golden_values()
+    check_style(page, outdir, N)
+    check_ai_tells(page, N)
+    check_visuals(outdir)
+    check_opening_ledger(outdir)
+    check_outline_present(outdir, N)
+    check_outline_match(outdir)
+    check_outline_budget(outdir)
+    check_unasked_once(outdir)
+    check_focus_findings(outdir)
+    check_length_from_ask(outdir)
+    check_doubled_unit(outdir, N)
+    check_split_sliver(outdir, N)
+    check_machinery_aside(outdir)
+    check_opening_subject(outdir, N)
+    check_checker_line_prose(page, outdir)
     check_checker_rows(outdir)
+    check_expected(N, page, expected, traps)
     print("\n".join(out_lines))
     if fails:
         print(f"check.py: FAIL ({len(fails)} failing: {', '.join(dict.fromkeys(fails))})")
         sys.exit(1)
-    print(f"check.py: PASS ({len(out_lines)} checks, {len(N)} figures)")
+    print(f"check.py: PASS (prose: {len(out_lines)} checks, {len(N)} figures)")
 
 
 if __name__ == "__main__":
