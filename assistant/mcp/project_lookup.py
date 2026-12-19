@@ -45,10 +45,11 @@ def resolve_project(project: str) -> ProjectMatch:
 
 def _words_and_siblings(phrase: str) -> tuple[list[str], tuple[str, ...]]:
     """(the words that name the idea, the repos named in parentheses)"""
+    folders = project_folders()
     in_parentheses = " ".join(re.findall(r"\(([^)]*)\)", phrase)).lower()
     siblings: list[str] = []
     for word in WORD.findall(in_parentheses):
-        hits = [r for r in project_folders() if word in (_first_word(r), os.path.basename(r).lower())]
+        hits = [r for r in folders if word in (_first_word(r), os.path.basename(r).lower())]
         if len(hits) == 1 and hits[0] not in siblings:
             siblings.append(hits[0])
     words = [w for w in WORD.findall(re.sub(r"\([^)]*\)", " ", phrase).lower()) if w not in FILLER]

@@ -2,6 +2,7 @@
 
 import time
 
+from processes import ProcessTable
 from settings import PET_HOME, PETS, log
 from tmux import default_shell, inspect_pane, pane_rows, tm, type_line
 
@@ -46,7 +47,8 @@ def fix_pets(dry: bool = False) -> list[str]:
 
 def _pet_panes() -> list[tuple[dict, str]]:
     """(pane row, pet) for every pane that shows a pet, in every session"""
-    panes = [(row, inspect_pane(row, 20)) for row in pane_rows()]
+    processes = ProcessTable()
+    panes = [(row, inspect_pane(row, 20, processes)) for row in pane_rows()]
     return [(row, pane["pet"] or "squid") for row, pane in panes if pane["state"] == "pet"]
 
 

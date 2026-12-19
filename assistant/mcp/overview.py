@@ -8,7 +8,7 @@ from launches import launch_held
 from models import Pane, PanesResult, Project, ProjectsResult, ProjectStep
 from panes import is_agent_pane, list_panes
 from project_files import read_plan_files
-from project_panes import duplicates, duplicates_now
+from project_panes import duplicates
 from project_steps import project_step, project_steps
 from settings import FILES
 from times import now_et, short_time
@@ -98,7 +98,7 @@ def read_projects(response_format: ResponseFormat) -> ProjectsResult:
         time_et=now_et(),
         projects=projects,
         note="" if detailed else hidden,
-        duplicates=duplicates_now() if panes else [],
+        duplicates=duplicates(panes),
     )
 
 

@@ -18,6 +18,7 @@ PANE_FORMAT = {
     "id": "pane_id",
     "cwd": "pane_current_path",
     "pane_pid": "pane_pid",
+    "tty": "pane_tty",
     "title": "pane_title",
     "dead": "pane_dead",
     "command": "pane_current_command",

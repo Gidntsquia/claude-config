@@ -146,8 +146,9 @@ def _move_agent(move: Move, session: str) -> None:
 
 def _close_and_fill(session: str, emptied: list[int], outcome: Outcome) -> None:
     outcome.closed += close_empty_pet_windows(session, emptied)
-    for window in sorted({p["window"] for p in list_panes(session)}):
-        if is_pet_window(list_panes(session), session, window):
+    panes = list_panes(session)
+    for window in sorted({p["window"] for p in panes}):
+        if is_pet_window(panes, session, window):
             _fill_quarters(session, window, outcome)
 
 

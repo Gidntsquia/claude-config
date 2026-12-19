@@ -4,7 +4,6 @@ import os
 
 from folders import project_name, repo_root
 from panes import is_agent_pane, list_panes
-from tmux import tm
 from wording import and_list, number_word, with_article
 
 
@@ -29,8 +28,8 @@ def by_activity(panes: list[dict]) -> list[dict]:
 def _last_activity(pane: dict) -> float:
     """the mtime of the pane's tty, which every write to the screen updates; 0 when unknown"""
     try:
-        return os.stat(tm("display", "-p", "-t", pane["id"], "#{pane_tty}")).st_mtime
-    except (RuntimeError, OSError):
+        return os.stat(pane["tty"]).st_mtime
+    except OSError:
         return 0.0
 
 
