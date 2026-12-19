@@ -11,20 +11,24 @@ from checks.outline import parse_outline
 from checks.page import one_line
 
 
+def _read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 class Report:
     """numbers.json and report.html must be there; every other file may be missing (None), and its check says so."""
 
     def __init__(self, outdir, data=None, traps=None, expected=None, mode=None):
         self.outdir = outdir
         self.data = data or os.path.dirname(os.path.abspath(outdir))
-        with open(self.path("numbers.json"), encoding="utf-8") as f:
-            self.numbers = json.load(f)
+        self.numbers = _read_json(self.path("numbers.json"))
         with open(self.path("report.html"), encoding="utf-8") as f:
             self.page = f.read()
         self.source = read_text(self.path("report.md"))
         self.notes = read_text(self.path("NOTES.md"))
         self.traps = read_text(traps) if traps else None
-        self.expected = json.loads(read_text(expected) or "null") if expected else None
+        self.expected = _read_json(expected) if expected else None
         self.mode = mode or self._mode_of_page()
         measured = read_text(self.path("cards", "measure.json"))
         self.measure = json.loads(measured) if measured is not None else None
