@@ -7,12 +7,12 @@ extend-include = ["helper-mcp/check-wiki-quotes"]
 extend-exclude = [
     "hooks/usage-guard", # the user's to change
     "test/fixtures", # stand-ins, kept as small as they are
-    # not cleaned yet
-    "local-tools",
-    "bin",
-    "scripts",
-    "skills/weekly-roundup",
-    "wsl",
+    # not cleaned yet; with a slash, because a bare name leaves out every folder of that name
+    "bin/*",
+    "local-tools/*",
+    "scripts/*",
+    "skills/weekly-roundup/*",
+    "wsl/*",
 ]
 
 [per-file-target-version]

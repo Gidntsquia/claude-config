@@ -48,4 +48,6 @@ def log_faults(loop, label, result):
         for piece, fault in confirmed_faults(record):
             words = [one_line(fault[key]) for key in ("part", "wanted", "shown")]
             name = result["pieces"][piece - 1] or "-"
-            append_row(loop.path("faults.tsv"), COLUMNS, [label, name, str(record["judge"]), *words, str(fault["conf"])])
+            append_row(
+                loop.path("faults.tsv"), COLUMNS, [label, name, str(record["judge"]), *words, str(fault["conf"])]
+            )

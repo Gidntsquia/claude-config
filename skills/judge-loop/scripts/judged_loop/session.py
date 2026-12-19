@@ -62,7 +62,8 @@ class Session:
                 )
             except OSError as e:
                 raise SessionError(f"claude could not be started: {e}") from e
-        self.events = open(os.path.join(log_dir, f"events-{attempt}.jsonl"), "w", encoding="utf-8")
+        events = os.path.join(log_dir, f"events-{attempt}.jsonl")
+        self.events = open(events, "w", encoding="utf-8")  # noqa: SIM115 (__exit__ closes it)
 
     def __enter__(self):
         return self

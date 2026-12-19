@@ -3,10 +3,19 @@
 import os
 import random
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import NamedTuple
 
 from judged_loop.files import now_et, one_line, read_json, write_json
-from judged_loop.messages import Briefing, after_comma, file_blocks, parse_claims, parse_piece, prompt_sections, text_block
+from judged_loop.messages import (
+    Briefing,
+    after_comma,
+    file_blocks,
+    parse_claims,
+    parse_piece,
+    prompt_sections,
+    text_block,
+)
 from judged_loop.session import launch, no_session
 
 JUDGES = 3  # an odd panel, so a majority is always there
@@ -92,7 +101,7 @@ def second_pass(briefing, judged_set, panel):
         content = [text_block(text), *file_blocks(files)]
         if not turns:
             content = briefing.opening(judged_set.person_item) + content
-        turns.append((f"piece-{i}", content, lambda reply, expected=len(claims): parse_claims(reply, expected)))
+        turns.append((f"piece-{i}", content, partial(parse_claims, expected=len(claims))))
         claims_of_turns.append(claims)
     if not turns:
         return no_session()

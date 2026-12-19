@@ -13,7 +13,6 @@ import sys
 from autopilot_lib.files import GitFailed, Refused, read
 from autopilot_lib.settings import ROUNDS_CAP, SESSION_USD, SH
 
-
 WHICH = ("which", {})
 RESTART = ("--restart", {"action": "store_true"})
 # subcommand: (its module in autopilot_lib, its function, its options beside --run)

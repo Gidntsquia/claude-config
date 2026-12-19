@@ -21,7 +21,9 @@ def ready(loop, who):
         return state, f"stopped: time limit, kept best {kept['sha']} score {score_text(kept['score'])}"
     loop.need_check(who)
     if kept["hashes"] != loop.hashes():
-        raise Stop(f"{who}: the kept best was scored under other prompts, references or Wanted: run baseline to score it again")
+        raise Stop(
+            f"{who}: the kept best was scored under other prompts, references or Wanted: run baseline to score it again"
+        )
     return state, None
 
 
