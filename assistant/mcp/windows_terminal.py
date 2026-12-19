@@ -12,8 +12,6 @@ from tmux import attached_sessions, tm, tmux_command
 
 WINDOW_RECT = re.compile(r"(\d+) (-?\d+) (-?\d+) (\d+) (\d+)")  # handle, left, top, width, height
 
-_opened_here: set[str] = set()  # sessions whose window this server opened; their terminal attaches a moment later
-
 
 def next_session_name() -> str:
     """the lowest number no session has"""
@@ -25,7 +23,7 @@ def next_session_name() -> str:
 
 
 def is_on_screen(session: str) -> bool:
-    return session in _opened_here or attached_sessions().get(session, False)
+    return attached_sessions().get(session, False)
 
 
 def open_terminal_below(session: str) -> dict:
@@ -47,7 +45,6 @@ def open_terminal_below(session: str) -> dict:
     if problem:
         return {**window, "note": f"{problem}; {window['attach']}"}
     window["opened"] = True
-    _opened_here.add(session)
     if wait_until(lambda: _has_client(session), time.monotonic() + WT_WAIT):
         window["attached"] = True
     return {**window, **_place_below(session, own_handle, own_rect)}
