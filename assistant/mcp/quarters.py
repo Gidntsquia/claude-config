@@ -31,7 +31,7 @@ def not_free(pane: dict, folder: str) -> str:
     if cwd.startswith(files + os.sep):
         owner = cwd[len(files) + 1 :].split(os.sep)[0]
         return f"its shell sits in {tilde(pane['cwd'])}, which is {owner}'s"
-    return f"its shell sits in {tilde(pane['cwd'])}, not ~, ~/files or the project"
+    return f"its shell sits in {tilde(pane['cwd'])}, not ~, {tilde(FILES)} or the project"
 
 
 def check_free(pane_id: str, folder: str) -> tuple[dict | None, str]:
