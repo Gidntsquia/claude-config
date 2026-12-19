@@ -61,7 +61,7 @@ def launch(
         return _not_launched(match, done=False, candidates=list(match.candidates), note=match.note)
     folder = match.path or os.getcwd()
     flag_list = shlex.split(flags or "")
-    command = resume_command(agent, folder, flag_list) if resume else fresh_command(agent, prompt, folder, flag_list)
+    command = (resume_command if resume else fresh_command)(agent, prompt, folder, flag_list)
     if command is None:
         return _not_launched(
             match,

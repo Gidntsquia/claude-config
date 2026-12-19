@@ -40,16 +40,16 @@ def fresh_command(agent: str, prompt: str, folder: str, flags: list[str]) -> Com
     return Command(agent, argv, prompt, reused=reused)
 
 
-def resume_command(agent: str, folder: str, flags: list[str]) -> Command | None:
+def resume_command(agent: str, prompt: str, folder: str, flags: list[str]) -> Command | None:
     """None when the project has no interactive session to reopen"""
     last = latest_transcript(folder)
     if not last:
         return None
     agent = last["agent"] or agent
-    argv = ["claude", "--resume", last["id"], "--agent", agent]
+    argv = ["claude", "--resume", last["id"], "--agent", agent, *([prompt] if prompt else [])]
     if last["model"] and not flag_value(flags, "--model"):
         argv += ["--model", last["model"]]
-    return Command(agent, argv + flags, resumed={key: last[key] for key in RESUMED_KEYS})
+    return Command(agent, argv + flags, prompt, resumed={key: last[key] for key in RESUMED_KEYS})
 
 
 def keep_shell_after(command: Command) -> list[str]:
