@@ -18,21 +18,33 @@ PART = "\x00part"  # stands for a `<!-- part -->` line
 
 def inline(text):
     """the HTML of one line's text"""
-    code_spans = []
+    finished = []
 
-    def set_aside(match):
-        code_spans.append(f"<code>{match.group(1)}</code>")
-        return f"\x01{len(code_spans) - 1}\x02"
+    def set_aside(markup):
+        finished.append(markup)
+        return f"\x01{len(finished) - 1}\x02"
+
+    def put_back(text):
+        return re.sub("\x01(\\d+)\x02", lambda match: finished[int(match.group(1))], text)
+
+    def code(match):
+        return set_aside(f"<code>{match.group(1)}</code>")
+
+    def image(match):
+        return set_aside(f'<img alt="{put_back(match.group(1))}" src="{match.group(2)}">')
+
+    def link(match):
+        return set_aside(f'<a href="{match.group(2)}">') + match.group(1) + "</a>"
 
     text = html.escape(text, quote=False)
-    text = re.sub(r"`([^`]+)`", set_aside, text)  # emphasis and links inside code are plain text
+    text = re.sub(r"`([^`]+)`", code, text)  # emphasis and links inside code are plain text
+    text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", image, text)  # and so is a `_` or `*` inside an address
+    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)", r"<em>\1</em>", text)
     text = re.sub(r"(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)", r"<em>\1</em>", text)
     text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
-    text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", r'<img alt="\1" src="\2">', text)
-    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', text)
-    return re.sub("\x01(\\d+)\x02", lambda match: code_spans[int(match.group(1))], text)
+    return put_back(text)
 
 
 # Each function below reads the block that starts at lines[i] and returns its HTML and the number of the line after it.
