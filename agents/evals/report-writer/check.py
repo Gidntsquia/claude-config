@@ -1386,17 +1386,20 @@ def check_opening_ledger(outdir):
     when the pick line says why it beat the runner-up (names the runner-up and does not call it a tie or "as well"); the
     title shape still differs from both entries before it."""
     lp = ledger_path()
-    rows = []
+    rows, unreadable = [], []
     if os.path.exists(lp):
-        for l in open(lp, encoding="utf-8"):
+        for number, l in enumerate(open(lp, encoding="utf-8"), 1):
+            if not l.strip():
+                continue
             try:
                 rows.append(json.loads(l))
             except ValueError:
-                pass
+                unreadable.append(number)
+    left_out = f"; {lp}: line {', '.join(map(str, unreadable))} is not JSON, left out" if unreadable else ""
     me = os.path.realpath(outdir)
     idx = next((i for i, r in enumerate(rows) if r.get("out") == me), None)
     if idx is None:
-        ok("opening_ledger", "not in the ledger (no full build.py build of this folder), skipped")
+        ok("opening_ledger", "not in the ledger (no full build.py build of this folder), skipped" + left_out)
         return
     row = rows[idx]
     prev = [r for r in rows[:idx] if r.get("out") != me][-2:]
@@ -1437,10 +1440,10 @@ def check_opening_ledger(outdir):
         if row.get("title_shape") and r.get("title_shape") == row.get("title_shape"):
             probs.append(f"title shape {row['title_shape']!r} repeats {r.get('out')}")
     if probs:
-        bad("opening_ledger", "; ".join(probs))
+        bad("opening_ledger", "; ".join(probs) + left_out)
     else:
         ok("opening_ledger", f"form {form} (fit: {', '.join(f for f in FORMS if fit.get(f, ('',))[0] == 'fit')}), title shape "
-           f"{row.get('title_shape')!r}; last two: " + (", ".join(f"{r.get('form')} / {r.get('title_shape')!r}" for r in prev) or "none"))
+           f"{row.get('title_shape')!r}; last two: " + (", ".join(f"{r.get('form')} / {r.get('title_shape')!r}" for r in prev) or "none") + left_out)
 
 
 # ---------- focus: outline.md and the checker's per-section focus findings (2026-11-06) ----------------------------------

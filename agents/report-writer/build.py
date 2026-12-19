@@ -801,18 +801,21 @@ def write_ledger(outdir, blocks):
            "first_sentence_sha1": hashlib.sha1(fs.encode("utf-8")).hexdigest()}
     rows = []
     if os.path.exists(LEDGER):
-        for l in open(LEDGER, encoding="utf-8"):
-            if l.strip():
-                try:
-                    r = json.loads(l)
-                except ValueError:
-                    continue
-                if r.get("out") != row["out"]:
-                    rows.append(r)
-    rows.append(row)
+        for number, l in enumerate(open(LEDGER, encoding="utf-8"), 1):
+            if not l.strip():
+                continue
+            try:
+                r = json.loads(l)
+            except ValueError:
+                print(f"ledger: {LEDGER} line {number} is not JSON, kept as it is")
+                rows.append(l.rstrip("\n"))
+                continue
+            if r.get("out") != row["out"]:
+                rows.append(json.dumps(r, ensure_ascii=False))
+    rows.append(json.dumps(row, ensure_ascii=False))
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     with open(LEDGER, "w", encoding="utf-8") as f:
-        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        f.writelines(r + "\n" for r in rows)
     return row
 
 
