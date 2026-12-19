@@ -3,7 +3,7 @@
 import os
 
 from folders import project_name, repo_root
-from panes import is_agent_pane, list_panes
+from panes import is_agent_pane
 from wording import and_list, number_word, with_article
 
 
