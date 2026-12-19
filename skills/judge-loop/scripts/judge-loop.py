@@ -988,6 +988,10 @@ def cmd_cand(loop, k, fault, change):
     try:
         loop.git("add", "-A")
         loop.git("commit", "--allow-empty", "-q", "-m", f"Loop round {n} candidate {k}: {one_line(change)[:200]}")
+    except Stop:
+        loop.git("checkout", "-q", st["home"])  # without -f: the work that was not committed comes along
+        raise
+    try:
         sha = loop.head()
         err = loop.capture(os.path.join(loop.path(rel), "out"))
         if not err and loop.mode == "number":
