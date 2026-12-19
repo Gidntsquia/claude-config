@@ -8,7 +8,7 @@ import re
 from typing import NamedTuple
 
 from calls import answer_of, parse
-
+from words import spans
 IGNORED = "ignored: agents replace their own pane"
 ALREADY_PAST = re.compile(r" \(already past\)$")
 CLOSING_QUOTE = {'"': '"', "'": "'", "“": "”"}
@@ -207,10 +207,24 @@ def as_typed(unsure):
     return ALREADY_PAST.sub("", unsure)
 
 
+def replaced(line, words, new):
+    """The line with <new> in place of <words>: not the inside of a longer word (the `5` of claude-opus-5-5) nor of a
+    quoted prompt, though a whole quoted text may be what could not be placed."""
+    before = r"(?<![\w.-])" if re.match(r"[\w.-]", words) else ""
+    after = r"(?![\w.-])" if re.search(r"[\w.-]$", words) else ""
+    in_quotes = [(start, end) for start, end, quoted in spans(line) if quoted]
+    for found in re.finditer(before + re.escape(words) + after, line):
+        start, end = found.span()
+        if (start, end) in in_quotes:
+            start, end = start - 1, end + 1
+        elif any(left <= start < right for left, right in in_quotes):
+            continue
+        return f"{line[:start]}{new}{line[end:]}"
+    return line
+
+
 def without(line, words):
-    """The line minus <words>, never the inside of a longer word (the `5` of claude-opus-5-5)."""
-    found = re.search(r"(?<![\w.-])" + re.escape(words) + r"(?![\w.-])", line)
-    return " ".join(f"{line[: found.start()]} {line[found.end() :]}".split()) if found else line
+    return re.sub(r"\s+", " ", replaced(line, words, "")).strip()
 
 
 def into_prompt(line, prompt, words):
@@ -229,4 +243,4 @@ def place(line, step, answer):
         return without(line, words)
     if answer.lower() in ("part of the prompt", "prompt", "p"):
         return into_prompt(line, step.runs[0]["prompt"], words)
-    return line.replace(words, answer, 1)
+    return replaced(line, words, answer)
