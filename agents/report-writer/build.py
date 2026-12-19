@@ -325,6 +325,8 @@ def unit_of(e):
 
 
 def text_value(e):
+    if e.get("value") is None:   # words, so no unit after them
+        return fmt_value(e)
     u = unit_of(e)
     return fmt_value(e) + ("" if not u else ("%" if u == "%" else " " + u))
 
