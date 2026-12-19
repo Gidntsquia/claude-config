@@ -24,6 +24,7 @@ real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1 && HOM
 
 inst() { (cd "$K" && ./install.sh "$@"); }                # install.sh of the clone $K
 broken_links() { find "$HOME/.claude" -maxdepth 2 -type l ! -exec test -e {} \; -print | grep -v /debug/; }
+set_effort() { sed -i.old "s/^  \"effortLevel\": .*/  \"effortLevel\": \"$2\",/" "$1/settings.json" && rm "$1/settings.json.old"; }
 release() { git -C "$ORIGIN" add -A && git_as -C "$ORIGIN" commit -qm "$1" && git -C "$ORIGIN" tag "$1"; }
 
 # ---- UPDATING.md's own commands, read out of the page ---------------------------------------------------------------
@@ -41,12 +42,14 @@ command_in() {
 }
 # update_as_documented: steps 3 to 8 (without gh) on the clone $K
 update_as_documented() {
-  local find look keep move pop relink TAG
+  local find look keep move pop resolve drop relink TAG
   find="$(command_in 3 'git -C "$REPO" ls-remote')" && look="$(command_in 4 'git -C "$REPO" fetch')" &&
     keep="$(command_in 5 'git -C "$REPO" stash push')" && move="$(command_in 6 'git -C "$REPO" merge --ff-only')" &&
-    pop="$(command_in 7 'git -C "$REPO" stash pop')" && relink="$(command_in 8 'cd "$REPO" && ./install.sh')" || return 1
+    pop="$(command_in 7 'git -C "$REPO" stash pop')" && resolve="$(command_in 7 'python3 "$REPO/bin/resolve-kept-edits.py"')" &&
+    drop="$(command_in 7 'git -C "$REPO" stash drop')" && relink="$(command_in 8 'cd "$REPO" && ./install.sh')" || return 1
   local REPO="$K"
-  TAG="$(eval "$find")" && eval "$look" && eval "$keep" && eval "$move" && eval "$pop" && ( eval "$relink" )
+  TAG="$(eval "$find")" && eval "$look" && eval "$keep" && eval "$move" && { eval "$pop" || { eval "$resolve" && eval "$drop"; }; } &&
+    ( eval "$relink" )
 }
 
 # ---- the two stories: each is run once, in setup_file; the tests read what each step printed (`saw <step>`) ---------
@@ -76,9 +79,10 @@ main_story() {
   ln -s "$K/skills/retired-skill" "$C/skills/retired-skill"
   mkdir -p "$ORIGIN/skills/zz-new-in-release"
   printf -- '---\nname: zz-new-in-release\ndescription: new in 9.1\n---\n' > "$ORIGIN/skills/zz-new-in-release/SKILL.md"
-  release v9.1.0
+  set_effort "$ORIGIN" max; release v9.1.0
   echo "beta only" > "$ORIGIN/BETA.txt"; release v9.2.0-beta.1
   echo "my own rule" >> "$K/CLAUDE.md"; echo "my own notes" > "$K/my-notes.txt"
+  set_effort "$K" low   # the line the release changes too, so the stash pop stops on a conflict
   cp "$C/claude-config.json" "$BATS_FILE_TMPDIR/choices.json"
   step update update_as_documented
   step update-status git -C "$K" status --porcelain

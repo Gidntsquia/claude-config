@@ -48,7 +48,7 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
   no_line '/(hooks|commands)$'
   [ -d "$C/hooks" ] || fail "no hooks folder"
   saw update-status
-  assert_output " M CLAUDE.md"$'\n'"?? my-notes.txt"
+  assert_output " M CLAUDE.md"$'\n'" M settings.json"$'\n'"?? my-notes.txt"
 }
 
 # why: branch UPDATING.md:Steps
@@ -56,6 +56,8 @@ setup() { H="$BATS_FILE_TMPDIR/home"; C="$H/.claude"; U="$BATS_FILE_TMPDIR/used"
   saw tag; assert_output "v9.1.0"
   saw stash; assert_output ""
   saw choices; assert_output ""
+  saw update; a_line '^resolved settings.json'   # both sides changed one value: the user's stays
+  grep -q '"effortLevel": "low"' "$K/settings.json"
   grep -qx "my own rule" "$C/CLAUDE.md"
   assert_equal "$(cat "$K/my-notes.txt")" "my own notes"
   saw last-check; a_line '^PASS skill zz-new-in-release'
