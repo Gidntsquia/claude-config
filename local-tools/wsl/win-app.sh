@@ -56,9 +56,19 @@ grep -qi microsoft /proc/version 2>/dev/null || { echo "win-app.sh: --hidden is 
 ev_export || { echo "not hidden: no session state dir (set EVSHOW_STATE)"; exit 1; }
 [ -n "$title" ] || { echo "not hidden: --title is required (a window counts as loaded only when its title holds it)"; exit 2; }
 D=$(ev_state_dir)
-q() { for a in "$@"; do case "$a" in *" "*|"") printf ' "%s"' "$a";; *) printf ' %s' "$a";; esac; done; }
+# The arguments as one Windows command line. A quote inside an argument is written \", and the backslashes before a quote are
+# doubled: that is how a Windows program takes its command line apart.
+windows_command_line() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      "" | *[\ \"]*) printf ' "%s"' "$(printf '%s' "$arg" | sed -E 's/(\\*)"/\1\1\\"/g; s/(\\+)$/\1\1/')" ;;
+      *) printf ' %s' "$arg" ;;
+    esac
+  done
+}
 if [ "$app" = firefox ]; then case " $* " in *" -new-window "*|*" --new-window "*) ;; *) set -- -new-window "$@";; esac; fi
-args="$(q "$@")"
+args="$(windows_command_line "$@")"
 sep=$'\x1f'   # winctl.ps1 splits its request on it: a title, a path or a URL may hold a '|'
 out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="hidden$sep$app$sep$(wslpath -w "$exe")$sep${args# }$sep$title$sep${EVSHOW_HIDE_TIMEOUT:-20}" \
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")"); rc=$?
