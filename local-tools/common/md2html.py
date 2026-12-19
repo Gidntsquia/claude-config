@@ -64,7 +64,8 @@ def fence(lines, i):
 def heading(lines, i):
     marks, text = HEADING.match(lines[i]).groups()
     level = len(marks)
-    return f"<h{level}>{inline(text.rstrip('# '))}</h{level}>", i + 1
+    text = re.sub(r"(^|\s+)#*\s*$", "", text)  # a closing run of # belongs to the mark, the one in "C#" does not
+    return f"<h{level}>{inline(text)}</h{level}>", i + 1
 
 
 def rule(_lines, i):
