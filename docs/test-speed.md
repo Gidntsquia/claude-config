@@ -1,5 +1,8 @@
 # Test speed: what went wrong, and the seconds before and after
 
+This is the record of the suite as it was before 2026-12-19, when it was cut from 795 tests to under 100 and its
+speed machinery was removed. Nothing below is a rule any more; `TESTING.md` is the page that holds.
+
 ## Verdict
 - A change run takes 2 s quiet, 3 to 4 s with every core busy.
 - Before it took 80 s. No local run fails on time (2026-12-17).

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tests: the suite is cut from 795 tests to 72: one smoke test per feature, one real install, the bugs that reached a real machine, and the guard's own suite. `test/run` is one command with no tiers, cache or time limits, CI runs the same command in five jobs, and `test/ceiling.txt` (the most tests there may be, raised only by the user) keeps it from growing back. Gone with it: `test/lib/fastbats`, pyhost, `test/faults/`, `bin/release/faults`, `repeat`, `trust-report` and the weekly repeat jobs.
+- `verify.sh` of restore-sessions works under macOS's bash 3.2 without a tmux socket name (it stopped at an empty list); `parse.py`, the MCP servers and six tools open their files as UTF-8 on every system.
 - Tests: `report-writer.bats` and `restore-sessions.bats` take 6 and 12% less time (1.07 to 1.01 s and 1.12 to 0.99 s, medians of five runs taken in turn on a busy machine): the report four tests check is built once, `node --check` runs beside the other tests, and `verify.sh` asks tmux about every pane in one call. `check.py` parses a report's outline and sections once.
 - Tests: four more places start fewer programs. The run-agent word lists ask for the agents and the git root once a list (`run-agent-times.bats` 0.69 to 0.44 s), the `wsl-tools` files make their test homes in one go, and `installed-text.bats`, which every plain `test/run` holds, takes 0.12 s (was 0.19).
 - Tests: the never-ending Firefox of `phone-fallback.bats` is waited for 0.1 s, not 0.2 s, so an edit to `phone-shot.sh` has more room under its 2 s.

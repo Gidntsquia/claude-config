@@ -16,17 +16,21 @@ Hand-off rules: `agents/USAGE.txt`.
 ## Before you change anything
 
 - What exists and where new work goes: `ARCHITECTURE.md` (with the decisions that still hold and what is next).
-- The tests, on one page (run, read a failure, add a test, what a pass means): `TESTING.md`.
+- The tests, on one page: `TESTING.md`.
 
 ## Every change
 
-While fixing one thing, run `test/run --test "<words of the test's name>"` (under a second). Before a commit run
-plain `test/run` (never `all`, `faults` or `repeat`: those are for a release); the change is done when it ends
-`PASS <n> tests`. It holds the core files (`# core`) and the quick files of the features the change touched (path
-prefixes in `test/features.txt`), skips a file that passed before with the same inputs (`cached: <n> files`) and
-never fails on time: it prints `time: <s> s; slowest: ...`. Before a push, run each `test/machine/*.bats` you
-changed alone (`bats <file>`). The features on a `left out: ...` line are CI's to run. Add the test first, as
-`TESTING.md` says, and see it fail. Features are listed in `test/features.txt`. A new part, folder or decision goes
-into `ARCHITECTURE.md`; add a `CHANGELOG.md` line under `## Unreleased`.
+Run `test/run` before a commit; the change is done when it ends `PASS <n> tests`. While fixing one thing,
+`test/run --test "<words of the test's name>"` runs only that.
+
+- Add a test only for a bug that reached a real machine or a branch the change adds, and extend an existing test
+  before adding one. The line above a new test says which: `# why: bug <commit or issue>` or
+  `# why: branch <file:function>`.
+- Delete a test freely, and say why in the commit.
+- `test/ceiling.txt` is the most tests the suite may have. Only the user raises it.
+- The evaluator reports the last line of `test/run` (`tests: <n> of <c>; added ..., deleted ..., ceiling ...`). A
+  ceiling raised without the user asking for it is a fail.
+
+A new part, folder or decision goes into `ARCHITECTURE.md`; add a `CHANGELOG.md` line under `## Unreleased`.
 
 @../AGENTS.md
