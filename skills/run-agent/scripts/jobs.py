@@ -7,6 +7,7 @@ jobs.py health                                  a line for each run; exit 1 when
 jobs.py stale | waiting [<socket>]              <id> TAB future|overdue, its runner gone | ids waiting for a window
 jobs.py get <id> <key>                          one field; a dot goes one level down (env.PATH)
 jobs.py fields [--pid <pid>] <id> <key>...      several, each ended by a NUL; --pid records the runner's pid first
+jobs.py argv <id>                               the claude command, each word ended by a NUL
 jobs.py setpid <id> <pid> | set <id> <key> <value>
 jobs.py done <id> <outcome> [<note>] | log <id> <outcome> [<note>]          end a run | only log a line
 jobs.py log - <outcome> "" <shown>              log a run that was never saved
@@ -186,6 +187,7 @@ COMMANDS = {
     "waiting": waiting,
     "get": lambda jid, key: print(value(load(jid), key)),
     "fields": fields,
+    "argv": lambda jid: print_nul(load(jid)["argv"]),
     "setpid": lambda jid, pid: set_field(jid, "pid", int(pid)),
     "set": set_field,
     "done": lambda *args: print(finish(*args)),
