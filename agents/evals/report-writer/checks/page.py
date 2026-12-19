@@ -6,7 +6,7 @@ import re
 
 NUM_RE = re.compile(r"(?<![\w.:/−+-])[−+-]?\d[\d,]*(?:\.\d+)?%?(?!\.?\w|[:/−-])")
 # a figure like 12.59 s or an ID like r9-ab-tail-1 never splits a sentence
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"(r])")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"({\[r])")
 ASK_QUOTE = re.compile(r'<q class="ask">(.*?)</q>', re.S)
 PARAGRAPH = re.compile(r"<p[^>]*>(.*?)</p>", re.S)
 NOT_WHO_PARAGRAPH = re.compile(r"<p(?![^>]*class=\"who\")[^>]*>(.*?)</p>", re.S)
