@@ -430,6 +430,12 @@ def phone_shot():
     return ""
 
 
+def pictures(base):
+    """phone-shot.sh's pictures for the output name `base`, in order: <base>.png, or <base>-p1.png and so on"""
+    of_base = re.compile(re.escape(base) + r"(-p\d+)?\.png")
+    return sorted((p for p in glob.glob(glob.escape(base) + "*.png") if of_base.fullmatch(p)), key=natural)
+
+
 def png_size(path):
     try:
         with open(path, "rb") as f:
@@ -527,10 +533,10 @@ def run_checks(run, items, cwd, label):
                     r["pass"], r["error"] = False, "phone-shot.sh is not installed"
                 else:
                     base = os.path.join(out_dir, f"{label}.{cid}")
-                    for old in glob.glob(base + "*.png"):
+                    for old in pictures(base):
                         os.remove(old)
                     s = subprocess.run([tool, base, kind, *shlex.split(src)], cwd=cwd, capture_output=True, text=True)
-                    r["screens"] = sorted(glob.glob(base + "*.png"))
+                    r["screens"] = pictures(base)
                     if s.returncode != 0 or not r["screens"]:
                         r["pass"] = False
                         r["screen_error"] = clip((s.stdout + s.stderr).strip().splitlines()[-1] if (s.stdout + s.stderr).strip() else "no picture", 200)
@@ -1186,7 +1192,7 @@ def job_gallery(run, st, rnd, log):
                 if not rec["error"]:
                     kind, src = screen.split(" ", 1)
                     s = subprocess.run([tool, base, kind, *shlex.split(src)], cwd=co, capture_output=True, text=True)
-                    rec["pictures"] = sorted(glob.glob(base + "*.png"), key=natural)
+                    rec["pictures"] = pictures(base)
                     if s.returncode != 0 or not rec["pictures"]:
                         rec["error"] = "no picture of this output could be taken"
                         note(f"g: item {i}: {(s.stdout + s.stderr).strip()[-300:]}")
@@ -2221,7 +2227,7 @@ def report_gallery(run, st, items, rnd, label):
     recs = []
     d = os.path.join(run, "gallery")
     for c in items:
-        pics = sorted(glob.glob(os.path.join(run, "results", f"{label}.r{rnd}.{c['id']}*.png")), key=natural)
+        pics = pictures(os.path.join(run, "results", f"{label}.r{rnd}.{c['id']}"))
         if not c.get("screen") or not pics or len(recs) == 4:
             continue
         os.makedirs(d, exist_ok=True)
@@ -2645,7 +2651,7 @@ def cmd_report(a):
         write(page, PAGE.format(name=html.escape(name), k=i, n=len(scr), cls=sc["cls"], title=html.escape(title), lines=body))
         base = os.path.join(d, f"{i:02d}")
         r = subprocess.run([tool, base, "html", page], capture_output=True, text=True)
-        got = sorted(glob.glob(base + "*.png"))
+        got = pictures(base)
         if r.returncode != 0 or not got:
             die(f"report: no picture of screen {i}: {' '.join((r.stdout + r.stderr).split())[-300:] or 'nothing printed'}")
         if os.path.exists(base + ".cuts.json"):
