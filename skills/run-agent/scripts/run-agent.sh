@@ -71,7 +71,8 @@ find_caller() {
 # parse_args <agent> [<prompt>] [<option>...] [-- <claude flag>...]: sets a variable for each
 parse_args() {
   agent="$1" prompt="" dir="" target="" run_at="" at_text="" at_shown="" window=0 until_at="" need_tmux=0 ignored=""
-  local option value have_prompt=0 have_dir=0
+  have_prompt=0
+  local option value have_dir=0
   shift
   while [ $# -gt 0 ]; do
     option="$1"
@@ -273,7 +274,7 @@ run() {
   find_start
   check_agent "$agent" "$start"
   case "$agent" in
-    worker | evaluator | helper) prompt="${prompt:-.}" ;;
+    worker | evaluator | helper) [ "$have_prompt" = 1 ] && [ "$handoff" = 0 ] || prompt="${prompt:-.}" ;;
   esac
   if [ "$handoff" = 1 ]; then
     exec python3 "$HERE/handoff.py" "$start" "$BY_HAND" "$agent" ${prompt:+"$prompt"} ${dir:+--cwd "$dir"} \
