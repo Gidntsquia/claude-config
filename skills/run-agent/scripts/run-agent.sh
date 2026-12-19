@@ -461,7 +461,7 @@ fi
 if [ ${#flags[@]} -gt 0 ]; then
   checked=()
   while IFS= read -r -d '' _w; do checked+=("$_w"); done \
-    < <(python3 "$HERE/parse.py" --check-flags "$agent" "$dir" "${flags[@]}" 2>/dev/null)
+    < <(python3 "$HERE/parse.py" --check-flags "$agent" "$start" "${flags[@]}" 2>/dev/null)
   if [ ${#checked[@]} -gt 0 ]; then
     [ -n "${checked[0]}" ] && ignored="${ignored:+$ignored, }${checked[0]}"
     flags=(); [ ${#checked[@]} -gt 1 ] && flags=("${checked[@]:1}")
