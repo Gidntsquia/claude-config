@@ -1,42 +1,98 @@
 #!/bin/bash
-# Sourced by win.sh / evshow.sh / screen-capture.sh / term-open.sh: resolves THIS session's state dir, so two evaluator
-# sessions never see each other's windows, terminal or captures.
-#   EVSHOW_STATE=<dir>            -> that dir (the eval harness sets it per run)
-#   else $CLAUDE_CODE_SESSION_ID  -> ~/.claude/local-tools/evshow.state/<session id>  (a Claude Code session; the id is
-#                                    the basename of its transcript ~/.claude/projects/<cwd slug>/<id>.jsonl)
-#   else (plain shell)            -> the newest state dir whose transcript is in this cwd's project folder; if none,
-#                                    a new one named after the newest .jsonl there (ev_state_dir create)
-# Per-session files: launched.txt (window registry), term, history, log, queue, current, shown.png, gate.png, watcher pid,
-# gate-capture loop pid, transcript (the one transcript the watcher follows).
+# Sourced by the window tools. Finds THIS session's state folder, so that two evaluator sessions never see each other's
+# windows, terminal or pictures:
+#   EVSHOW_STATE=<dir>            that folder
+#   else $CLAUDE_CODE_SESSION_ID  ~/.claude/local-tools/evshow.state/<session id>; the id is the name of the session's
+#                                 transcript, ~/.claude/projects/<slug of the folder>/<id>.jsonl
+#   else (a plain shell)          the newest state folder whose transcript belongs to the current folder; if there is none,
+#                                 one named after the newest transcript there
+
 EVROOT="$HOME/.claude/local-tools/evshow.state"
-EASTERN="EST5EDT,M3.2.0,M11.1.0"   # US Eastern time with its summer rule written out: right without time-zone data too
+EASTERN="EST5EDT,M3.2.0,M11.1.0" # US Eastern time with its summer rule written out: right without time-zone data too
+
+is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+
+# wsl_only <script name>: ends the script that calls it anywhere but on WSL
+wsl_only() {
+  is_wsl && return
+  echo "$1: WSL only (this is $(uname))" >&2
+  exit 1
+}
+
+# the Eastern clock, HH:MM:SS.mmm
+et() {
+  local now
+  now=$(TZ="$EASTERN" date +%T.%N)
+  case "$now" in
+    *[!0-9:.]* | *.) # macOS: date knows no %N
+      TZ="$EASTERN" python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])' ;;
+    *) echo "${now:0:12}" ;;
+  esac
+}
+
+# ancestor_tty: the terminal of the nearest process above this one that has one. A session's shell commands have none of
+# their own, and outside tmux's environment nothing else says where the session runs.
+ancestor_tty() {
+  local pid=$$ tty _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    tty=$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')
+    case "$tty" in
+      '' | '??' | '?') ;;
+      *)
+        echo "/dev/$tty"
+        return
+        ;;
+    esac
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+    [ "${pid:-1}" -gt 1 ] 2>/dev/null || return 0
+  done
+}
+
 ev_transcripts_dir() {
-  local here; here=$(pwd)
+  local here
+  here=$(pwd)
   echo "${EVSHOW_TRANSCRIPTS:-$HOME/.claude/projects/${here//[^A-Za-z0-9]/-}}"
 }
-ev_pick_transcript() {  # the transcript of this session: by id when known, else the newest .jsonl of this cwd
-  local dir; dir=$(ev_transcripts_dir)
+
+# the transcript of this session: by its id when that is known, else the newest one of this folder
+ev_pick_transcript() {
+  local dir
+  dir=$(ev_transcripts_dir)
   if [ -z "${EVSHOW_TRANSCRIPTS:-}" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$dir/$CLAUDE_CODE_SESSION_ID.jsonl" ]; then
-    echo "$dir/$CLAUDE_CODE_SESSION_ID.jsonl"; return 0; fi
+    echo "$dir/$CLAUDE_CODE_SESSION_ID.jsonl"
+    return 0
+  fi
   ls -t "$dir"/*.jsonl 2>/dev/null | head -1
 }
-ev_state_dir() {  # prints the session's state dir (may not exist yet); "create" makes it. Empty output = no session.
-  local d dir t
-  if [ -n "${EVSHOW_STATE:-}" ]; then d="$EVSHOW_STATE"
-  elif [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then d="$EVROOT/$CLAUDE_CODE_SESSION_ID"
-  else
-    dir=$(ev_transcripts_dir)
-    for d in $(ls -td "$EVROOT"/*/ 2>/dev/null); do
-      t=$(cat "$d/transcript" 2>/dev/null); case "$t" in "$dir"/*) d="${d%/}"; break;; *) d="";; esac
-    done
-    if [ -z "$d" ]; then t=$(ev_pick_transcript); [ -n "$t" ] || return 1; t=$(basename "$t" .jsonl); d="$EVROOT/$t"; fi
-  fi
-  [ "${1:-}" = create ] && mkdir -p "$d"
-  echo "$d"
+
+# the state folder of a plain shell
+ev_state_by_folder() {
+  local dir state transcript
+  dir=$(ev_transcripts_dir)
+  while IFS= read -r state; do
+    transcript=$(cat "$state/transcript" 2>/dev/null)
+    case "$transcript" in
+      "$dir"/*)
+        echo "${state%/}"
+        return
+        ;;
+    esac
+  done < <(ls -td "$EVROOT"/*/ 2>/dev/null)
+  transcript=$(ev_pick_transcript)
+  [ -n "$transcript" ] || return 1
+  echo "$EVROOT/$(basename "$transcript" .jsonl)"
 }
-ev_sid() { basename "$(ev_state_dir)"; }
-ev_export() {  # env for winctl.ps1 / screen-capture.ps1 (powershell gets them through WSLENV)
-  local d; d=$(ev_state_dir create) || return 1
-  export EVSHOW_LAUNCHED="$(wslpath -w "$d/launched.txt")"
-  export WSLENV="EVSHOW_LAUNCHED:EVSHOW_BEHIND:EVSHOW_TERMHWND${WSLENV:+:$WSLENV}"
+
+# ev_state_dir [create]: prints the session's state folder, which may not exist yet; "create" makes it. No session: exit 1.
+ev_state_dir() {
+  local state
+  if [ -n "${EVSHOW_STATE:-}" ]; then
+    state="$EVSHOW_STATE"
+  elif [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    state="$EVROOT/$CLAUDE_CODE_SESSION_ID"
+  else
+    state=$(ev_state_by_folder) || return 1
+  fi
+  if [ "${1:-}" = create ]; then mkdir -p "$state"; fi
+  echo "$state"
 }

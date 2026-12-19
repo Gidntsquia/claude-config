@@ -1,6 +1,8 @@
 #!/bin/bash
-# usage: term-close.sh <Title> <HWND>  -> closes that window and kills the tmux session term-open.sh made.
-grep -qi microsoft /proc/version 2>/dev/null || { echo "term-close.sh: WSL only (this is $(uname))" >&2; exit 1; }
-"$HOME/.claude/local-tools/win.sh" close "$2"; rc=$?
+# usage: term-close.sh <Title> <HWND>   closes the window term-open.sh opened and ends its tmux session
+. "$HOME/.claude/local-tools/evsession.sh"
+wsl_only term-close.sh
+"$HOME/.claude/local-tools/win.sh" close "$2"
+rc=$?
 tmux kill-session -t "$1" 2>/dev/null
 exit $rc

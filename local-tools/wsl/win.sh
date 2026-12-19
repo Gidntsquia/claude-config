@@ -1,68 +1,130 @@
 #!/bin/bash
-# usage (all window actions take an HWND; title lookup only in find/show):
-#   win.sh fginfo                       -> "HWND L T W H MAX" of the foreground window (read once at start)
-#   win.sh setwin HWND L T W H MAX      -> put that window back exactly; prints "now L T W H MAX"; exit 1 if gone
-#   win.sh find "<title>"               -> "HWND title" of exactly ONE visible window; else exit 1 + candidates
-#   win.sh show "<title>" X Y W H [s]   -> poll for exactly one match, un-minimize, place, topmost, no focus;
-#                                          prints "shown: HWND title L T W H"; exit 1 "not shown: reason"
-#                                          a window Windows will not flag always-on-top is raised instead and shown when it is the top
-#                                          window at its place (`show-note: ... shown raised instead`; state kept in %TEMP%\evshow-topmost.log)
-#   win.sh prep "<title>" [s]          -> wait for exactly one match, register it, minimize it; prints "prepped: HWND title"
-#   win.sh bottom HWND                  -> send an item you launched to the bottom of the z-order (HWND_BOTTOM)
-#   EVSHOW_BEHIND=1 (env): show/start/next/front place + un-minimize, then put the window at the very bottom of the
-#                          z-order (HWND_BOTTOM: below every user window; never topmost, never activated)
-#   win.sh min HWND                     -> minimize an item you launched
-#   (show takes an optional 7th arg: your terminal HWND, and 8th-11th: the terminal's place TX TY TW TH. A terminal lying over the
-#    item's place is moved there first; without TX.. the item stays hidden: `not shown: window <H> would overlap terminal <T> (...)`.
-#    A show that fails after the un-hide hides the window again: `not shown: window <H> <why> (...); tries: ...; hidden again`)
-#   win.sh showcheck "<title>" X Y W H s [save.png] -> show, then `z: HWND|topmost|cloaked|title` and `check: <p>`
-#   win.sh front|untop|close HWND       -> topmost on / topmost off / close
-#   win.sh place HWND X Y W H           -> un-minimize, move, size (no focus)
-#   win.sh rect HWND | fgrect | placefg X Y W H | list-topmost | list-all
-#   win.sh list-z                       -> every visible titled window top to bottom: "HWND|topmost|cloaked|title"
-#   win.sh me                           -> YOUR terminal: sets the tmux/OSC title to ev-<random> AND shows it as a tmux status message
-#                                          on this pane's client; finds the Windows Terminal window holding it (title match,
-#                                          else UI Automation text of its TermControl: a tab renamed by hand ignores titles), restores
-#                                          the title, saves "HWND L T W H MAX" in <state>/term; prints "me: HWND L T W H MAX [(text marker)]"
-#                                          2+ windows hold it (one tmux session in several terminals): the foreground one, else the
-#                                          topmost in z-order, and a second line "me: took <HWND> of <N>"; exit 0
-#   win.sh zlog <seconds>               -> every 100 ms "t HH:MM:SS.mmm" + "HWND|topmost|cloaked|iconic|L T W H|title" per window
-#   win.sh close-cloaked ["<title>"]    -> close every window this session registered (only those opened under <title>) that is still cloaked;
-#                                       one whose title changed to another page is left: `left cloaked: <HWND> opened as '<t>' now shows '<title>'`
-# The registry of windows THIS SESSION launched (front/place/close refuse others) is <state dir>/launched.txt; the
-# state dir is per session (evsession.sh: EVSHOW_STATE, else ~/.claude/local-tools/evshow.state/<Claude session id>).
-# Args are joined into ONE argument so negative numbers survive powershell -File, with 0x1F because a title may hold a '|'.
-grep -qi microsoft /proc/version 2>/dev/null || { echo "win.sh: WSL only (this is $(uname))" >&2; exit 1; }
+# The windows on the Windows desktop, through winctl.ps1. Only windows this session launched (<state>/launched.txt; the state
+# folder is per session, evsession.sh) can be shown in front, hidden or closed.
+# EVSHOW_BEHIND=1: every window is placed but stays under all others and never takes the focus. EVSHOW_TERMHWND=<HWND>: `me`
+# reports this window (for tests).
+
+usage() {
+  cat <<'HELP'
+usage: win.sh <command>     every command but find and show takes a window's number (HWND)
+  me                           this session's terminal: "me: HWND L T W H MAX"; also kept in <state>/term. In more than one
+                               terminal window: the one in front, and a second line "me: took <HWND> of <N>"
+  fginfo                       the window in front: "HWND L T W H MAX"
+  find "<title>"               "HWND title" of the one visible window that matches, else exit 1 and the candidates
+  reg HWND "<title>"           counts the window as launched by this session
+  show "<title>" X Y W H [seconds] [<terminal HWND> [TX TY TW TH]]
+                               waits for the one window that matches, places it on top without taking the focus, and checks
+                               that it is really seen: "shown: HWND title L T W H", or exit 1 "not shown: <reason>" with the
+                               window hidden again. A terminal lying over the place goes to TX TY TW TH first
+  start, next                  show for the first and for a following item (evshow.sh)
+  front|untop|close HWND       always on top | no longer | close
+  place HWND X Y W H           un-minimize, move and size, without the focus
+  setwin HWND L T W H MAX      puts a window back as fginfo gave it: "now L T W H MAX"
+  wininfo HWND                 "HWND L T W H MAX"
+  close-cloaked ["<title>"]    closes the windows this session opened hidden and never showed; one that carries another page
+                               by now is left: "left cloaked: ..."
+  list-topmost                 the windows that are always on top
+  zlog <seconds>               every 100 ms "t HH:MM:SS.mmm" and "HWND|topmost|cloaked|iconic|L T W H|title" for each window
+HELP
+}
+
 . "$HOME/.claude/local-tools/evsession.sh"
-ev_export || { echo "error: no session state dir (no transcript for this cwd; set EVSHOW_STATE)"; exit 1; }
-case "${1:-}" in show|showcheck|start|next|front|place|placefg|setwin|restore) "$HOME/.claude/local-tools/game-guard.sh" "win.sh $*" >/dev/null && { echo "not shown: a full-screen game is running (game-guard.sh)"; exit 3; };; esac
-if [ "${1:-}" = me ]; then
-  # Marker routes, all at once: tmux window name + OSC title on the pane tty (title match) and a tmux status message on this
-  # pane's client (text match: a WT tab renamed by hand ignores application titles). No /dev/tty needed (the Bash tool has none).
-  D=$(ev_state_dir create); P="$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")"
-  if [ -n "${EVSHOW_TERMHWND:-}" ]; then   # tests: the harness names a stand-in terminal; report and record it instead of ours
-    out=$("$0" wininfo "$EVSHOW_TERMHWND" | tr -d '\r'); case "$out" in *"no longer exists"*|*rror*) echo "me: not found (EVSHOW_TERMHWND=$EVSHOW_TERMHWND: $out)"; exit 1;; esac
-    echo "me: $out (EVSHOW_TERMHWND)"; printf '%s\n' "$out" > "$D/term"; exit 0
+wsl_only win.sh
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/winenv.sh"
+
+# name_terminal <marker>: shows the marker in every place Windows can see: the tmux window's name, the terminal's title, and
+# a tmux status message, because a Windows Terminal tab renamed by hand ignores titles.
+name_terminal() {
+  [ -n "$pane" ] && tmux rename-window -t "$pane" "$1" 2>/dev/null
+  [ -n "$pane_tty" ] && printf '\033]0;%s\007' "$1" >"$pane_tty" 2>/dev/null
+  [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 6000 "$1" 2>/dev/null
+}
+
+restore_terminal_name() {
+  if [ -n "$pane" ]; then
+    tmux rename-window -t "$pane" "${window_name:-bash}" 2>/dev/null
+    [ "${auto_rename:-on}" = on ] && tmux set-window-option -t "$pane" automatic-rename on 2>/dev/null
   fi
-  pane=${TMUX_PANE:-}; if [ -z "$pane" ] && [ -n "${TMUX:-}" ]; then pane=$(tmux display-message -p '#{pane_id}' 2>/dev/null); fi
-  if [ -z "$pane" ]; then   # not in a tmux env (a subshell of the session): the nearest ancestor on a pts is the pane
-    pp=$$; for _ in 1 2 3 4 5 6 7 8; do pp=$(awk '{print $4}' "/proc/$pp/stat" 2>/dev/null) || break; [ "${pp:-1}" -gt 1 ] || break
-      t=$(readlink "/proc/$pp/fd/0" 2>/dev/null); case "$t" in /dev/pts/*) pane=$(tmux list-panes -a -F '#{pane_tty} #{pane_id}' 2>/dev/null | awk -v t="$t" '$1==t{print $2}'); ptty=$t; break;; esac; done; fi
-  ctty=""; [ -n "$pane" ] && { ctty=$(tmux display-message -p -t "$pane" '#{client_tty}' 2>/dev/null); ptty=$(tmux display-message -p -t "$pane" '#{pane_tty}' 2>/dev/null); }
-  oldw=""; auto=""; [ -n "$pane" ] && { oldw=$(tmux display-message -p -t "$pane" '#W' 2>/dev/null); auto=$(tmux show-window-options -t "$pane" -v automatic-rename 2>/dev/null); }
-  for try in 1 2 3; do m="ev-$RANDOM$RANDOM"
-    [ -n "$pane" ] && tmux rename-window -t "$pane" "$m" 2>/dev/null
-    [ -n "$ptty" ] && printf '\033]0;%s\007' "$m" > "$ptty" 2>/dev/null
-    [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 6000 "$m" 2>/dev/null
+  [ -n "$pane_tty" ] && printf '\033]0;\007' >"$pane_tty" 2>/dev/null
+}
+
+# sets pane, pane_tty, client_tty, window_name and auto_rename: where this session runs, as far as it can be told
+find_pane() {
+  pane=${TMUX_PANE:-} pane_tty="" client_tty="" window_name="" auto_rename=""
+  if [ -z "$pane" ] && [ -n "${TMUX:-}" ]; then
+    pane=$(tmux display-message -p '#{pane_id}' 2>/dev/null)
+  fi
+  if [ -z "$pane" ]; then # no tmux environment (a subshell of the session)
+    pane_tty=$(ancestor_tty)
+    pane=$(tmux list-panes -a -F '#{pane_tty} #{pane_id}' 2>/dev/null | awk -v tty="$pane_tty" '$1 == tty {print $2}')
+  fi
+  if [ -n "$pane" ]; then
+    IFS='|' read -r client_tty pane_tty window_name < <(
+      tmux display-message -p -t "$pane" '#{client_tty}|#{pane_tty}|#W' 2>/dev/null
+    )
+    auto_rename=$(tmux show-window-options -t "$pane" -v automatic-rename 2>/dev/null)
+  fi
+}
+
+# the window that EVSHOW_TERMHWND names, in place of this session's terminal
+me_given() {
+  local out
+  out=$("$0" wininfo "$EVSHOW_TERMHWND" | tr -d '\r')
+  case "$out" in
+    *"no longer exists"* | *rror*)
+      echo "me: not found (EVSHOW_TERMHWND=$EVSHOW_TERMHWND: $out)"
+      return 1
+      ;;
+  esac
+  echo "me: $out (EVSHOW_TERMHWND)"
+  printf '%s\n' "$out" >"$1/term"
+}
+
+me() {
+  local state=$1 try marker out rc found
+  local pane pane_tty client_tty window_name auto_rename
+  find_pane
+  for try in 1 2 3; do
+    marker="ev-$RANDOM$RANDOM"
+    name_terminal "$marker"
     sleep 0.4
-    out=$(WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="me"$'\x1f'"$m" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$P"); rc=$?
+    winctl_request me "$marker"
+    out=$("${WINCTL[@]}")
+    rc=$?
     out=${out//$'\r'/}
-    [ -n "$ctty" ] && tmux display-message -c "$ctty" -d 1 "" 2>/dev/null
-    [ $rc -eq 0 ] && break; [ $try -lt 3 ] && echo "retry $try: $out" >&2
+    [ -n "$client_tty" ] && tmux display-message -c "$client_tty" -d 1 "" 2>/dev/null
+    [ $rc -eq 0 ] && break
+    [ "$try" -lt 3 ] && echo "retry $try: $out" >&2
   done
-  if [ -n "$pane" ]; then tmux rename-window -t "$pane" "${oldw:-bash}" 2>/dev/null; [ "${auto:-on}" = on ] && tmux set-window-option -t "$pane" automatic-rename on 2>/dev/null; fi
-  [ -n "$ptty" ] && printf '\033]0;\007' > "$ptty" 2>/dev/null
-  printf '%s\n' "$out"; [ $rc -eq 0 ] && { o=$(printf '%s\n' "$out" | sed -n '1s/^me: //p'); printf '%s\n' "${o%% (*}" > "$D/term"; }; exit $rc
-fi
-IFS=$'\x1f'
-WSLENV="${WSLENV:+$WSLENV:}WINCTL_LINE" WINCTL_LINE="$*" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$HOME/.claude/local-tools/winctl.ps1")"
+  restore_terminal_name
+  printf '%s\n' "$out"
+  if [ $rc -eq 0 ]; then
+    found=$(printf '%s\n' "$out" | sed -n '1s/^me: //p')
+    printf '%s\n' "${found%% (*}" >"$state/term"
+  fi
+  return $rc
+}
+
+winctl_session || {
+  echo "error: no session state dir (no transcript for this cwd; set EVSHOW_STATE)"
+  exit 1
+}
+case "${1:-}" in
+  '' | -h | --help)
+    usage
+    exit 2
+    ;;
+  show | start | next | front | place | setwin)
+    if "$HOME/.claude/local-tools/game-guard.sh" "win.sh $*" >/dev/null; then
+      echo "not shown: a full-screen game is running (game-guard.sh)"
+      exit 3
+    fi
+    ;;
+  me)
+    state=$(ev_state_dir)
+    if [ -n "${EVSHOW_TERMHWND:-}" ]; then me_given "$state"; else me "$state"; fi
+    exit
+    ;;
+esac
+winctl_request "$@"
+exec "${WINCTL[@]}"
