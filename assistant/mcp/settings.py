@@ -31,10 +31,9 @@ def slashed(path: str, windows: bool = os.name == "nt") -> str:
 
 
 def _home() -> str:
-    """the home folder: $HOME when it is set and a folder (Git Bash and the tests set it; Windows Python's `~` is
-    USERPROFILE, which is another folder there), else `~`"""
-    h = native(os.environ.get("HOME") or "")
-    return h if h and os.path.isdir(h) else os.path.expanduser("~")
+    """$HOME when it is a folder, else `~`: under Git Bash Windows Python's `~` is USERPROFILE, another folder"""
+    home = native(os.environ.get("HOME") or "")
+    return home if os.path.isdir(home) else os.path.expanduser("~")
 
 
 HOME = _home()
@@ -55,13 +54,14 @@ def _files_root() -> str:
         return os.environ["ASSISTANT_FILES"]
     try:
         with open(os.path.join(HOME, ".claude", "claude-config.json"), encoding="utf-8") as f:
-            p = json.load(f).get("projects")
-        if isinstance(p, str) and p.strip():
-            p = native(os.path.expanduser(p.strip()) if not p.strip().startswith("~") else HOME + p.strip()[1:])
-            if os.path.isdir(p):
-                return slashed(p)
+            configured = json.load(f).get("projects")
     except (OSError, ValueError, AttributeError):
-        pass
+        configured = None  # no config file, or one that holds no object
+    if isinstance(configured, str) and configured.strip():
+        folder = configured.strip()
+        folder = native(HOME + folder[1:] if folder.startswith("~") else folder)
+        if os.path.isdir(folder):
+            return slashed(folder)
     return slashed(os.path.join(HOME, "files"))
 
 

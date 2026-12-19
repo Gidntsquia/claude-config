@@ -4,16 +4,27 @@
 set -euo pipefail
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WF="$R/wiki/Workflow.md"
-[ -f "$WF" ] || { echo "missing $WF"; exit 1; }
+if [ ! -f "$WF" ]; then
+  echo "missing $WF"
+  exit 1
+fi
 # one sha256sum for the four files: a line each, the hash first
-{ read -r p _; read -r w _; read -r e _; read -r u _; } < <(sha256sum "$R/agents/planner.md" "$R/agents/worker.md" "$R/agents/evaluator.md" "$R/agents/USAGE.txt")
+{
+  read -r p _
+  read -r w _
+  read -r e _
+  read -r u _
+} < <(sha256sum "$R/agents/planner.md" "$R/agents/worker.md" "$R/agents/evaluator.md" "$R/agents/USAGE.txt")
 stamp="<!-- Last synced: $(date +%F) | planner=${p:0:12}, worker=${w:0:12}, evaluator=${e:0:12}, USAGE=${u:0:12} -->"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 if grep -q '^<!-- Last synced:' "$WF"; then
   awk -v s="$stamp" '/^<!-- Last synced:/ && !done {print s; done=1; next} {print}' "$WF" > "$tmp"
 else
-  { printf '%s\n' "$stamp"; cat "$WF"; } > "$tmp"
+  {
+    printf '%s\n' "$stamp"
+    cat "$WF"
+  } > "$tmp"
 fi
 # written into the page, not moved over it: mktemp's file is readable by its owner only
 cat "$tmp" > "$WF"
