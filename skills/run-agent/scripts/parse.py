@@ -875,6 +875,8 @@ class Parse:
         elif w0 == "this" and lw(i + 1) in ("evening", "afternoon", "morning"):
             day, pm_hint = 0, lw(i + 1) != "morning"
             default_h = {"evening": 19, "afternoon": 15, "morning": 9}[lw(i + 1)]; k += 2
+        elif w0 == "this":
+            return 0
         elif w0 in ("noon", "midnight"):
             ts = self.clock_to_epoch(w0)
             self.set_at(ts, ("at " if lead == "at" else "") + words[i], "clock"); return 1
