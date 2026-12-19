@@ -4,5 +4,5 @@
 wsl_only term-close.sh
 "$HOME/.claude/local-tools/win.sh" close "$2"
 rc=$?
-tmux kill-session -t "$1" 2> /dev/null
+tmux kill-session -t "=$1" 2> /dev/null
 exit $rc

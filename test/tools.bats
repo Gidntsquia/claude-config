@@ -53,7 +53,7 @@ WIN_PROGRAMFILES=$STUB_MNT/Program Files"
   ln -sf "$WFX/win.sh" "$T/win.sh"
   run /bin/bash "$T/term-close.sh" demo-1 4242
   said; assert_output "win.sh close 4242
-tmux kill-session -t demo-1"
+tmux kill-session -t =demo-1"
 }
 
 # why: branch wsl/wt-profile.py:main
