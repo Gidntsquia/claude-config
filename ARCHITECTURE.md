@@ -19,7 +19,7 @@ to this repo.
 | Hooks | `hooks/` (the usage guard, `hooks/usage-guard/`) | `hooks/<name>/`, wired in `settings.json` |
 | Mods | `mods/defer-artifact/` | `mods/<name>/` |
 | Evaluator tools | `local-tools/common/`, `local-tools/macos/`, `local-tools/wsl/` | by the system that can run it; Mac-only helpers never in `common/` |
-| Assistant | `assistant/` | its server in `assistant/mcp/`, its guard hook in `assistant/hooks/` |
+| Assistant | `assistant/` | `assistant/mcp/server.py` holds the seven tools and each one's work is in the module of its name (`overview`, `launching`, `sending`, `layout`, `scheduling`) over the ones for panes, projects, pets and tmux; its guard hook in `assistant/hooks/` |
 | Helper | `agents/helper.md`, `helper-mcp/` (reads the wiki, cloned into `wiki/`) | the agent in `agents/helper.md`, its tools in `helper-mcp/server.py` |
 | Terminal setup | `terminal/` (tmux.conf, the starship prompt: every system), `bin/tmux-quad`, `iterm2/` (Mac), `wsl/` (Windows Terminal, the WSL notes) | per terminal or system |
 | Tests | `test/run`, `test/ceiling.txt` (the most tests there may be), `test/*.bats` by subject, `test/helpers/`, `test/fixtures/` | `TESTING.md`: a new test needs a reason, a deleted one does not |
@@ -54,5 +54,4 @@ to this repo.
 - Fix report-writer printing a null figure two ways (`agents/report-writer/build.py`).
 - Fix test-speedup naming the class, not the test, for Maven and Gradle, and `unknown` for Gradle- or pytest-only projects.
 - Fix restore-sessions dropping a correction to a missing pane without saying so.
-- Stop the helper server reading `.md` files outside the wiki through `../` (`helper-mcp/server.py`).
 - Remove `win.sh geom` from the evaluator, or give the Windows-side tool one (`agents/evaluator.md`).
