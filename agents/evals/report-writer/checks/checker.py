@@ -41,7 +41,7 @@ def check_checker_rows(report):
     """a claim finding is closed when its row of NOTES.md ## Checker has a cell that starts "fixed" or "rejected: <reason>";
     an open `high` one fails"""
     if report.findings is None:
-        return  # the checker did not run, or focus_findings says that its file is not JSON
+        return  # the checker did not run, or focus_findings says what is wrong with its file
     findings = [finding for finding in report.findings if "focus" not in finding]
     if not findings:
         ok("checker_rows", "no claim findings")
@@ -96,7 +96,7 @@ def check_focus_findings(report):
     findings = report.findings or []
     focus = [finding for finding in findings if "focus" in finding]
     cut = _cut_sections(focus, report)
-    problems = ["checker/findings.json is not JSON"] if report.findings_unreadable else []
+    problems = [f"checker/findings.json {report.findings_fault}"] if report.findings_fault else []
     problems += _focus_problems(focus, cut, report)
     recaps = [finding for finding in findings if str(finding.get("claim") or "").strip().lower() == "recap"]
     if "recap" not in (report.notes_section("Checker") or "").lower():

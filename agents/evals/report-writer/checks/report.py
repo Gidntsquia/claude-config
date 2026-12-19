@@ -36,17 +36,20 @@ class Report:
         return os.path.join(self.outdir, *names)
 
     def _read_findings(self):
-        """checker/findings.json as a list of findings, None when there is no such file or it is not JSON."""
+        """checker/findings.json as a list of findings, None when there is no such file or it holds no list."""
         text = read_text(self.path("checker", "findings.json"))
-        self.findings, self.findings_unreadable = None, False
+        self.findings, self.findings_fault = None, None
         if text is None:
             return
         try:
             entries = json.loads(text)
         except ValueError:
-            self.findings_unreadable = True
+            self.findings_fault = "is not JSON"
             return
-        self.findings = [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+        if isinstance(entries, list):
+            self.findings = [entry for entry in entries if isinstance(entry, dict)]
+        else:
+            self.findings_fault = "is not a list of findings"
 
     def _mode_of_page(self):
         m = re.search(r'<body data-mode="(\w+)"', self.page)
