@@ -33,6 +33,7 @@ from decide import (
 from group import start_group
 from time_words import timey_word
 from usage_window import resolve_reset
+from words import spans
 
 SEPARATOR = " | "
 MOST_ANSWERS = 3
@@ -231,10 +232,21 @@ def group_step(line, answers, here):
     return REPLY + ("failed" if start_group(step.runs, here) else "started")
 
 
+def line_and_answers(words):
+    """`<line> | <answer> | ...` cut at each ` | ` that stands in no quotes; a quote nobody closed holds none."""
+    closed = [(start, end) for start, end, quoted in spans(words) if quoted and end < len(words)]
+    parts, rest = [], 0
+    for found in re.finditer(re.escape(SEPARATOR), words):
+        if not any(start <= found.start() < end for start, end in closed):
+            parts.append(words[rest : found.start()])
+            rest = found.end()
+    return [*parts, words[rest:]]
+
+
 def step(words, here):
     """Apply the answers in `<line> | <answer> | ...`, then run, or say what haiku does next."""
     agent_calls()
-    line, *answers = words.split(SEPARATOR)
+    line, *answers = line_and_answers(words)
     line = line.strip()
     if len(split_runs(line)) > 1:
         return group_step(line, answers, here)
