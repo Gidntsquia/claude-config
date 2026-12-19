@@ -32,7 +32,7 @@ while True:
         line, buf = buf.split(b"\n", 1)
         try: d = json.loads(line)
         except Exception: continue
-        c = d.get("message", {}).get("content")
+        c = (d.get("message") or {}).get("content")
         if not isinstance(c, list): continue
         for b in c:
             if b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
