@@ -628,7 +628,7 @@ def checker_html(spec):
     need = ("loops", "raised", "fixed", "open", "tokens", "seconds")
     missing = [k for k in need if k not in kv]
     if missing:
-        raise ValueError(f"::checker line lacks {missing}")
+        raise BuildError(f"::checker line lacks {missing}")
     g = lambda k: int(float(kv[k].replace(",", "")))
     txt = (f"checker: {g('loops')} loop{'s' if g('loops') != 1 else ''}, {g('raised')} raised, {g('fixed')} fixed, {g('open')} open; "
            f"checker tokens {g('tokens'):,}, wall {g('seconds'):,} s")
