@@ -35,6 +35,7 @@ def long_colour(codes, colours):
     return None, 0
 
 
+LONG_COLOURS = {38: "color", 48: "background", 58: "underline colour"}  # the last is read but not drawn
 SWITCHES = {
     0: NO_STYLE,
     1: {"bold": True},
@@ -55,10 +56,10 @@ def restyle(style, escape, colours):
         i += 1
         if code in SWITCHES:
             style.update(SWITCHES[code])
-        elif code in (38, 48):
+        elif code in LONG_COLOURS:
             colour, used = long_colour(codes[i:], colours)
             if used:
-                style["color" if code == 38 else "background"] = colour
+                style[LONG_COLOURS[code]] = colour
             i += used
         elif 30 <= code <= 37:
             style["color"] = colours[code - 30]
