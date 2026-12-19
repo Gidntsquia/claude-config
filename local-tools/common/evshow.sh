@@ -134,9 +134,9 @@ stop() {
   rm -f "${STATE:?}/${file:?}"
 }
 
-# start_watcher <first|next|last> <title>: follows the transcript until the answer (last: until the question)
+# start_watcher <first|next|last>: follows the transcript until the answer (last: until the question)
 start_watcher() {
-  nohup python3 -I "$TOOLS/evshow_watch.py" "$(state transcript)" "$1" "$2" "$STATE" >>"$STATE/watch.err" 2>&1 &
+  TZ="$EASTERN" nohup python3 -I "$TOOLS/evshow_watch.py" "$(state transcript)" "$1" "$STATE" >>"$STATE/watch.err" 2>&1 &
   echo $! >"$STATE/pid"
 }
 
@@ -289,7 +289,7 @@ arm() {
   printf '%s' "$title" >"$STATE/title"
   echo "$old" >"$STATE/old"
   hist "$(et) armed $mode '$title'"
-  start_watcher "$mode" "$title"
+  start_watcher "$mode"
   if [ "$mode" = first ] && [ "$EVOS" = wsl ]; then
     in_background "$0" gateloop >/dev/null 2>&1
     echo $! >"$STATE/gatepid"
@@ -415,7 +415,7 @@ wait_command() {
       "and shows '$title'. Ask this item's question NOW (no capture read)."
   else
     # only to log how soon the last item's question came
-    if [ -s "$STATE/transcript" ]; then start_watcher last ""; fi
+    if [ -s "$STATE/transcript" ]; then start_watcher last; fi
     echo "item $index of ${count:-0} shown ($ID_WORD $current); LAST item: ask its question NOW; after its answer run:" \
       "evshow.sh end"
   fi
