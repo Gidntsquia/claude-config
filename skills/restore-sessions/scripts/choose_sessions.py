@@ -14,7 +14,8 @@ TEMPORARY_FOLDER = re.compile(r"plans|experiments|evals?|eval_.*")
 
 
 def short_path(path):
-    return path.replace(str(Path.home()), "~")
+    home = str(Path.home())
+    return "~" + path[len(home) :] if path == home or path.startswith(home + os.sep) else path
 
 
 @dataclass
