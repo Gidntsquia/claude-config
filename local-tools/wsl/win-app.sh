@@ -68,7 +68,7 @@ windows_command_line() {
 # EVSHOW_LINGER_MS more (6000). Windows Terminal adds its taskbar button about 1.7 s in and takes the focus, Firefox moves its
 # window back about 1 s in, both after the title loaded and this script ended.
 keep_hidden() {
-  winctl_request linger "$1" 1 "${EVSHOW_LINGER_MS:-6000}" "${2:-0}"
+  winctl_request linger "$1" "${EVSHOW_LINGER_MS:-6000}" "${2:-0}"
   setsid nohup "${WINCTL[@]}" > /dev/null 2>&1 < /dev/null &
 }
 
