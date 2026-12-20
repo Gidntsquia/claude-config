@@ -3,9 +3,16 @@
 load helpers/common
 
 setup_file() { story servers; }
-setup() { temp_home; W="$BATS_TEST_TMPDIR"; }
+setup() {
+  temp_home
+  W="$BATS_TEST_TMPDIR"
+}
 # listed <server>: what it answered to tools/list
-listed() { command -v uv >/dev/null 2>&1 || skip "uv missing"; saw "$1"; assert_success; }
+listed() {
+  command -v uv > /dev/null 2>&1 || skip "uv missing"
+  saw "$1"
+  assert_success
+}
 
 # field <file> <key>: the value of a one-line key in the frontmatter that opens the file
 field() {
@@ -21,33 +28,44 @@ field() {
     [ "$(field "$REPO/agents/$a.md" name)" = "$a" ] && [ -n "$(field "$REPO/agents/$a.md" description)" ] || bad="$bad frontmatter:$a"
   done
   # claude-config.json is written by the installer; wiki/ is a separate clone
-  for p in $(grep -ohE '\$(CFG|REPO)/[A-Za-z0-9_./-]+' "${md[@]}" | sed -E 's/^\$(CFG|REPO)\///; s/[.]+$//' | grep -vE '^(claude-config\.json$|wiki/)'
-      grep -ohE '`(docs|skills|agents|local-tools|helper-mcp)/[A-Za-z0-9_./-]+\.(md|sh|py|mjs|json|jsonl)' "${md[@]}" | tr -d '`'); do
-    n=$((n + 1)); [ -e "$REPO/$p" ] || bad="$bad $p"
+  for p in $(
+    grep -ohE '\$(CFG|REPO)/[A-Za-z0-9_./-]+' "${md[@]}" | sed -E 's/^\$(CFG|REPO)\///; s/[.]+$//' | grep -vE '^(claude-config\.json$|wiki/)'
+    grep -ohE '`(docs|skills|agents|local-tools|helper-mcp)/[A-Za-z0-9_./-]+\.(md|sh|py|mjs|json|jsonl)' "${md[@]}" | tr -d '`'
+  ); do
+    n=$((n + 1))
+    [ -e "$REPO/$p" ] || bad="$bad $p"
   done
   for p in $(grep -ohE "$tilde/\.claude/skills/[A-Za-z0-9_./-]+\.(sh|py|mjs)" "${md[@]}" | sed 's/^.*\.claude\///' | sort -u); do
-    n=$((n + 1)); [ -x "$REPO/$p" ] || bad="$bad $p"
+    n=$((n + 1))
+    [ -x "$REPO/$p" ] || bad="$bad $p"
   done
-  for s in $(grep -ohE '[A-Za-z0-9_-]+\.sh' "${md[@]}" | sort -u); do   # every script ships for macOS and for WSL
-    n=$((n + 1)); p="$REPO/local-tools"
+  for s in $(grep -ohE '[A-Za-z0-9_-]+\.sh' "${md[@]}" | sort -u); do # every script ships for macOS and for WSL
+    n=$((n + 1))
+    p="$REPO/local-tools"
     [ -x "$REPO/skills/run-agent/scripts/$s" ] || [ -x "$REPO/skills/autopilot/scripts/$s" ] || [ -x "$p/common/$s" ] ||
       { [ -x "$p/macos/$s" ] && [ -x "$p/wsl/$s" ]; } || bad="$bad $s"
   done
   have=" $(sed -n '/^main() {$/,/^}$/p' "$REPO/skills/run-agent/scripts/run-agent.sh" | sed -nE 's/^ *(--[a-z| -]+)\).*/\1/p' | tr '|\n' '  ') "
   for p in $(grep -ohE 'run-agent\.sh --[a-z-]+' "${md[@]}" | awk '{ print $2 }' | sort -u); do
-    n=$((n + 1)); case "$have" in *" $p "*) ;; *) bad="$bad run-agent.sh:$p" ;; esac
+    n=$((n + 1))
+    case "$have" in *" $p "*) ;; *) bad="$bad run-agent.sh:$p" ;; esac
   done
   have=" $(cd "$REPO" && sed -nE '/^ *@mcp\.tool/{s/.*name="([a-z_]+)".*/\1/p;n;s/^(async )?def ([a-z_]+).*/\2/p;}' \
     skills/run-agent/mcp/server.py planner-mcp/server.py helper-mcp/server.py | tr '\n' ' ') "
   for p in $(grep -ohE 'mcp__(run-agent|helper-wiki|research-catalog)__[a-z_]+' "${md[@]}" | sort -u); do
-    n=$((n + 1)); case "$have" in *" ${p##*__} "*) ;; *) bad="$bad $p" ;; esac
+    n=$((n + 1))
+    case "$have" in *" ${p##*__} "*) ;; *) bad="$bad $p" ;; esac
   done
-  for a in $( { grep -ohE -- '--agent [a-z][a-z-]+' "${md[@]}" | awk '{ print $2 }'
-      sed -n 's/^tools:.*Agent(\([^)]*\)).*/\1/p' "${md[@]}" | tr -d ' ' | tr ',' '\n'; } | sort -u); do
-    n=$((n + 1)); [ -f "$REPO/agents/$a.md" ] || bad="$bad agent:$a"
+  for a in $({
+    grep -ohE -- '--agent [a-z][a-z-]+' "${md[@]}" | awk '{ print $2 }'
+    sed -n 's/^tools:.*Agent(\([^)]*\)).*/\1/p' "${md[@]}" | tr -d ' ' | tr ',' '\n'
+  } | sort -u); do
+    n=$((n + 1))
+    [ -f "$REPO/agents/$a.md" ] || bad="$bad agent:$a"
   done
-  for p in $(grep -lE '(Agent tool starts|those Agent calls|with the Agent tool)' "${md[@]}"); do   # one told to start agents has the tool for it
-    n=$((n + 1)); case ",$(field "$p" tools | tr -d ' ')," in *,Agent,* | *,Agent\(*) ;; *) bad="$bad no-Agent-tool:${p##*/}" ;; esac
+  for p in $(grep -lE '(Agent tool starts|those Agent calls|with the Agent tool)' "${md[@]}"); do # one told to start agents has the tool for it
+    n=$((n + 1))
+    case ",$(field "$p" tools | tr -d ' ')," in *,Agent,* | *,Agent\(*) ;; *) bad="$bad no-Agent-tool:${p##*/}" ;; esac
   done
   assert_equal "$bad" ""
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
@@ -64,9 +82,9 @@ field() {
   assert_output ""
   run bash "$REPO/scripts/find-personal-paths.sh" "$REPO"
   assert_success
-  no_line '^[^W]'   # a WARN line names an untracked file of yours
+  no_line '^[^W]' # a WARN line names an untracked file of yours
   git init -q "$W/clone"
-  printf 'see %s\n' "/Us""ers/somebody/notes" >"$W/clone/notes.md"
+  printf 'see %s\n' "/Us""ers/somebody/notes" > "$W/clone/notes.md"
   git -C "$W/clone" add notes.md
   run bash "$REPO/scripts/find-personal-paths.sh" "$W/clone"
   assert_failure 1
@@ -94,15 +112,16 @@ usage_setup() {
   FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
   unset RUN_AGENT_USAGE_FILE RUN_AGENT_NOW RUN_AGENT_NO_RETRY
   export FAKE RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_CRED_FILE="$TEST_HOME/credentials.json"
-  if on_mac; then make_keychain
-  else printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" >"$RUN_AGENT_CRED_FILE"; fi
+  if on_mac; then
+    make_keychain
+  else printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$RUN_AGENT_CRED_FILE"; fi
 }
 # A keychain of the test's own, inside the throwaway home, holding the made-up login.
 make_keychain() {
   local kc="$TEST_HOME/Library/Keychains/login.keychain-db" pw="scratch-$$"
   mkdir -p "$TEST_HOME/Library/Keychains"
   security create-keychain -p "$pw" "$kc"
-  security unlock-keychain -p "$pw" "$kc" >/dev/null 2>&1 || true   # a hosted runner may lock it
+  security unlock-keychain -p "$pw" "$kc" > /dev/null 2>&1 || true # a hosted runner may lock it
   security set-keychain-settings "$kc"
   security list-keychains -d user -s "$kc"
   security default-keychain -d user -s "$kc"
@@ -113,8 +132,12 @@ make_keychain() {
 # why: bug 5 (escape:5) a Keychain Not Found dialog came from a throwaway home; the login is read from a keychain of its own
 @test "macOS: parse.py reads the login token from the Keychain through the real security" {
   on_mac || skip "only a Mac has a Keychain"
-  kc() { HOME="$REAL_HOME" security list-keychains -d user 2>&1; HOME="$REAL_HOME" security default-keychain 2>&1; }
-  local before; before="$(kc)"
+  kc() {
+    HOME="$REAL_HOME" security list-keychains -d user 2>&1
+    HOME="$REAL_HOME" security default-keychain 2>&1
+  }
+  local before
+  before="$(kc)"
   usage_setup
   run python3 -c '
 import os, sys
@@ -144,7 +167,8 @@ print("epoch %s" % epoch if epoch else why)' "$P"
 @test "the usage request trusts the system's certificates when Python itself finds none" {
   [ -f /etc/ssl/cert.pem ] || skip "this system has no /etc/ssl/cert.pem to fall back on"
   usage_setup
-  mkdir "$W/no-certs"; : >"$W/no-certs.pem"
+  mkdir "$W/no-certs"
+  : > "$W/no-certs.pem"
   SSL_CERT_FILE="$W/no-certs.pem" SSL_CERT_DIR="$W/no-certs" run python3 -c '
 import io, sys, urllib.request
 sys.path.insert(0, sys.argv[1])
@@ -160,10 +184,10 @@ usage_window.fetch_reset()' "$P"
 # why: branch skills/run-agent/scripts/usage_window.py:window_reset
 @test "smoke usage-api: the window reset shown is the five-hour window's, not the weekly one" {
   export RUN_AGENT_USAGE_FILE="$TEST_HOME/usage.json" RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_NOW=1792706400
-  printf '%s\n' '{"five_hour":{"utilization":40,"resets_at":"2026-10-23T00:20:00.251269+00:00"},"seven_day":{"utilization":10,"resets_at":"2026-10-27T12:00:00.000000+00:00"}}' >"$RUN_AGENT_USAGE_FILE"
+  printf '%s\n' '{"five_hour":{"utilization":40,"resets_at":"2026-10-23T00:20:00.251269+00:00"},"seven_day":{"utilization":10,"resets_at":"2026-10-27T12:00:00.000000+00:00"}}' > "$RUN_AGENT_USAGE_FILE"
   run python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset
   assert_success
-  assert_output --partial "$(printf '1792714801\tlive')"   # rounded up to a whole second
+  assert_output --partial "$(printf '1792714801\tlive')" # rounded up to a whole second
 }
 
 # why: branch helper-mcp/server.py:mcp.tool
@@ -171,9 +195,9 @@ usage_window.fetch_reset()' "$P"
   local c="$W/clone"
   mkdir -p "$c/helper-mcp" "$c/wiki" "$c/agents"
   cp "$REPO/helper-mcp/server.py" "$REPO/helper-mcp/stamp-wiki" "$c/helper-mcp/"
-  echo "I am the worker" | tee "$c/agents/planner.md" "$c/agents/worker.md" >"$c/agents/evaluator.md"
-  echo "usage" >"$c/agents/USAGE.txt"
-  printf '# Workflow\nThe planner writes the plan.\n' >"$c/wiki/Workflow.md"
+  echo "I am the worker" | tee "$c/agents/planner.md" "$c/agents/worker.md" > "$c/agents/evaluator.md"
+  echo "usage" > "$c/agents/USAGE.txt"
+  printf '# Workflow\nThe planner writes the plan.\n' > "$c/wiki/Workflow.md"
   listed helper
   a_line "^agent_read wiki_list wiki_read wiki_search workflow_status$"
   run bash "$c/helper-mcp/stamp-wiki"
@@ -191,10 +215,10 @@ print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
   listed assistant
   a_line "^assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send$"
   local hook="$REPO/assistant/hooks/guard.py"
-  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux send-keys -t %1 hello Enter"}}'
+  run python3 "$hook" <<< '{"tool_name":"Bash","tool_input":{"command":"tmux send-keys -t %1 hello Enter"}}'
   assert_failure 2
   assert_output --partial "assistant_send"
-  run python3 "$hook" <<<'{"tool_name":"Bash","tool_input":{"command":"tmux list-panes -a"}}'
+  run python3 "$hook" <<< '{"tool_name":"Bash","tool_input":{"command":"tmux list-panes -a"}}'
   assert_success
   assert_output ""
 }

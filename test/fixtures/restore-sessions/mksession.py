@@ -5,21 +5,30 @@ keys: agent mode model name entry (sdk-cli = headless) first (slash command) rep
 mksession.py touch "<local time>" <file>...   sets those files' times
 mksession.py --serve <fifo> <fifo>            takes such argument lists (each ended by a NUL) from the first fifo, one
       call per opening, and answers `ok` or the error on the second; the list `stop` ends it"""
+
 import json, os, sys, time
 
 
 def transcript(root, sid, cwd, when, *keys):
     os.makedirs(cwd, exist_ok=True)
-    o = dict(agent="worker", mode="auto", model="claude-sonnet-5-5", name="", entry="cli", first="", replies="1", end="text")
+    o = dict(
+        agent="worker", mode="auto", model="claude-sonnet-5-5", name="", entry="cli", first="", replies="1", end="text"
+    )
     o.update(a.split("=", 1) for a in keys)
+
     def msg(kind, content, **extra):
         return dict(type=kind, cwd=cwd, entrypoint=o["entry"], message=dict(content=content, **extra))
+
     def reply(part):
         return msg("assistant", [{"type": part}], model=o["model"])
+
     def command(c):
         return msg("user", "<command-name>%s</command-name>" % c)
-    rows = [{"type": "agent-setting", "agentSetting": o["agent"]},
-            {"type": "permission-mode", "permissionMode": o["mode"]}]
+
+    rows = [
+        {"type": "agent-setting", "agentSetting": o["agent"]},
+        {"type": "permission-mode", "permissionMode": o["mode"]},
+    ]
     if o["name"]:
         rows.append({"type": "agent-name", "agentName": o["name"]})
     rows.append(command(o["first"]) if o["first"] else msg("user", "please do the thing"))
@@ -47,7 +56,7 @@ def transcript(root, sid, cwd, when, *keys):
 
 
 def write(args):
-    if args[0] == "touch":                                    # touch "<local time>" <file>...
+    if args[0] == "touch":  # touch "<local time>" <file>...
         t = time.mktime(time.strptime(args[1], "%Y-%m-%d %H:%M:%S"))
         for path in args[2:]:
             os.utime(path, (t, t))
@@ -61,10 +70,10 @@ def write(args):
             one.append(a)
 
 
-if sys.argv[1] == "--serve":                                  # one process for a whole test file
+if sys.argv[1] == "--serve":  # one process for a whole test file
     req, ans = sys.argv[2:]
     while True:
-        with open(req) as f:                                  # waits for the next call
+        with open(req) as f:  # waits for the next call
             args = f.read().split("\0")[:-1]
         if args == ["stop"]:
             break

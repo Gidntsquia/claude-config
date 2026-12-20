@@ -1,4 +1,5 @@
 """daychart.py (week and archive bar charts) and build_archive.py's `days` handling."""
+
 import os
 import json
 import re
@@ -10,11 +11,18 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 import daychart  # noqa: E402
 
-DAYS = [{"date": f"2026-10-{4 + k:02d}", "label": lab, "total_pct": 0, "segments": []}
-        for k, lab in enumerate(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])]
-DAYS[1] = {**DAYS[1], "total_pct": 12.3, "segments": [
-    {"project": "Alpha", "person": "Jet", "color": "#e5484d", "pct": 10.0},
-    {"project": "Beta", "person": "Jaxon", "color": "#2f80ed", "pct": 2.3}]}
+DAYS = [
+    {"date": f"2026-10-{4 + k:02d}", "label": lab, "total_pct": 0, "segments": []}
+    for k, lab in enumerate(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])
+]
+DAYS[1] = {
+    **DAYS[1],
+    "total_pct": 12.3,
+    "segments": [
+        {"project": "Alpha", "person": "Jet", "color": "#e5484d", "pct": 10.0},
+        {"project": "Beta", "person": "Jaxon", "color": "#2f80ed", "pct": 2.3},
+    ],
+}
 
 
 def test_week_chart():

@@ -4,6 +4,7 @@
 What a server started by the test itself would hold: every exported variable set, every other one the server has
 unset, PATH with the test's bin first, and the test's shell as default-shell. One tmux call.
 """
+
 import os
 import re
 import subprocess
@@ -23,6 +24,20 @@ for name, value in os.environ.items():
         continue
     cmd += ["set-environment", "-g", name, value, ";"]
 shell = os.path.join(t, "bin", "sh-norc")
-cmd += ["set-environment", "-g", "PATH", os.path.join(t, "bin") + ":" + os.environ["PATH"], ";",
-        "set-environment", "-g", "SHELL", shell, ";", "set-option", "-g", "default-shell", shell]
+cmd += [
+    "set-environment",
+    "-g",
+    "PATH",
+    os.path.join(t, "bin") + ":" + os.environ["PATH"],
+    ";",
+    "set-environment",
+    "-g",
+    "SHELL",
+    shell,
+    ";",
+    "set-option",
+    "-g",
+    "default-shell",
+    shell,
+]
 sys.exit(subprocess.run(tmux + cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode)

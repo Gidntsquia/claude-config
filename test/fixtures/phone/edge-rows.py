@@ -2,6 +2,7 @@
 """edge-rows.py <png>...: per picture one line, `<name> <W>x<H> top=<blank|ink> bottom=<blank|ink>`. A row is blank when
 every pixel in it has one colour: a picture that ends through a text line or another picture has ink on that row.
 python3 stdlib (zlib), 8-bit RGB or RGBA, not interlaced."""
+
 import os, struct, sys, zlib
 
 
@@ -9,8 +10,8 @@ def rows(path):
     b = open(path, "rb").read()
     pos, idat, w, h, bpp = 8, [], 0, 0, 0
     while pos < len(b):
-        n, kind = struct.unpack(">I4s", b[pos:pos + 8])
-        data = b[pos + 8:pos + 8 + n]
+        n, kind = struct.unpack(">I4s", b[pos : pos + 8])
+        data = b[pos + 8 : pos + 8 + n]
         pos += 12 + n
         if kind == b"IHDR":
             w, h, depth, ctype, _, _, lace = struct.unpack(">IIBBBBB", data)
@@ -24,7 +25,7 @@ def rows(path):
     prev, out = bytearray(stride), {}
     for y in range(h):
         f = raw[y * (stride + 1)]
-        cur = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        cur = bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)])
         if f == 1:
             for i in range(bpp, stride):
                 cur[i] = (cur[i] + cur[i - bpp]) & 255
@@ -45,7 +46,7 @@ def rows(path):
         if y in (0, h - 1):
             out[y] = bytes(cur)
         prev = cur
-    blank = lambda r: all(r[i:i + bpp] == r[:bpp] for i in range(0, stride, bpp))  # noqa: E731
+    blank = lambda r: all(r[i : i + bpp] == r[:bpp] for i in range(0, stride, bpp))  # noqa: E731
     return w, h, blank(out[0]), blank(out[h - 1])
 
 

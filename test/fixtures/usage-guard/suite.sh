@@ -11,7 +11,10 @@
 set -u
 FIX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_DIR="$(cd "$FIX/../../../hooks/usage-guard" && pwd)" || exit 2
-replay=1; [ "${1:-}" = --cases ] && { replay=0; shift; }
+replay=1
+[ "${1:-}" = --cases ] && {
+  replay=0; shift
+}
 W="$(mktemp -d)" || exit 2
 trap 'rm -rf "$W"' EXIT
 

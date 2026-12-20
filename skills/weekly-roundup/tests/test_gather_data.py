@@ -1,4 +1,5 @@
 """Merge rules of gather_data.py: no Claude, no Docker, no network. Run: uv run pytest skills/weekly-roundup/tests"""
+
 import json
 import os
 import subprocess
@@ -29,11 +30,30 @@ def machine(tmp_path, m):
 
 
 def run(root, device, person, pool_in=None, pool_out=None, features=None, cap="50", expect_ok=True, colors=None):
-    cmd = [sys.executable, str(SKILL / "gather_data.py"), "--files-dir", str(root / "files"),
-           "--claude-projects", str(root / ".claude" / "projects"), "--window-start", "2026-10-04",
-           "--window-end", "2026-10-11", "--token-window-start", TWS, "--token-window-end", "2026-10-11T22:00:00",
-           "--plan-cost", "100", "--device", device, "--cap-pct", cap,
-           "--colors-file", str(colors or root / "project_colors.json")]
+    cmd = [
+        sys.executable,
+        str(SKILL / "gather_data.py"),
+        "--files-dir",
+        str(root / "files"),
+        "--claude-projects",
+        str(root / ".claude" / "projects"),
+        "--window-start",
+        "2026-10-04",
+        "--window-end",
+        "2026-10-11",
+        "--token-window-start",
+        TWS,
+        "--token-window-end",
+        "2026-10-11T22:00:00",
+        "--plan-cost",
+        "100",
+        "--device",
+        device,
+        "--cap-pct",
+        cap,
+        "--colors-file",
+        str(colors or root / "project_colors.json"),
+    ]
     if person:
         cmd += ["--person", person]
     if pool_in:

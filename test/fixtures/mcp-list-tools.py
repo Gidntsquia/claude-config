@@ -1,4 +1,5 @@
 """mcp-list-tools.py <server command...>: start an MCP stdio server, ask tools/list, print the names."""
+
 import json
 import subprocess
 import sys
@@ -23,8 +24,11 @@ def reply(i):
 
 
 try:
-    send(id=1, method="initialize", params={"protocolVersion": "2025-06-18", "capabilities": {},
-                                            "clientInfo": {"name": "test", "version": "1"}})
+    send(
+        id=1,
+        method="initialize",
+        params={"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
+    )
     reply(1)
     send(method="notifications/initialized")
     send(id=2, method="tools/list", params={})

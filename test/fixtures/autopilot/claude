@@ -22,9 +22,15 @@
 agent="" prompt=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -p) prompt="$2"; shift 2 ;;
-    --agent) agent="$2"; shift 2 ;;
-    *) echo "$1" >> "$FAKE_CTL/flags.$AUTOPILOT_JOB"; shift ;;
+    -p)
+      prompt="$2"; shift 2
+      ;;
+    --agent)
+      agent="$2"; shift 2
+      ;;
+    *)
+      echo "$1" >> "$FAKE_CTL/flags.$AUTOPILOT_JOB"; shift
+      ;;
   esac
 done
 job="$AUTOPILOT_JOB" ctl="$FAKE_CTL"
@@ -33,7 +39,8 @@ printf '%s\n' "$prompt" > "$ctl/prompt.$job"
 once() { [ -e "$ctl/$job.$1" ] && rm -f "$ctl/$job.$1"; }
 result() {
   local text="${1//\\/\\\\}" error=false denials=[]
-  text="${text//\"/\\\"}"; text="${text//$'\n'/\\n}"
+  text="${text//\"/\\\"}"
+  text="${text//$'\n'/\\n}"
   [ "${2:-0}" = 0 ] || error=true
   [ ! -f "$ctl/$job.denials" ] || denials="$(cat "$ctl/$job.denials")"
   printf '{"type": "result", "subtype": "%s", "is_error": %s, "result": "%s", "permission_denials": %s, ' "${3:-success}" "$error" "$text" "$denials"
@@ -41,15 +48,21 @@ result() {
   printf '"usage": {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30, "output_tokens": 40}}\n'
 }
 echo '{"type":"system","subtype":"init","model":"claude-test-1"}'
-if once limit; then result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1; fi
+if once limit; then
+  result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1
+fi
 if once hang; then exec tail -f /dev/null; fi
 if once crash; then exit 3; fi
-if once budget; then result "" 1 error_max_budget_usd; exit 1; fi
+if once budget; then
+  result "" 1 error_max_budget_usd; exit 1
+fi
 case "$agent" in
   builder)
     first=0
     case "$prompt" in *"phase 1 of 2"*) first=1 ;; esac
-    if once worse; then echo wrong > answer.txt; [ "$first" = 1 ] || echo nobody > who.txt
+    if once worse; then
+      echo wrong > answer.txt
+      [ "$first" = 1 ] || echo nobody > who.txt
     else
       if once bad; then echo wrong > answer.txt; else echo 42 > answer.txt; fi
       [ "$first" = 1 ] || echo "built by $job" > who.txt
@@ -64,7 +77,8 @@ case "$agent" in
     "$AUTOPILOT_SH" self-check
     if once bare; then "$AUTOPILOT_SH" finish; fi
     "$AUTOPILOT_SH" finish --what "A file that holds the answer, made by $job" --start "cat answer.txt"
-    result "built and finished" ;;
+    result "built and finished"
+    ;;
   checker)
     word=fixed tail=""
     if once left; then word=left tail=" | the builder's reason holds"; fi
@@ -73,22 +87,27 @@ case "$agent" in
     if [ -e "$ctl/$job.test" ]; then
       d="$AUTOPILOT_RUN_DIR/checker-tests/p${AUTOPILOT_PHASE:-1}"
       mkdir -p "$d"
-      if [ -s "$ctl/$job.test" ]; then cp "$ctl/$job.test" "$d/$job-extra.sh"
+      if [ -s "$ctl/$job.test" ]; then
+        cp "$ctl/$job.test" "$d/$job-extra.sh"
       else printf '# The answer file is not empty\ntest -s answer.txt\n' > "$d/$job-answer.sh"; fi
       rm -f "$ctl/$job.test"
     fi
-    if once noline; then result "looked at it"
-    elif once fail; then result "finding: Check edited to pass | c1, the check was edited to pass
+    if once noline; then
+      result "looked at it"
+    elif once fail; then
+      result "finding: Check edited to pass | c1, the check was edited to pass
 finding: who.txt was written by hand
 $marks
 verdict: fail"
-    elif once note; then result "read the diff and ran the checks again
+    elif once note; then
+      result "read the diff and ran the checks again
 note: Paper not tried | the answer was not tried on paper
 $marks
 verdict: pass"
     else result "read the diff and ran the checks again
 $marks
-verdict: pass"; fi ;;
+verdict: pass"; fi
+    ;;
   direction-setter)
     d="$AUTOPILOT_RUN_DIR/directions/p${AUTOPILOT_PHASE:-1}"
     mkdir -p "$d"
@@ -100,26 +119,41 @@ verdict: pass"; fi ;;
     for name in Plain Tabled Tested Fourth Fifth; do
       [ "$k" -le "${n:-3}" ] || break
       case "$name" in
-        Plain) way="one script only"
-               plan="Begin with a single script at the top of the folder and keep no data file." ;;
-        Tabled) way="from a data table"
-               plan="Begin with the table, read it through a small loader, and keep the logic thin." ;;
-        Tested) way="tests first"
-               plan="Begin with tests in their own folder, then write the least code that makes them pass." ;;
-        Fourth) way="from a template"
-               plan="Begin with the template and a renderer that fills it." ;;
-        *) way="in a module"
-               plan="Begin with the module and its interface, and add the command last." ;;
+        Plain)
+          way="one script only"
+          plan="Begin with a single script at the top of the folder and keep no data file."
+          ;;
+        Tabled)
+          way="from a data table"
+          plan="Begin with the table, read it through a small loader, and keep the logic thin."
+          ;;
+        Tested)
+          way="tests first"
+          plan="Begin with tests in their own folder, then write the least code that makes them pass."
+          ;;
+        Fourth)
+          way="from a template"
+          plan="Begin with the template and a renderer that fills it."
+          ;;
+        *)
+          way="in a module"
+          plan="Begin with the module and its interface, and add the command last."
+          ;;
       esac
-      if [ "$equal" = 1 ]; then printf 'Name: Plain\nDirection: Write the file by hand.\n\nNothing more.\n' > "$d/b$k.md"
-      elif [ "$nameonly" = 1 ]; then printf 'Name: %s\nDirection: Build phase %s the %s way, as builder number %s.\n\nBegin with the %s part.\n' "$name" "${AUTOPILOT_PHASE:-1}" "$name" "$k" "$name" > "$d/b$k.md"
+      if [ "$equal" = 1 ]; then
+        printf 'Name: Plain\nDirection: Write the file by hand.\n\nNothing more.\n' > "$d/b$k.md"
+      elif [ "$nameonly" = 1 ]; then
+        printf 'Name: %s\nDirection: Build phase %s the %s way, as builder number %s.\n\nBegin with the %s part.\n' "$name" "${AUTOPILOT_PHASE:-1}" "$name" "$k" "$name" > "$d/b$k.md"
       else printf 'Name: %s\nDirection: Build phase %s the %s way: %s.\n\n%s\n' "$name" "${AUTOPILOT_PHASE:-1}" "$name" "$way" "$plan" > "$d/b$k.md"; fi
       k=$((k + 1))
     done
-    result "wrote $((k - 1)) directions" ;;
+    result "wrote $((k - 1)) directions"
+    ;;
   judge)
-    if once noline; then result "they are all fine"
+    if once noline; then
+      result "they are all fine"
     else result "b1 vs b2: b2, the smaller change
-reason: $(cat "$ctl/j.reason" 2>/dev/null || echo the smallest change that passes every check)
-keep: $(cat "$ctl/keep" 2>/dev/null || echo b2)"; fi ;;
+reason: $(cat "$ctl/j.reason" 2> /dev/null || echo the smallest change that passes every check)
+keep: $(cat "$ctl/keep" 2> /dev/null || echo b2)"; fi
+    ;;
 esac

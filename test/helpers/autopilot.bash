@@ -5,15 +5,19 @@ A="$REPO/skills/autopilot/scripts/autopilot.sh"
 
 story_autopilot() {
   ! on_windows || return 0
-  two_phases > "$BATS_FILE_TMPDIR/step.phases" 2>&1   # not through `step`, whose `||` would switch its set -e off
+  two_phases > "$BATS_FILE_TMPDIR/step.phases" 2>&1 # not through `step`, whose `||` would switch its set -e off
   echo $? > "$BATS_FILE_TMPDIR/step.phases.rc"
-  ( trap jobs_end EXIT; capped_run )
+  (
+    trap jobs_end EXIT
+    capped_run
+  )
 }
 
 # project <folder>: a home, a project with one commit and the stand-ins in it, and the project as working folder
 project() {
   mkdir -p "$1"
-  T="$(cd "$1" && pwd -P)"; P="$T/proj"
+  T="$(cd "$1" && pwd -P)"
+  P="$T/proj"
   temp_home "$T/home"
   mkdir -p "$P" "$T/ctl"
   export AUTOPILOT_HOME="$T/ah" FAKE_CTL="$T/ctl" AUTOPILOT_POLL=0.1
@@ -22,7 +26,10 @@ project() {
   git_identity
   unset AUTOPILOT_PHASE AUTOPILOT_RUN_DIR AUTOPILOT_JOB AUTOPILOT_ROUND AUTOPILOT_STALL_MIN AUTOPILOT_RESET_IN AUTOPILOT_CLAUDE_FLAGS
   cd "$P" || return 1
-  git init -q -b main; echo hi >README; git add README; git commit -qm init
+  git init -q -b main
+  echo hi > README
+  git add README
+  git commit -qm init
 }
 jobs_end() {
   [ -n "${T:-}" ] || return 0
@@ -30,19 +37,27 @@ jobs_end() {
   local f
   for f in "$T"/proj/plans/auto/*/jobs/*.pid; do
     [ -f "$f" ] || continue
-    kill -9 -- "-$(cat "$f")" 2>/dev/null || kill -9 "$(cat "$f")" 2>/dev/null || true
+    kill -9 -- "-$(cat "$f")" 2> /dev/null || kill -9 "$(cat "$f")" 2> /dev/null || true
   done
 }
 
 # ap <subcommand...>: one call, its output in $output; it must succeed. Its jobs outlive it, so they get no bats pipe.
-ap() { echo "ap $*"; run_ap "$@"; assert_success; }
-run_ap() { status=0; without_bats_fds "$A" "$@" >"$T/out" 2>&1 || status=$?; output="$(cat "$T/out")"; }
+ap() {
+  echo "ap $*"
+  run_ap "$@"
+  assert_success
+}
+run_ap() {
+  status=0
+  without_bats_fds "$A" "$@" > "$T/out" 2>&1 || status=$?
+  output="$(cat "$T/out")"
+}
 # until_status <regexp>: until the status line matches; `wait` is how the orchestrator waits, one call until a job ends
 until_status() {
-  local end=$(( SECONDS + 30 )) line=""
+  local end=$((SECONDS + 30)) line=""
   while [ "$SECONDS" -lt "$end" ]; do
     line="$("$A" wait --minutes 0.5)"
-    if grep -qE -- "$1" <<<"$line"; then return 0; fi
+    if grep -qE -- "$1" <<< "$line"; then return 0; fi
     sleep 0.05
   done
   fail "status never matched /$1/: $line"
@@ -54,19 +69,31 @@ begun() {
   local n="$1"; shift
   ap init
   D="$P/plans/auto/$(ls "$P/plans/auto")"
-  printf '# Directive\n\n## The user'"'"'s words\n\n- "Make answer.txt hold 42, and\n  say who made it"\n\n## What to build\n\nMake answer.txt hold 42.\n\n## Phase 1\n\nThe answer file (alpha-part).\n' >"$D/DIRECTIVE.md"
-  [ "$n" = 1 ] || printf '\n## Phase 2\n\nThe who file (beta-part).\n' >>"$D/DIRECTIVE.md"
-  cat >"$D/criteria.json" <<J
+  printf '# Directive\n\n## The user'"'"'s words\n\n- "Make answer.txt hold 42, and\n  say who made it"\n\n## What to build\n\nMake answer.txt hold 42.\n\n## Phase 1\n\nThe answer file (alpha-part).\n' > "$D/DIRECTIVE.md"
+  [ "$n" = 1 ] || printf '\n## Phase 2\n\nThe who file (beta-part).\n' >> "$D/DIRECTIVE.md"
+  cat > "$D/criteria.json" << J
 {"criteria": [
  {"id": "c1", "phase": 1, "text": "answer.txt holds 42", "short": "The answer file holds 42", "check": "test \"\$(cat answer.txt)\" = 42", "passes": false},
  {"id": "c2", "phase": $n, "text": "who.txt names the builder", "short": "The who file names its maker", "check": "grep -q built who.txt", "screen": "text who.txt", "passes": false}],
  "gallery": [{"title": "The answer", "input": "What is the answer?", "screen": "text answer.txt"}]}
 J
-  ap validate; ap try; ap start "$@"; ap worktrees
+  ap validate
+  ap try
+  ap start "$@"
+  ap worktrees
 }
-directed() { until_status 'next: directions'; ap directions; until_status 'next: launch 1'; }
+directed() {
+  until_status 'next: directions'
+  ap directions
+  until_status 'next: launch 1'
+}
 # checked <the status line when all builds are in>: every builder of the round built and checked
-checked() { ap launch all; until_status "$1"; ap check all; until_status 'next: (judge|phase|round)'; }
+checked() {
+  ap launch all
+  until_status "$1"
+  ap check all
+  until_status 'next: (judge|phase|round)'
+}
 
 # two_phases: in a shell that ends at the first command that fails, and says which
 two_phases() (
@@ -74,29 +101,36 @@ two_phases() (
   trap 'echo "failed at line $LINENO: $BASH_COMMAND"' ERR
   trap jobs_end EXIT
   project "$BATS_FILE_TMPDIR/phases"
-  touch "$T/ctl/d.equal1"                      # phase 1's first two directions are the same
-  touch "$T/ctl/k1.fail" "$T/ctl/k2.note" "$T/ctl/k2.test"   # b1 gets two findings, b2 one; b2's checker writes a test
+  touch "$T/ctl/d.equal1"                                  # phase 1's first two directions are the same
+  touch "$T/ctl/k1.fail" "$T/ctl/k2.note" "$T/ctl/k2.test" # b1 gets two findings, b2 one; b2's checker writes a test
   begun 2 --builders 2
   directed
   assert_equal "$(grep -c '^d direction-setter ' "$T/ctl/calls")" 2
-  prompt d; assert_output --partial 'same `Name:` line'
+  prompt d
+  assert_output --partial 'same `Name:` line'
   checked "next: check 1; check 2"
-  local best; best="$(cut -d' ' -f1 "$D/jobs/b2.r1.done")"
-  prompt b1; assert_output --partial "alpha-part"; refute_output --partial "beta-part"
+  local best
+  best="$(cut -d' ' -f1 "$D/jobs/b2.r1.done")"
+  prompt b1
+  assert_output --partial "alpha-part"
+  refute_output --partial "beta-part"
   assert_output --partial "Direction: Build phase 1 the Plain way"
 
   # round 2 starts at the build with the fewest open findings, and every builder is told them
   ap round
   assert_output --partial "every branch starts at b2's commit ${best:0:10}"
   checked "next: check 1; check 2"
-  prompt b1; assert_output --partial "1. Paper not tried | the answer was not tried on paper"
-  prompt k1; assert_output --partial "carried: Paper not tried"
-  grep -q '"p1/k2-answer.sh"' "$D/results/b1.r2.tests.json"   # the checker's own test ran on the later build
+  prompt b1
+  assert_output --partial "1. Paper not tried | the answer was not tried on paper"
+  prompt k1
+  assert_output --partial "carried: Paper not tried"
+  grep -q '"p1/k2-answer.sh"' "$D/results/b1.r2.tests.json" # the checker's own test ran on the later build
 
   # two clean builds go to the judge
   "$A" status | grep -q "next: judge"
-  echo b1 >"$T/ctl/keep"
-  ap judge; until_status 'kept: b1.*next: phase'
+  echo b1 > "$T/ctl/keep"
+  ap judge
+  until_status 'kept: b1.*next: phase'
   grep -q "b1 vs b2" "$D/JUDGE.md"
 
   # phase 2: new sessions on the kept build; directions that differ only in their names are sent back once
@@ -107,22 +141,33 @@ two_phases() (
   assert_equal "$(git rev-parse "auto/$(basename "$D")/b2")" "$best"
   directed
   assert_equal "$(grep -c '^d direction-setter ' "$T/ctl/calls")" 4
-  prompt d; assert_output --partial "differ only in their names"
+  prompt d
+  assert_output --partial "differ only in their names"
   checked "next: check 1; check 2"
-  prompt b2; assert_output --partial "beta-part"; refute_output --partial "alpha-part"
+  prompt b2
+  assert_output --partial "beta-part"
+  refute_output --partial "alpha-part"
 
   # one clean build is kept without a judge, as a branch; main has it only after `merge`, which waits for the report
-  ap judge; assert_output --partial "b2 is the only clean build of the round; kept without a judge"
+  ap judge
+  assert_output --partial "b2 is the only clean build of the round; kept without a judge"
   assert_equal "$(grep -c ' judge ' "$T/ctl/calls")" 1
   ap phase
   assert_output --partial "b2 is kept as branch auto/$(basename "$D")/kept"
-  run_ap merge; assert_failure; assert_output --partial "refused"
-  ap gallery; until_status 'next: report'
+  run_ap merge
+  assert_failure
+  assert_output --partial "refused"
+  ap gallery
+  until_status 'next: report'
   ap report
   output="$(grep -F '**Answer:**' "$D/REPORT.md")"
   assert_output --partial "The app is built and waits for your yes to go on main; all 2 checks pass."
-  assert_equal "$(git status --porcelain; ls)" "$(printf 'README\nplans')"
-  ap merge; until_status "b2 merged into main"
+  assert_equal "$(
+    git status --porcelain
+    ls
+  )" "$(printf 'README\nplans')"
+  ap merge
+  until_status "b2 merged into main"
   assert_equal "$(cat who.txt)" "built by b2"
 )
 

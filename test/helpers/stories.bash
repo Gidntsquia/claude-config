@@ -10,7 +10,7 @@ BATS_TEST_DIRNAME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 # the two MCP servers with the real `mcp` package, asked for their tools over stdio as Claude Code asks
 story_servers() {
-  command -v uv >/dev/null 2>&1 || return 0
+  command -v uv > /dev/null 2>&1 || return 0
   temp_home "$BATS_FILE_TMPDIR/home"
   export UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)"
   mkdir -p "$TEST_HOME/.claude/skills"
@@ -25,8 +25,8 @@ story_servers() {
 
 # an install in a container that has nothing but git, python3, tmux and Claude Code; without the image docker says so
 story_docker() {
-  command -v docker >/dev/null 2>&1 || return 0
-  copy_repo "$BATS_FILE_TMPDIR/clone" && chmod -R a+rX "$BATS_FILE_TMPDIR/clone"   # the container has a user of its own
+  command -v docker > /dev/null 2>&1 || return 0
+  copy_repo "$BATS_FILE_TMPDIR/clone" && chmod -R a+rX "$BATS_FILE_TMPDIR/clone" # the container has a user of its own
   step docker docker run --pull never --rm --init -v "$BATS_FILE_TMPDIR/clone:/src:ro" claude-config-install-test bash -lc '
     cp -R /src ~/clone && cd ~/clone && git init -q && git -c core.looseCompression=0 add -A . &&
     ./install.sh --projects ~/files --no-terminal --statusline squid --settings merge && ./install.sh --check'
@@ -37,6 +37,9 @@ exec 3>&- 4>&-
 dir="$1"; shift
 for name in "$@"; do
   mkdir -p "$dir/$name"
-  ( export BATS_FILE_TMPDIR="$dir/$name" BATS_RUN_TMPDIR="${BATS_RUN_TMPDIR:-$dir}"; "story_$name" ) >"$dir/$name.log" 2>&1 </dev/null
-  : >"$dir/$name/end"
+  (
+    export BATS_FILE_TMPDIR="$dir/$name" BATS_RUN_TMPDIR="${BATS_RUN_TMPDIR:-$dir}"
+    "story_$name"
+  ) > "$dir/$name.log" 2>&1 < /dev/null
+  : > "$dir/$name/end"
 done

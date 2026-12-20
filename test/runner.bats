@@ -3,40 +3,60 @@
 load helpers/common
 
 # four runs of it: nothing changed, over the ceiling, two new tests, a deleted one
-suite() { { printf '#!/usr/bin/env bats\n'; printf '%s\n' "$@"; } >test/a.bats; }   # the project's one .bats file
+suite() { {
+  printf '#!/usr/bin/env bats\n'
+  printf '%s\n' "$@"
+} > test/a.bats; } # the project's one .bats file
 setup_file() {
   local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
   temp_home "$BATS_FILE_TMPDIR/home"
   git_identity
-  mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"; cd "$BATS_FILE_TMPDIR/p"
-  cp -R "$REPO/test/run" "$REPO/test/runner" test/; cp "$REPO/ruff.toml" .
-  printf '#!/bin/bash\necho hi\n' >tool.sh
-  printf 'def test_py():\n    pass\n' >test/test_x.py
+  mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"
+  cd "$BATS_FILE_TMPDIR/p"
+  cp -R "$REPO/test/run" "$REPO/test/runner" test/
+  cp "$REPO/ruff.toml" .
+  printf '#!/bin/bash\necho hi\n' > tool.sh
+  printf 'def test_py():\n    pass\n' > test/test_x.py
   # pytest stands in: the real one is started by the run this test is part of
-  printf 'print("1 passed in 0.01s")\n' >"$BATS_FILE_TMPDIR/py/pytest.py"
+  printf 'print("1 passed in 0.01s")\n' > "$BATS_FILE_TMPDIR/py/pytest.py"
   export PYTHONPATH="$BATS_FILE_TMPDIR/py" CI=
-  suite "$one" "$two"; echo 3 >test/ceiling.txt
-  git init -q -b main; git add .; git commit -qm start; git update-ref refs/remotes/origin/main HEAD
+  suite "$one" "$two"
+  echo 3 > test/ceiling.txt
+  git init -q -b main
+  git add .
+  git commit -qm start
+  git update-ref refs/remotes/origin/main HEAD
   step same test/run
   suite "$one" "$two" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
   step over test/run
-  echo 5 >test/ceiling.txt
+  echo 5 > test/ceiling.txt
   step new test/run --test three
-  suite "$one"; echo 3 >test/ceiling.txt; echo 'if then' >tool.sh
+  suite "$one"
+  echo 3 > test/ceiling.txt
+  echo 'if then' > tool.sh
   step lowered test/run
 }
 
 # why: branch test/run:ceiling
 @test "smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there" {
-  saw same; assert_success
-  a_line '^PASS 3 tests$'; a_line '^time: [0-9.]+ s$'; a_line '^tests: 3 of 3; added 0, deleted 0, ceiling same$'
-  saw over; assert_failure 1
+  saw same
+  assert_success
+  a_line '^PASS 3 tests$'
+  a_line '^time: [0-9.]+ s$'
+  a_line '^tests: 3 of 3; added 0, deleted 0, ceiling same$'
+  saw over
+  assert_failure 1
   assert_output "FAIL tests 5 over ceiling 3: delete a test or ask the user to raise test/ceiling.txt"
-  saw new; assert_failure 1
-  a_line '^FAIL three is new: new since origin/main'; refute_output --partial "four has a reason"
-  a_line '^FAIL 1 of 1$'; a_line '^tests: 5 of 5; added 2, deleted 0, ceiling raised from 3$'
-  saw lowered; assert_failure 1
-  a_line '^ceiling lowered to 2$'; a_line '^FAIL bash -n tool.sh$'
+  saw new
+  assert_failure 1
+  a_line '^FAIL three is new: new since origin/main'
+  refute_output --partial "four has a reason"
+  a_line '^FAIL 1 of 1$'
+  a_line '^tests: 5 of 5; added 2, deleted 0, ceiling raised from 3$'
+  saw lowered
+  assert_failure 1
+  a_line '^ceiling lowered to 2$'
+  a_line '^FAIL bash -n tool.sh$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
   assert_equal "$(cat "$BATS_FILE_TMPDIR/p/test/ceiling.txt")" 2
 }
@@ -61,8 +81,9 @@ print("ok")' "$REPO/.github/workflows/install.yml"
 
 # why: branch .github/scripts/rerun-mac.sh:main
 @test "smoke rerun-mac: only a macOS job cancelled before its first step is run again" {
-  temp_home; mkdir "$TEST_HOME/bin"
-  cat >"$TEST_HOME/bin/gh" <<'SH'
+  temp_home
+  mkdir "$TEST_HOME/bin"
+  cat > "$TEST_HOME/bin/gh" << 'SH'
 #!/bin/bash
 case "$1 $2" in
   "api repos/o/r/actions/runs/7") echo 1 ;;
@@ -72,10 +93,10 @@ esac
 SH
   chmod +x "$TEST_HOME/bin/gh"
   export GH_DIR="$TEST_HOME" GH_REPO=o/r PATH="$TEST_HOME/bin:$PATH"
-  printf '%s\t%s\t%s\n' "test (macos-15)" cancelled 9 >"$GH_DIR/jobs"
+  printf '%s\t%s\t%s\n' "test (macos-15)" cancelled 9 > "$GH_DIR/jobs"
   run bash "$REPO/.github/scripts/rerun-mac.sh" 7
   assert_output "not rerun: run 7 has no macOS job cancelled before its first step"
-  printf '%s\t%s\t%s\n' "test (ubuntu-latest)" success 14 "test (macos-15)" cancelled 0 >"$GH_DIR/jobs"
+  printf '%s\t%s\t%s\n' "test (ubuntu-latest)" success 14 "test (macos-15)" cancelled 0 > "$GH_DIR/jobs"
   run bash "$REPO/.github/scripts/rerun-mac.sh" 7
   assert_output "rerun: run 7 attempt 2, 1 macOS job(s) had no runner"
   assert_equal "$(cat "$GH_DIR/calls")" "run rerun 7 --failed --repo o/r"
