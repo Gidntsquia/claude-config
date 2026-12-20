@@ -99,4 +99,9 @@ copy_repo() {
   ( cd "$REPO" && git ls-files -z --cached --others --exclude-standard -- ':!archive' ':!wiki' |
       while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done | tar --null -T - -cf - ) | tar -xf - -C "$1"
 }
+# git_identity: whose commits the test, and what it starts, makes
+git_identity() {
+  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
+  export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+}
 git_as() { git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"; }

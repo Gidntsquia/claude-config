@@ -61,7 +61,7 @@ setup() { temp_home; W="$BATS_TEST_TMPDIR"; }
 
 # why: branch skills/test-speedup/scripts/measure.sh:detect
 @test "smoke test-speedup: it names the runner of a project and times one run of its tests" {
-  local m="$REPO/skills/test-speedup/scripts/measure.sh" c
+  local m="$REPO/skills/test-speedup/scripts/measure.sh"
   export TMPDIR="$W/tmp" FAKE_LOG="$W/runner.log" PATH="$FIX/test-speedup/rspec-bin:$PATH"
   unset CAP_SECONDS FAKE_STATUS
   mkdir -p "$TMPDIR" "$W/a" "$W/b"

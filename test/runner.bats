@@ -7,7 +7,7 @@ suite() { { printf '#!/usr/bin/env bats\n'; printf '%s\n' "$@"; } >test/a.bats; 
 setup_file() {
   local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
   temp_home "$BATS_FILE_TMPDIR/home"
-  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+  git_identity
   mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"; cd "$BATS_FILE_TMPDIR/p"
   cp "$REPO/test/run" test/run
   printf '#!/bin/bash\necho hi\n' >tool.sh

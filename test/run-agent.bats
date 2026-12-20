@@ -6,7 +6,7 @@ load helpers/run-agent
 setup() { ra_setup; export RUN_AGENT_NO_RETRY=1; }
 teardown() { ra_teardown; }
 setup_file() {
-  ra_on_windows && return 0
+  on_windows && return 0
   ( window_runs ) > "$BATS_FILE_TMPDIR/window.log" 2>&1 &   # waits most of its time, so it waits beside the other tests
   ra_file_server
 }

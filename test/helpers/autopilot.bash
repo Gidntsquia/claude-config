@@ -19,7 +19,7 @@ project() {
   export AUTOPILOT_HOME="$T/ah" FAKE_CTL="$T/ctl" AUTOPILOT_POLL=0.1
   export AUTOPILOT_CLAUDE="$FIX/autopilot/claude" AUTOPILOT_PHONE_SHOT="$FIX/autopilot/phone-shot.sh"
   export AUTOPILOT_RUN_AGENT="$FIX/autopilot/run-agent.sh"
-  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+  git_identity
   unset AUTOPILOT_PHASE AUTOPILOT_RUN_DIR AUTOPILOT_JOB AUTOPILOT_ROUND AUTOPILOT_STALL_MIN AUTOPILOT_RESET_IN AUTOPILOT_CLAUDE_FLAGS
   cd "$P" || return 1
   git init -q -b main; echo hi >README; git add README; git commit -qm init
