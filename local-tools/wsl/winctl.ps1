@@ -334,36 +334,6 @@ function ShowIt($t, $px, $py, $pw, $ph, $to, $term, $tg) {
     $at = Rect $h; Top $h $false; if ($wasHidden) { [W]::Hide($h, $true) } else { [W]::ShowWindow($h, 6) | Out-Null }   # off the screen again
     if ($TopNote) { $TopNote }
     "not shown: window $([int64]$h) $($why -join ', ') ($at); tries: $($trace -join '; '); hidden again"; return 1 }
-$BlankSrc = @"
-using System; using System.Text; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
-public class Blank {
-  [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rt, B; } [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
-  [StructLayout(LayoutKind.Sequential)] struct LII { public uint cb, t; }
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p); [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII l); [DllImport("kernel32.dll")] static extern uint GetTickCount();
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll", EntryPoint="SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int i, int v);
-  static string Title(IntPtr h) { var s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString(); }
-  // who did it: how long ago the user last touched mouse or keyboard, and which window has the focus now
-  static string Who() { var l = new LII(); l.cb = 8; GetLastInputInfo(ref l); IntPtr f = GetForegroundWindow(); return "; last user input " + (GetTickCount() - l.t) + " ms ago, foreground " + f.ToInt64() + " '" + Title(f) + "'"; }
-  // state and pixels in one go: the window must exist, not be minimized and be the top window at five points of its rect at the moment of the capture
-  static string State(IntPtr h, out R r) { r = new R(); if (!IsWindow(h)) return "window " + h.ToInt64() + " is gone (closed by someone else after it was shown)" + Who();
-    if (IsIconic(h)) return "window " + h.ToInt64() + " was minimized after it was shown (not by this script)" + Who(); GetWindowRect(h, out r); int w = r.Rt - r.L, t = r.B - r.T;
-    double[] fx = { 0.5, 0.25, 0.75, 0.25, 0.75 }, fy = { 0.5, 0.3, 0.3, 0.75, 0.75 };
-    int ex = GetWindowLong(h, -20); bool nc = (ex & 0x20) != 0; if (nc) SetWindowLong(h, -20, ex & ~0x20); IntPtr by = h;   // click-through off for the five lookups (WindowFromPoint skips such a window)
-    for (int i = 0; i < 5; i++) { PT p; p.X = r.L + (int)(w * fx[i]); p.Y = r.T + (int)(t * fy[i]); IntPtr a = GetAncestor(WindowFromPoint(p), 2); if (a != h) { by = a; break; } }
-    if (nc) SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x20);
-    return by == h ? "" : "window " + h.ToInt64() + " is covered by " + by.ToInt64() + " '" + Title(by) + "'" + Who(); }
-  // content area = the rect less 170 px on top, 50 below, 20 at the sides (the app's own bars would make an empty window look painted)
-  public static string Run(long hw, string save) { IntPtr h = (IntPtr)hw; R r; string st = State(h, out r); if (st.Length > 0) return st;
-    int x = r.L + 20, y = r.T + 170, w = r.Rt - r.L - 40, ht = r.B - r.T - 220; if (w < 10 || ht < 10) return "window " + hw + " is too small to capture (" + (r.Rt - r.L) + "x" + (r.B - r.T) + ")";
-    using (var bmp = new Bitmap(w, ht, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, bmp.Size);
-      st = State(h, out r); if (st.Length > 0) return st;
-      var d = bmp.LockBits(new Rectangle(0, 0, w, ht), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var px = new int[w * ht]; Marshal.Copy(d.Scan0, px, 0, px.Length); bmp.UnlockBits(d); if (save.Length > 0) bmp.Save(save, ImageFormat.Png);
-      var c = new Dictionary<int, int>(); int top = 0, tot = 0; for (int i = 0; i < px.Length; i += 3) { int k; c.TryGetValue(px[i], out k); c[px[i]] = ++k; if (k > top) top = k; tot++; }
-      return (100.0 - 100.0 * top / tot).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); } } }
-"@
 function Capture($out) { # whole-display PNG (DPI aware already); prints "capture <path>"
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -380,9 +350,7 @@ function Owned($s) { $h = Hw $s; $ok = $false
   $h }
 
 switch ($Action) {
-  'fgrect' { Rect ([W]::GetForegroundWindow()) }
   'fginfo' { $h = [W]::GetForegroundWindow(); "$([int64]$h) $(Rect $h) $([int][W]::IsZoomed($h))" }
-  'placefg' { $h = [W]::GetForegroundWindow(); Unmin $h; PutWin $h $p[0] $p[1] $p[2] $p[3]; "placed foreground" }
   'setwin' { $h = Hw $p[0]; $mx = [int]$p[5]
     if ([W]::IsIconic($h) -or [W]::IsZoomed($h)) { [W]::ShowWindow($h, 4) | Out-Null }
     if ([W]::IsZoomed($h) -or [W]::IsIconic($h)) { [W]::ShowWindow($h, 9) | Out-Null }
@@ -390,32 +358,16 @@ switch ($Action) {
     if ($mx -eq 1) { [W]::ShowWindow($h, 3) | Out-Null }
     "now $(Rect $h) $([int][W]::IsZoomed($h))" }
   'reg' { $h = Hw $p[0]; Register $h $p[1]; "registered $($p[0])" }
-  'rect' { Rect (Hw $p[0]) }
-  'cover' { $h = Hw $p[0]; $c = [W]::Cover($h); if ($c -eq $h) { "on top: $([int64]$h)" } elseif ($c -eq [IntPtr]::Zero) { "covered: $([int64]$h) is minimized"; exit 1 } else { "covered: $([int64]$h) by $([int64]$c) $([W]::Title($c))"; exit 1 } }   # is the window really the top one over its own rect
-  'unhide' { $h = Hw $p[0]; [W]::Unhide($h); "unhidden $([int64]$h) (still at $(Rect $h); place it)" }   # harness stand-ins opened hidden
   'wininfo' { $h = Hw $p[0]; "$([int64]$h) $(Rect $h) $([int][W]::IsZoomed($h))" }   # same shape as a `term` line: HWND L T W H MAX
-  'bottom' { $h = Owned $p[0]; Bottom $h; "bottom: $([W]::Title($h))" }
   'front' { $h = Owned $p[0]; Unmin $h; if ($Behind) { Bottom $h } else { Top $h $true }
     if ([W]::IsIconic($h)) { "error: window $($p[0]) still minimized"; exit 1 }; "front: $([W]::Title($h)) $(Rect $h)" }
   'untop' { $h = Hw $p[0]; Top $h $false; "untop: $([W]::Title($h))" }
   'close' { $h = Owned $p[0]; $t = [W]::Title($h); [W]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; "closed: $t" }
   'place' { $h = Owned $p[0]; Unmin $h; PutWin $h $p[1] $p[2] $p[3] $p[4]; "placed: $([W]::Title($h)) $(Rect $h)" }
-  'list-all' { [W]::All() | ForEach-Object { "$([int64]$_) $([W]::Title($_))" } }
-  'list-z' { [W]::All() | ForEach-Object { "$([int64]$_)|$([int](([W]::GetWindowLong($_, -20) -band 8) -ne 0))|$([int][W]::Hidden($_))|$([W]::Title($_))" } }   # z-order top to bottom
   'list-topmost' { [W]::All() | Where-Object { ([W]::GetWindowLong($_, -20) -band 8) -ne 0 } | ForEach-Object { "$([int64]$_) $([W]::Title($_))" } }
   'find' { $m = Matches $p[0]
     if ($m.Count -eq 1) { "$([int64]$m[0]) $([W]::Title($m[0]))"; exit 0 }
     "not found: $($m.Count) windows hold '$($p[0])'$(if ($m.Count) { ': ' + (Holders $m) })"; exit 1 }
-  'prep' { $t = $p[0]; $to = if ($p.Count -gt 1 -and $p[1]) { [double]$p[1] } else { 20 }
-    $end = (Get-Date).AddSeconds($to); $m = @()
-    while ($true) { $m = Matches $t; if ($m.Count -ge 1 -or (Get-Date) -gt $end) { break }; Start-Sleep -Milliseconds 250 }
-    if ($m.Count -ne 1) { "not prepped: $($m.Count) windows match '$t'"; exit 1 }
-    $h = $m[0]; Register $h $t
-    if ([W]::Hidden($h)) { "prepped: $([int64]$h) $([W]::Title($h)) (cloaked)"; exit 0 }   # a --hidden window: already invisible, never minimized
-    for ($i = 0; $i -lt 8 -and -not [W]::IsIconic($h); $i++) { [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep -Milliseconds 250 }
-    if (-not [W]::IsIconic($h)) { "not prepped: window $([int64]$h) would not minimize"; exit 1 }
-    "prepped: $([int64]$h) $([W]::Title($h))"; exit 0 }
-  'min' { $h = Owned $p[0]; [W]::ShowWindow($h, 6) | Out-Null; "minimized: $([W]::Title($h))" }
   'linger' { # linger|HWND|layered(1/0)|ms|[HWND that had the focus before the launch] : see Hider.Linger (win-app.sh --hidden starts it detached after the hidden: line)
     $hd = New-Object Hider; $h = Hw $p[0]; $fg = 0L; if ($p.Count -gt 3) { [void][int64]::TryParse($p[3], [ref]$fg) }
     [void]$hd.Linger($h, ($p[1] -eq '1'), [int]$p[2], [IntPtr]$fg); "linger done: rehid $($hd.redid) deltab $($hd.deltabs) fgback $($hd.fgback)"; $hd.llog | ForEach-Object { "linger: $_" } }
@@ -497,16 +449,6 @@ switch ($Action) {
     $term = $null; if ($p.Count -gt 6 -and $p[6]) { $term = Hw $p[6] }
     $tg = if ($p.Count -gt 10 -and $p[10]) { $p[7..10] } else { $null }   # 8th-11th arg: where the terminal goes if it lies over the item's place
     Done (ShowIt $p[0] $p[1] $p[2] $p[3] $p[4] $to $term $tg) }
-  'showcheck' { # showcheck "<title>" X Y W H timeout [save.png] : show + the streak's checks in ONE process (the window is on screen ~1 s):
-    # after `shown:` -> `z: HWND|topmost|cloaked|title` and `check: <p>` (p = % of the content area that is not its main colour) or
-    # `check: window <HWND> <what happened to it>; last user input <ms> ms ago, foreground <HWND> '<title>'`
-    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $BlankSrc; $NoClick = $true   # mouse clicks pass through the test window to whatever is under it
-    $r = @(ShowIt $p[0] $p[1] $p[2] $p[3] $p[4] ([double]$p[5]) $null $null)
-    if ([int]$r[-1] -eq 0) { $hw = [int64](($r | Where-Object { $_ -like 'shown: *' } | Select-Object -Last 1).Split(' ')[1]); $h = [IntPtr]$hw
-      Start-Sleep -Milliseconds 800   # the first frame after the un-hide
-      $c = [Blank]::Run($hw, $(if ($p.Count -gt 6 -and $p[6]) { $p[6] } else { '' }))
-      $r = @($r[0..($r.Count-2)]) + @("clicks: $(if (([W]::GetWindowLong($h, -20) -band 0x20) -ne 0) { 'pass through' } else { 'land on it' })", "z: $hw|$([int](([W]::GetWindowLong($h, -20) -band 8) -ne 0))|$([int][W]::Hidden($h))|$([W]::Title($h))", "check: $c", 0) }
-    Done $r }
   'start' { # start "<title>" X Y W H timeout TX TY TW TH : fginfo + place the foreground (your terminal) + show, one process
     $h = if ($p.Count -gt 10 -and $p[10]) { Hw $p[10] } else { [W]::GetForegroundWindow() }   # 11th arg: terminal HWND override (tests)
     "fginfo $([int64]$h) $(Rect $h) $([int][W]::IsZoomed($h))"
