@@ -118,6 +118,8 @@ baseline() {
     go)
       cap go test -count=1 -json ./... "$@" >"$OUT.json" 2>/dev/null; status=$?
       if need_jq; then
+        # what `go test` would have printed, where FAILURES looks for it
+        jq -rj 'select(.Action=="output") | .Output' "$OUT.json" >"$OUT"
         count=$(jq -rs '[.[] | select(.Test!=null and (.Action=="pass" or .Action=="fail" or .Action=="skip")) | .Package+"."+.Test] | unique | length' "$OUT.json" 2>/dev/null)
       fi
       ;;
