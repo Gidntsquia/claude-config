@@ -51,7 +51,7 @@ _a_line() {
   return 1
 }
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
-assert_a_line_matches() { a_line "$1"; } # the name test/machine/usage-guard-cases.bats calls it by
+assert_a_line_matches() { a_line "$1"; } # the name test/usage-guard-cases.bats calls it by
 no_line() { if _a_line "$1"; then _show "an output line matches: $1"; fi; }
 # fhas <file> <grep regex>
 fhas() { grep -q -- "$2" "$1" 2> /dev/null || fail "no line matches: $2" "in $1:" "$(cat "$1" 2>&1)"; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Every hook in settings.json with the script it calls missing: none blocks, each says once that it is off.
 
-load ../helpers/common
+load helpers/common
 
 setup() {
   temp_home
@@ -18,7 +18,7 @@ import json, sys
 for event, groups in json.load(open(sys.argv[1]))["hooks"].items():
     for g in groups:
         for h in g["hooks"]:
-            print(event + "\t" + h["command"].replace("\n", " "))' "$REPO/settings.json" >"$BATS_FILE_TMPDIR/hooks"
+            print(event + "\t" + h["command"].replace("\n", " "))' "$REPO/settings.json" > "$BATS_FILE_TMPDIR/hooks"
 }
 
 # with_nothing_installed <event>: run that event's commands in a home that holds none of the scripts
@@ -29,7 +29,7 @@ with_nothing_installed() {
     n=$((n + 1))
     printf '{"session_id":"gone-%s","tool_name":"Bash","tool_input":{"command":"ls"}}' "$n" |
       env HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR" /bin/sh -c "$cmd" >> "$BATS_TEST_TMPDIR/said" || return 1
-  done <<EOF
+  done << EOF
 $(hooks)
 EOF
   [ "$n" -gt 0 ]
@@ -59,9 +59,14 @@ EOF
   # the notice is given once per session and temp folder, so each event gets a temp folder of its own
   local event top="$BATS_TEST_TMPDIR"
   for event in PostToolUse SessionStart SubagentStart SubagentStop; do
-    BATS_TEST_TMPDIR="$top/$event"; mkdir "$BATS_TEST_TMPDIR"
-    with_nothing_installed "$event" || { echo "$event: a hook command failed"; return 1; }
-    grep -q 'guard is off' "$BATS_TEST_TMPDIR/said" || { echo "$event: did not say the guard is off"; return 1; }
+    BATS_TEST_TMPDIR="$top/$event"
+    mkdir "$BATS_TEST_TMPDIR"
+    with_nothing_installed "$event" || {
+      echo "$event: a hook command failed"; return 1
+    }
+    grep -q 'guard is off' "$BATS_TEST_TMPDIR/said" || {
+      echo "$event: did not say the guard is off"; return 1
+    }
   done
   BATS_TEST_TMPDIR="$top"
 }

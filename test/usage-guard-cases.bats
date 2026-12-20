@@ -3,7 +3,7 @@
 # The usage guard's own suite, its cases in one python process (test/fixtures/usage-guard/suite.sh). The file whole,
 # with a process per hook call and its replay of real logs, is test/machine/usage-guard.bats.
 
-load ../helpers/common
+load helpers/common
 
 setup() {
   temp_home
@@ -12,7 +12,9 @@ setup() {
   unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SUBAGENT_MODEL
 }
 
-on_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
+on_windows() {
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; esac; return 1
+}
 
 # ask <agent type or -> <shell command>: one PreToolUse Bash hook call
 ask() {
@@ -44,8 +46,11 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
   # it, and file times stay true.
   local z="$BATS_TEST_TMPDIR/zone" off sign=""
   # the offset from UTC that makes now 11:50 PM of today's ET date (the status line names the day by its own rule)
-  off=$(( $(date -u -d "$(TZ=America/New_York date +%F) 23:50" +%s) - $(date +%s) ))
-  [ "$off" -ge 0 ] || { off=$((-off)); sign=-; }
+  off=$(($(date -u -d "$(TZ=America/New_York date +%F) 23:50" +%s) - $(date +%s)))
+  [ "$off" -ge 0 ] || {
+    off=$((-off))
+    sign=-
+  }
   mkdir -p "$z"
   printf 'Zone America/New_York %s%d:%02d:%02d - EST\n' "$sign" $((off / 3600)) $((off % 3600 / 60)) $((off % 60)) > "$z/src"
   zic -d "$z" "$z/src"
@@ -74,7 +79,7 @@ with_nothing_installed() {
     n=$((n + 1))
     printf '{"session_id":"gone-%s","tool_name":"Bash","tool_input":{"command":"ls"}}' "$n" |
       env HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR" /bin/sh -c "$cmd" >> "$BATS_TEST_TMPDIR/said" || return 1
-  done <<EOF
+  done << EOF
 $(hooks)
 EOF
   [ "$n" -gt 0 ]

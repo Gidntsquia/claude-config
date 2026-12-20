@@ -62,7 +62,7 @@ lane() {
 
 # The guard's own suite takes over 5 s and tests one folder: on your machine it runs when the branch changes that folder.
 leave_out_guard_suite() {
-  local guard=test/machine/usage-guard-cases.bats base i
+  local guard=test/usage-guard-cases.bats base i
   [ -z "$words" ] && [ "${CI:-}" != true ] || return 0
   base="$(git merge-base HEAD origin/main 2> /dev/null)" || return 0
   git diff --quiet "$base" -- hooks/usage-guard || return 0

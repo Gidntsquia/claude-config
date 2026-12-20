@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # statusline.sh: the line Claude Code draws, from the JSON it pipes in.
 
-load ../helpers/common
+load helpers/common
 
 setup() {
   temp_home
@@ -95,7 +95,7 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   # "s1" rolls above every easter egg band; "s19" into the 455-575 band: the octopus, the prop plane in the plane theme
   local c id lo hi squid plane
   for c in "s1 1245 10000 🦑 ✈️" "s19 455 575 🐙 🛩️"; do
-    read -r id lo hi squid plane <<<"$c"
+    read -r id lo hi squid plane <<< "$c"
     echo "case: $id"
     roll="$(printf '%s' "$id" | cksum | awk '{print $1 % 10000}')"
     [ "$roll" -ge "$lo" ] && [ "$roll" -lt "$hi" ]
