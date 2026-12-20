@@ -173,8 +173,8 @@ while [ $# -gt 0 ]; do
   esac
   NFLAGS=$((NFLAGS + 1))
 done
-case "${STATUSLINE:-x}" in x|squid|plane|keep) ;; *) echo "install.sh: --statusline is squid, plane or keep" >&2; exit 2 ;; esac
-case "${SETTINGS:-x}" in x|merge|keep|replace) ;; *) echo "install.sh: --settings is merge, keep or replace" >&2; exit 2 ;; esac
+case "$STATUSLINE" in ""|squid|plane|keep) ;; *) echo "install.sh: --statusline is squid, plane or keep" >&2; exit 2 ;; esac
+case "$SETTINGS" in ""|merge|keep|replace) ;; *) echo "install.sh: --settings is merge, keep or replace" >&2; exit 2 ;; esac
 for item in ${CLASH//,/ }; do
   case "${item#?*=}" in keep|replace|skip) ;; *) echo "install.sh: --agent-clash is keep, replace or skip, or <name>=<one of them>, joined by commas" >&2; exit 2 ;; esac
 done
