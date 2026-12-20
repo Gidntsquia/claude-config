@@ -20,7 +20,7 @@ server=()
 win_sh="$HOME/.claude/local-tools/win.sh"
 warnings=()
 # What the steps made, as lines of "<kind> <name><TAB><id>" (bash 3.2 has no `declare -A`). The kinds: "pane", a plan
-# key and its pane id; "window", a planned S:W and its window id.
+# key and its pane id; "window", a planned S:W and its window id; "theirs", a session that appeared since the plan.
 made=""
 
 warn() { warnings+=("$1"); }
@@ -46,9 +46,11 @@ run_tmux() {
   ask_tmux "$@"
 }
 
-# The window id of S:W. Callers stop when there is none: tmux reads an empty -t as the current window.
+# The window id of S:W. Callers stop when there is none: tmux reads an empty -t as the current window. A session that
+# appeared since the plan has none: its panes are somebody's, and no line may be typed into them.
 window_id() {
   local id
+  [ -z "$(recall theirs "${1%%:*}")" ] || return
   id=$(recall window "$1")
   [ -n "$id" ] || id=$(run_tmux list-windows -t "=${1%%:*}" -F '#{window_index} #{window_id}' 2> /dev/null |
     awk -v number="${1#*:}" '$1 == number { print $2 }')
@@ -93,6 +95,7 @@ new_session() {
   local session="$1" index="$2"
   if run_tmux has-session -t "=$session" 2> /dev/null; then
     warn "tmux session $session appeared meanwhile; kept it"
+    remember theirs "$session" yes
   elif run_tmux new-session -d -s "$session" -c "$HOME" -x 200 -y 50; then
     remember window "$session:$index" "$(run_tmux display -p -t "=$session:" '#{window_id}')"
   else
