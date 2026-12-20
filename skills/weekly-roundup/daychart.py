@@ -12,11 +12,13 @@ The week page gets 8 columns (Sun..Sun); build_archive.py uses archive_html() fo
 chart across every week. All sizes are computed here from the script's numbers; the page runs no
 percentage math. Segments are drawn bottom-up in the given order (largest first), colored as given.
 """
+
 import argparse
 import html
 import json
 import math
 import sys
+from pathlib import Path
 
 CSS = """.barchart-wrap{margin:16px 0 6px}
 .barchart-wrap h2.sub{margin:0 0 10px}
@@ -65,25 +67,32 @@ def _grid_lines(ymax):
 
 
 def _y_axis(ymax):
-    return '<div class="bc-y" aria-hidden="true">' + "".join(
-        f'<span style="bottom:{_pct(v / ymax * 100)}">{v}%</span>' for v in range(0, ymax + 1, 5)) + "</div>"
+    return (
+        '<div class="bc-y" aria-hidden="true">'
+        + "".join(f'<span style="bottom:{_pct(v / ymax * 100)}">{v}%</span>' for v in range(0, ymax + 1, 5))
+        + "</div>"
+    )
 
 
 def _column(d, ymax, solo):
     # The week runs Sunday 22:00 to Sunday 22:00: 8 columns, the opening Sunday (22:00-24:00) first
     # and the closing Sunday (00:00-22:00) last (gather_data.week_days).
-    date_title = f'{d["label"]} {d["date"]} · {d["total_pct"]:.1f}%'
+    date_title = f"{d['label']} {d['date']} · {d['total_pct']:.1f}%"
     if not d["segments"] or d["total_pct"] <= 0:
         return f'<div class="bc-col" title="{html.escape(date_title)}"></div>'
     segs = []
     for s in d["segments"]:
-        who = "" if solo else f' · {s["person"]}'
-        title = f'{s["project"]}{who} · {s["pct"]:.1f}%'
-        name = f'{s["project"]}{who}'  # the pie slice's data-name
-        segs.append(f'<div class="bc-seg" style="height:{_pct(s["pct"] / d["total_pct"] * 100)};background:{s["color"]}" '
-                    f'data-name="{html.escape(name)}" title="{html.escape(title)}"></div>')
-    return (f'<div class="bc-col" title="{html.escape(date_title)}"><div class="bc-bar" '
-            f'style="height:{_pct(d["total_pct"] / ymax * 100)}">' + "".join(segs) + "</div></div>")
+        who = "" if solo else f" · {s['person']}"
+        title = f"{s['project']}{who} · {s['pct']:.1f}%"
+        name = f"{s['project']}{who}"  # the pie slice's data-name
+        segs.append(
+            f'<div class="bc-seg" style="height:{_pct(s["pct"] / d["total_pct"] * 100)};background:{s["color"]}" '
+            f'data-name="{html.escape(name)}" title="{html.escape(title)}"></div>'
+        )
+    return (
+        f'<div class="bc-col" title="{html.escape(date_title)}"><div class="bc-bar" '
+        f'style="height:{_pct(d["total_pct"] / ymax * 100)}">' + "".join(segs) + "</div></div>"
+    )
 
 
 # Week page only. Click a segment: its project (pie slice name) lights up across every day and the
@@ -109,10 +118,18 @@ def week_html(days, solo):
     ymax = y_max([days])
     cols = "".join(_column(d, ymax, solo) for d in days)
     labels = "".join(f"<span>{d['label']}<br>{_md(d['date'])}</span>" for d in days)
-    return ('<div class="barchart-wrap"><h2 class="sub">Usage by day</h2><div class="bc bc-wk">' + _y_axis(ymax)
-            + '<div class="bc-plot">' + _grid_lines(ymax) + cols + "</div>"
-            + f'<div class="bc-x">{labels}</div></div>'
-            + '<div class="bc-cap">Colors match the projects pie above.</div>' + WEEK_JS + "</div>")
+    return (
+        '<div class="barchart-wrap"><h2 class="sub">Usage by day</h2><div class="bc bc-wk">'
+        + _y_axis(ymax)
+        + '<div class="bc-plot">'
+        + _grid_lines(ymax)
+        + cols
+        + "</div>"
+        + f'<div class="bc-x">{labels}</div></div>'
+        + '<div class="bc-cap">Colors match the projects pie above.</div>'
+        + WEEK_JS
+        + "</div>"
+    )
 
 
 def short_label(label):
@@ -133,17 +150,28 @@ def archive_html(weeks):
             body = "".join(_column(d, ymax, solo) for d in days)
         else:
             body = '<div class="bc-nodata">no daily data</div>'
-        parts.append(f'<div class="bc-week" data-week="{w["weekStart"]}"><div class="bc-plot">' + _grid_lines(ymax) + body
-                     + f'</div><div class="bc-wlabel">{html.escape(short_label(w["label"]))}</div></div>')
-    return ('<div class="bc arch">' + _y_axis(ymax) + '<div class="bc-scroll" id="bc-scroll"><div class="bc-weeks">'
-            + "".join(parts) + "</div></div></div>"
-            + "<script>(function(){var s=document.getElementById('bc-scroll');if(s)s.scrollLeft=s.scrollWidth})();</script>")
+        parts.append(
+            f'<div class="bc-week" data-week="{w["weekStart"]}"><div class="bc-plot">'
+            + _grid_lines(ymax)
+            + body
+            + f'</div><div class="bc-wlabel">{html.escape(short_label(w["label"]))}</div></div>'
+        )
+    return (
+        '<div class="bc arch">'
+        + _y_axis(ymax)
+        + '<div class="bc-scroll" id="bc-scroll"><div class="bc-weeks">'
+        + "".join(parts)
+        + "</div></div></div>"
+        + "<script>(function(){var s=document.getElementById('bc-scroll');if(s)s.scrollLeft=s.scrollWidth})();</script>"
+    )
 
 
 def display_days(days, names):
     """A copy of `days` with project names swapped for display names (Misc stays Misc)."""
-    return [{**d, "segments": [{**s, "project": names.get(s["project"], s["project"])} for s in d["segments"]]}
-            for d in days]
+    return [
+        {**d, "segments": [{**s, "project": names.get(s["project"], s["project"])} for s in d["segments"]]}
+        for d in days
+    ]
 
 
 def main():
@@ -152,13 +180,13 @@ def main():
     ap.add_argument("--part", choices=["css", "html"], required=True)
     ap.add_argument("--names", help='JSON file {"<project name>": "<display name>"}')
     a = ap.parse_args()
-    for s in (sys.stdout, sys.stderr):   # Windows: cp1252 and CRLF otherwise
+    for s in (sys.stdout, sys.stderr):  # Windows: cp1252 and CRLF otherwise
         s.reconfigure(encoding="utf-8", newline="\n")
-    out = json.load(open(a.data, encoding="utf-8"))
+    out = json.loads(Path(a.data).read_text(encoding="utf-8"))
     if a.part == "css":
         print(CSS, end="")
     else:
-        names = json.load(open(a.names, encoding="utf-8")) if a.names else {}
+        names = json.loads(Path(a.names).read_text(encoding="utf-8")) if a.names else {}
         print(week_html(display_days(out["days"], names), solo=len(out.get("people", [])) <= 1))
 
 
