@@ -100,9 +100,12 @@ new_session() {
   fi
 }
 
+open_window() { run_tmux new-window -d -t "$1" -c "$HOME" -P -F '#{window_index} #{window_id}'; }
+
 new_window() {
   local session="$1" index="$2" window
-  window=$(run_tmux new-window -d -t "=$session:" -c "$HOME" -P -F '#{window_index} #{window_id}') || {
+  # at its planned index, else (it is taken by now) at the first free one
+  window=$(open_window "=$session:$index" 2>> "$log") || window=$(open_window "=$session:") || {
     warn "new-window in $session failed"
     return
   }
