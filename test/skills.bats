@@ -18,7 +18,7 @@ setup() { temp_home; W="$BATS_TEST_TMPDIR"; }
   assert_success
 }
 
-# why: branch skills/restore-sessions/scripts/plan.sh:main
+# why: branch skills/restore-sessions/scripts/plan.py:main
 @test "smoke restore-sessions: the sessions of a past shutdown are found, planned, opened again and verified" {
   ! on_windows || skip "restore-sessions is for WSL and drives tmux, which Git Bash lacks"
   local s="$REPO/skills/restore-sessions" fx="$FIX/restore-sessions" stop="2026-10-15 04:56:11"
