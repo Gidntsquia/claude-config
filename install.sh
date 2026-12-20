@@ -266,7 +266,7 @@ PYEOF
 # settings_generate <dst>: the repo's settings.json with settings_rules applied (what `--settings replace` installs)
 settings_generate() { cp "$R/settings.json" "$1" && settings_rules "$1"; }
 # ---- repo contents ----------------------------------------------------------------------------------------------
-repo_agents() { for f in "$R"/agents/*.md; do head -5 "$f" | grep -q '^name:' && basename "$f" .md; done; }
+repo_agents() { for f in "$R"/agents/*.md; do [ -z "$(sed -n '1,5{/^name:/p;}' "$f")" ] || basename "$f" .md; done; }
 repo_skills() { for s in "$R"/skills/*/; do s="${s%/}"; [ -f "$s/SKILL.md" ] && echo "${s##*/}"; done; }
 # ~/.claude/agents is either a link to the repo's agents/ (whole folder) or the user's own folder (one link per agent).
 agents_whole() { [ ! -e "$C/agents" ] && [ ! -L "$C/agents" ] || replaceable "$C/agents" "$R/agents"; }
@@ -716,7 +716,7 @@ elif [ "$TERMINAL" = true ]; then
       echo "  iTerm2 is not installed (/Applications/iTerm.app): skipped the Claude tmux profile. Run tmux-quad in any terminal."
     fi
   else
-    command -v fc-list >/dev/null 2>&1 && ! fc-list 2>/dev/null | grep -qi 'nerd font' && \
+    command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list | grep -i 'nerd font')" ] && \
       echo "  Install a Nerd Font (https://www.nerdfonts.com/font-downloads) or the prompt shows boxes"
   fi
 else
