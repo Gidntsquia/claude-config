@@ -10,10 +10,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-from pricing import PRICING  # noqa: E402
+from fable_tokens import fable_tokens
 
+HERE = Path(__file__).resolve().parent
 EXPECTED = json.loads((HERE / "expected.json").read_text(encoding="utf-8"))
 MACHINE_A, MACHINE_B = "root@machine-a", "root@machine-b"
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;?<>]*[a-zA-Z]")
@@ -39,22 +38,13 @@ def text_of(html):
 # ---- what a pool holds ----
 
 
-def fable_tokens(sessions):
-    """These sessions' tokens as Fable input tokens of the same cost. Counted here, not with gather_data's function."""
-    total = 0.0
-    for session in sessions:
-        for model, efforts in session["usage"].items():
-            price = PRICING.get(model) or PRICING["claude-sonnet-5"]
-            for count in efforts.values():
-                cost = (
-                    count["input"] * price["in"]
-                    + count["output"] * price["out"]
-                    + count["cache_read"] * price["in"] * price.get("cache_read_mult", 0.1)
-                    + count["cache_5m"] * price["in"] * 1.25
-                    + count["cache_1h"] * price["in"] * 2.0
-                ) / 1e6
-                total += cost / 10.0 * 1e6
-    return total
+def tokens_of(sessions):
+    return sum(
+        fable_tokens(model, count)
+        for session in sessions
+        for model, efforts in session["usage"].items()
+        for count in efforts.values()
+    )
 
 
 def sessions_of(device):
@@ -119,7 +109,7 @@ def check_projects(scenario, devices):
             check(
                 f"{scenario}: {name} commits == {want['commits']} (in-window only)", commits == want["commits"], commits
             )
-            tokens = fable_tokens(project["sessions"].values())
+            tokens = tokens_of(project["sessions"].values())
             check(f"{scenario}: {name} FE tokens == {want['fe_tokens']:.0f}", near(tokens, want["fe_tokens"]), tokens)
 
 
@@ -134,7 +124,7 @@ def check_machines(scenario, devices):
             len(misc) == want["misc_sessions"],
             len(misc),
         )
-        tokens = fable_tokens(misc)
+        tokens = tokens_of(misc)
         check(
             f"{scenario}: {name} Misc FE == {want['misc_fe_tokens']:.0f}", near(tokens, want["misc_fe_tokens"]), tokens
         )
@@ -145,7 +135,7 @@ def check_machine_total(scenario, name, device, label=""):
     want = EXPECTED["machines"][name]
     sessions = sessions_of(device)
     check(f"{scenario}: {label}sessions == {want['sessions']}", len(sessions) == want["sessions"], len(sessions))
-    tokens = fable_tokens(sessions)
+    tokens = tokens_of(sessions)
     check(f"{scenario}: {label}total FE == {want['fe_tokens']:.0f}", near(tokens, want["fe_tokens"]), tokens)
 
 

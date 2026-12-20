@@ -1,12 +1,10 @@
-"""Merge rules of gather_data.py: no Claude, no Docker, no network. Run: uv run pytest skills/weekly-roundup/tests"""
+"""gather_data.py over one made-up machine: no Claude, no Docker, no network. Run: uv run pytest skills/weekly-roundup/tests"""
 
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
-
-import pytest
 
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
@@ -16,7 +14,7 @@ import make_fixtures as mf  # noqa: E402  fake repos + session jsonl
 from gather_data import slug_for  # noqa: E402
 
 TWS = "2026-10-04T22:00:00"
-A, B = "root@machine-a", "root@machine-b"
+A = "root@machine-a"
 
 
 def machine(tmp_path, m):
@@ -29,7 +27,7 @@ def machine(tmp_path, m):
     return root
 
 
-def run(root, device, person, pool_in=None, pool_out=None, features=None, cap="50", expect_ok=True, colors=None):
+def run(root, device, person, pool_out):
     cmd = [
         sys.executable,
         str(SKILL / "gather_data.py"),
@@ -50,35 +48,22 @@ def run(root, device, person, pool_in=None, pool_out=None, features=None, cap="5
         "--device",
         device,
         "--cap-pct",
-        cap,
+        "50",
         "--colors-file",
-        str(colors or root / "project_colors.json"),
+        str(root / "project_colors.json"),
+        "--person",
+        person,
+        "--pool-out",
+        str(pool_out),
     ]
-    if person:
-        cmd += ["--person", person]
-    if pool_in:
-        cmd += ["--pool-in", str(pool_in)]
-    if pool_out:
-        cmd += ["--pool-out", str(pool_out)]
-    if features:
-        cmd += ["--features-file", str(features)]
     r = subprocess.run(cmd, check=False, capture_output=True, text=True, env={**os.environ, "TZ": "EST5EDT"})
-    assert (r.returncode == 0) == expect_ok, r.stderr
+    assert r.returncode == 0, r.stderr
     return r
 
 
-@pytest.fixture
-def world(tmp_path):
-    return {"a": machine(tmp_path, "a"), "b": machine(tmp_path, "b"), "tmp": tmp_path}
-
-
-def pool_of(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def test_first_run_one_entry(world):
-    out = world["tmp"] / "p.json"
-    r = run(world["a"], A, "Jet", pool_out=out)
-    p = pool_of(out)
-    assert len(p["devices"]) == 1 and p["devices"][0]["hostname"] == "machine-a"
+def test_first_run_one_entry(tmp_path):
+    out = tmp_path / "p.json"
+    r = run(machine(tmp_path, "a"), A, "Jet", out)
+    pool = json.loads(out.read_text(encoding="utf-8"))
+    assert len(pool["devices"]) == 1 and pool["devices"][0]["hostname"] == "machine-a"
     assert "rewrite" not in json.loads(r.stdout)

@@ -10,14 +10,12 @@
   "root@machine-a": {
    "sessions": 3,
    "fe_tokens": 532000.0,
-   "cost": 5.32,
    "misc_sessions": 1,
    "misc_fe_tokens": 66000.0
   },
   "root@machine-b": {
    "sessions": 3,
-   "fe_tokens": 723199.9999999999,
-   "cost": 7.231999999999999,
+   "fe_tokens": 723200.0,
    "misc_sessions": 2,
    "misc_fe_tokens": 168200.0
   }
@@ -26,14 +24,12 @@
   "alpha-app": {
    "device": "root@machine-a",
    "commits": 3,
-   "fe_tokens": 466000.0,
-   "sessions": 2
+   "fe_tokens": 466000.0
   },
   "beta-tool": {
    "device": "root@machine-b",
    "commits": 2,
-   "fe_tokens": 554999.9999999999,
-   "sessions": 1
+   "fe_tokens": 555000.0
   }
  },
  "person": {

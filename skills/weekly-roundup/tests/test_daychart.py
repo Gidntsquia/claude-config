@@ -1,4 +1,4 @@
-"""daychart.py (week and archive bar charts) and build_archive.py's `days` handling."""
+"""daychart.py: the chart of one week."""
 
 import re
 import sys

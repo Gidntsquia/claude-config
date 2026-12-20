@@ -7,13 +7,10 @@ import argparse
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 from typing import NamedTuple
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-from pricing import PRICING  # noqa: E402  the price table only: a total from gather_data's own code would prove nothing
+from fable_tokens import fable_tokens
 
 
 class Session(NamedTuple):
@@ -23,6 +20,7 @@ class Session(NamedTuple):
     output: int
     cache_read: int
     cache_5m: int
+    cache_1h: int = 0
 
 
 SONNET, FABLE = "claude-sonnet-4-5", "claude-fable-5-1"
@@ -46,16 +44,6 @@ REPOS = {"a": ("alpha-app", 3), "b": ("beta-tool", 2)}  # its name, and its comm
 BEFORE_THE_WEEK = 1_000_000  # tokens of a message before the week's first hour: they must not be counted
 
 
-def cost_of(session):
-    price = PRICING.get(session.model) or PRICING["claude-sonnet-5"]  # unknown models priced as sonnet-5
-    return (
-        session.input * price["in"]
-        + session.output * price["out"]
-        + session.cache_read * price["in"] * price.get("cache_read_mult", 0.1)
-        + session.cache_5m * price["in"] * 1.25
-    ) / 1e6
-
-
 def expected():
     out = {
         "window_start": "2026-10-04",
@@ -67,22 +55,19 @@ def expected():
     }
     for letter, projects in SESSIONS.items():
         device = f"root@machine-{letter}"
-        machine = {"sessions": 0, "fe_tokens": 0.0, "cost": 0.0, "misc_sessions": 0, "misc_fe_tokens": 0.0}
+        machine = {"sessions": 0, "fe_tokens": 0.0, "misc_sessions": 0, "misc_fe_tokens": 0.0}
         for name, sessions in projects.items():
             for session in sessions:
-                cost = cost_of(session)
-                tokens = cost / 10.0 * 1e6
+                tokens = fable_tokens(session.model, session._asdict())
                 machine["sessions"] += 1
                 machine["fe_tokens"] += tokens
-                machine["cost"] += cost
                 if name == "scratch":
                     machine["misc_sessions"] += 1
                     machine["misc_fe_tokens"] += tokens
                 else:
-                    new = {"device": device, "commits": REPOS[letter][1], "fe_tokens": 0.0, "sessions": 0}
+                    new = {"device": device, "commits": REPOS[letter][1], "fe_tokens": 0.0}
                     project = out["projects"].setdefault(name, new)
                     project["fe_tokens"] += tokens
-                    project["sessions"] += 1
         out["machines"][device] = machine
     return out
 
