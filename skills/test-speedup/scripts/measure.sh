@@ -122,7 +122,7 @@ run_suite() {
     go) cap go test -count=1 ./... "$@" ;;
     rust) cap cargo nextest run "$@" ;;
     rspec) cap bundle exec rspec "$@" ;;
-    gradle) cap ./gradlew test "$@" ;;
+    gradle) cap ./gradlew test --rerun-tasks "$@" ;;
     maven) cap mvn test "$@" ;;
     *) unsupported run ;;
   esac
