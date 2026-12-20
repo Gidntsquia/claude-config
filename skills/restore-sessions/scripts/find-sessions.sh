@@ -18,9 +18,11 @@
 # Times are anything `date -d` reads, e.g. '2026-10-15 04:56:11' (local = ET) or 'Thu 2026-10-15 04:56:11 EDT'.
 set -euo pipefail
 pos=() since=""
+# value <flags left> <flag>: a flag given last has no value
+value() { [ "$1" -ge 2 ] || { echo "find-sessions.sh: $2 needs a value" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --since) since="$2"; shift 2 ;;
+    --since) value $# "$1"; since="$2"; shift 2 ;;
     -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) pos+=("$1"); shift ;;
   esac

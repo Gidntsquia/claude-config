@@ -23,15 +23,17 @@ tm() { local u=(); [ "$1" != -u ] || { u=(-u); shift; }; if [ -n "${RS_TMUX_L:-}
 
 cand="" out="" stop="" boot="" prev="" projects="${RS_PROJECTS:-$HOME/.claude/projects}"
 fixes=()
+# value <flags left> <flag>: a flag given last has no value
+value() { [ "$1" -ge 2 ] || { echo "plan.sh: $2 needs a value" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --candidates) cand="$2"; shift 2 ;;
-    --out) out="$2"; shift 2 ;;
-    --stop) stop="$2"; shift 2 ;;
-    --boot) boot="$2"; shift 2 ;;
-    --prev) prev="$2"; shift 2 ;;
-    --projects) projects="$2"; shift 2 ;;
-    --fix) fixes+=("$2"); shift 2 ;;
+    --candidates) value $# "$1"; cand="$2"; shift 2 ;;
+    --out) value $# "$1"; out="$2"; shift 2 ;;
+    --stop) value $# "$1"; stop="$2"; shift 2 ;;
+    --boot) value $# "$1"; boot="$2"; shift 2 ;;
+    --prev) value $# "$1"; prev="$2"; shift 2 ;;
+    --projects) value $# "$1"; projects="$2"; shift 2 ;;
+    --fix) value $# "$1"; fixes+=("$2"); shift 2 ;;
     -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "plan.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
