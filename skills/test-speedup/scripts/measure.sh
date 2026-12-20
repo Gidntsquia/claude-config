@@ -14,7 +14,6 @@
 #        the agent actually runs all day, and an unmeasured claim about them
 #        is the usual way a "3x faster" report turns out to be worthless.
 #   measure.sh count              -> integer test count, no execution
-#   measure.sh profile [N]        -> N slowest tests (default 25)
 #   measure.sh unlock             -> clear a stale run lock
 #
 # Every runner invocation takes an exclusive lock. A timed run shares the
@@ -228,9 +227,5 @@ case "$CMD" in
     { echo "CMD=$*"; echo "WALL_SECONDS=$(( $(date +%s) - start ))"; echo "EXIT=$status"; echo "DONE"; } | emit
     exit $status ;;
 
-  # profile is a full run either way, so it is just baseline under another
-  # name — it returns timing and count too. Kept for backward compatibility.
-  profile) acquire_lock || exit 4; baseline "$@"; exit $? ;;
-
-  *) echo "usage: measure.sh {detect|baseline [N]|run|time -- <cmd>|count|profile|unlock}" >&2; exit 2 ;;
+  *) echo "usage: measure.sh {detect|baseline [N]|run|time -- <cmd>|count|unlock}" >&2; exit 2 ;;
 esac
