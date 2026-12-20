@@ -2,7 +2,8 @@
 # Fake `ps -o args= --ppid <pid>`: prints the children listed in $FAKE_TMUX_DIR/kids/<pid>.
 if [ "${3:-}" = --ppid ]; then
   [ -f "$FAKE_TMUX_DIR/kids/$4" ] || exit 1
-  text=""; IFS= read -r -d '' text <"$FAKE_TMUX_DIR/kids/$4" || :
+  text=""
+  IFS= read -r -d '' text < "$FAKE_TMUX_DIR/kids/$4" || :
   printf '%s' "$text"
 else
   exec /bin/ps "$@"

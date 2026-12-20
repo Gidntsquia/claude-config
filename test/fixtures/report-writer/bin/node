@@ -5,7 +5,10 @@
 # with every <section class="card"> 426 css px tall (400 after build.py takes off its 26 px of card padding), or fails
 # with $FAKE_CARDS_ERR. In bash with no other program started: a Python start was half of a build's or preflight's time.
 shift
-fail() { printf '%s\n' "$1" >&2; exit 1; }
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
 if [ "${1:-}" = --find ]; then
   [ -z "${FAKE_FIND_ERR:-}" ] || fail "$FAKE_FIND_ERR"
   exit 0
@@ -20,7 +23,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     cards="$cards${cards:+, }{\"slug\": \"${line%%\"*}\", \"css_height_px\": 426}"
     n=$((n + 1))
   done
-done <"$outdir/$page"
+done < "$outdir/$page"
 [ -d "$outdir/cards" ] || mkdir -p "$outdir/cards"
-printf '{"cards": [%s], "paragraphs": [], "scale": 2}' "$cards" >"$outdir/cards/measure.json"
+printf '{"cards": [%s], "paragraphs": [], "scale": 2}' "$cards" > "$outdir/cards/measure.json"
 echo "fake cards: $mode $n"

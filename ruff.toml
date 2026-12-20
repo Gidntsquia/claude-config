@@ -4,12 +4,7 @@ line-length = 120
 target-version = "py39"
 preview = true
 extend-include = ["helper-mcp/check-wiki-quotes"]
-extend-exclude = [
-    "hooks/usage-guard", # the user's to change
-    "test/fixtures", # stand-ins, kept as small as they are
-    # not cleaned yet; with a slash, because a bare name leaves out every folder of that name
-    "skills/weekly-roundup/tests", # in the last part, with the other tests
-]
+extend-exclude = ["hooks/usage-guard"]  # the user's to change
 
 [per-file-target-version]
 "assistant/mcp/*.py" = "py312"

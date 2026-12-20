@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fake `bundle exec rspec`: logs its arguments, prints a slow-test profile, exits $FAKE_STATUS.
 echo "$*" >> "${FAKE_LOG:?}"
-cat <<'OUT'
+cat << 'OUT'
 Top 2 slowest examples (1.5 seconds, 90.0% of total time):
   Cart adds an item
     1.2 seconds ./spec/cart_spec.rb:3

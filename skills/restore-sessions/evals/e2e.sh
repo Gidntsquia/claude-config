@@ -139,7 +139,7 @@ build_server() {
   for _ in 1 2 3; do on_server split-window -d -t 0:1 -c "$HOME"; done
   on_server select-layout -t 0:1 tiled
   on_server send-keys -t 0:1.2 "cd '$work/delta' && claude --resume $(id_of delta)" Enter
-  sleep 12
+  wait_until 30 "$SERVER" 0:1.2 '^❯' || stop "delta did not start"
   on_server list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_id}' > "$out/before-ids.txt"
   echo "== before"
   on_server list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command}'
@@ -165,7 +165,7 @@ drive_skill() {
   set_up
   tmux -L "$DRIVER_SERVER" new-session -d -s d -x 220 -y 60 -c "$work/alpha" \
     "env RS_TMUX_L=$SERVER RS_PROJECTS='$work/projects' claude --model sonnet; exec bash"
-  sleep 8
+  wait_until 30 "$DRIVER_SERVER" d '^❯' || stop "the driving claude did not start"
   tmux -L "$DRIVER_SERVER" send-keys -t d "/restore-sessions 2026-10-15 04:56:11"
   sleep 1
   tmux -L "$DRIVER_SERVER" send-keys -t d Enter

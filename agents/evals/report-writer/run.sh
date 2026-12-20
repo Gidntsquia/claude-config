@@ -9,13 +9,22 @@ set -euo pipefail
 EVAL="$HOME/files/agent-eval-experiment/report-writer"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 GPU="$EVAL/cases/gpu"
-mode="${1:-}"; shift || true
+mode="${1:-}"
+shift || true
 case "$mode" in
-  build)   python3 "$EVAL/report_eval.py" report-writer --fixture "$@" ;;
+  build) python3 "$EVAL/report_eval.py" report-writer --fixture "$@" ;;
   planted) python3 "$EVAL/report_eval.py" --planted "$1" ;;
-  check)   python3 "$EVAL/report_eval.py" --check "$1" ;;
-  phone)   f="$1"; s="${2:-on}"; "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" -new-window "$(wslpath -w "$EVAL/builds/$f-$s/report.html")" & ;;
+  check) python3 "$EVAL/report_eval.py" --check "$1" ;;
+  phone)
+    f="$1"
+    s="${2:-on}"
+    "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" -new-window "$(wslpath -w "$EVAL/builds/$f-$s/report.html")" &
+    ;;
   golden)
-    python3 -I "$HERE/check.py" "$HERE/golden/r5/B" --data "$GPU/data" --traps "$GPU/TRAPS.md" --expected "$GPU/expected.json" --mode phone --prose | tail -3 ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+    python3 -I "$HERE/check.py" "$HERE/golden/r5/B" --data "$GPU/data" --traps "$GPU/TRAPS.md" --expected "$GPU/expected.json" --mode phone --prose | tail -3
+    ;;
+  *)
+    sed -n '2,7p' "$0"
+    exit 1
+    ;;
 esac

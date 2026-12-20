@@ -1,53 +1,76 @@
 # Loaded by every .bats file:   load helpers/common
 # The assertions (the names and arguments of bats-assert), a home for the test, waiting, and starting a process that
 # may outlive its test.
-REPO="$BATS_TEST_DIRNAME"; until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
+REPO="$BATS_TEST_DIRNAME"
+until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
 FIX="$REPO/test/fixtures"
-REAL_HOME="${REAL_HOME:-$HOME}"   # the home of the person running the suite; temp_home gives a test its own
+REAL_HOME="${REAL_HOME:-$HOME}" # the home of the person running the suite; temp_home gives a test its own
 export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
-# bats notes every command before it runs, to name the line that failed: 3 s of processor time a full run, most of it
-# in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
-if declare -F bats_debug_trap >/dev/null; then
-  _trap="$(declare -f bats_debug_trap)"; eval "${_trap/\{/{ [[ \$1 == *.src ]] || return 0; }"
+# bats notes every command before it runs, to name the line that failed, most of them in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
+if declare -F bats_debug_trap > /dev/null; then
+  _trap="$(declare -f bats_debug_trap)"
+  eval "${_trap/\{/{ [[ \$1 == *.src ]] || return 0; }"
 fi
 
 # ---- assertions: each prints what it saw when it fails ------------------------------------------------------------
-fail() { printf '%s\n' "${*:-failed}" >&2; return 1; }
-_show() { printf '%s\n' "-- $1 --" "status: ${status:-}" "output:" "${output:-}" >&2; return 1; }
+fail() {
+  printf '%s\n' "${*:-failed}" >&2
+  return 1
+}
+_show() {
+  printf '%s\n' "-- $1 --" "status: ${status:-}" "output:" "${output:-}" >&2
+  return 1
+}
 assert_success() { [ "${status:-1}" -eq 0 ] || _show "wanted exit 0"; }
 assert_failure() {
-  if [ $# -gt 0 ]; then [ "${status:-0}" -eq "$1" ] || _show "wanted exit $1"
-  else [ "${status:-0}" -ne 0 ] || _show "wanted a non-zero exit"; fi
+  if [ $# -gt 0 ]; then
+    [ "${status:-0}" -eq "$1" ] || _show "wanted exit $1"
+  else
+    [ "${status:-0}" -ne 0 ] || _show "wanted a non-zero exit"
+  fi
 }
-assert_equal() { [ "$1" = "$2" ] || { printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2" >&2; return 1; }; }
+assert_equal() { [ "$1" = "$2" ] || fail "$(printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2")"; }
 # assert_output [--partial] <text>
 assert_output() {
   case "${1:-}" in
     --partial) case "$output" in *"$2"*) ;; *) _show "output lacks: $2" ;; esac ;;
-    *)         [ "$output" = "${1:-}" ] || _show "output is not: ${1:-}" ;;
+    *) [ "$output" = "${1:-}" ] || _show "output is not: ${1:-}" ;;
   esac
 }
+# refute_output --partial <text>
 refute_output() {
-  case "${1:-}" in
-    --partial) case "$output" in *"$2"*) _show "output holds: $2" ;; esac ;;
-    *)         [ -z "$output" ] || _show "wanted no output" ;;
-  esac
+  [ "$1" = --partial ] || fail "refute_output takes --partial only" || return 1
+  case "$output" in *"$2"*) _show "output holds: $2" ;; esac
 }
 # a_line <extended regexp>: one line of $output matches (^ and $ are that line's ends); no_line: none does
-_a_line() { local l; while IFS= read -r l; do [[ $l =~ $1 ]] && return 0; done <<<"${output:-}"; return 1; }
+_a_line() {
+  local l
+  while IFS= read -r l; do
+    [[ $l =~ $1 ]] && return 0
+  done <<< "${output:-}"
+  return 1
+}
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
-assert_a_line_matches() { a_line "$1"; }   # the name test/machine/usage-guard-cases.bats calls it by
+assert_a_line_matches() { a_line "$1"; } # the name test/machine/usage-guard-cases.bats calls it by
 no_line() { if _a_line "$1"; then _show "an output line matches: $1"; fi; }
-assert_file_exist()     { [ -f "$1" ] || fail "no such file: $1"; }
+# fhas <file> <grep regex>
+fhas() { grep -q -- "$2" "$1" 2> /dev/null || fail "no line matches: $2" "in $1:" "$(cat "$1" 2>&1)"; }
+assert_file_exist() { [ -f "$1" ] || fail "no such file: $1"; }
 assert_file_not_exist() { [ ! -e "$1" ] || fail "file exists: $1"; }
 
 # ---- steps and stories: run something once, read it in several tests ------------------------------------------------
 # step <name> <command...>: run it now and keep its output and status; saw <name>: they are $output and $status again
-step() { local n="$BATS_FILE_TMPDIR/step.$1" rc=0; shift; "$@" >"$n" 2>&1 </dev/null || rc=$?; echo "$rc" >"$n.rc"; }
+step() {
+  local n="$BATS_FILE_TMPDIR/step.$1" rc=0
+  shift
+  "$@" > "$n" 2>&1 < /dev/null || rc=$?
+  echo "$rc" > "$n.rc"
+}
 saw() {
   local d="${STORY:-$BATS_FILE_TMPDIR}"
-  [ -f "$d/step.$1.rc" ] || { fail "never got as far as '$1': $(cat "$d.log" 2>/dev/null)"; return 1; }
-  output="$(<"$d/step.$1")"; status="$(<"$d/step.$1.rc")"
+  [ -f "$d/step.$1.rc" ] || fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)" || return 1
+  output="$(< "$d/step.$1")"
+  status="$(< "$d/step.$1.rc")"
 }
 # story <name> (in setup_file): the long scenario helpers/stories.bash calls by that name; its steps are in "$STORY".
 # A full run has a folder for it in $TEST_STORIES and runs it beside the tests; this waits for its end.
@@ -65,12 +88,13 @@ story() {
 # person running the suite; REAL_HOME names it.
 temp_home() {
   local h="${1:-${BATS_TEST_TMPDIR:?temp_home: no test folder in setup_file, name one}/home}"
-  mkdir -p "$h"; TEST_HOME="$(cd "$h" && pwd -P)"
+  mkdir -p "$h"
+  TEST_HOME="$(cd "$h" && pwd -P)"
   export TEST_HOME HOME="$TEST_HOME"
   # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home
-  case "${OSTYPE:-}" in darwin*) export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache" ;; esac
+  if on_mac; then export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache"; fi
 }
-on_windows() { case "${OSTYPE:-}" in msys*|mingw*|cygwin*) return 0 ;; *) return 1 ;; esac; }
+on_windows() { case "${OSTYPE:-}" in msys* | mingw* | cygwin*) return 0 ;; *) return 1 ;; esac; }
 on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
 
 # ---- processes and waiting -----------------------------------------------------------------------------------------
@@ -79,24 +103,37 @@ on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
 # kill what you started in teardown.
 without_bats_fds() {
   (
-    for _fd in 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do eval "exec $_fd>&-"; done
+    for ((_fd = 3; _fd <= 24; _fd++)); do
+      eval "exec $_fd>&-" # bash 3.2 takes no variable for the number
+    done
     "$@"
   )
 }
 # wait_until <seconds> <command...>: until the command succeeds (0) or the time is over (1)
 wait_until() {
-  local end=$(( SECONDS + $1 )) n=0
+  local end=$((SECONDS + $1)) n=0
   shift
-  while ! "$@" >/dev/null 2>&1; do
+  while ! "$@" > /dev/null 2>&1; do
     [ "$SECONDS" -lt "$end" ] || return 1
-    n=$((n + 1)); if [ "$n" -le 15 ]; then sleep 0.02; else sleep 0.1; fi
+    n=$((n + 1))
+    if [ "$n" -le 15 ]; then sleep 0.02; else sleep 0.1; fi
   done
 }
 
+_repo_files() {
+  git ls-files -z --cached --others --exclude-standard -- ':!archive' ':!wiki' |
+    while IFS= read -r -d '' f; do
+      [ -e "$f" ] && printf '%s\0' "$f"
+    done
+}
 # copy_repo <folder>: this clone's files as they are now (tracked and untracked, not the ignored ones), without .git
 copy_repo() {
   mkdir -p "$1" || return 1
-  ( cd "$REPO" && git ls-files -z --cached --others --exclude-standard -- ':!archive' ':!wiki' |
-      while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done | tar --null -T - -cf - ) | tar -xf - -C "$1"
+  (cd "$REPO" && _repo_files | tar --null -T - -cf -) | tar -xf - -C "$1"
+}
+# git_identity: whose commits the test, and what it starts, makes
+git_identity() {
+  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
+  export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 }
 git_as() { git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"; }

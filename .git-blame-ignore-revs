@@ -6,4 +6,6 @@
 # the CI script, with shfmt
 436f9be3b0c5904e3d698c376fd651bdcf225f20
 # daychart.py, with ruff
-c1cf25790aa8f921f87e904cb242ee6d304b0fe6
+5af8082ee6c5417e014762a323be4f04d0e27e06
+# the test code, with shfmt and ruff
+f590296a174fb05557882533cc9ddc966138acf4

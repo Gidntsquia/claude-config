@@ -5,8 +5,8 @@
   daychart.py --data <gather output.json> --part html [--names <names.json>]
                                                         # the <div class="barchart-wrap"> block
 
---names maps the output's project names to the page's display names ({"helper-agent-building":
-"Helper Agent"}) so the hover titles match the pie and the cards.
+--names maps the output's project names to the page's display names ({"my-app":
+"My App"}) so the hover titles match the pie and the cards.
 
 The week page gets 8 columns (Sun..Sun); build_archive.py uses archive_html() for one continuous
 chart across every week. All sizes are computed here from the script's numbers; the page runs no

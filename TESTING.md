@@ -9,7 +9,7 @@ It ends with these lines, and nothing in it fails for being slow:
 
 ```
 PASS 71 tests                                              or FAIL 1 of 71, with each failure printed above
-time: 27.1 s
+time: 44.9 s
 tests: 72 of 72; added 0, deleted 0, ceiling same          against origin/main
 ```
 
