@@ -260,7 +260,10 @@ show_session() {
   start_terminal "$session" "$title"
   is_attached "$session" && attached=yes
   [ ! -x "$win_sh" ] || handle=$(new_handle "$title" "$earlier")
-  if [ -n "$handle" ] && raise_window "$handle" "$title" >> "$log" 2>&1; then
+  if [ -z "$handle" ] && [ "$attached" = no ]; then
+    status="not opened"
+    warn "no Windows Terminal window for $label; attach with: tmux attach -t '=$session'"
+  elif [ -n "$handle" ] && raise_window "$handle" "$title" >> "$log" 2>&1; then
     status=frontmost
   fi
   printf '%s\t%s\t%s\t%s (attached: %s)\n' "$label" "$title" "$handle" "$status" "$attached" >> "$dir/wt.tsv"
