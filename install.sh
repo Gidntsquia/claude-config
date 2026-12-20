@@ -7,6 +7,8 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CLAUDE_DIR="$HOME/.claude"
 CHOICES_FILE="$CLAUDE_DIR/claude-config.json"
+# where versions before --default-profile kept the iTerm2 default profile
+OLD_ITERM_FILE="$CLAUDE_DIR/claude-config.iterm-default.pre-link"
 
 source "$REPO/install/platform.sh"
 source "$REPO/install/links.sh"
@@ -176,14 +178,11 @@ make_choices() {
   [ -z "$REUSED" ] || echo "reusing saved choices from $CHOICES_FILE:$REUSED"
 }
 
-# read_old_iterm_default: the iTerm2 default profile from before --default-profile. Older versions kept it in a file
-# of its own.
+# read_old_iterm_default: the iTerm2 default profile from before --default-profile
 read_old_iterm_default() {
-  local old_file="$CLAUDE_DIR/claude-config.iterm-default.pre-link"
   ITERM_OLD="$(saved itermDefault)"
-  if [ -f "$old_file" ]; then
-    ITERM_OLD="${ITERM_OLD:-$(head -1 "$old_file")}"
-    rm "${old_file:?}"
+  if [ -z "$ITERM_OLD" ] && [ -f "$OLD_ITERM_FILE" ]; then
+    ITERM_OLD="$(head -1 "$OLD_ITERM_FILE")"
   fi
 }
 
@@ -192,6 +191,7 @@ save_choices() {
   config save "$CHOICES_FILE" projects "$(native "$PROJECTS")" terminal "$TERMINAL" \
     defaultProfile "$DEFAULT_PROFILE" statusline "$STATUSLINE" settings "$SETTINGS" agentClash "$CLASH" \
     repo "$(native "$REPO")" version "$VERSION" itermDefault "$ITERM_OLD"
+  rm -f "${OLD_ITERM_FILE:?}" # its value is in the choices now
   echo "  choices saved in $CHOICES_FILE"
 }
 
