@@ -6,7 +6,7 @@
 set -euo pipefail
 run="${1:?usage: rerun-mac.sh <run id>}"
 repo="${GH_REPO:?GH_REPO is not set}"
-max="${RERUN_MAC_MAX_ATTEMPT:-4}"
+max=4
 
 attempt="$(gh api "repos/$repo/actions/runs/$run" --jq '.run_attempt')"
 # the jobs of this attempt only (the default, filter=latest)

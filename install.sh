@@ -104,18 +104,22 @@ has_tmux_if_chosen() {
   [ "$TERMINAL" != true ] || [ "$OS" = windows ] || has_command tmux
 }
 
+say_tmux_is_missing() {
+  echo "install.sh: tmux is missing (--terminal needs it). Install it with: $(how_to_get_tmux)" >&2
+}
+
 need_python() {
   find_python
   [ -z "$PYTHON" ] || return 0
   echo "install.sh: python3 is missing (the settings merge needs it). Install it with: $(how_to_get_python)" >&2
-  has_tmux_if_chosen || echo "install.sh: tmux is missing (--terminal needs it). Install it with: $(how_to_get_tmux)" >&2
+  has_tmux_if_chosen || say_tmux_is_missing
   echo "install.sh: nothing was changed; install what is listed and rerun" >&2
   exit 1
 }
 
 need_tmux() {
   ! has_tmux_if_chosen || return 0
-  echo "install.sh: tmux is missing (--terminal needs it). Install it with: $(how_to_get_tmux)" >&2
+  say_tmux_is_missing
   echo "install.sh: nothing was changed; install it and rerun, or pass --no-terminal" >&2
   exit 1
 }

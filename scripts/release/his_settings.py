@@ -5,7 +5,7 @@ usage: his_settings.py edit <settings.json> <the release's>    change one line t
        his_settings.py holds-release <settings.json> <the release's>
                                                                every value of the release's is there but the one he
                                                                changed, and no hook is listed twice
-       his_settings.py holds-his <settings.json>               the keys of MINE_SETTINGS are there
+       his_settings.py holds-his <settings.json>               the keys of HIS_SETTINGS are there
 """
 
 import difflib
