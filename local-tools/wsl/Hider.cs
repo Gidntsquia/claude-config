@@ -312,7 +312,7 @@ public class Hider {
     WarmUp();
     var events = new WindowEvents(OnEvent);
     // one narrow hook each: a hook for the whole range queued every focus and value event of every app before a
-    // CREATE (26 ms)
+    // CREATE
     uint[] kinds = { WindowEvents.Foreground, WindowEvents.Create, WindowEvents.Show, WindowEvents.LocationChange,
       WindowEvents.NameChange };
     if (!Array.TrueForAll(kinds, kind => events.Hook(kind, kind, WindowEvents.AnyProcess))) {

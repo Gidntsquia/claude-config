@@ -9,8 +9,6 @@ function New-AppFamily([string]$app, [string]$program) {
 }
 
 function Open-Hidden([string]$app, [string]$program, [string]$arguments, [string]$title, [double]$seconds) {
-  # with Shift down (the user is typing) Firefox asks "Open Firefox in Troubleshoot Mode?" instead of opening the page
-  if ($app -eq 'firefox') { $env:MOZ_DISABLE_SAFE_MODE_KEY = '1' }
   $hider = [Hider]::new((New-AppFamily $app $program), $title)
   $outcome = $hider.Run($program, $arguments, [int]($seconds * 1000))
   if ($outcome -eq 'TimedOut' -and $app -eq 'firefox') { Stop-AtFirefoxPrompt $hider }

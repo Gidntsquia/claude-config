@@ -5,7 +5,7 @@ $Behind = $env:EVSHOW_BEHIND -eq '1' # tests: windows go to the bottom of the z-
 # ---- this session's windows ------------------------------------------------------------------------------------------
 # One line `HWND|title it was opened under` per window this session opened, oldest first (win.sh names the file).
 
-$RegistryFile = if ($env:EVSHOW_LAUNCHED) { $env:EVSHOW_LAUNCHED } else { Join-Path $PSScriptRoot 'launched.txt' }
+$RegistryFile = $env:EVSHOW_LAUNCHED
 $Registry = New-Object System.Collections.Generic.List[object]
 
 function Add-Entry($window, [string]$opened) {
@@ -105,9 +105,8 @@ function Move-ToBottom($window) {
 
 function Move-ToFront($window) { if ($Behind) { Move-ToBottom $window } else { Set-Topmost $window } }
 
-# On a fresh window the flag sometimes does not set although SetWindowPos returns true (about 1 open in 20, only
-# Firefox so far; on a settled window 150 of 150 set). The cause is not known, so the remedies run in order until it
-# is set.
+# On a fresh window the flag sometimes does not set although SetWindowPos returns true, so far only
+# one of Firefox. The cause is not known, so the remedies run in order until it is set.
 function Set-Topmost($window) {
   [void][Win32]::SetOrder($window, [Win32]::ToTopmost, [Win32]::MakeVisible)
   if ([Win32]::IsTopmost($window) -or -not [Win32]::IsWindow($window)) { return }

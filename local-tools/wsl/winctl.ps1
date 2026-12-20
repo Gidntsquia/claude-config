@@ -1,10 +1,8 @@
-# The windows of the Windows desktop, for win.sh and win-app.sh. One argument: the action and its arguments, 0x1F
-# between them (a negative number must not be a separate -File argument). The callers pass it in $env:WINCTL_LINE
-# (through WSLENV), because WSL refuses some argument strings with "Invalid argument".
-param([string]$Line)
+# The windows of the Windows desktop, for win.sh and win-app.sh. $env:WINCTL_LINE (through WSLENV) holds the action and
+# its arguments, 0x1F between them: -File takes a negative number for a switch, and WSL refuses some argument strings
+# with "Invalid argument".
 $ErrorActionPreference = 'Stop'
-if ($env:WINCTL_LINE) { $Line = $env:WINCTL_LINE }
-$Words = $Line.Split([char]0x1F)
+$Words = $env:WINCTL_LINE.Split([char]0x1F)
 $Action = $Words[0]
 $Given = @($Words | Select-Object -Skip 1)
 
@@ -69,6 +67,7 @@ switch ($Action) {
   }
   'setwin' { # HWND X Y W H maximized
     $window = Get-Window $Given[0]
+    # not Restore-Window, which in a test would put the user's own terminal behind everything
     foreach ($command in [Win32]::ShowNoActivate, [Win32]::Restore) {
       if ([Win32]::IsIconic($window) -or [Win32]::IsZoomed($window)) { [void][Win32]::ShowWindow($window, $command) }
     }
