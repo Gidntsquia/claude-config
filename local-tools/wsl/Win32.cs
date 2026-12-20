@@ -39,14 +39,18 @@ public static class Win32 {
   [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
   public static extern int SetWindowLong(IntPtr window, int index, int value);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
-  [DllImport("user32.dll")] public static extern IntPtr GetPropW(IntPtr window, string name);
-  [DllImport("user32.dll")] public static extern bool SetPropW(IntPtr window, string name, IntPtr value);
-  [DllImport("user32.dll")] public static extern IntPtr FindWindowW(string className, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern IntPtr GetPropW(IntPtr window, string name);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern bool SetPropW(IntPtr window, string name, IntPtr value);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  public static extern IntPtr FindWindowW(string className, string title);
   [DllImport("kernel32.dll")] public static extern uint GetTickCount();
   [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint milliseconds);
 
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
-  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)]
   static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
