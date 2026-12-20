@@ -128,7 +128,7 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
       done < <(tmx list-clients -F '#{client_session} #{window_index}' 2>/dev/null)
       [ -n "$shown" ] && continue
       if [ -z "$(tmx list-clients -t "=$a" 2>/dev/null)" ] && ! tmx list-clients -F '#{client_session}' 2>/dev/null |
-           while read -r cs; do [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && exit 0; done; then
+           { while read -r cs; do [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && exit 0; done; exit 1; }; then
         # nobody watches S: show W in S itself
         tm select-window -t "=$a:$b" || { warn+=("window $a:$b not found"); continue; }
         open_wt "$a" "tmux $a (restored)" "$a"; continue
