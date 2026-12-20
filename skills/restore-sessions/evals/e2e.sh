@@ -61,30 +61,48 @@ check() {
 
 # ---------------------------------------------------------------------------- prep
 
+# wait_until <seconds> <server> <pane> <words>: until the pane shows them; fails when it does not in time
+wait_until() {
+  for _ in $(seq 1 "$(($1 * 5))"); do
+    grep -q "$4" <<< "$(tmux -L "$2" capture-pane -p -t "$3")" && return
+    sleep 0.2
+  done
+  return 1
+}
+
 # create_session <name> <agent, or "">
 create_session() {
   local name="$1" agent="$2" id
   mkdir -p "$work/$name"
   id=$(cd "$work/$name" && claude -p --model haiku ${agent:+--agent "$agent"} --output-format json \
-    "Reply with exactly: ok" | jq -r .session_id)
+    --max-budget-usd 0.50 --max-turns 15 \
+    "Reply with exactly: ok" | jq -er .session_id) || stop "no session $name: claude failed"
   printf '%s\t%s\t%s\n' "$name" "$id" "$agent" >> "$work/ids.tsv"
   echo "$name $id agent=${agent:-none}"
 }
 
+# Two Ctrl-C in a row end Claude; it misses them while it is still starting.
+back_at_shell() {
+  for _ in $(seq 1 15); do
+    tmux -L "$TRUST_SERVER" send-keys -t t C-c
+    sleep 0.3
+    tmux -L "$TRUST_SERVER" send-keys -t t C-c
+    sleep 1
+    [ "$(tmux -L "$TRUST_SERVER" display -p -t t '#{pane_current_command}')" != bash ] || return 0
+  done
+  return 1
+}
+
 accept_trust() {
-  local name="$1" screen
+  local name="$1"
   tmux -L "$TRUST_SERVER" send-keys -t t "cd '$work/$name' && claude" Enter
-  sleep 8
-  screen=$(tmux -L "$TRUST_SERVER" capture-pane -p -t t)
-  if grep -q 'trust this folder' <<< "$screen"; then
+  wait_until 30 "$TRUST_SERVER" t 'trust this folder\|^❯' || stop "$name: claude did not start"
+  if grep -q 'trust this folder' <<< "$(tmux -L "$TRUST_SERVER" capture-pane -p -t t)"; then
     tmux -L "$TRUST_SERVER" send-keys -t t Down Enter
-    sleep 6
+    wait_until 30 "$TRUST_SERVER" t '^❯' || stop "$name: no prompt after the trust question"
   fi
-  tmux -L "$TRUST_SERVER" send-keys -t t C-c
-  sleep 0.3
-  tmux -L "$TRUST_SERVER" send-keys -t t C-c
-  sleep 2
-  echo "$name: trusted; pane back at $(tmux -L "$TRUST_SERVER" display -p -t t '#{pane_current_command}')"
+  back_at_shell || stop "$name: claude did not end"
+  echo "$name: trusted"
 }
 
 prep() {
@@ -221,7 +239,7 @@ five_lines_were_typed() { [ "$(grep -c 'send-keys' "$out/actions.log")" = 5 ]; }
 
 session_1_has_a_window() {
   cut -f4 "$out/wt.tsv"
-  grep -Eq "frontmost|in the taskbar" "$out/wt.tsv" && [ -n "$(on_server list-clients -t 1)" ]
+  grep -q "frontmost" "$out/wt.tsv" && [ -n "$(on_server list-clients -t 1)" ]
 }
 
 nothing_is_closed() {
