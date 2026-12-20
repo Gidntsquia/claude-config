@@ -3,3 +3,5 @@
 23bd35fba5df81302d24d5717d800b7d4bb0d5e8
 # the local tools, with shfmt
 0250dc03e525c0fc70370a4942aba500dc5dab1e
+# the CI script, with shfmt
+436f9be3b0c5904e3d698c376fd651bdcf225f20

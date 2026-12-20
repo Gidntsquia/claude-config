@@ -4,23 +4,27 @@
 # A file git does not track prints as `WARN <path>` and does not fail: it is yours and stays on this machine.
 # Prints nothing and exits 0 when the clone is clean.
 # Installed files = the clone minus .git, wiki/, archive/, plans/, examples/, agents/evals/ (and git-ignored files
-# when the clone is a git checkout). The patterns are split in two so this file does not match itself.
+# when the clone is a git checkout).
 set -u
-R="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-cd "$R" || exit 2
-p1="jax""on"; p2="/Us""ers/"; p3="/ho""me/"; p4="september""-trip"
-GIT=""; { [ -d .git ] || [ -f .git ]; } && command -v git >/dev/null 2>&1 && GIT=1
-scan() {  # scan <prefix>: print <prefix><file> for each listed file that matches; exit 1 on any hit
-  # one grep for the whole list: a grep per file took 7 s of every `install.sh --check` on Windows
-  local f hit=0
-  while IFS= read -r f; do echo "$1$f"; hit=1; done < <(
-    grep -v -E '^(wiki|archive|plans|examples|agents/evals|\.git)/' | tr '\n' '\0' |
-      xargs -0 grep -Ils -e "$p1" -e "$p2" -e "$p3" -e "$p4" -- /dev/null)
-  return "$hit"
+
+NOT_INSTALLED='^(wiki|archive|plans|examples|agents/evals|\.git)/'
+PERSONAL=(-e "jax""on" -e "/Us""ers/" -e "/ho""me/" -e "september""-trip") # in two pieces, so this file does not match
+
+# list_matches <prefix>: print <prefix><file> for each file on stdin that names one, and exit 1 on any. One grep for
+# the whole list: a process per file is slow on Windows.
+list_matches() {
+  local file found=0
+  while IFS= read -r file; do
+    echo "$1$file"
+    found=1
+  done < <(grep -v -E "$NOT_INSTALLED" | tr '\n' '\0' | xargs -0 grep -Ils "${PERSONAL[@]}" -- /dev/null)
+  return "$found"
 }
-if [ -n "$GIT" ]; then
-  git ls-files --others --exclude-standard | scan "WARN "
-  git ls-files --cached | scan ""
+
+cd "${1:-$(dirname "${BASH_SOURCE[0]}")/..}" || exit 2
+if [ -e .git ] && command -v git > /dev/null 2>&1; then
+  git -c core.quotePath=false ls-files --others --exclude-standard | list_matches "WARN "
+  git -c core.quotePath=false ls-files --cached | list_matches ""
 else
-  find . -path ./.git -prune -o -type f -print | sed 's|^\./||' | scan ""
+  find . -path ./.git -prune -o -type f -print | sed 's|^\./||' | list_matches ""
 fi

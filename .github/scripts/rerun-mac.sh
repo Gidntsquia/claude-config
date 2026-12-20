@@ -6,7 +6,7 @@
 set -euo pipefail
 run="${1:?usage: rerun-mac.sh <run id>}"
 repo="${GH_REPO:?GH_REPO is not set}"
-max="${RERUN_MAC_MAX_ATTEMPT:-4}"
+max=4
 
 attempt="$(gh api "repos/$repo/actions/runs/$run" --jq '.run_attempt')"
 # the jobs of this attempt only (the default, filter=latest)
@@ -16,13 +16,13 @@ jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
 unstarted=0 ran_and_failed=""
 while IFS=$'\t' read -r name conclusion steps; do
   [ -n "$name" ] || continue
-  case "$conclusion" in success|skipped|neutral) continue ;; esac
+  case "$conclusion" in success | skipped | neutral) continue ;; esac
   if [[ "$name" == *macos* && "$conclusion" == cancelled && "$steps" == 0 ]]; then
     unstarted=$((unstarted + 1))
   else
     ran_and_failed="$name"
   fi
-done <<<"$jobs"
+done <<< "$jobs"
 
 if [ "$unstarted" -eq 0 ]; then
   echo "not rerun: run $run has no macOS job cancelled before its first step"
@@ -32,6 +32,6 @@ elif [ -n "$ran_and_failed" ]; then
 elif [ "$attempt" -ge "$max" ]; then
   echo "not rerun: run $run is at attempt $attempt of $max"
 else
-  gh run rerun "$run" --failed --repo "$repo" >/dev/null
+  gh run rerun "$run" --failed --repo "$repo" > /dev/null
   echo "rerun: run $run attempt $((attempt + 1)), $unstarted macOS job(s) had no runner"
 fi
