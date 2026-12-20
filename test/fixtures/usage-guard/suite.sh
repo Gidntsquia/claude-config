@@ -23,7 +23,7 @@ awk -v replay="$replay" -v here="$GUARD_DIR" -v fixtures="$FIX" '
   /^hook\(\) \{$/ && !k { print "hook_proc() {"; k = 1; next }
   /^bash_as\(\) / && !d {
     d = 1
-    print "DRIVER=\047" fixtures "/hook_driver.py\047"
+    print "coproc DRV { exec python3 \047" fixtures "/hook_driver.py\047 \"$HERE\" \"$T/req\" \"$T/rep\" 2> \"$T/driver.err\"; }"
     print ". \047" fixtures "/hook.bash\047"
   }
   /^t0=\$\(date \+%s%N\); for i in .*; do bash_as worker / && !t { t = sub(/; do bash_as worker /, "; do HOOK_PROC=1 bash_as worker ") }

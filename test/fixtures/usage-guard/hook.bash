@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034,SC2154  # RC and OUT are for the suite's cases, T and VERBOSE are the suite's
-# Sourced by the copy of the guard's suite that suite.sh makes, with $DRIVER set: its hook(), answered by hook_driver.py.
-coproc DRV { exec python3 "$DRIVER" "$HERE" "$T/req" "$T/rep" 2> "$T/driver.err"; }
+# Sourced by the copy of the guard's suite that suite.sh makes: its hook(), answered by hook_driver.py, which that copy
+# starts as the coprocess DRV (macOS's bash 3.2, which checks this file's syntax, has no `coproc`).
 
 # hook <agent type> <tool> <cwd> <key=value>... [-- <more hook arguments>]: the exit status in RC, what it said in OUT
 hook() {
