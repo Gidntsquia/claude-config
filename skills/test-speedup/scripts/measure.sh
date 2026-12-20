@@ -142,7 +142,7 @@ baseline() {
     echo "WALL_SECONDS=$(( $(date +%s) - start ))"
     echo "EXIT=$status"
     case "$RUNNER" in
-      gradle|maven) echo "COUNT=$(xml_count)" ;;
+      gradle|maven) echo "COUNT=$(junit_times | wc -l | tr -d ' ')" ;;
       *) echo "COUNT=${count:-unknown}" ;;
     esac
     echo "SLOWEST"
@@ -157,10 +157,7 @@ baseline() {
   return "$status"
 }
 
-xml_count() {
-  find . \( -path '*test-results*' -o -path '*surefire-reports*' \) -name '*.xml' 2>/dev/null \
-    | xargs grep -ho '<testcase ' 2>/dev/null | wc -l | tr -d ' '
-}
+junit_times() { python3 -I "$(dirname "${BASH_SOURCE[0]}")/junit_times.py"; }
 
 # Pull per-test timings out of the artifacts the baseline run just produced.
 slowest_from_run() {
@@ -172,10 +169,7 @@ slowest_from_run() {
     go)     need_jq && jq -rs '.[] | select(.Test!=null and (.Action=="pass" or .Action=="fail")) | [.Elapsed, (.Package+"."+.Test)] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
     rust)   grep -oE '(PASS|FAIL) \[ *[0-9.]+s\] +\S+ +\S+' "$OUT" | sed -E "s/^[A-Z]+ \[ *([0-9.]+)s\] +(.*)\$/\1$TAB\2/" | sort -rn | head -"$n" ;;
     rspec)  sed -n '/Top .* slowest/,/^$/p' "$OUT" ;;
-    gradle|maven)
-            find . \( -path '*test-results*' -o -path '*surefire-reports*' \) -name '*.xml' 2>/dev/null \
-              | xargs grep -ho 'testcase name="[^"]*"[^>]*time="[^"]*"' 2>/dev/null \
-              | sed 's/^testcase name="\([^"]*\)".*[[:space:]]time="\([^"]*\)"/\2'"$TAB"'\1/' | sort -rn | head -"$n" ;;
+    gradle|maven) junit_times 2>/dev/null | sort -rn | head -"$n" ;;
     *) echo "(no per-test timing for $RUNNER)" ;;
   esac
 }
