@@ -42,16 +42,15 @@ def _is_under(dir_name: str, slug: str) -> bool:
     return dir_name == slug or dir_name.startswith(slug + "-")
 
 
-def find_repos(files_dir: Path, include_ai_sandbox: bool, project_dirs):
+def find_repos(files_dir: Path, include_ai_sandbox: bool, claude_folders):
     """The project folders under files_dir: git repos, and folders without git that have a Claude transcript, so a
-    project that is not in git yet does not end in Misc."""
+    project that is not in git yet does not end in Misc. `claude_folders` is what folders_by_project gives."""
     if not files_dir.is_dir():
         return
     for child in sorted(files_dir.iterdir()):
         if not child.is_dir() or (child.name == "ai-sandbox" and not include_ai_sandbox):
             continue
-        slug = slug_for(child)
-        if (child / ".git").exists() or any(_is_under(d.name, slug) and any(d.rglob("*.jsonl")) for d in project_dirs):
+        if (child / ".git").exists() or any(any(d.rglob("*.jsonl")) for d in claude_folders.get(child.name, [])):
             yield child
 
 
@@ -102,13 +101,28 @@ def _moved_path(files_dir: Path, old: str) -> Path:
     return files_dir / Path(old).expanduser()
 
 
-def _slugs_of(repo: Path, files_dir: Path):
-    """The Claude project folders (and what is under them) whose sessions belong to this repo."""
-    slugs = [slug_for(repo)] + [slug_for(_moved_path(files_dir, old)) for old in MOVED_FROM.get(repo.name, [])]
+def _project_of_slug(files_dir: Path):
+    """{slug: project name} for every folder under files_dir, every folder of MOVED_FROM and their scratchpads."""
+    folders = [child for child in files_dir.iterdir() if child.is_dir()] if files_dir.is_dir() else []
+    names = {slug_for(folder): folder.name for folder in folders}
+    names.update({slug_for(_moved_path(files_dir, old)): new for new, olds in MOVED_FROM.items() for old in olds})
     if SCRATCH_ROOT is None:
-        return slugs
+        return names
     scratch = slug_for(SCRATCH_ROOT)
-    return slugs + [slug_for(SCRATCH_ROOT / slug) for slug in slugs if not slug.startswith(scratch)]
+    scratchpads = {slug_for(SCRATCH_ROOT / slug): name for slug, name in names.items() if not slug.startswith(scratch)}
+    return {**names, **scratchpads}
+
+
+def folders_by_project(project_dirs, files_dir: Path):
+    """{project name: its Claude project folders}. The longest slug wins: -files-app-web is a folder of the repo
+    app-web where there is one, else a folder inside app."""
+    project_of = _project_of_slug(files_dir)
+    folders = {}
+    for d in project_dirs:
+        slug = max((slug for slug in project_of if _is_under(d.name, slug)), key=len, default=None)
+        if slug is not None:
+            folders.setdefault(project_of[slug], []).append(d)
+    return folders
 
 
 def collect(args, person):
@@ -120,28 +134,21 @@ def collect(args, person):
     window_start = datetime.fromisoformat(args.token_window_start)
     window_end = datetime.fromisoformat(args.token_window_end) if args.token_window_end else None
     moved = {old for olds in MOVED_FROM.values() for old in olds}
-    owner_of_slug = {slug_for(_moved_path(files_dir, old)): new for new, olds in MOVED_FROM.items() for old in olds}
-
-    def belongs(dir_name, repo, slugs):
-        if not any(_is_under(dir_name, slug) for slug in slugs):
-            return False
-        return all(owner == repo.name for slug, owner in owner_of_slug.items() if _is_under(dir_name, slug))
+    claude_folders = folders_by_project(project_dirs, files_dir)
 
     projects = []
     matched = set()
-    for repo in find_repos(files_dir, args.include_ai_sandbox, project_dirs):
+    for repo in find_repos(files_dir, args.include_ai_sandbox, claude_folders):
         if repo.name in moved:
             continue
         is_git = (repo / ".git").exists()
         commits = repo_commits(repo, args.window_start, args.window_end) if is_git else []
         if is_git and not commits and repo.name not in args.include_project:
             continue
-        slugs = _slugs_of(repo, files_dir)
         sessions = {}
-        for d in project_dirs:
-            if belongs(d.name, repo, slugs):
-                matched.add(d.name)
-                scan_project_dir(d, window_start, window_end, sessions)
+        for d in claude_folders.get(repo.name, []):
+            matched.add(d.name)
+            scan_project_dir(d, window_start, window_end, sessions)
         sessions = {sid: s for sid, s in sessions.items() if s["usage"]}
         if not is_git and not sessions:
             continue  # nothing left once MOVED_FROM folded its subfolders elsewhere
