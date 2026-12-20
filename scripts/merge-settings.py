@@ -1,69 +1,67 @@
 #!/usr/bin/env python3
 """Merge this repo's settings.json into a user's settings.json without changing anything they set.
 
-Usage: merge-settings.py <repo settings.json> <user settings.json> <out> [--drop-key KEY ...] [--force-key KEY ...]
+Usage: merge-settings.py <repo settings.json> <user settings.json> <out> [--drop-key KEY ...]
 
 Every key in the user's file keeps the user's value. Keys only the repo has are added. Objects are merged
 key by key, lists of strings (permissions.allow/deny/ask, ...) are unioned with the user's entries first.
 --drop-key leaves a top-level repo key out (statusLine when the user keeps their own status line).
---force-key makes the repo's value win for a top-level key (statusLine when the user chose the repo's status line).
 A missing or empty user file counts as {}. Standard library only.
 """
+
 import json
 import sys
+from pathlib import Path
 
 
 def merge(user, repo):
     if isinstance(user, dict) and isinstance(repo, dict):
-        out = dict(user)
-        for k, v in repo.items():
-            out[k] = merge(user[k], v) if k in user else v
-        return out
+        merged = dict(user)
+        for key, value in repo.items():
+            merged[key] = merge(user[key], value) if key in user else value
+        return merged
     if isinstance(user, list) and isinstance(repo, list):
-        return user + [x for x in repo if x not in user]
+        return user + [entry for entry in repo if entry not in user]
     return user
 
 
 def load(path):
     try:
-        with open(path, encoding="utf-8-sig") as f:
-            text = f.read()
+        text = Path(path).read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}
     return json.loads(text) if text.strip() else {}
 
 
-def main(argv):
-    args, drop, force = [], [], []
-    it = iter(argv)
-    for a in it:
-        if a == "--drop-key":
-            drop.append(next(it))
-        elif a == "--force-key":
-            force.append(next(it))
-        else:
-            args.append(a)
-    if len(args) != 3:
-        sys.exit(__doc__)
-    repo_path, user_path, out_path = args
-    repo = load(repo_path)
-    for k in drop:
-        repo.pop(k, None)
+def load_user(path):
+    advice = "fix it or rerun with --settings keep"
     try:
-        user = load(user_path)
-    except json.JSONDecodeError as e:
-        sys.exit(f"{user_path} is not valid JSON ({e}); fix it or rerun with --settings keep")
+        user = load(path)
+    except json.JSONDecodeError as error:
+        sys.exit(f"{path} is not valid JSON ({error}); {advice}")
     if not isinstance(user, dict):
-        sys.exit(f"{user_path} is not a JSON object; fix it or rerun with --settings keep")
-    merged = merge(user, repo)
-    for k in force:
-        if k in repo:
-            merged[k] = repo[k]
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(merged, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    added = [k for k in repo if k not in user]
-    print(f"settings merge: kept {len(user)} of your keys, added {len(added)}" + (f" ({', '.join(added)})" if added else ""))
+        sys.exit(f"{path} is not a JSON object; {advice}")
+    return user
+
+
+def main(argv):
+    paths, dropped = [], set()
+    words = iter(argv)
+    for word in words:
+        if word == "--drop-key":
+            dropped.add(next(words, None))
+        else:
+            paths.append(word)
+    if len(paths) != 3:
+        sys.exit(__doc__)
+    repo_path, user_path, out_path = paths
+    repo = {key: value for key, value in load(repo_path).items() if key not in dropped}
+    user = load_user(user_path)
+    text = json.dumps(merge(user, repo), indent=2, ensure_ascii=False) + "\n"
+    Path(out_path).write_text(text, encoding="utf-8")
+    added = [key for key in repo if key not in user]
+    names = f" ({', '.join(added)})" if added else ""
+    print(f"settings merge: kept {len(user)} of your keys, added {len(added)}{names}")
 
 
 if __name__ == "__main__":
