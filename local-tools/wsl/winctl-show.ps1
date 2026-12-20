@@ -95,7 +95,9 @@ function Get-Faults($window, $place, $terminal) {
   $minimized = [Win32]::IsIconic($window)
   if ($minimized) { 'minimized' }
   if ([Win32]::Hidden($window)) { 'cloaked' }
-  if ($minimized -or $rect.Left -lt -$edge -or $rect.Top -lt -$edge -or $rect.Width -le 100 -or $rect.Height -le 100) {
+  $left = [Win32]::GetSystemMetrics([Win32]::DesktopLeft) - $edge # below 0 with a monitor left of the first one
+  $top = [Win32]::GetSystemMetrics([Win32]::DesktopTop) - $edge
+  if ($minimized -or $rect.Left -lt $left -or $rect.Top -lt $top -or $rect.Width -le 100 -or $rect.Height -le 100) {
     'off screen'
   }
   if ($rect.Left -lt $place.Left - $edge) { "L=$($rect.Left) < $($place.Left)" }

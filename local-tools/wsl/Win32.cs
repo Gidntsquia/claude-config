@@ -23,6 +23,7 @@ public static class Win32 {
   public delegate bool EnumProc(IntPtr window, IntPtr data);
 
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
@@ -65,6 +66,7 @@ public static class Win32 {
   static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
   public const int Style = -16, ExStyle = -20;
+  public const int DesktopLeft = 76, DesktopTop = 77; // of all monitors together
   public const int Minimize = 6, Maximize = 3, ShowNoActivate = 4, Restore = 9;
   public const uint CloseMessage = 0x0010;
   public const uint NoSize = 0x01, NoMove = 0x02, NoZOrder = 0x04, NoActivate = 0x10, FrameChanged = 0x20,
