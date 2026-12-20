@@ -81,17 +81,29 @@ origin() {
 # main_story: one home. A fresh install, --check, an update from an old layout by UPDATING.md, the clone moved twice,
 # and --check over leftovers.
 main_story() {
-  local f C N
+  local C
   safe_home "$BATS_FILE_TMPDIR/home" || return 1
   C="$HOME/.claude"
   K="$HOME/old place/claude-config"
   git clone -q "$ORIGIN" "$K" || return 1
+  fresh_install
+  update_from_old_layout
+  move_the_clone "new place" moved
+  rm -f "$C/claude-config.json" # the second move has no saved choices to read
+  move_the_clone "third place" moved-again
+  check_leftovers
+}
+
+fresh_install() {
   # shellcheck disable=SC2088  # install.sh opens the ~ itself
   step fresh inst --projects '~/files' "${FLAGS[@]}" --agent-clash replace
   step check inst --check
   step clone-status git -C "$K" status --porcelain
+}
 
-  # the layout of an install before v1.3 (whole folders linked), the user's own edits, a new release
+# update_from_old_layout: the layout of an install before v1.3 (whole folders linked), the user's own edits, a new release
+update_from_old_layout() {
+  local f
   rm -rf "$C/agents" "$C/hooks"
   for f in agents commands hooks; do ln -s "$K/$f" "$C/$f"; done
   ln -s "$K/skills/retired-skill" "$C/skills/retired-skill"
@@ -111,24 +123,21 @@ main_story() {
   step links find "$C" -maxdepth 1 -type l
   step choices diff "$BATS_FILE_TMPDIR/choices.json" "$C/claude-config.json"
   step stash git -C "$K" stash list
+}
 
-  mkdir "$HOME/new place"
-  N="$HOME/new place/claude-config"
-  mv "$K" "$N"
-  K="$N"
-  step moved inst
-  step moved-broken broken_links
-  mkdir "$HOME/third place"
-  N="$HOME/third place/claude-config"
-  mv "$K" "$N"
-  K="$N"
-  rm -f "$C/claude-config.json"
-  step moved-again inst
-  step moved-again-broken broken_links
+# move_the_clone <folder> <step>: there, and installed again
+move_the_clone() {
+  mkdir "$HOME/$1"
+  mv "$K" "$HOME/$1/claude-config"
+  K="$HOME/$1/claude-config"
+  step "$2" inst
+  step "$2-broken" broken_links
+}
 
-  # what --check has to name: leftovers of an older install, a tool of another system, a note of the user's
+# check_leftovers: what --check has to name: leftovers of an older install, a tool of another system, a note of the user's
+check_leftovers() {
+  local f=macos/maclib.sh
   mkdir "$C/skills/old.pre-link"
-  f=macos/maclib.sh
   ! on_mac || f=wsl/winctl.ps1
   mkdir -p "$C/local-tools"
   ln -s "$K/local-tools/$f" "$C/local-tools/${f#*/}"

@@ -119,6 +119,13 @@ two_phases() (
   trap 'echo "failed at line $LINENO: $BASH_COMMAND"' ERR
   trap jobs_end EXIT
   project "$BATS_FILE_TMPDIR/phases"
+  first_round
+  second_round
+  second_phase
+  merged_after_the_report
+)
+
+first_round() {
   touch "$T/ctl/d.equal1"                                  # phase 1's first two directions are the same
   touch "$T/ctl/k1.fail" "$T/ctl/k2.note" "$T/ctl/k2.test" # b1 gets two findings, b2 one; b2's checker writes a test
   begun 2 --builders 2
@@ -127,14 +134,16 @@ two_phases() (
   prompt d
   assert_output --partial 'same `Name:` line'
   checked "next: check 1; check 2"
-  local best
-  best="$(cut -d' ' -f1 "$D/jobs/b2.r1.done")"
   prompt b1
   assert_output --partial "alpha-part"
   refute_output --partial "beta-part"
   assert_output --partial "Direction: Build phase 1 the Plain way"
+}
 
-  # round 2 starts at the build with the fewest open findings, and every builder is told them
+# second_round: it starts at the build with the fewest open findings, and every builder is told them
+second_round() {
+  local best
+  best="$(cut -d' ' -f1 "$D/jobs/b2.r1.done")"
   ap round
   assert_output --partial "every branch starts at b2's commit ${best:0:10}"
   checked "next: check 1; check 2"
@@ -150,8 +159,11 @@ two_phases() (
   ap judge
   until_status 'kept: b1.*next: phase'
   grep -q "b1 vs b2" "$D/JUDGE.md"
+}
 
-  # phase 2: new sessions on the kept build; directions that differ only in their names are sent back once
+# second_phase: new sessions on the kept build; directions that differ only in their names are sent back once
+second_phase() {
+  local best
   touch "$T/ctl/d.nameonly1" "$T/ctl/k1.note"
   best="$(cut -d' ' -f1 "$D/jobs/b1.r2.done")"
   ap phase
@@ -165,11 +177,13 @@ two_phases() (
   prompt b2
   assert_output --partial "beta-part"
   refute_output --partial "alpha-part"
-
-  # one clean build is kept without a judge, as a branch; main has it only after `merge`, which waits for the report
-  ap judge
+  ap judge # one clean build is kept without a judge
   assert_output --partial "b2 is the only clean build of the round; kept without a judge"
   assert_equal "$(grep -c ' judge ' "$T/ctl/calls")" 1
+}
+
+# merged_after_the_report: the kept build is a branch; main has it only after `merge`, which waits for the report
+merged_after_the_report() {
   ap phase
   assert_output --partial "b2 is kept as branch auto/$(basename "$D")/kept"
   run_ap merge
@@ -187,7 +201,7 @@ two_phases() (
   ap merge
   until_status "b2 merged into main"
   assert_equal "$(cat who.txt)" "built by b2"
-)
+}
 
 # capped_run: one builder whose build fails its check, one round allowed
 capped_run() {
