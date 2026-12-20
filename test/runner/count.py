@@ -106,10 +106,11 @@ def main() -> None:
     stories = {}
     if not words:
         stories = {name: story[1] for name, text in texts.items() if (story := READS_STORY.search(text))}
-    bats = [name for name in texts if name.endswith(".bats")]
+    chosen = [name for name, text in texts.items() if has_test(text, words)]
+    bats = [name for name in chosen if name.endswith(".bats")]
     write_lines(folder / "bats", sorted(bats, key=lambda name: name in stories))
     write_lines(folder / "stories", list(stories.values()))
-    write_lines(folder / "pytest", [name for name in texts if name.endswith(".py") and has_test(texts[name], words)])
+    write_lines(folder / "pytest", [name for name in chosen if name.endswith(".py")])
     last_line = (
         f"tests: {len(tests)} of {ceiling}; added {sum(added.values())}, deleted {sum((before - now).values())}, "
         f"ceiling {ceiling_change(ceiling, base)}"

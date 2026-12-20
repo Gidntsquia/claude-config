@@ -87,6 +87,7 @@ run_bats() {
   [ "${CI:-}" != true ] || options+=(--timing)
   [ -z "$words" ] || options+=(--filter "$(sed 's/[][\.*^$()+?{}|]/\\&/g' <<< "$words")")
   read_lines "$work/bats"
+  [ ${#lines[@]} -gt 0 ] || return 0
   leave_out_guard_suite
   TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 | tee "$work/bats.out" | show
   status=${PIPESTATUS[0]}
