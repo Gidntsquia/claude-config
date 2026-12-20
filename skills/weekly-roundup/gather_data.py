@@ -278,7 +278,7 @@ def find_screenshot(repo: Path):
 
 def repo_commits(repo: Path, start: str, end: str):
     """[{hash, subject}] for commits in the window; hashes let pooled devices dedupe shared repos."""
-    log = git(repo, "log", f"--since={start}", f"--until={end} 23:59:59", "--format=%H %s")
+    log = git(repo, "log", f"--since={start} 00:00:00", f"--until={end} 23:59:59", "--format=%H %s")
     return [{"hash": l[:40], "subject": l[41:]} for l in log.splitlines() if l.strip()]
 
 
