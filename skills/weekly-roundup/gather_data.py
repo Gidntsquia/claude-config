@@ -221,6 +221,8 @@ def price_row(model: str, input_t, output_t, cache_read_t, cache_5m_t, cache_1h_
 
 def git(repo: Path, *args):
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        print(f"warning: git {args[0]} failed in {repo}: {r.stderr.strip()}", file=sys.stderr)
     return r.stdout.strip()
 
 
@@ -260,6 +262,12 @@ def normalize_remote(url: str) -> str:
     return url
 
 
+def remote_url(repo: Path) -> str:
+    if "origin" not in git(repo, "remote").splitlines():
+        return ""
+    return normalize_remote(git(repo, "remote", "get-url", "origin"))
+
+
 def find_screenshot(repo: Path):
     candidates = []
     for sub in ("docs", "screenshots", "screenshot", "assets", "."):
@@ -278,6 +286,8 @@ def find_screenshot(repo: Path):
 
 def repo_commits(repo: Path, start: str, end: str):
     """[{hash, subject}] for commits in the window; hashes let pooled devices dedupe shared repos."""
+    if not git(repo, "rev-list", "-n1", "--all"):
+        return []  # a new repo: `git log` fails when there is no commit at all
     log = git(repo, "log", f"--since={start} 00:00:00", f"--until={end} 23:59:59", "--format=%H %s")
     return [{"hash": l[:40], "subject": l[41:]} for l in log.splitlines() if l.strip()]
 
@@ -318,7 +328,8 @@ def scan_project_dir(dir_path: Path, window_start: datetime, window_end: datetim
         sess = sessions.setdefault(sid, {"start": None, "prompt": "", "usage": {}, "days": {}})
         try:
             lines = jsonl.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
+        except OSError as e:
+            print(f"warning: transcript left out: {e}", file=sys.stderr)
             continue
         for line in lines:
             line = line.strip()
@@ -411,7 +422,7 @@ def collect(args, device, person):
         commits = repo_commits(repo, args.window_start, args.window_end) if is_git else []
         if is_git and not commits and repo.name not in args.include_project:
             continue
-        remote = normalize_remote(git(repo, "remote", "get-url", "origin")) if is_git else ""
+        remote = remote_url(repo) if is_git else ""
 
         expected_slugs = [slug_for(repo)] + [slug_for(files_dir / old) for old in MOVED_FROM.get(repo.name, [])]
         if SCRATCH_ROOT is not None:
