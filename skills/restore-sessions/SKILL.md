@@ -81,7 +81,8 @@ different pet per window until all three are used), sends each resume line, and 
 each new tmux session, plus one for every other window holding a reopened session that no client shows (S itself
 if nothing is attached to it, else a new tmux session `<S>-<W>` grouped with S, showing window W, titled `tmux <S>:<W> (restored)`; nothing is moved), each
 brought to front with win.sh (else it says "in the taskbar"). Show its output, including
-any `WARNING:` line (for example terminal-pet missing: pets skipped, everything else goes on).
+any `WARNING:` line (for example terminal-pet missing: pets skipped, everything else goes on). Exit 1 = at least one
+`WARNING:` line; go on to step 6 either way.
 
 ## 6. Verify (once, no retries)
 `"$S/verify.sh" "$D"` waits ~12 s, runs `tmux capture-pane` on every resumed pane (the Claude screen, plus the
