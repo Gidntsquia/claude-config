@@ -11,15 +11,20 @@ fail() {
   FAILS=$((FAILS + 1))
 }
 
+# is_installed <path> [repo path]: in_clone, and the link leads to something: a file an update renamed leaves a dead one
+is_installed() { [ -e "$1" ] && in_clone "$@"; }
+
 # check_link <path> <label> [repo path]: the path is a link into the clone or, on a Windows without links, a copy of
 # [repo path]
 check_link() {
-  if in_clone "$1"; then
+  if is_installed "$1"; then
     pass "$2 -> $(resolve "$1")"
-  elif [ -n "${3:-}" ] && in_clone "$1" "$3"; then
+  elif [ -n "${3:-}" ] && is_installed "$1" "$3"; then
     pass "$2 (copy of $3)"
   elif [ -e "$1" ] && [ ! -L "$1" ]; then
     skip "$2: $1 is yours (kept; repo's not installed)"
+  elif in_clone "$1"; then
+    fail "$2: $1 is a link to a file that is gone (rerun install.sh)"
   else
     fail "$2: $1 is not a link into $REPO"
   fi
@@ -214,7 +219,7 @@ check_scheduled_runs() {
 
 check_run_agent() {
   [ "$OS" != windows ] || return 0
-  if in_clone "$HOME/.local/bin/run-agent"; then
+  if is_installed "$HOME/.local/bin/run-agent"; then
     pass "run-agent shell command (~/.local/bin/run-agent)"
   else
     fail "run-agent shell command missing (rerun install.sh)"
