@@ -22,19 +22,19 @@ fi
 command -v journalctl > /dev/null || no_stop_time "journalctl not found"
 out=$(journalctl --list-boots --no-pager 2>&1) || no_stop_time "journalctl --list-boots failed: $out"
 # Columns: IDX BOOT-ID FIRST-ENTRY(4 fields: Day Date Time TZ) LAST-ENTRY(4 fields). Header lines are skipped.
-prev="" prevstart="" cur=""
+stop="" prev_start="" boot_start=""
 while read -r idx _ d1 d2 d3 d4 e1 e2 e3 e4 _; do
   case "$idx" in
     -1)
-      [ -z "$e4" ] || prev="$e1 $e2 $e3 $e4"
-      [ -z "$d4" ] || prevstart="$d1 $d2 $d3 $d4"
+      [ -z "$e4" ] || stop="$e1 $e2 $e3 $e4"
+      [ -z "$d4" ] || prev_start="$d1 $d2 $d3 $d4"
       ;;
-    0) [ -z "$d4" ] || cur="$d1 $d2 $d3 $d4" ;;
+    0) [ -z "$d4" ] || boot_start="$d1 $d2 $d3 $d4" ;;
   esac
 done <<< "$out"
-[ -n "$prev" ] || no_stop_time "no previous boot (-1) with an end time in journalctl --list-boots"
-date -d "$prev" +%s > /dev/null 2>&1 || no_stop_time "cannot read '$prev'"
-printf 'stop\t%s\n' "$prev"
-[ -n "$cur" ] && printf 'boot\t%s\n' "$cur"
-[ -n "$prevstart" ] && printf 'prev\t%s\n' "$prevstart"
+[ -n "$stop" ] || no_stop_time "no previous boot (-1) with an end time in journalctl --list-boots"
+date -d "$stop" +%s > /dev/null 2>&1 || no_stop_time "cannot read '$stop'"
+printf 'stop\t%s\n' "$stop"
+[ -n "$boot_start" ] && printf 'boot\t%s\n' "$boot_start"
+[ -n "$prev_start" ] && printf 'prev\t%s\n' "$prev_start"
 exit 0
