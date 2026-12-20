@@ -44,7 +44,7 @@ OS="${CLAUDE_CONFIG_INSTALL_OS:-$OS}"  # tests only: pretend to be linux|wsl|mac
 case "$OS" in wsl) TOOLS_OS=wsl ;; mac) TOOLS_OS=macos ;; *) TOOLS_OS="" ;; esac
 tool_names() {  # tool_names <folder under local-tools/>...: the file names in them, one per line
   local d f
-  for d in "$@"; do for f in "$R/local-tools/$d"/*; do [ -e "$f" ] && echo "${f##*/}"; done; done
+  for d in "$@"; do for f in "$R/local-tools/$d"/*; do [ -f "$f" ] && echo "${f##*/}"; done; done
   return 0
 }
 # Git Bash makes copies for ln -s unless told to make real Windows symlinks (needs Developer Mode or admin).
@@ -429,7 +429,7 @@ PYEOF
   fi
   # Evaluator tools: one line per tool of this OS, and a FAIL for a tool of another OS found installed.
   for d in common $TOOLS_OS; do
-    for f in "$R/local-tools/$d"/*; do n="${f##*/}"; linked "$C/local-tools/$n" "local-tools/$n ($d)" "$f"; done
+    for n in $(tool_names "$d"); do linked "$C/local-tools/$n" "local-tools/$n ($d)" "$R/local-tools/$d/$n"; done
   done
   mine=" $(tool_names common $TOOLS_OS | tr '\n' ' ')"
   for d in wsl macos; do
@@ -737,7 +737,7 @@ for p in "$C"/local-tools/*; do   # a link from an earlier install (the old wsl/
   echo "  removed $p (was $t: $why)"
 done
 for d in common $TOOLS_OS; do
-  for f in "$R/local-tools/$d"/*; do link "$f" "$C/local-tools/${f##*/}"; done
+  for n in $(tool_names "$d"); do link "$R/local-tools/$d/$n" "$C/local-tools/$n"; done
 done
 echo "  evaluator tools: local-tools/common${TOOLS_OS:+ and local-tools/$TOOLS_OS} linked into $C/local-tools"
 if [ "$OS" = mac ] && [ ! -d "${CLAUDE_CONFIG_FIREFOX_APP:-/Applications/Firefox.app}" ]; then
