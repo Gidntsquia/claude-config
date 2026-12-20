@@ -175,6 +175,9 @@ while [ $# -gt 0 ]; do
 done
 case "${STATUSLINE:-x}" in x|squid|plane|keep) ;; *) echo "install.sh: --statusline is squid, plane or keep" >&2; exit 2 ;; esac
 case "${SETTINGS:-x}" in x|merge|keep|replace) ;; *) echo "install.sh: --settings is merge, keep or replace" >&2; exit 2 ;; esac
+for item in ${CLASH//,/ }; do
+  case "${item#?*=}" in keep|replace|skip) ;; *) echo "install.sh: --agent-clash is keep, replace or skip, or <name>=<one of them>, joined by commas" >&2; exit 2 ;; esac
+done
 
 # Choices not given as flags come from the saved file, then from what is already installed, then the defaults.
 reused=""
@@ -748,15 +751,16 @@ fi
 
 # 10. Save the choices so a plain ./install.sh (or an update) reapplies them. itermDefault is the iTerm2 default
 #     profile from before --default-profile (older versions kept it in claude-config.iterm-default.pre-link).
-"$PY" - "$CFG" "$ITERM_OLD" <<EOF
+"$PY" - "$CFG" "$(native "$PROJECTS")" "$TERMINAL" "$DEFPROF" "$STATUSLINE" "$SETTINGS" "$CLASH" "$(native "$R")" "$VERSION" "$ITERM_OLD" <<'EOF'
 import json, sys
-d = {"projects": """$(native "$PROJECTS")""", "terminal": $([ "$TERMINAL" = true ] && echo True || echo False),
-     "defaultProfile": $([ "$DEFPROF" = true ] && echo True || echo False), "statusline": "$STATUSLINE",
-     "settings": "$SETTINGS", "agentClash": "$CLASH", "repo": """$(native "$R")""", "version": "$VERSION"}
-if sys.argv[2]:
-    d["itermDefault"] = sys.argv[2]
-json.dump(d, open(sys.argv[1], "w"), indent=2)
-open(sys.argv[1], "a").write("\n")
+path, projects, terminal, default_profile, statusline, settings, clash, repo, version, iterm_default = sys.argv[1:]
+choices = {"projects": projects, "terminal": terminal == "true", "defaultProfile": default_profile == "true",
+           "statusline": statusline, "settings": settings, "agentClash": clash, "repo": repo, "version": version}
+if iterm_default:
+    choices["itermDefault"] = iterm_default
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(choices, f, indent=2)
+    f.write("\n")
 EOF
 echo "  choices saved in $CFG"
 [ "$OS" = windows ] && echo "Skipped on Windows without WSL: tmux and terminal setup (https://github.com/Gidntsquia/claude-config/wiki/Setting-Up-WSL)"
