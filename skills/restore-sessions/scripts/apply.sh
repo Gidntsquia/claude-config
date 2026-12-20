@@ -7,6 +7,7 @@
 # and opens a Windows Terminal window for each new tmux session, plus one for every other window holding a resumed
 # session that no client shows ("show": S itself when no client is attached to it, else a new tmux session <S>-<W>
 # grouped with S, showing window W; nothing is moved). Each is raised with win.sh front, then untop so it is not left always-on-top; "in the taskbar" if that fails.
+# Exits 1 when a step ended in a WARNING; the other steps are done all the same.
 # Writes DIR/actions.log (every tmux/wt command, ET times), DIR/panes-final.tsv (key pane_id target) and
 # DIR/wt.tsv (tmux session or S:W, title, hwnd, status) and DIR/sent-<pane>.txt (the pane's shell screen right after the resume line). RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 skips wt.exe.
 # New windows use the Windows Terminal profile $RS_WT_PROFILE (default Ubuntu) so they get its font and colors;
@@ -151,4 +152,4 @@ done < "$dir/plan.tsv"
 echo "applied $(grep -c . "$ops") steps; log: $log"
 cat "$dir/wt.tsv" | sed 's/^/window: /'
 for w in "${warn[@]+"${warn[@]}"}"; do echo "WARNING: $w"; done
-exit 0
+[ ${#warn[@]} -eq 0 ]
