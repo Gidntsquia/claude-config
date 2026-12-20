@@ -57,8 +57,8 @@ install_settings() {
 remove_from_rc() {
   local rc rest
   rc="$(shell_rc)"
-  rest="$(grep -vxF -- "$1" "$rc")"
-  printf '%s\n' "$rest" > "$rc"
+  rest="$(awk -v line="$1" '$0 != line' "$rc")"
+  printf '%s' "${rest:+$rest$'\n'}" > "$rc"
 }
 
 install_statusline() {
