@@ -23,13 +23,16 @@ agent="" prompt=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -p)
-      prompt="$2"; shift 2
+      prompt="$2"
+      shift 2
       ;;
     --agent)
-      agent="$2"; shift 2
+      agent="$2"
+      shift 2
       ;;
     *)
-      echo "$1" >> "$FAKE_CTL/flags.$AUTOPILOT_JOB"; shift
+      echo "$1" >> "$FAKE_CTL/flags.$AUTOPILOT_JOB"
+      shift
       ;;
   esac
 done
@@ -49,12 +52,14 @@ result() {
 }
 echo '{"type":"system","subtype":"init","model":"claude-test-1"}'
 if once limit; then
-  result "You've hit your limit · resets 10pm (America/New_York)" 1; exit 1
+  result "You've hit your limit · resets 10pm (America/New_York)" 1
+  exit 1
 fi
 if once hang; then exec tail -f /dev/null; fi
 if once crash; then exit 3; fi
 if once budget; then
-  result "" 1 error_max_budget_usd; exit 1
+  result "" 1 error_max_budget_usd
+  exit 1
 fi
 case "$agent" in
   builder)

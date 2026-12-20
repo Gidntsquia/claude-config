@@ -15,10 +15,12 @@ fi
 
 # ---- assertions: each prints what it saw when it fails ------------------------------------------------------------
 fail() {
-  printf '%s\n' "${*:-failed}" >&2; return 1
+  printf '%s\n' "${*:-failed}" >&2
+  return 1
 }
 _show() {
-  printf '%s\n' "-- $1 --" "status: ${status:-}" "output:" "${output:-}" >&2; return 1
+  printf '%s\n' "-- $1 --" "status: ${status:-}" "output:" "${output:-}" >&2
+  return 1
 }
 assert_success() { [ "${status:-1}" -eq 0 ] || _show "wanted exit 0"; }
 assert_failure() {
@@ -27,7 +29,8 @@ assert_failure() {
   else [ "${status:-0}" -ne 0 ] || _show "wanted a non-zero exit"; fi
 }
 assert_equal() { [ "$1" = "$2" ] || {
-  printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2" >&2; return 1
+  printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2" >&2
+  return 1
 }; }
 # assert_output [--partial] <text>
 assert_output() {
@@ -45,7 +48,8 @@ refute_output() {
 # a_line <extended regexp>: one line of $output matches (^ and $ are that line's ends); no_line: none does
 _a_line() {
   local l
-  while IFS= read -r l; do [[ $l =~ $1 ]] && return 0; done <<< "${output:-}"; return 1
+  while IFS= read -r l; do [[ $l =~ $1 ]] && return 0; done <<< "${output:-}"
+  return 1
 }
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
 assert_a_line_matches() { a_line "$1"; } # the name test/machine/usage-guard-cases.bats calls it by
@@ -56,14 +60,16 @@ assert_file_not_exist() { [ ! -e "$1" ] || fail "file exists: $1"; }
 # ---- steps and stories: run something once, read it in several tests ------------------------------------------------
 # step <name> <command...>: run it now and keep its output and status; saw <name>: they are $output and $status again
 step() {
-  local n="$BATS_FILE_TMPDIR/step.$1" rc=0; shift
+  local n="$BATS_FILE_TMPDIR/step.$1" rc=0
+  shift
   "$@" > "$n" 2>&1 < /dev/null || rc=$?
   echo "$rc" > "$n.rc"
 }
 saw() {
   local d="${STORY:-$BATS_FILE_TMPDIR}"
   [ -f "$d/step.$1.rc" ] || {
-    fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)"; return 1
+    fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)"
+    return 1
   }
   output="$(< "$d/step.$1")"
   status="$(< "$d/step.$1.rc")"

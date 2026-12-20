@@ -124,7 +124,8 @@ ra_clock() {
 # ---- tmux ------------------------------------------------------------------------------------------------------
 need_tmux() {
   command -v tmux > /dev/null 2>&1 || {
-    echo "tmux is missing" >&2; return 1
+    echo "tmux is missing" >&2
+    return 1
   }
 }
 # TM: tmux on the test's server: the file's shared one (ra_file_server), else one of the test's own.
@@ -161,7 +162,8 @@ ra_env_sync() { without_bats_fds python3 "$RA_FIX/envsync.py" "$RA_FILE_SOCK" "$
 # fhas <file> <grep regex>
 fhas() { grep -q -- "$2" "$1" 2> /dev/null || {
   printf 'no line matches: %s\nin %s:\n' "$2" "$1" >&2
-  cat "$1" >&2; return 1
+  cat "$1" >&2
+  return 1
 }; }
 
 # ---- scheduling in a private tmux server ------------------------------------------------------------------------
@@ -189,7 +191,8 @@ ra_server() {
 # half second, and that window wins over the session t.
 ra_prompt() { TM capture-pane -p -t "=$1:" | grep -q '\$ *$'; }
 ra_ready() { wait_until 15 ra_prompt "$1" || {
-  echo "no shell prompt in pane $1" >&2; return 1
+  echo "no shell prompt in pane $1" >&2
+  return 1
 }; }
 # keys <command line>: type it into session $TARGET (default: t) and press Enter
 keys() { TM send-keys -t "=${TARGET:-t}:" "$1" Enter; }
@@ -203,10 +206,12 @@ jget() { python3 "$RA_SRC/jobs.py" get "$1" "$2"; }
 ra_asleep_now() { grep -qE '^ "pid": [1-9]' "$RUN_AGENT_HOME/jobs/$1.json"; }
 # ra_asleep <id>: wait until the job's runner pid is recorded
 ra_asleep() { wait_until 15 ra_asleep_now "$1" || {
-  echo "job $1 has no runner" >&2; return 1
+  echo "job $1 has no runner" >&2
+  return 1
 }; }
 # logged <seconds> <regex>: wait for a jobs.log line
 logged() { wait_until "$1" grep -q -- "$2" "$LOG" || {
   printf 'jobs.log has no: %s\n' "$2" >&2
-  cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log >&2; return 1
+  cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log >&2
+  return 1
 }; }

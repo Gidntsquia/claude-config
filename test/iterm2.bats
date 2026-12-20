@@ -17,7 +17,8 @@ DOM=com.googlecode.iterm2
 
 # fact <name> <command...>: run it now, keep its output and exit status for the test that asks
 fact() {
-  local n="$1" r=0; shift
+  local n="$1" r=0
+  shift
   "$@" > "$F/$n.out" 2>&1 || r=$?
   echo "$r" > "$F/$n.rc"
 }
@@ -25,7 +26,8 @@ fact() {
 saw() {
   [ -f "$F/$1.rc" ] || {
     echo "the update run never got as far as '$1':"
-    cat "$F"/*.out; return 1
+    cat "$F"/*.out
+    return 1
   }
   cat "$F/$1.out"
   [ "$(cat "$F/$1.rc")" = 0 ]

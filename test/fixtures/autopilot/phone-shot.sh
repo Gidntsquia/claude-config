@@ -5,7 +5,8 @@
 base="$1"
 src="$3"
 [ -f "$src" ] || {
-  echo "phone-shot.sh: no picture: $src is missing"; exit 1
+  echo "phone-shot.sh: no picture: $src is missing"
+  exit 1
 }
 printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x03\x0c\x00\x00\x06\x98\x08\x02\x00\x00\x00' > "$base.png" # 780 by 1688
 if [ -f "${FAKE_CTL:-}/cuts" ]; then cp "$FAKE_CTL/cuts" "$base.cuts.json"; fi

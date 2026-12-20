@@ -6,7 +6,8 @@
 # with $FAKE_CARDS_ERR. In bash with no other program started: a Python start was half of a build's or preflight's time.
 shift
 fail() {
-  printf '%s\n' "$1" >&2; exit 1
+  printf '%s\n' "$1" >&2
+  exit 1
 }
 if [ "${1:-}" = --find ]; then
   [ -z "${FAKE_FIND_ERR:-}" ] || fail "$FAKE_FIND_ERR"

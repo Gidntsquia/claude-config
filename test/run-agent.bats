@@ -116,7 +116,8 @@ window_runs() {
   TARGET=u keys "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 21600)) -- --model fable"
   ra_asleep 1 && ra_asleep 2 || return 1
   [ "$(jget 1 pane)" != "$(jget 2 pane)" ] || {
-    echo "both runs sit in one pane: the second would kill the first"; return 1
+    echo "both runs sit in one pane: the second would kill the first"
+    return 1
   }
   echo "$(jget 1 run_at) $(jget 2 run_at)" > "$T/run_at"
   usage_at $((R + 18000))

@@ -9,17 +9,22 @@ d="$FAKE_TMUX_DIR"
 all="$*"
 printf '%s\n' "${all//$'\t'/ }" >> "$d/calls.log"
 [ -f "$d/panes" ] || {
-  echo "no server running" >&2; exit 1
+  echo "no server running" >&2
+  exit 1
 }
 
 # opt <name> <args...>: sets OPT to the word after <name>
 opt() {
-  local n="$1"; shift
+  local n="$1"
+  shift
   while [ $# -gt 0 ]; do
     [ "$1" != "$n" ] || {
-      OPT="$2"; return 0
-    }; shift
-  done; return 1
+      OPT="$2"
+      return 0
+    }
+    shift
+  done
+  return 1
 }
 # fill <format>: the format with the pane read last (s w p id cmd pid, and alt)
 fill() {
@@ -32,7 +37,8 @@ fill() {
   f="${f//'#{pane_pid}'/$pid}"
   f="${f//'#{alternate_on}'/$alt}"
   case "$f" in *'#{'*)
-    echo "fake tmux: a format it does not know: $f" >&2; exit 1
+    echo "fake tmux: a format it does not know: $f" >&2
+    exit 1
     ;;
   esac
   printf '%s\n' "$f"
@@ -55,10 +61,12 @@ case "${1:-}" in
     opt -t "$@" || exit 1
     found=""
     while IFS=$'\t' read -r s w p id cmd pid; do [ "$id" != "$OPT" ] || {
-      found=1; break
+      found=1
+      break
     }; done < "$d/panes"
     [ -n "$found" ] || {
-      echo "can't find pane" >&2; exit 1
+      echo "can't find pane" >&2
+      exit 1
     }
     if [ "$1" = display ]; then
       alt=0
@@ -68,7 +76,8 @@ case "${1:-}" in
       f="$d/cap/$id"
       case " $* " in *" -a "*) f="$d/cap-shell/$id" ;; esac
       [ -f "$f" ] || {
-        echo "fake tmux: no file $f" >&2; exit 1
+        echo "fake tmux: no file $f" >&2
+        exit 1
       }
       text=""
       IFS= read -r -d '' text < "$f" || :
@@ -76,6 +85,7 @@ case "${1:-}" in
     fi
     ;;
   *)
-    echo "fake tmux: unexpected command ${1:-}" >&2; exit 1
+    echo "fake tmux: unexpected command ${1:-}" >&2
+    exit 1
     ;;
 esac

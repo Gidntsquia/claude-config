@@ -34,7 +34,8 @@ story_docker() {
 
 # under bats its pipes are fds 3 and 4: a story's processes must not hold them
 exec 3>&- 4>&-
-dir="$1"; shift
+dir="$1"
+shift
 for name in "$@"; do
   mkdir -p "$dir/$name"
   (

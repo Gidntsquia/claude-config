@@ -66,7 +66,8 @@ prompt() { output="$(cat "$T/ctl/prompt.$1")"; }
 
 # begun <phases> <start flags...>: directive, two criteria (the second in the last phase), one gallery item, started
 begun() {
-  local n="$1"; shift
+  local n="$1"
+  shift
   ap init
   D="$P/plans/auto/$(ls "$P/plans/auto")"
   printf '# Directive\n\n## The user'"'"'s words\n\n- "Make answer.txt hold 42, and\n  say who made it"\n\n## What to build\n\nMake answer.txt hold 42.\n\n## Phase 1\n\nThe answer file (alpha-part).\n' > "$D/DIRECTIVE.md"

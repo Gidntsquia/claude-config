@@ -45,7 +45,8 @@ command_in() {
   local span
   span="$(page_step "$1" | grep -oE '`[^`]+`' | sed 's/^`//; s/`$//' | awk -v s="$2" 'index($0, s) == 1' | head -1)"
   [ -n "$span" ] || {
-    echo "UPDATING.md step $1 gives no command starting: $2" >&2; return 1
+    echo "UPDATING.md step $1 gives no command starting: $2" >&2
+    return 1
   }
   printf '%s\n' "$span"
 }

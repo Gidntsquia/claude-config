@@ -9,10 +9,12 @@
 # tools on a runner's own PATH hid 140 failures that a real Mac then showed.
 set -u
 [ $# -ge 1 ] || {
-  echo "usage: test/helpers/stock-mac.sh <script> [args...]" >&2; exit 2
+  echo "usage: test/helpers/stock-mac.sh <script> [args...]" >&2
+  exit 2
 }
 /bin/bash --version | grep -q 'version 3\.2' || {
-  echo "stock-mac.sh: /bin/bash is not 3.2: $(/bin/bash --version | head -1)" >&2; exit 2
+  echo "stock-mac.sh: /bin/bash is not 3.2: $(/bin/bash --version | head -1)" >&2
+  exit 2
 }
 B="$(mktemp -d "${TMPDIR:-/tmp}/stock-bin.XXXX")" || exit 2
 trap 'rm -rf "$B"' EXIT
