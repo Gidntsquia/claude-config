@@ -53,6 +53,14 @@ install_settings() {
   esac
 }
 
+# remove_from_rc <line>: written through the file, which may be a link into the user's own dotfiles
+remove_from_rc() {
+  local rc rest
+  rc="$(shell_rc)"
+  rest="$(grep -vxF -- "$1" "$rc")"
+  printf '%s\n' "$rest" > "$rc"
+}
+
 install_statusline() {
   local theme='export CLAUDE_STATUSLINE_THEME=plane'
   if [ "$STATUSLINE" = keep ]; then
@@ -64,6 +72,9 @@ install_statusline() {
     grep -qsx "$theme" "$(shell_rc)" || echo "$theme" >> "$(shell_rc)"
     echo "  status line: plane (open a new terminal, or run: $theme)"
   else
+    if grep -qsx "$theme" "$(shell_rc)"; then
+      remove_from_rc "$theme"
+    fi
     echo "  status line: squid"
   fi
   if [ "$OS" = windows ] && ! has_command jq; then
