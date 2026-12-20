@@ -1,9 +1,6 @@
 """daychart.py (week and archive bar charts) and build_archive.py's `days` handling."""
 
-import os
-import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 

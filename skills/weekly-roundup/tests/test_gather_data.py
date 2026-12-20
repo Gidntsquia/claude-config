@@ -12,8 +12,8 @@ HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(SKILL))
-import make_fixtures as mf  # fake repos + session jsonl
-from gather_data import slug_for
+import make_fixtures as mf  # noqa: E402  fake repos + session jsonl
+from gather_data import slug_for  # noqa: E402
 
 TWS = "2026-10-04T22:00:00"
 A, B = "root@machine-a", "root@machine-b"
@@ -22,10 +22,10 @@ A, B = "root@machine-a", "root@machine-b"
 def machine(tmp_path, m):
     root = tmp_path / f"root-{m}"
     mf.make_repo(root, m)
-    for proj, ss in mf.SESS[m].items():
-        slug = slug_for(root / "files" / proj) if proj != "scratch" else "-root-scratch"
-        for n, s in enumerate(ss):
-            mf.write_session(root / ".claude" / "projects" / slug, *s, n)
+    for project, sessions in mf.SESSIONS[m].items():
+        slug = slug_for(root / "files" / project) if project != "scratch" else "-root-scratch"
+        for number, session in enumerate(sessions):
+            mf.write_session(root / ".claude" / "projects" / slug, session, number)
     return root
 
 
@@ -62,7 +62,7 @@ def run(root, device, person, pool_in=None, pool_out=None, features=None, cap="5
         cmd += ["--pool-out", str(pool_out)]
     if features:
         cmd += ["--features-file", str(features)]
-    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "TZ": "EST5EDT"})
+    r = subprocess.run(cmd, check=False, capture_output=True, text=True, env={**os.environ, "TZ": "EST5EDT"})
     assert (r.returncode == 0) == expect_ok, r.stderr
     return r
 
@@ -73,7 +73,7 @@ def world(tmp_path):
 
 
 def pool_of(path):
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def test_first_run_one_entry(world):
