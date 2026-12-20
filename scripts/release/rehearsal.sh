@@ -19,8 +19,7 @@ set -u
 source "$(dirname "${BASH_SOURCE[0]}")/install-lib.bash"
 source "$REPO/scripts/release/install-dirty.bash"
 
-KEYCHAIN_ITEM=claude-config-rehearsal
-RELEASE_TAG=v1.3.0 # the name the release under test has for his clone
+KEYCHAIN_ITEM="claude-config-rehearsal"
 
 stop() {
   printf 'rehearsal.sh: %s\n' "$@" >&2
@@ -74,12 +73,19 @@ rehearse() {
 
 # --- in the container ---
 
-# make_origin <bare repository>: where his clone looks for the release: the commit under test on main, and as the tag.
+# latest_release_tag <repository>: the tag UPDATING.md step 3 finds there
+latest_release_tag() {
+  git ls-remote --tags --refs "$1" 'v*' | sed 's|.*/||' | grep -v -e '-' | sort -V | tail -1
+}
+
+# make_origin <bare repository>: where his clone looks for the release: the commit under test on main, and as the
+# latest release tag, whichever that is. Sets RELEASE_TAG.
 # UPDATING.md steps 2 and 3 look at both, and at the path, which holds Gidntsquia/claude-config.
 make_origin() {
   mkdir -p "$(dirname "$1")" &&
     git init -q --bare "$1" &&
     git -C "$TARGET_CLONE" push -q "$1" "$TARGET:refs/heads/main" --tags &&
+    RELEASE_TAG="$(latest_release_tag "$1")" &&
     git -C "$1" tag -f "$RELEASE_TAG" "$TARGET" > /dev/null
 }
 
@@ -99,10 +105,10 @@ build_start() {
 }
 
 print_start_state() {
-  local skill="$HOME/.claude/skills/review-skill" latest
-  latest="$(git -C "$CLONE" ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | grep -v -e '-' | sort -V | tail -1)"
+  local skill="$HOME/.claude/skills/review-skill" origin
+  origin="$(git -C "$CLONE" remote get-url origin)"
   echo "start: claude-config $START installed with its own install.sh ($(git -C "$CLONE" describe --tags)), Claude Code $(claude --version), $(uname -sm)"
-  echo "origin: $(git -C "$CLONE" remote get-url origin)   (latest release tag there: $latest)"
+  echo "origin: $origin   (latest release tag there: $(latest_release_tag "$origin"))"
   echo "his own commits on main (the release has neither):"
   git -C "$CLONE" log --format='  %h %s' "$TARGET..HEAD"
   echo "his side branch: my-experiments at $(git -C "$CLONE" log -1 --format='%h %s' my-experiments)"
