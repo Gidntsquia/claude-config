@@ -102,26 +102,28 @@ run_bats() {
 
 # ---- what came of it ----
 
-# pytest_count <words>: the number before one of these words in pytest's last line
+# pytest_count <word>: the number before this word in pytest's last line
 pytest_count() {
-  tail -1 "$work/pytest.out" | sed -nE "s/^(.* )?([0-9]+) ($1).*/\2/p"
+  tail -1 "$work/pytest.out" | sed -nE "s/^(.* )?([0-9]+) $1.*/\2/p"
 }
 
 add_lane() {
-  local passed not_passed
+  local passed failures errors not_passed
   if [ -f "$work/checks" ]; then
     cat "$work/checks"
     failed=$((failed + $(grep -c '^FAIL ' "$work/checks")))
   fi
   [ -f "$work/pytest.status" ] || return 0
   passed="$(pytest_count passed)"
-  not_passed="$(pytest_count 'failed|error')"
+  failures="$(pytest_count failed)"
+  errors="$(pytest_count error)"
+  not_passed=$((${failures:-0} + ${errors:-0}))
   if [ "$(< "$work/pytest.status")" != 0 ]; then
     cat "$work/pytest.out"
-    not_passed="${not_passed:-1}"
+    [ "$not_passed" -gt 0 ] || not_passed=1
   fi
-  ran=$((ran + ${passed:-0} + ${not_passed:-0}))
-  failed=$((failed + ${not_passed:-0}))
+  ran=$((ran + ${passed:-0} + not_passed))
+  failed=$((failed + not_passed))
 }
 
 main() {
