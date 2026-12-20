@@ -47,12 +47,13 @@ acquire_lock() {
   local other
   take_lock && return
   other=$(cat "$lock/pid" 2> /dev/null)
-  if [ -n "$other" ] && kill -0 "$other" 2> /dev/null; then
-    say "run already in flight (pid $other). Two test processes contend"
+  # without a pid the other run is between its mkdir and its pid
+  if [ -z "$other" ] || kill -0 "$other" 2> /dev/null; then
+    say "run already in flight (pid ${other:-not written yet}). Two test processes contend"
     echo "  for CPU and ruin the timing. Join that run first, or 'measure.sh unlock'." >&2
     exit 4
   fi
-  say "clearing stale lock from pid ${other:-?}"
+  say "clearing stale lock from pid $other"
   rm -rf "$lock"
   take_lock || exit 4
 }
