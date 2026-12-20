@@ -1,0 +1,22 @@
+{
+ "people": ["Jaxon", "Jet"],
+ "moved_from": {
+  "token-experiment": ["ai-sandbox/token-experiment"],
+  "deadlock-optimal-build-finder": ["deadlock-build-optimizer"],
+  "nisar-archaeology": ["NISAR-projects"],
+  "helper-agent-building": ["first-project", "tip-calculator"],
+  "worker-building": ["replay/video-editor-replay", "replay/claude-config-replay"],
+  "evaluator-building": ["replay/deadlock-r14-replay", "replay/worker-building-evalreplay"],
+  "claude-config": [
+   "config-updater",
+   "mcps-assignment-creator", "mcps-assignment-creator-2", "mcps-assignment-creator-3",
+   "~/.claude/autopilot-wt/mcps-assignment-creator", "~/.claude/autopilot-wt/wordstat"
+  ],
+  "deadlock-street-brawl-helper": ["dsbh-wiki"],
+  "token-user": ["$TMPDIR/digest", "$TMPDIR/grade", "$TMPDIR/kinds"],
+  "grad-student-chatbot": [
+   "$TMPDIR/ra-phase2", "$TMPDIR/ra-baseline", "$TMPDIR/ra-conversation", "$TMPDIR/ra-scratch", "$TMPDIR/ra-loadtest"
+  ],
+  "ai-hawk-test": ["ai-sandbox/claude-duet-test"]
+ }
+}
