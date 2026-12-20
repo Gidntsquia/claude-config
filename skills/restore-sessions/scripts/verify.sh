@@ -34,7 +34,9 @@ pane_state() {
   state="0 gone"
   while IFS=$'\t' read -r w p id cmd pid alt; do [ "$id" != "$1" ] || { state="$alt $cmd"; return 0; }; done < "$dir/after.tsv"
 }
-while IFS=$'\t' read -r k p now planned; do
+while IFS= read -r line; do   # not `IFS=$'\t' read`: that joins the empty pane id of a pane that could not be made
+  k="${line%%$'\t'*}"; line="${line#*$'\t'}"; p="${line%%$'\t'*}"; line="${line#*$'\t'}"; now="${line%%$'\t'*}"
+  p="${p:-gone}"
   cap="$dir/capture-${p#%}.txt"
   tmux ${L[@]+"${L[@]}"} capture-pane -p -J -S -300 -t "$p" > "$cap" 2>/dev/null || echo "(pane gone)" > "$cap"
   # Claude draws on the alternate screen; the shell line that started it is on the saved normal screen (-a).

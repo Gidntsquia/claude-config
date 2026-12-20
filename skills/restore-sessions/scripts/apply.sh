@@ -94,7 +94,9 @@ while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell re
       fi
       mset key "$b" "$p"; tm select-layout -t "$w" tiled >/dev/null ;;
     swap)
-      tm swap-pane -d -s "$(pid_of "$b")" -t "$(pid_of "$c")" ;;
+      p=$(pid_of "$b"); q=$(pid_of "$c")
+      [ -n "$p" ] && [ -n "$q" ] || { warn+=("no pane to swap in $a; skipped"); continue; }
+      tm swap-pane -d -s "$p" -t "$q" ;;
     layout)
       w=$(wid "$a") && tm select-layout -t "$w" tiled >/dev/null ;;
     pet)
@@ -145,7 +147,8 @@ done 3< "$ops"
 # Where every planned pane ended up.
 : > "$dir/panes-final.tsv"
 while IFS=$'\t' read -r tgt role how k rest; do
-  p=$(pid_of "$k"); now=$(tmx display -p -t "$p" '#{window_index}.#{pane_index}' 2>/dev/null)
+  p=$(pid_of "$k"); now=""   # a pane that could not be made has no id, and tmux reads an empty -t as the current pane
+  [ -z "$p" ] || now=$(tmx display -p -t "$p" '#{window_index}.#{pane_index}' 2>/dev/null)
   [ -n "$now" ] && now="${tgt%%:*}:$now"   # by its planned session: a grouped <S>-<W> view shares the window
   printf '%s\t%s\t%s\t%s\n' "$k" "$p" "${now:-gone}" "$tgt" >> "$dir/panes-final.tsv"
 done < "$dir/plan.tsv"
