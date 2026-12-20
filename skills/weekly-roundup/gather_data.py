@@ -260,7 +260,7 @@ def normalize_remote(url: str) -> str:
     return url
 
 
-def find_screenshot(repo: Path, since_iso: str):
+def find_screenshot(repo: Path):
     candidates = []
     for sub in ("docs", "screenshots", "screenshot", "assets", "."):
         d = repo / sub
@@ -304,14 +304,12 @@ def _new_counts():
     return {k: 0 for k in TOKEN_KEYS}
 
 
-def scan_project_dir(dir_path: Path, window_start: datetime, window_end: datetime = None, sessions=None):
+def scan_project_dir(dir_path: Path, window_start: datetime, window_end: datetime, sessions):
     """Fill sessions[session_id] = {start, prompt, usage: {model: {effort: counts}},
     days: {YYYY-MM-DD: {model: counts}}} for one Claude-project jsonl directory, deduped by
     message id. One session per jsonl file; subagent usage counts toward its parent session;
     prompt = first real user message in the window; effort is "" when the record has none.
     `days` splits the same usage by local calendar day of each record's timestamp."""
-    if sessions is None:
-        sessions = {}
     seen = {}  # msg_id -> output_tokens already counted, to add only deltas
     seen_long = {}  # msg_id -> True if the request's prompt was over its model's "long_over"
     for jsonl in dir_path.rglob("*.jsonl"):
@@ -370,7 +368,7 @@ def scan_project_dir(dir_path: Path, window_start: datetime, window_end: datetim
                     continue
                 deltas = {"output": out_t - prev_out}
             if msg_id:
-                seen[key] = max(out_t, seen.get(key, 0))
+                seen[key] = out_t
             tier = model
             long_over = PRICING.get(model, {}).get("long_over")
             if long_over:
@@ -430,7 +428,7 @@ def collect(args, device, person):
             "name": repo.name,
             "path": str(repo),
             "remote_url": remote,
-            "screenshot": find_screenshot(repo, args.window_start),
+            "screenshot": find_screenshot(repo),
             "commits": commits,
             "sessions": {sid: s for sid, s in sessions.items() if s["usage"]},
         })
@@ -630,13 +628,7 @@ def session_day_fe(sess, ws, fallback):
     before per-day data existed count on their start day, else on `fallback` (YYYY-MM-DD)."""
     days = sess.get("days")
     if not days:
-        tot = {}
-        for model, efforts in sess["usage"].items():
-            slot = tot.setdefault(model, _new_counts())
-            for t in efforts.values():
-                for k in TOKEN_KEYS:
-                    slot[k] += t[k]
-        days = {(sess.get("start") or "")[:10]: tot}
+        days = {(sess.get("start") or "")[:10]: counts_by([sess], lambda m, e: m)}
     out = {}
     for d, models in days.items():
         try:
@@ -702,9 +694,7 @@ def report(contributions, cap_pct, features_map, args, stored_people=(), colorma
             dev_tot[sess["device"]][1] += cost
         dev_tot[sess["device"]][2] += 1
 
-    eff_totals = counts_by(
-        [s for p in projects for s in p["sessions"].values()] + list(misc_sessions.values()),
-        lambda m, e: (m, e or None))
+    eff_totals = counts_by(all_sessions, lambda m, e: (m, e or None))
 
     for proj in projects:
         model_totals = counts_by(proj["sessions"].values(), lambda m, e: m)
