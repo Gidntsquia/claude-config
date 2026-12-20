@@ -36,7 +36,7 @@ Target: 2'
   step early "$JL" baseline
   step check "$JL" check
   step baseline "$JL" baseline
-  # round 1: the lowest candidate breaks the guard, so the next lowest is kept
+  # round 1: the lowest candidate breaks the guard, so the round keeps nothing
   step c1 cand 1 8
   touch broken
   step c2 cand 2 1

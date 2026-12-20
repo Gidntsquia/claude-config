@@ -113,7 +113,8 @@ evaluator_tools() { # the common and macOS tools side by side, as an installed ~
 tell() { # tell <json of one content item>: a line in the transcript the readiness watcher follows
   printf '{"timestamp":"%s","message":{"content":[%s]}}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >> "$EVSHOW_STATE/tr/s.jsonl"
 }
-# answered <n> <answer>: the watcher reads question <n> and its answer, and opens the item
+# answered <n> <answer> <first|next>: the watcher waits for that kind of answer, reads question <n> and its answer, and
+# opens the item
 answered() {
   wait_until 20 grep -q "watcher: following .* for the $3 answer" "$EVSHOW_STATE/log" || fail "no watcher: $(cat "$EVSHOW_STATE/log")"
   tell "{\"type\":\"tool_use\",\"name\":\"AskUserQuestion\",\"id\":\"q$1\"}"
@@ -169,12 +170,11 @@ answered() {
   without_bats_fds bash "$T/win.sh" start "$title" 734 30 706 789 5 0 30 734 789 2222 "$W/pic.png" > "$W/out" 2>&1
   run cat "$W/out"
   a_line "^shown: 1001 .*mode=firefox"
-  a_line_in "$FF_LOG" "-new-window .*/notes_a.txt"
+  fhas "$FF_LOG" "-new-window .*/notes_a.txt"
   without_bats_fds bash "$T/win.sh" next 1001 term-1 734 30 706 789 5 2222 "" 0 30 734 789 > "$W/out" 2>&1
   run cat "$W/out"
   a_line "^shown: 1002 term-1 mode=firefox"
 }
-a_line_in() { grep -q -- "$2" "$1" || fail "no line in $1 holds: $2: $(cat "$1")"; }
 
 # ---- pictures --------------------------------------------------------------------------------------------------
 # why: branch local-tools/common/phone-shot.sh:md|screens
@@ -238,8 +238,8 @@ MD
   export PHONE_FALLBACK_FIREFOX="$FIX/phone/fallback-firefox" FF_ARGS_LOG="$W/args"
   run without_bats_fds env PATH=/usr/bin:/bin bash "$REPO/local-tools/common/phone-shot.sh" "$W/a" html "$W/p.html"
   a_line "^png $W/a.png 390x844$"
-  a_line_in "$W/args" '^--no-remote$'
-  a_line_in "$W/args" '^--profile$'
+  fhas "$W/args" '^--no-remote$'
+  fhas "$W/args" '^--profile$'
 }
 
 # why: branch local-tools/macos/phone-bidi.py:PHONE_KEEP

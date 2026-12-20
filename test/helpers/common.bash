@@ -6,8 +6,7 @@ until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
 FIX="$REPO/test/fixtures"
 REAL_HOME="${REAL_HOME:-$HOME}" # the home of the person running the suite; temp_home gives a test its own
 export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
-# bats notes every command before it runs, to name the line that failed: 3 s of processor time a full run, most of it
-# in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
+# bats notes every command before it runs, to name the line that failed, most of them in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
 if declare -F bats_debug_trap > /dev/null; then
   _trap="$(declare -f bats_debug_trap)"
   eval "${_trap/\{/{ [[ \$1 == *.src ]] || return 0; }"
@@ -38,11 +37,10 @@ assert_output() {
     *) [ "$output" = "${1:-}" ] || _show "output is not: ${1:-}" ;;
   esac
 }
+# refute_output --partial <text>
 refute_output() {
-  case "${1:-}" in
-    --partial) case "$output" in *"$2"*) _show "output holds: $2" ;; esac ;;
-    *) [ -z "$output" ] || _show "wanted no output" ;;
-  esac
+  [ "$1" = --partial ] || fail "refute_output takes --partial only" || return 1
+  case "$output" in *"$2"*) _show "output holds: $2" ;; esac
 }
 # a_line <extended regexp>: one line of $output matches (^ and $ are that line's ends); no_line: none does
 _a_line() {
@@ -55,6 +53,8 @@ _a_line() {
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
 assert_a_line_matches() { a_line "$1"; } # the name test/machine/usage-guard-cases.bats calls it by
 no_line() { if _a_line "$1"; then _show "an output line matches: $1"; fi; }
+# fhas <file> <grep regex>
+fhas() { grep -q -- "$2" "$1" 2> /dev/null || fail "no line matches: $2" "in $1:" "$(cat "$1" 2>&1)"; }
 assert_file_exist() { [ -f "$1" ] || fail "no such file: $1"; }
 assert_file_not_exist() { [ ! -e "$1" ] || fail "file exists: $1"; }
 

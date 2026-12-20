@@ -8,7 +8,7 @@ setup() {
 }
 
 # why: branch agents/report-writer/build.py:main
-@test "smoke report-writer: the small study is built, checked against its data, and preflight finds node" {
+@test "smoke report-writer: the small study is built and checked against its data, and cards.mjs parses" {
   local rw="$REPO/agents/report-writer" w="$W/study"
   cp -R "$FIX/report-writer/tiny" "$w"
   export REPORT_LEDGER="$W/ledger.jsonl"

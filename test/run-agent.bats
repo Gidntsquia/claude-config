@@ -60,7 +60,7 @@ $(ra --next evaluator .)"
 
 # why: bug 4 (escape:4) two jobs scheduled in the same second got one id
 @test "twelve runs scheduled at the same instant each get their own id and job" {
-  local R="$T/race" i id at
+  local R="$T/race" i at
   mkdir -p "$R"
   : > "$R.err"
   at=$(($(date +%s) + 600))

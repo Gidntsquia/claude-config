@@ -111,7 +111,7 @@ ra_inside() {
   local dir p
   dir="$(cd "$1" && pwd -P)" || return 0
   if [ -d /proc/self ]; then
-    # one find for the whole table: a readlink per process was half a second of every test's teardown
+    # one find for the whole table: a readlink per process is slow
     find /proc -maxdepth 2 -name cwd \( -lname "$dir" -o -lname "$dir/*" \) 2> /dev/null | while IFS=/ read -r _ _ p _; do
       [ "$p" = "$$" ] || echo "$p"
     done
@@ -171,10 +171,6 @@ ra_file_server_stop() {
 # ra_env_sync: the shared server's environment becomes this test's (what a server started by the test would hold),
 # and its default shell the test's.
 ra_env_sync() { without_bats_fds python3 "$RA_FIX/envsync.py" "$RA_FILE_SOCK" "$T"; }
-# fhas <file> <grep regex>
-fhas() {
-  grep -q -- "$2" "$1" 2> /dev/null || fail "no line matches: $2" "in $1:" "$(cat "$1" 2>&1)"
-}
 
 # ---- scheduling in a private tmux server ------------------------------------------------------------------------
 SHOWN='claude --agent worker "." --model fable --name "worker: repo (fable)"'

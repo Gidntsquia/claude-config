@@ -2,11 +2,7 @@
 """Write session transcripts, and give each the folder its session worked in.
 
 mksession.py <projects-dir> <session-id> <cwd> "<local time>" [key=value ...] [+ <session-id> ...]
-  keys: agent mode model name
-        entry    cli, or sdk-cli for a headless session
-        first    a slash command in place of the first message
-        replies  0 or 1
-        end      text | tool_use | tool_result | thinking | api_error | exit | resumed
+  keys: agent, mode, and end: text | tool_use (it stopped in the middle of a task)
   `+` starts the next transcript: several from one start of Python
 """
 
@@ -18,47 +14,22 @@ import time
 
 def transcript(root, sid, cwd, when, *keys):
     os.makedirs(cwd, exist_ok=True)
-    o = {
-        "agent": "worker",
-        "mode": "auto",
-        "model": "claude-sonnet-5-5",
-        "name": "",
-        "entry": "cli",
-        "first": "",
-        "replies": "1",
-        "end": "text",
-    }
-    o.update(a.split("=", 1) for a in keys)
+    given = {"agent": "worker", "mode": "auto", "end": "text", **dict(key.split("=", 1) for key in keys)}
 
-    def msg(kind, content, **extra):
-        return {"type": kind, "cwd": cwd, "entrypoint": o["entry"], "message": {"content": content, **extra}}
+    def message(kind, content, **extra):
+        return {"type": kind, "cwd": cwd, "entrypoint": "cli", "message": {"content": content, **extra}}
 
     def reply(part):
-        return msg("assistant", [{"type": part}], model=o["model"])
-
-    def command(c):
-        return msg("user", "<command-name>%s</command-name>" % c)
+        return message("assistant", [{"type": part}], model="claude-sonnet-5-5")
 
     rows = [
-        {"type": "agent-setting", "agentSetting": o["agent"]},
-        {"type": "permission-mode", "permissionMode": o["mode"]},
+        {"type": "agent-setting", "agentSetting": given["agent"]},
+        {"type": "permission-mode", "permissionMode": given["mode"]},
+        message("user", "please do the thing"),
+        reply("text"),
     ]
-    if o["name"]:
-        rows.append({"type": "agent-name", "agentName": o["name"]})
-    rows.append(command(o["first"]) if o["first"] else msg("user", "please do the thing"))
-    if o["replies"] != "0":
-        rows.append(reply("text"))
-        end = o["end"]
-        if end in ("tool_use", "thinking"):
-            rows.append(reply(end))
-        elif end == "tool_result":
-            rows += [reply("tool_use"), msg("user", [{"type": "tool_result"}])]
-        elif end == "api_error":
-            rows.append({"type": "system", "subtype": "api_error", "cwd": cwd})
-        elif end in ("exit", "resumed"):
-            rows.append(command("/exit"))
-            if end == "resumed":
-                rows.append(reply("text"))
+    if given["end"] == "tool_use":
+        rows.append(reply("tool_use"))
     folder = os.path.join(root, cwd.replace("/", "-"))
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, sid + ".jsonl")
