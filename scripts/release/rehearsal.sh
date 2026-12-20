@@ -37,9 +37,19 @@ read_token() {
     "    security add-generic-password -U -s $KEYCHAIN_ITEM -a \"\$USER\" -w"
 }
 
+# token_verdict <folder>: grep reads the token from a pipe, because `ps` shows a command line
+token_verdict() {
+  grep -rqF -f <(printf '%s\n' "$TOKEN") "$1"
+  case $? in
+    0) echo "FAIL rehearsal: a saved file holds the token" ;;
+    1) echo "ok   rehearsal: no saved file holds the token" ;;
+    *) echo "FAIL rehearsal: the saved files could not all be searched for the token" ;;
+  esac
+}
+
 # rehearse_in_docker <image> <start release> <its out folder>
 rehearse_in_docker() {
-  local image="$1" start="$2" out="$3" failed=0
+  local image="$1" start="$2" out="$3" failed=0 verdict
   rm -rf "${out:?}"
   mkdir -p "$out"
   chmod 777 "$out"
@@ -47,12 +57,11 @@ rehearse_in_docker() {
   CLAUDE_CODE_OAUTH_TOKEN="$TOKEN" docker run --rm -e CLAUDE_CODE_OAUTH_TOKEN -e REHEARSAL_FROM="$start" \
     -e REHEARSAL_BUDGET_USD -e REHEARSAL_MAX_TURNS -v "$out:/out" "$image" \
     bash -lc 'cd ~/claude-config && bash scripts/release/rehearsal.sh --inside /out' || failed=1
-  if grep -rqF -- "$TOKEN" "$out"; then
-    echo "FAIL rehearsal: a saved file holds the token" | tee -a "$out/results.txt"
+  verdict="$(token_verdict "$out")"
+  echo "$verdict" | tee -a "$out/results.txt"
+  if [[ $verdict == FAIL* ]]; then
     echo "FAIL" >> "$out/summary.txt"
     failed=1
-  else
-    echo "ok   rehearsal: no saved file holds the token" | tee -a "$out/results.txt"
   fi
   return "$failed"
 }
