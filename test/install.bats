@@ -109,7 +109,8 @@ print(s["model"], s["statusLine"]["command"], "Bash(my-deny *)" in deny, len(den
   saw used
   a_line 'this Windows account cannot make symlinks'
   a_line '^Skipped on Windows without WSL: tmux and terminal setup'
-  [ ! -L "$U/.claude/agents/evaluator.md" ] && cmp "$U/.claude/agents/evaluator.md" "$REPO/agents/evaluator.md"
+  [ ! -L "$U/.claude/agents/evaluator.md" ] # alone on its line: bats ignores a failure left of &&
+  cmp "$U/.claude/agents/evaluator.md" "$REPO/agents/evaluator.md"
   cmp "$U/.claude/statusline.sh" "$REPO/statusline.sh"
   saw used-check
   assert_success
