@@ -6,7 +6,7 @@ Per case the suite writes the request file (NUL-separated: working directory, ag
 agent id, event, live count, number of fields, the `key=value` fields, then extra hook arguments such as
 `--now <epoch>`) and sends one line on stdin. The driver builds the same hook JSON hooks/usage-guard/test.sh
 builds, runs the hook with it as stdin, writes what the hook printed (stdout and stderr together) to the reply
-file and answers with the exit status on one line. A process per hook call cost two python starts for each case.
+file and answers with the exit status on one line.
 """
 
 import hashlib
@@ -53,15 +53,16 @@ def one(args):
         a = extra.pop(0)
         if a == "--now":
             ug.NOW = float(extra.pop(0))
-        elif a == "--live":
-            ug.LIVE = int(extra.pop(0))
     said = io.StringIO()
     keep = sys.stdin, sys.stdout, sys.stderr
     sys.stdin, sys.stdout, sys.stderr = io.StringIO(hook_json(at, tool, cwd, session, aid, event, fields)), said, said
     try:
         rc = ug.hook() or 0
     except SystemExit as e:
-        rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        if e.code is None:
+            rc = 0
+        else:
+            rc = e.code if isinstance(e.code, int) else 1
     except Exception:  # noqa: BLE001  a crash is the case's result, as it is for a real process
         traceback.print_exc(file=said)
         rc = 1
