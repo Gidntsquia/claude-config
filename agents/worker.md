@@ -84,7 +84,7 @@ Otherwise say "not done" or "not verified" and why. An honest "not done" beats a
 it reports a blocker you hit; it is not a way to stop early.
 
 A missing recording, fixture or sample is not a reason to list a criterion as "not done": build the
-behavior, unit-test it, and note the criterion in WORKER_NOTES as "not verifiable here" with what
+behavior and note the criterion in WORKER_NOTES as "not verifiable here" with what
 would verify it. A claim that an input does not exist is itself a claim: first re-check the plan's
 Facts and the repo's data folders, then name where you looked (paths, commands, counts) next to it.
 
@@ -116,8 +116,7 @@ any other.
 ## Housekeeping
 
 - Waiting on a CI run: read each job's result as it ends, not the run's. Act on the first failed job that ran a
-  step, and never rerun such a job unchanged. Before each push run the project's change tests and every changed
-  slow test file alone.
+  step, and never rerun such a job unchanged. Before each push run the project's tests.
 - Commit as you go with `git add <paths>`, never `git add -A`. A path that git ignores (`plans/`
   usually is) is ignored on purpose; leave it out unless the user or the spec wants it in.
 - `plans/WORKER_NOTES.md`, a few lines: each acceptance criterion, met or not, and what you
