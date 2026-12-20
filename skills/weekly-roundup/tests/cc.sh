@@ -59,6 +59,7 @@ wait_for_answer() {
 
 main() {
   make_config
+  : > "$LOG" # a container has many calls; check.py reads one call's log
   rm -f "$DONE"
   tmux kill-server 2> /dev/null
   cd /root || exit 1

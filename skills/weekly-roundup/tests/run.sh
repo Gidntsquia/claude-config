@@ -23,7 +23,7 @@ prepare() {
   fi
   run_docker build -q -t roundup-test -f "$T/Dockerfile" "$SKILL" > /dev/null || exit 1
   python3 "$T/make_fixtures.py" --expected "$T/expected.json" || exit 1
-  as_root rm -rf "${OUT:?}${ONLY:+/$ONLY}" # files copied out of a container may be root's
+  as_root rm -rf "${OUT:?}" # files copied out of a container may be root's
   mkdir -p "$OUT"
 }
 
@@ -61,8 +61,9 @@ start() {
 # no Artifact tool. Prints the URL claude wrote to /tmp/cc.done.
 cc() {
   local u
-  u=$(run_docker exec "machine-$1" bash "$SK/tests/cc.sh" "/tmp/cc.log" "$3" 2>> "$2" | tail -1)
-  run_docker cp "machine-$1:/tmp/cc.log" "$2" > /dev/null 2>&1
+  u=$(run_docker exec "machine-$1" bash "$SK/tests/cc.sh" "/tmp/cc.log" "$3" 2> "$2.err" | tail -1)
+  run_docker cp "machine-$1:/tmp/cc.log" "$2" >> "$2.err" 2>&1
+  [ -s "$2.err" ] || rm -f "$2.err"
   grep -Eo 'https://claude\.ai/[^ )>"]+' <<< "$u" | tail -1
 }
 
@@ -104,9 +105,10 @@ run_roundup() {
   u=$(cc "$m" "$OUT/$s/$m-$RUN.log" "$PREAMBLE Run /weekly-roundup for this week. $cap_text The usage on this machine belongs to: $who (pass exactly that text as --person). Assign features yourself.$extra Publish the week page (a joining run if the archive already lists this week) and update the archive. Write your full report to the user (what you replaced or added, as SKILL.md says) BEFORE the final step; then print the week page URL as the very last line, nothing after it.")
   RUN=$((RUN + 1))
   if [ -z "$u" ]; then
-    echo "$s/$m: no URL (see log)"
+    echo "$s/$m: no URL (see $OUT/$s/)"
     return 1
   fi
+  [ "$u" = "$WEEK" ] || CREATED+=("$s week page: $u")
   WEEK="$u"
 }
 
@@ -130,13 +132,13 @@ scenario() {
   shift
   mkdir -p "$OUT/$s"
   RUN=1
+  WEEK=""
   log "== $s: $*"
   start
   make_archive "$s" || return 1
   for step in "$@"; do
     run_roundup "$s" "${step%%:*}" "${step##*:}" || return 1
   done
-  CREATED+=("$s week page: $WEEK")
   fetch_week "$s"
   [ "$s" = S4 ] && fetch_archive "$s"
   for m in a b; do
@@ -152,7 +154,8 @@ by_hand() {
   for m in a b; do
     "$HOME/.claude/local-tools/term-open.sh" "machine$m" "$T" "wsl.exe -u root -- docker exec -it -e IS_SANDBOX=1 machine-$m claude --dangerously-skip-permissions"
   done
-  echo "Run the three scenarios by hand in the two terminals, save week pages to out/S1..S3/week.html, then: python3 $T/check.py"
+  echo "Run the four scenarios of README.md by hand in the two terminals. Save the week pages to out/S1..S4/week.html, and"
+  echo "of S4 also the archive page (archive.html) and the second run's log (a-2.log). Then: python3 $T/check.py"
 }
 
 # wanted <scenario>: ONLY=S4 run.sh runs just that one (the others' week.html are then absent and check.py reports them)
