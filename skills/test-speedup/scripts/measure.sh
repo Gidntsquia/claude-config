@@ -1,228 +1,300 @@
 #!/usr/bin/env bash
-# Detect the test runner and report everything a speedup pass needs.
-# Bundled because every run of this skill otherwise re-derives the same
-# jq/awk incantations per stack — and because `baseline` collapses what
-# used to be three separate full-suite runs into one.
+# Detects the test runner and measures it: everything a speedup pass needs.
 #
-#   measure.sh detect             -> runner name, or "unknown"
-#   measure.sh baseline [N] [-- args]
-#        -> ONE full run emitting WALL_SECONDS, EXIT, COUNT and the N
-#           slowest tests. Use this instead of run+count+profile.
-#   measure.sh run [-- args]      -> runs the suite, prints WALL_SECONDS/EXIT
-#   measure.sh time -- <cmd...>   -> times ANY command under the same lock.
-#        Use it on the fast-tier and changed-files commands: they are the ones
-#        the agent actually runs all day, and an unmeasured claim about them
-#        is the usual way a "3x faster" report turns out to be worthless.
-#   measure.sh count              -> integer test count, no execution
-#   measure.sh unlock             -> clear a stale run lock
+#   measure.sh detect                  the runner's name, or "unknown" (exit 3)
+#   measure.sh baseline [N] [-- args]  one full run: WALL_SECONDS, EXIT, COUNT and the N (25) slowest tests
+#   measure.sh run [-- args]           one full run: WALL_SECONDS and EXIT
+#   measure.sh time -- <command...>    any command: WALL_SECONDS and EXIT. Use it on the fast-tier and changed-files
+#                                      commands: they are what the agent runs all day
+#   measure.sh count                   the number of tests, without running them
+#   measure.sh unlock                  clears a stale lock
 #
-# Every runner invocation takes an exclusive lock. A timed run shares the
-# machine with nothing: a second test process would contend for CPU and the
-# wall-clock number becomes fiction. Launch ONE run in the background, do the
-# edits that don't touch the runner's files while it goes, then join.
+# Only one measurement runs at a time (exit 4: another one is in flight): a second test process would contend for CPU
+# and the wall-clock number becomes fiction. Start one run in the background, do the edits that do not touch the
+# runner's files meanwhile, then join it.
 #
-# Set RESULT_FILE to have the parsed result block written there as well as to
-# stdout, so a backgrounded run's numbers survive without scrollback. It is
-# appended, so give each run its own file — or read the last block, the one
-# terminated by DONE. A file with no DONE line is a run still in flight.
+# RESULT_FILE=<file> also appends the result there, so a run in the background keeps its numbers. Give each run a file
+# of its own; one with no DONE line is a run still in flight. CAP_SECONDS (900) ends a run that takes longer.
 #
-# Exit 3 = no supported runner found. Exit 4 = another run is already in
-# flight. Anything else is the runner's own status.
+# Any other exit code is the runner's own.
 set -uo pipefail
 
 CAP_SECONDS="${CAP_SECONDS:-900}"
-OUT="${TMPDIR:-/tmp}/measure-$$"
-RESULT_FILE="${RESULT_FILE:-}"
-TAB=$'\t'   # the sed of macOS reads \t as a plain t
-# Lock lives in TMPDIR, never the worktree: this skill requires a clean
-# `git status` and commits per step, so run state must not dirty the repo.
-LOCKDIR="${TMPDIR:-/tmp}/test-speedup.lock"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+output="${TMPDIR:-/tmp}/measure-$$"
+report="$output.json"
+# In TMPDIR, never the worktree: the skill needs a clean `git status` and commits at every step.
+lock="${TMPDIR:-/tmp}/test-speedup.lock"
+holds_lock=no
+runner=unknown
+TAB=$'\t' # the sed of macOS reads \t as a plain t
 
-cleanup() { if [ -e "$OUT" ] || [ -e "$OUT.json" ]; then rm -f "$OUT" "$OUT.json"; fi; [ "${HELD_LOCK:-0}" = 1 ] && rm -rf "$LOCKDIR"; return 0; }
-trap cleanup EXIT
+say() { echo "measure.sh: $*" >&2; }
 
-# mkdir is atomic, so this is a real mutex rather than a check-then-write race.
+cleanup() {
+  rm -f "$output" "$report"
+  [ "$holds_lock" = no ] || rm -rf "$lock"
+}
+
+take_lock() {
+  mkdir "$lock" 2> /dev/null || return
+  echo $$ > "$lock/pid"
+  holds_lock=yes
+}
+
+# mkdir is atomic, so two runs started at once cannot both get the lock.
 acquire_lock() {
-  if mkdir "$LOCKDIR" 2>/dev/null; then
-    echo $$ >"$LOCKDIR/pid"; HELD_LOCK=1; return 0
-  fi
-  local other; other=$(cat "$LOCKDIR/pid" 2>/dev/null)
-  if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
-    echo "measure.sh: run already in flight (pid $other). Two test processes contend" >&2
+  local other
+  take_lock && return
+  other=$(cat "$lock/pid" 2> /dev/null)
+  if [ -n "$other" ] && kill -0 "$other" 2> /dev/null; then
+    say "run already in flight (pid $other). Two test processes contend"
     echo "  for CPU and ruin the timing. Join that run first, or 'measure.sh unlock'." >&2
-    return 4
+    exit 4
   fi
-  # Stale lock from a killed run — take it over.
-  echo "measure.sh: clearing stale lock from pid ${other:-?}" >&2
-  rm -rf "$LOCKDIR"; mkdir "$LOCKDIR" 2>/dev/null || return 4
-  echo $$ >"$LOCKDIR/pid"; HELD_LOCK=1; return 0
+  say "clearing stale lock from pid ${other:-?}"
+  rm -rf "$lock"
+  take_lock || exit 4
 }
 
-emit() { if [ -n "$RESULT_FILE" ]; then tee -a "$RESULT_FILE"; else cat; fi; }
-
-# macOS ships neither timeout nor gtimeout; degrade to uncapped rather than
-# failing the whole step on a missing binary.
+# macOS has neither timeout nor gtimeout: an uncapped run is better than none.
 cap() {
-  if command -v timeout >/dev/null 2>&1; then timeout "$CAP_SECONDS" "$@"
-  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$CAP_SECONDS" "$@"
-  else echo "measure.sh: no timeout binary, running uncapped" >&2; "$@"
+  if command -v timeout > /dev/null; then
+    timeout "$CAP_SECONDS" "$@"
+  elif command -v gtimeout > /dev/null; then
+    gtimeout "$CAP_SECONDS" "$@"
+  else
+    say "no timeout binary, running uncapped"
+    "$@"
   fi
 }
 
-need_jq() { command -v jq >/dev/null 2>&1 || { echo "measure.sh: jq not installed; falling back" >&2; return 1; }; }
-has_dep() { [ -f package.json ] && grep -qE "$1" package.json 2>/dev/null; }
+have_jq() {
+  command -v jq > /dev/null && return
+  say "jq not installed; falling back"
+  return 1
+}
 
-# any_file <name>...: one of them exists (`ls a b` fails unless all do)
-any_file() { local f; for f in "$@"; do [ -f "$f" ] && return 0; done; return 1; }
+# ---------------------------------------------------------------------------- the runner
+
+any_file() {
+  local file
+  for file in "$@"; do
+    [ ! -f "$file" ] || return 0
+  done
+  return 1
+}
+
+mentions() { [ -f "$1" ] && grep -qi "$2" "$1"; }
 
 detect() {
-  if [ -f go.mod ]; then echo go
-  elif [ -f Cargo.toml ]; then echo rust
-  elif has_dep '"vitest"'; then echo vitest
-  elif has_dep '"jest"'; then echo jest
-  elif [ -f Gemfile ] && grep -qi rspec Gemfile 2>/dev/null; then echo rspec
-  elif any_file build.gradle build.gradle.kts; then echo gradle
-  elif [ -f pom.xml ]; then echo maven
-  elif any_file pyproject.toml pytest.ini setup.cfg tox.ini && command -v pytest >/dev/null 2>&1; then echo pytest
-  else echo unknown
+  if [ -f go.mod ]; then
+    echo go
+  elif [ -f Cargo.toml ]; then
+    echo rust
+  elif mentions package.json '"vitest"'; then
+    echo vitest
+  elif mentions package.json '"jest"'; then
+    echo jest
+  elif mentions Gemfile rspec; then
+    echo rspec
+  elif any_file build.gradle build.gradle.kts; then
+    echo gradle
+  elif [ -f pom.xml ]; then
+    echo maven
+  elif any_file pyproject.toml pytest.ini setup.cfg tox.ini && command -v pytest > /dev/null; then
+    echo pytest
+  else
+    echo unknown
   fi
 }
 
-RUNNER="$(detect)"
-CMD="${1:-detect}"; shift 2>/dev/null || true
+unsupported() {
+  echo "$1 unsupported for $runner" >&2
+  exit 3
+}
 
-# ---------------------------------------------------------------- baseline --
-# One execution, three numbers. Every runner here can emit per-test timing as
-# a side effect of the run it was going to do anyway, so profiling is free.
-baseline() {
-  # N is optional and must be numeric; everything after `--` goes to the runner.
-  local n=25
-  case "${1:-}" in ''|*[!0-9]*) : ;; *) n="$1"; shift ;; esac
-  [ "${1:-}" = "--" ] && shift
-  local start status count
-  start=$(date +%s)
-
-  case "$RUNNER" in
-    pytest)
-      cap pytest -q -p no:randomly --durations="$n" "$@" >"$OUT" 2>&1; status=$?
-      count=$(grep -oE '[0-9]+ (passed|failed|skipped|xfailed|xpassed|error)' "$OUT" \
-              | awk '{s+=$1} END{print s+0}')
-      ;;
-    jest)
-      cap npx jest --silent --json --outputFile="$OUT.json" "$@" >"$OUT" 2>&1; status=$?
-      if need_jq; then count=$(jq -r '.numTotalTests // 0' "$OUT.json" 2>/dev/null); fi
-      ;;
-    vitest)
-      cap npx vitest run --reporter=json --outputFile="$OUT.json" "$@" >"$OUT" 2>&1; status=$?
-      if need_jq; then count=$(jq -r '.numTotalTests // 0' "$OUT.json" 2>/dev/null); fi
-      ;;
-    go)
-      cap go test -count=1 -json ./... "$@" >"$OUT.json" 2>/dev/null; status=$?
-      if need_jq; then
-        # what `go test` would have printed, where FAILURES looks for it
-        jq -rj 'select(.Action=="output") | .Output' "$OUT.json" >"$OUT"
-        count=$(jq -rs '[.[] | select(.Test!=null and (.Action=="pass" or .Action=="fail" or .Action=="skip")) | .Package+"."+.Test] | unique | length' "$OUT.json" 2>/dev/null)
-      fi
-      ;;
-    rust)
-      cap cargo nextest run "$@" >"$OUT" 2>&1; status=$?
-      count=$(grep -oE 'Summary \[[^]]*\] +[0-9]+ tests? run' "$OUT" | grep -oE '[0-9]+ tests? run' | grep -oE '^[0-9]+')
-      ;;
-    rspec)
-      cap bundle exec rspec --profile "$n" "$@" >"$OUT" 2>&1; status=$?
-      count=$(grep -oE '^[0-9]+ examples?' "$OUT" | grep -oE '[0-9]+' | tail -1)
-      ;;
-    gradle)  cap ./gradlew test "$@" >"$OUT" 2>&1; status=$? ;;
-    maven)   cap mvn test "$@" >"$OUT" 2>&1; status=$? ;;
-    *) echo "baseline unsupported for $RUNNER" >&2; return 3 ;;
+run_suite() {
+  case "$runner" in
+    pytest) cap pytest -q -p no:randomly "$@" ;;
+    jest) cap npx jest --silent "$@" ;;
+    vitest) cap npx vitest run "$@" ;;
+    go) cap go test -count=1 ./... "$@" ;;
+    rust) cap cargo nextest run "$@" ;;
+    rspec) cap bundle exec rspec "$@" ;;
+    gradle) cap ./gradlew test "$@" ;;
+    maven) cap mvn test "$@" ;;
+    *) unsupported run ;;
   esac
+}
 
+count_tests() {
+  case "$runner" in
+    pytest) pytest --collect-only -q | grep -c '::' ;;
+    jest)
+      npx jest --listTests | wc -l | tr -d ' '
+      echo "(files, not tests — prefer 'baseline')" >&2
+      ;;
+    vitest) npx vitest list | grep -c '>' ;;
+    go) go test -list '.*' ./... | grep -c '^Test' ;;
+    rust) cargo nextest list | grep -cE '^\s+\w' ;;
+    rspec) bundle exec rspec --dry-run -f progress | grep -oE '[0-9]+ examples?' | head -1 | grep -oE '[0-9]+' ;;
+    *) unsupported count ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------- one run, every number
+
+# timed_suite <N> [args]: the full run. Its options make the runner time each test on the way, so one run is enough.
+timed_suite() {
+  local slowest="$1" status
+  shift
+  case "$runner" in
+    pytest) run_suite --durations="$slowest" "$@" > "$output" 2>&1 ;;
+    jest) run_suite --json --outputFile="$report" "$@" > "$output" 2>&1 ;;
+    vitest) run_suite --reporter=json --outputFile="$report" "$@" > "$output" 2>&1 ;;
+    rspec) run_suite --profile "$slowest" "$@" > "$output" 2>&1 ;;
+    go)
+      cap go test -count=1 -json ./... "$@" > "$report" 2> "$output"
+      status=$?
+      have_jq && jq -rj 'select(.Action == "output") | .Output' "$report" >> "$output" # what `go test` would print
+      return "$status"
+      ;;
+    *) run_suite "$@" > "$output" 2>&1 ;;
+  esac
+}
+
+go_tests() {
+  jq -r 'select(.Test and (.Action == "pass" or .Action == "fail" or .Action == "skip"))
+    | [.Elapsed, .Package + "." + .Test, .Action] | @tsv' "$report"
+}
+
+tests_run() {
+  case "$runner" in
+    pytest) grep -oE '[0-9]+ (passed|failed|skipped|xfailed|xpassed|error)' "$output" | awk '{ sum += $1 } END { print sum + 0 }' ;;
+    jest | vitest) have_jq && jq -r '.numTotalTests // 0' "$report" ;;
+    go) have_jq && go_tests | cut -f2 | sort -u | wc -l | tr -d ' ' ;;
+    rust) sed -nE 's/.*Summary \[[^]]*\] +([0-9]+) tests? run.*/\1/p' "$output" ;;
+    rspec) grep -oE '^[0-9]+ examples?' "$output" | tail -1 | cut -d' ' -f1 ;;
+    gradle | maven) "$here/junit_times.py" | wc -l | tr -d ' ' ;;
+  esac
+}
+
+# Seconds and name of every test, for the runners whose own list of the slowest is not enough.
+test_times() {
+  case "$runner" in
+    jest | vitest) have_jq && jq -r '.testResults[].assertionResults[] | [(.duration // 0) / 1000, .fullName] | @tsv' "$report" ;;
+    go) have_jq && go_tests | awk -F'\t' '$3 != "skip" { print $1 "\t" $2 }' ;;
+    rust) sed -nE 's/.*(PASS|FAIL) \[ *([0-9.]+)s\] +([^ ]+ +[^ ]+).*/\2'"$TAB"'\3/p' "$output" ;;
+    gradle | maven) "$here/junit_times.py" 2> /dev/null ;; # tests_run has named the reports left out
+  esac
+}
+
+slowest_tests() {
+  case "$runner" in
+    pytest) grep -E '^[0-9.]+s' "$output" | head -"$1" ;;
+    rspec) sed -n '/Top .* slowest/,/^$/p' "$output" ;;
+    *) test_times | sort -rn | head -"$1" ;;
+  esac
+}
+
+failures() { grep -iE '^(FAIL|not ok|--- FAIL|\s*[0-9]+\) )|^E  ' "$output" | head -40; }
+
+# ---------------------------------------------------------------------------- the commands
+
+save_result() {
+  if [ -n "${RESULT_FILE:-}" ]; then tee -a "$RESULT_FILE"; else cat; fi
+}
+
+baseline() {
+  local slowest=25 start status seconds count
+  case "${1:-}" in
+    '' | *[!0-9]*) ;;
+    *)
+      slowest="$1"
+      shift
+      ;;
+  esac
+  [ "${1:-}" != "--" ] || shift
+  [ "$runner" != unknown ] || unsupported baseline
+  start=$(date +%s)
+  timed_suite "$slowest" "$@"
+  status=$?
+  seconds=$(($(date +%s) - start))
+  count=$(tests_run)
   {
-    echo "RUNNER=$RUNNER"
-    echo "WALL_SECONDS=$(( $(date +%s) - start ))"
+    echo "RUNNER=$runner"
+    echo "WALL_SECONDS=$seconds"
     echo "EXIT=$status"
-    case "$RUNNER" in
-      gradle|maven) echo "COUNT=$(junit_times | wc -l | tr -d ' ')" ;;
-      *) echo "COUNT=${count:-unknown}" ;;
-    esac
+    echo "COUNT=${count:-unknown}"
     echo "SLOWEST"
-    slowest_from_run "$n"
-    # Failures matter more than timing; surface them without dumping the run.
+    slowest_tests "$slowest"
     if [ "$status" != 0 ]; then
       echo "FAILURES"
-      grep -iE '^(FAIL|not ok|--- FAIL|\s*[0-9]+\) )|^E  ' "$OUT" 2>/dev/null | head -40
+      failures
     fi
     echo "DONE"
-  } | emit
+  } | save_result
   return "$status"
 }
 
-junit_times() { python3 -I "$(dirname "${BASH_SOURCE[0]}")/junit_times.py"; }
+# timed <first line of the result, or ""> <command...>
+timed() {
+  local label="$1" start status
+  shift
+  start=$(date +%s)
+  "$@"
+  status=$?
+  {
+    [ -z "$label" ] || echo "$label"
+    echo "WALL_SECONDS=$(($(date +%s) - start))"
+    echo "EXIT=$status"
+    echo "DONE"
+  } | save_result
+  return "$status"
+}
 
-# Pull per-test timings out of the artifacts the baseline run just produced.
-slowest_from_run() {
-  local n="$1"
-  case "$RUNNER" in
-    pytest) grep -E '^[0-9.]+s' "$OUT" | head -"$n" ;;
-    jest)   need_jq && jq -r '.testResults[].assertionResults[] | [(.duration//0)/1000, .fullName] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
-    vitest) need_jq && jq -r '.testResults[].assertionResults[] | [(.duration//0)/1000, .fullName] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
-    go)     need_jq && jq -rs '.[] | select(.Test!=null and (.Action=="pass" or .Action=="fail")) | [.Elapsed, (.Package+"."+.Test)] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
-    rust)   grep -oE '(PASS|FAIL) \[ *[0-9.]+s\] +\S+ +\S+' "$OUT" | sed -E "s/^[A-Z]+ \[ *([0-9.]+)s\] +(.*)\$/\1$TAB\2/" | sort -rn | head -"$n" ;;
-    rspec)  sed -n '/Top .* slowest/,/^$/p' "$OUT" ;;
-    gradle|maven) junit_times 2>/dev/null | sort -rn | head -"$n" ;;
-    *) echo "(no per-test timing for $RUNNER)" ;;
+main() {
+  local command="${1:-detect}"
+  [ $# -eq 0 ] || shift
+  trap cleanup EXIT
+  runner=$(detect)
+  case "$command" in
+    detect)
+      echo "$runner"
+      [ "$runner" != unknown ] || exit 3
+      ;;
+    unlock)
+      rm -rf "$lock"
+      echo "lock cleared"
+      ;;
+    baseline)
+      acquire_lock
+      baseline "$@"
+      ;;
+    count)
+      acquire_lock
+      count_tests
+      ;;
+    run)
+      acquire_lock
+      [ "${1:-}" != "--" ] || shift
+      timed "" run_suite "$@"
+      ;;
+    time)
+      acquire_lock
+      [ "${1:-}" != "--" ] || shift
+      [ $# -gt 0 ] || {
+        echo "usage: measure.sh time -- <command...>" >&2
+        exit 2
+      }
+      timed "CMD=$*" cap "$@"
+      ;;
+    *)
+      echo "usage: measure.sh {detect|baseline [N]|run|time -- <cmd>|count|unlock}" >&2
+      exit 2
+      ;;
   esac
 }
 
-case "$CMD" in
-  detect) echo "$RUNNER"; [ "$RUNNER" = unknown ] && exit 3; exit 0 ;;
-
-  baseline) acquire_lock || exit 4; baseline "$@"; exit $? ;;
-
-  unlock) rm -rf "$LOCKDIR"; echo "lock cleared"; exit 0 ;;
-
-  count)
-    acquire_lock || exit 4
-    case "$RUNNER" in
-      pytest) pytest --collect-only -q 2>/dev/null | grep -cE '::' ;;
-      jest)   npx jest --listTests 2>/dev/null | wc -l | tr -d ' '; echo "(files, not tests — prefer 'baseline')" >&2 ;;
-      vitest) npx vitest list 2>/dev/null | grep -c '>' ;;
-      go)     go test -list '.*' ./... 2>/dev/null | grep -c '^Test' ;;
-      rust)   cargo nextest list 2>/dev/null | grep -cE '^\s+\w' ;;
-      rspec)  bundle exec rspec --dry-run -f progress 2>/dev/null | grep -oE '[0-9]+ examples?' | head -1 | grep -oE '[0-9]+' ;;
-      *) echo "count unsupported for $RUNNER" >&2; exit 3 ;;
-    esac ;;
-
-  run)
-    acquire_lock || exit 4
-    [ "${1:-}" = "--" ] && shift
-    start=$(date +%s)
-    case "$RUNNER" in
-      pytest) cap pytest -q -p no:randomly "$@" ;;
-      jest)   cap npx jest --silent "$@" ;;
-      vitest) cap npx vitest run "$@" ;;
-      go)     cap go test -count=1 ./... "$@" ;;
-      rust)   cap cargo nextest run "$@" ;;
-      rspec)  cap bundle exec rspec "$@" ;;
-      gradle) cap ./gradlew test "$@" ;;
-      maven)  cap mvn test "$@" ;;
-      *) echo "run unsupported for $RUNNER" >&2; exit 3 ;;
-    esac
-    status=$?
-    { echo "WALL_SECONDS=$(( $(date +%s) - start ))"; echo "EXIT=$status"; echo "DONE"; } | emit
-    exit $status ;;
-
-  # Timing an arbitrary command — the fast tier, the slow tier, one file. Takes
-  # the lock like everything else so it can't land on top of a full run.
-  time)
-    acquire_lock || exit 4
-    [ "${1:-}" = "--" ] && shift
-    [ $# -gt 0 ] || { echo "usage: measure.sh time -- <command...>" >&2; exit 2; }
-    start=$(date +%s)
-    cap "$@"
-    status=$?
-    { echo "CMD=$*"; echo "WALL_SECONDS=$(( $(date +%s) - start ))"; echo "EXIT=$status"; echo "DONE"; } | emit
-    exit $status ;;
-
-  *) echo "usage: measure.sh {detect|baseline [N]|run|time -- <cmd>|count|unlock}" >&2; exit 2 ;;
-esac
+main "$@"
