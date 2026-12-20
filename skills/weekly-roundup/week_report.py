@@ -360,18 +360,22 @@ def _device_rows(contributions, sessions, implied_cap_fe):
     return rows
 
 
-def report(contributions, order, features, colormap, args):
-    """The JSON that gather_data.py prints. `order` is the people in palette order; new accents go into `colormap`."""
-    projects = merge_projects(contributions)
-    misc_sessions = merge_misc_sessions(contributions)
-    sessions = [s for p in projects for s in p["sessions"].values()] + list(misc_sessions.values())
-
+def _add_totals(projects):
     for project in projects:
         usage = usage_by_model(project["sessions"].values())
         whole = total(usage.values())
         project["token_rows"] = _token_rows(usage)
         project["fe_total"] = round(whole.fe, 2)
         project["cost_total"] = round(whole.cost, 4)
+
+
+def report(contributions, order, features, colormap, args):
+    """The JSON that gather_data.py prints. `order` is the people in palette order; new accents go into `colormap`."""
+    projects = merge_projects(contributions)
+    misc_sessions = merge_misc_sessions(contributions)
+    sessions = [s for p in projects for s in p["sessions"].values()] + list(misc_sessions.values())
+
+    _add_totals(projects)
     misc_usage = usage_by_model(misc_sessions.values())
     misc = total(misc_usage.values())
     model_breakdown = _model_breakdown(projects, misc_usage)

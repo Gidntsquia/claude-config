@@ -125,14 +125,43 @@ def folders_by_project(project_dirs, files_dir: Path):
     return folders
 
 
+def _scan_all(dirs, window):
+    """{session id: session} for every session in these Claude folders that used tokens in the window."""
+    sessions = {}
+    for d in dirs:
+        scan_project_dir(d, *window, sessions)
+    return {sid: s for sid, s in sessions.items() if s["usage"]}
+
+
+def _project(repo: Path, claude_folders, window, args):
+    """The repo's part of the week, or None when nothing happened in it."""
+    is_git = (repo / ".git").exists()
+    commits = repo_commits(repo, args.window_start, args.window_end) if is_git else []
+    if is_git and not commits and repo.name not in args.include_project:
+        return None
+    sessions = _scan_all(claude_folders, window)
+    if not is_git and not sessions:
+        return None  # nothing left once MOVED_FROM folded its subfolders elsewhere
+    return {
+        "name": repo.name,
+        "path": str(repo),
+        "remote_url": remote_url(repo) if is_git else "",
+        "screenshot": find_screenshot(repo),
+        "commits": commits,
+        "sessions": sessions,
+    }
+
+
 def collect(args, person):
     """This machine's contribution to the week: per-project sessions with raw token counts,
     commits, remotes, plus Misc sessions, all attributed to `person`. Pricing is applied later,
     so contributions from several devices merge losslessly."""
     files_dir = Path(args.files_dir).expanduser()
     project_dirs = [d for d in Path(args.claude_projects).expanduser().iterdir() if d.is_dir()]
-    window_start = datetime.fromisoformat(args.token_window_start)
-    window_end = datetime.fromisoformat(args.token_window_end) if args.token_window_end else None
+    window = (
+        datetime.fromisoformat(args.token_window_start),
+        datetime.fromisoformat(args.token_window_end) if args.token_window_end else None,
+    )
     moved = {old for olds in MOVED_FROM.values() for old in olds}
     claude_folders = folders_by_project(project_dirs, files_dir)
 
@@ -141,38 +170,19 @@ def collect(args, person):
     for repo in find_repos(files_dir, args.include_ai_sandbox, claude_folders):
         if repo.name in moved:
             continue
-        is_git = (repo / ".git").exists()
-        commits = repo_commits(repo, args.window_start, args.window_end) if is_git else []
-        if is_git and not commits and repo.name not in args.include_project:
-            continue
-        sessions = {}
-        for d in claude_folders.get(repo.name, []):
-            matched.add(d.name)
-            scan_project_dir(d, window_start, window_end, sessions)
-        sessions = {sid: s for sid, s in sessions.items() if s["usage"]}
-        if not is_git and not sessions:
-            continue  # nothing left once MOVED_FROM folded its subfolders elsewhere
-        projects.append(
-            {
-                "name": repo.name,
-                "path": str(repo),
-                "remote_url": remote_url(repo) if is_git else "",
-                "screenshot": find_screenshot(repo),
-                "commits": commits,
-                "sessions": sessions,
-            }
-        )
+        folders = claude_folders.get(repo.name, [])
+        project = _project(repo, folders, window, args)
+        if project:
+            projects.append(project)
+            matched.update(folders)
 
-    misc = {}
-    for d in project_dirs:
-        if d.name not in matched:
-            scan_project_dir(d, window_start, window_end, misc)
+    misc = _scan_all([d for d in project_dirs if d not in matched], window)
     return {
         "device": args.device,
         "person": person,
         "collected_at": datetime.now().isoformat(timespec="minutes"),
         "projects": projects,
         "misc_sessions": {
-            sid: {"start": s["start"], "usage": s["usage"], "days": s["days"]} for sid, s in misc.items() if s["usage"]
+            sid: {"start": s["start"], "usage": s["usage"], "days": s["days"]} for sid, s in misc.items()
         },
     }

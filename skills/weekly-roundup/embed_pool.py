@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Embed (or replace) the pooled week data in a roundup page.
 
-  embed_pool.py --pool <pool.json> --html <page.html>
+  embed_pool.py --pool <pool.json> --html <page.html> [--hostname <this machine>]
+                [--wrote-projects <names>] [--wrote-fixed <ids>]
 
 Writes it as <script type="application/json" id="roundup-data"> just before </body>, so the
 next device's gather_data.py --pool-in <page.html> can merge into it.

@@ -9,7 +9,7 @@ from pathlib import Path
 # scheme, assigned in order of first appearance in the pool (first person warm, second cool,
 # ...). "accents" color that person's projects; which accent a project gets is kept stable
 # across weeks by project_colors.json (see assign_colors). "misc" is that person's Misc gray.
-# warm and cool each hold 12 accents from opposite halves of the color wheel (warm: hues
+# warm and cool take their accents from opposite halves of the color wheel (warm: hues
 # 305-360 and 0-57, i.e. magentas, pinks, reds, oranges, ambers, yellows, browns; cool: hues
 # 100-282, i.e. greens, teals, cyans, blues, indigos, violets), in three lightness tiers so no
 # two accents in a list have hue within 15 degrees and lightness within 10%.

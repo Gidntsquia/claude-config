@@ -165,6 +165,20 @@ def cards_to_rewrite(args, hostname, replaced, authored, projects):
     }
 
 
+def write_pool(args, merged):
+    """--pool-out: this run's windows and cap with what every machine added."""
+    pool = {
+        "version": 1,
+        "window_start": args.window_start,
+        "window_end": args.window_end,
+        "token_window_start": args.token_window_start,
+        "token_window_end": args.token_window_end,
+        "cap_pct": args.cap_pct,
+        **merged,
+    }
+    Path(args.pool_out).expanduser().write_text(json.dumps(pool, separators=(",", ":")), encoding="utf-8")
+
+
 def main():
     args = parse_args()
     pool = {"version": 1, "devices": [], "features": {}}
@@ -198,13 +212,7 @@ def main():
         out["rewrite"] = cards_to_rewrite(args, hostname, replaced, authored, out["projects"])
 
     if args.pool_out:
-        pool_out = {
-            "version": 1,
-            "window_start": args.window_start,
-            "window_end": args.window_end,
-            "token_window_start": args.token_window_start,
-            "token_window_end": args.token_window_end,
-            "cap_pct": args.cap_pct,
+        merged = {
             "cap_pct_at": cap_pct_at,
             "features": features,
             "authored": authored,
@@ -213,8 +221,7 @@ def main():
             "days": out["days"],
             "devices": [*others, public_contribution(mine)],
         }
-        text = json.dumps(pool_out, separators=(",", ":"))
-        Path(args.pool_out).expanduser().write_text(text, encoding="utf-8")
+        write_pool(args, merged)
     print(json.dumps(out, indent=2))
 
 

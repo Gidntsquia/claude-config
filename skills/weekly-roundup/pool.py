@@ -65,7 +65,8 @@ def public_contribution(c):
 
 
 def merge_projects(contributions):
-    """Merge projects across devices: same remote URL, else same repo name, is one project.
+    """Merge projects across devices: same remote URL or same repo name is one project: the page, its feature links
+    and its colors know a project by its name.
     Sessions merge by id, commits by hash. Local-only fields (path, screenshot, prompts)
     come from whichever device has them."""
     merged = []
