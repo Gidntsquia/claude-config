@@ -52,7 +52,7 @@ setup() {
   RS_NO_WT=1 run bash "$s/scripts/apply.sh" "$W/out"
   assert_success
   grep -F "cd '$w/alpha' && claude --resume $a --model claude-sonnet-5-5" "$FAKE_TMUX_DIR/calls.log"
-  # verify reads the pane back: the right agent passes, another one fails
+  # verify reads the pane back: the right agent passes
   printf '0:0\tclaude\tidle pane\t%%0\t%s\t%s\tworker\tclaude-sonnet-5-5\tauto\tyes\t\t\n' "$a" "$w/alpha" > "$W/out/plan.tsv"
   printf '%%0\t%%0\t0:0\t0:0\n' > "$W/out/panes-final.tsv"
   printf '0\t0\t0\t%%0\tclaude\t100\n' > "$FAKE_TMUX_DIR/panes"
