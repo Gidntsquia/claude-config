@@ -391,7 +391,7 @@ switch ($Action) {
         foreach ($d in $pr) { $id = [W]::Pid($d); if ($id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } }
         "not hidden: Firefox dialog: $t (its process was ended)"; exit 1 } }
     if ($hd.dialogs.Count) {   # the app answered the launch with a dialog (hidden like any window): say what it asks, close it (it is this run's window), fail
-      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $txt = ''
+      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $txt = ''; $asks = [W]::Title($hd.dialogs[0])
       foreach ($d in $hd.dialogs) { for ($i = 0; $i -lt 10 -and -not $txt -and [W]::IsWindow($d); $i++) { Start-Sleep -Milliseconds 200
           try { $e = [System.Windows.Automation.AutomationElement]::FromHandle($d)
             $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
@@ -400,7 +400,7 @@ switch ($Action) {
       $hd.log | ForEach-Object { "hide-log: $_" }
       foreach ($h in $hd.hidden.Keys) { $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null; if ([W]::IsWindow($h) -and ($r.Rt - $r.L) -gt 300) { Register $h $want } }
       $name = switch ($app) { 'firefox' { 'Firefox' } default { $app } }
-      "not hidden: $name dialog: $(if ($txt) { ($txt -replace '\s+', ' ').Trim() } else { [W]::Title($hd.dialogs[0]) })"; exit 1 }
+      "not hidden: $name dialog: $(if ($txt) { ($txt -replace '\s+', ' ').Trim() } else { $asks })"; exit 1 }
     foreach ($kv in $hd.hidden.GetEnumerator()) { $h = $kv.Key; $t = [W]::Title($h); $tok = if ($want) { $want } else { $t }   # helper windows (never visible, no title) are cloaked too but not reported
       if ([W]::IsWindow($h) -and $t.Length -gt 0 -and ($want -eq '' -or $t.IndexOf($want, [StringComparison]::OrdinalIgnoreCase) -ge 0)) { Register $h $tok; "hidden: $([int64]$h) $($hd.Exposure($h)) $t (create $($kv.Value))" } }
     "hide-log: fg0 $([int64]$hd.fg0)"
