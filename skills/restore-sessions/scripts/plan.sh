@@ -14,7 +14,8 @@
 #   drop <id-prefix>          leave that session out
 #   keep <id-prefix>          bring back a session left out as older / temporary / headless / empty
 #   <id-prefix> -> S:W        put it in tmux session S, window W (next free pane; a new window if W does not exist)
-#   <id-prefix> -> S:W.P      put it in pane P of S:W (an idle shell there is reused; a busy pane is refused)
+#   <id-prefix> -> S:W.P      put it in pane P of S:W (an idle shell there is reused; a busy pane or one that
+#                             is not there is refused, unless it is the next new one)
 #   <id-prefix> -> S          put it in the first window of session S with room
 set -euo pipefail
 # -u: outside a UTF-8 locale tmux prints a tab in a format as "_", so the tab-separated list asks for UTF-8
@@ -31,7 +32,7 @@ while [ $# -gt 0 ]; do
     --prev) prev="$2"; shift 2 ;;
     --projects) projects="$2"; shift 2 ;;
     --fix) fixes+=("$2"); shift 2 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "plan.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -281,6 +282,10 @@ def free_slot(W, force=False, pane=None):
             if p.role: errors.append("%s.%d already holds %s" % (W.tgt(), pane, p.role)); return None
             if not p.idle: errors.append("%s.%d is busy (%s), pick an idle pane or a window" % (W.tgt(), pane, p.cmd)); return None
             p.reuse = not getattr(p, "fresh", False); return p
+        following = max(q.idx for q in W.panes) + 1
+        if pane != following:
+            errors.append("%s has no pane %d (the next new one is %d)" % (W.tgt(), pane, following)); return None
+        p = new_pane(W); W.ops.append(("split", p.key)); return p
     for p in W.panes:
         if p.idle and not p.role: p.reuse = not getattr(p, "fresh", False); return p
     if force or len(W.panes) < WINDOW_PANES:
@@ -298,6 +303,9 @@ def has_room(X):
 # pinned first
 for r in [x for x in live if x["id"] in pins]:
     s, w, pn = pins[r["id"]]
+    if pn and int(w) not in sessions.get(s, {}) and int(pn) != base + 1:
+        errors.append("%s:%s is not there yet: its first free pane will be %d, not %s" % (s, w, base + 1, pn))
+        pins.pop(r["id"]); continue
     if w: W = get_window(s, int(w))
     elif s not in sessions: W = get_window(s)
     else: W = next((sessions[s][k] for k in sorted(sessions[s]) if has_room(sessions[s][k])), None) or get_window(s)
