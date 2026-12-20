@@ -12,52 +12,88 @@ entries without `days` are kept as they are; the "Usage by day" chart shows them
 The chart is drawn here (daychart.py, next to this file), so any machine rebuilds the page
 identically from --base.
 """
-import argparse, json, os, re, sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-# This machine's weeks: ~/.claude/weekly-roundup/archive_weeks.json (yours, outside the config repo, so an install never
-# ships another person's weeks). ROUNDUP_ARCHIVE_WEEKS=<file> overrides; a file next to this script is used if present.
-WEEKS = os.environ.get("ROUNDUP_ARCHIVE_WEEKS") or os.path.join(HERE, "archive_weeks.json")
-if not os.path.exists(WEEKS) and not os.environ.get("ROUNDUP_ARCHIVE_WEEKS"):
-    WEEKS = os.path.expanduser("~/.claude/weekly-roundup/archive_weeks.json")
-TEMPLATE = os.path.join(HERE, "archive_template.html")
-sys.path.insert(0, HERE)
-import daychart  # noqa: E402
+import argparse
+import json
+import os
+import re
+from pathlib import Path
 
+import daychart
+
+HERE = Path(__file__).resolve().parent
+TEMPLATE = HERE / "archive_template.html"
 KEYS = ["weekStart", "label", "url", "projectCount", "totalCost", "slices", "days"]
+WEEKS_RE = re.compile(r'<script type="application/json" id="weeks-data">(.*?)</script>', re.S)
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--out", required=True)
-ap.add_argument("--add")
-ap.add_argument("--base")
-ap.add_argument("--days-from", help="gather_data.py output JSON; its `days` fills the added week's when missing")
-a = ap.parse_args()
 
-weeks = json.load(open(WEEKS, encoding="utf8")) if os.path.exists(WEEKS) else []
-if a.base:
-    m = re.search(r'<script type="application/json" id="weeks-data">(.*?)</script>', open(a.base, encoding="utf8").read(), re.S)
-    if not m:
-        raise SystemExit(f"{a.base}: no weeks-data block")
-    weeks = json.loads(m.group(1))
-if a.add:
-    new = json.load(open(a.add, encoding="utf8"))
-    if "days" not in new and a.days_from:
-        new["days"] = json.load(open(a.days_from, encoding="utf8"))["days"]
+def weeks_file() -> Path:
+    """This machine's weeks. They live outside the config repo, so an install never ships another person's weeks;
+    ROUNDUP_ARCHIVE_WEEKS=<file> overrides, and a file next to this script is used if present."""
+    override = os.environ.get("ROUNDUP_ARCHIVE_WEEKS")
+    if override:
+        return Path(override)
+    beside = HERE / "archive_weeks.json"
+    return beside if beside.exists() else Path.home() / ".claude" / "weekly-roundup" / "archive_weeks.json"
+
+
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf8"))
+
+
+def published_weeks(page):
+    block = WEEKS_RE.search(Path(page).read_text(encoding="utf8"))
+    if not block:
+        raise SystemExit(f"{page}: no weeks-data block")
+    return json.loads(block.group(1))
+
+
+def with_week(weeks, new):
+    """The weeks with `new` in the place of the one that starts on the same day, oldest first."""
     missing = [k for k in KEYS if k not in new]
     if missing:
         raise SystemExit(f"week is missing {missing}")
-    weeks = [w for w in weeks if w["weekStart"] != new["weekStart"]]
-    weeks.append({k: new[k] for k in KEYS})
-    weeks.sort(key=lambda w: w["weekStart"])
-if a.add or a.base:
-    os.makedirs(os.path.dirname(WEEKS), exist_ok=True)
-    with open(WEEKS, "w", encoding="utf8") as f:
-        json.dump(weeks, f, indent=1, ensure_ascii=False)
-        f.write("\n")
+    others = [w for w in weeks if w["weekStart"] != new["weekStart"]]
+    return sorted([*others, {k: new[k] for k in KEYS}], key=lambda w: w["weekStart"])
 
-data = json.dumps(weeks, ensure_ascii=False).replace("</", "<\\/")
-html = (open(TEMPLATE, encoding="utf8").read().replace("__DAYCHART_CSS__", daychart.CSS)
-        .replace("__DAYCHART__", daychart.archive_html(weeks)).replace("__WEEKS_JSON__", data))
-with open(a.out, "w", encoding="utf8") as f:
-    f.write(html)
-print(f"{len(weeks)} weeks -> {a.out}")
+
+def archive_page(weeks):
+    # "</" would end the script element it stands in
+    data = json.dumps(weeks, ensure_ascii=False).replace("</", "<\\/")
+    return (
+        TEMPLATE.read_text(encoding="utf8")
+        .replace("__DAYCHART_CSS__", daychart.CSS)
+        .replace("__DAYCHART__", daychart.archive_html(weeks))
+        .replace("__WEEKS_JSON__", data)
+    )
+
+
+def parse_args():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--add")
+    ap.add_argument("--base")
+    ap.add_argument("--days-from", help="gather_data.py output JSON; its `days` fills the added week's when missing")
+    return ap.parse_args()
+
+
+def main():
+    args = parse_args()
+    store = weeks_file()
+    weeks = read_json(store) if store.exists() else []
+    if args.base:
+        weeks = published_weeks(args.base)
+    if args.add:
+        new = read_json(args.add)
+        if "days" not in new and args.days_from:
+            new["days"] = read_json(args.days_from)["days"]
+        weeks = with_week(weeks, new)
+    if args.add or args.base:
+        store.parent.mkdir(parents=True, exist_ok=True)
+        store.write_text(json.dumps(weeks, indent=1, ensure_ascii=False) + "\n", encoding="utf8")
+    Path(args.out).write_text(archive_page(weeks), encoding="utf8")
+    print(f"{len(weeks)} weeks -> {args.out}")
+
+
+if __name__ == "__main__":
+    main()

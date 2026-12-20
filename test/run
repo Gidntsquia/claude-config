@@ -67,7 +67,7 @@ linter() {
   fi
 }
 # shell files not cleaned yet; with the list in ruff.toml it shrinks part by part
-NOT_YET=(':!agents' ':!hooks' ':!skills/restore-sessions' ':!skills/test-speedup' ':!skills/weekly-roundup' ':!test')
+NOT_YET=(':!agents' ':!hooks' ':!skills/restore-sessions' ':!skills/test-speedup' ':!skills/weekly-roundup/tests' ':!test')
 checks() {
   local sh=() changed=() f line bad=0 tool=()
   found() { echo "FAIL $*"; bad=$((bad + 1)); }

@@ -8,7 +8,7 @@ extend-exclude = [
     "hooks/usage-guard", # the user's to change
     "test/fixtures", # stand-ins, kept as small as they are
     # not cleaned yet; with a slash, because a bare name leaves out every folder of that name
-    "skills/weekly-roundup/*",
+    "skills/weekly-roundup/tests", # in the last part, with the other tests
 ]
 
 [per-file-target-version]

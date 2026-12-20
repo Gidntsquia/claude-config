@@ -61,7 +61,7 @@ Ask the user **who this machine's usage belongs to** every run, in the same ques
 (and, on a joining run, this device's `person` stored in the pool); the answer is passed as
 `--person "<answer>"` exactly as typed. The script matches it fuzzily (case, punctuation, extra
 words, typos and short forms all ignored) against the pool's people and the account's known
-people (`KNOWN_PEOPLE` in `gather_data.py`: Jaxon, Jet), so anything like "jet", "Jett", "jet
+people (`people` in `people_and_folders.json`: Jaxon, Jet), so anything like "jet", "Jett", "jet
 Lee" pools into "Jet" and "JAXON.", "jax", "Jaxson" into "Jaxon"; a name that matches nobody
 starts a new person. Never normalize the answer yourself. Each person gets their own color
 scheme once the week's pool has two or more people (first person seen: `warm`, 20 accents in
@@ -379,8 +379,8 @@ Use as-is. Method, for reference:
 - **Raw tokens** = input + output + cache-read + cache-creation (5m/1h), per model, deduped by
   message id from the jsonl files under `~/.claude/projects/<slug>/`.
 - **Cost** = raw tokens priced per model (input/output; cache-read at 0.1x input, 0.05x on Sonnet 5.5 and Opus 5.5, 0.025x on Fable
-  5.1; cache-write at 1.25x or 2.0x input for 5m/1h) using the price table at the top of
-  `gather_data.py`. Keep that table current when Anthropic pricing changes. A model priced by
+  5.1; cache-write at 1.25x or 2.0x input for 5m/1h) using the price table in
+  `pricing.py`. Keep that table current when Anthropic pricing changes. A model priced by
   prompt length (Haiku 5.5: higher rates over 100,000 prompt tokens) has a `long_over` entry;
   each request over it is tallied under `<model>@long` and priced at that entry's rates, and
   both tiers show as one row on the page.
@@ -393,11 +393,11 @@ Use as-is. Method, for reference:
   `unused_pct` (`100 - p`) sum to 100%.
 - A repo may map to several Claude Code project directories (renamed/moved repos, sandbox
   copies); the script sums them. Repos moved since an earlier week (backfills) need an entry in
-  `MOVED_FROM` in `gather_data.py`, or their old-path usage lands in Misc.
+  `moved_from` in `people_and_folders.json`, or their old-path usage lands in Misc.
 - Test and scratch folders belong to the project they test, not their own card: demo apps built
-  to try an agent, replays of agent runs, sample projects. Fold them with `MOVED_FROM`
+  to try an agent, replays of agent runs, sample projects. Fold them with `moved_from`
   (`"<parent repo>": ["<folder>"]`, or `"<folder>/<subfolder>"` to fold one subfolder when a
-  scratch folder serves several projects) and assign their sessions to a feature of the parent.
+  scratch folder serves several projects; a path may start with `~/` or `$TMPDIR/`) and assign their sessions to a feature of the parent.
   Check every small project's first prompts before writing a card for it; ask the user when the
   parent isn't clear. Current folds: first-project and tip-calculator -> helper-agent-building;
   replay/ worker replays -> worker-building, evaluator replays -> evaluator-building;
