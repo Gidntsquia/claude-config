@@ -107,6 +107,14 @@ has_volume_task() {
   schtasks.exe /query /tn "$VOLUME_TASK" > /dev/null 2>&1
 }
 
+# register_volume_task <the Windows home>: the caller asks has_volume_task how it went
+register_volume_task() {
+  powershell.exe -NoProfile -Command "
+    \$a = New-ScheduledTaskAction -Execute conhost.exe -Argument '--headless powershell.exe -MTA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $1\\Scripts\\terminal-volume.ps1'
+    \$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName '$VOLUME_TASK' -Action \$a -Settings \$s -Force | Out-Null" || true
+}
+
 # pin_volume: Windows Terminal resets to 100% in the volume mixer after reboots; set it to 18% each time WSL boots.
 # The .ps1 is copied (Windows runs it from %USERPROFILE%\Scripts), so rerun install.sh after editing it.
 pin_volume() {
@@ -115,14 +123,13 @@ pin_volume() {
   scripts="$(wslpath "$home")/Scripts"
   mkdir -p "$scripts"
   cp "$REPO/wsl/terminal-volume.ps1" "$scripts/terminal-volume.ps1"
-  if ! has_volume_task; then
-    powershell.exe -NoProfile -Command "
-      \$a = New-ScheduledTaskAction -Execute conhost.exe -Argument '--headless powershell.exe -MTA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $home\\Scripts\\terminal-volume.ps1'
-      \$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
-      Register-ScheduledTask -TaskName '$VOLUME_TASK' -Action \$a -Settings \$s -Force | Out-Null" || true
-  fi
+  has_volume_task || register_volume_task "$home"
   enable_user_unit "$REPO/wsl/terminal-volume.service"
-  echo "  Windows Terminal volume will be set to 18% each time WSL boots"
+  if has_volume_task; then
+    echo "  Windows Terminal volume will be set to 18% each time WSL boots"
+  else
+    echo "  Windows did not register the task $VOLUME_TASK, so Windows Terminal's volume is not set at boot"
+  fi
 }
 
 install_windows_terminal() {
