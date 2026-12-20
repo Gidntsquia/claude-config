@@ -1,158 +1,351 @@
 #!/usr/bin/env bash
 # usage: apply.sh DIR
-# Runs DIR/ops.tsv from plan.sh: creates missing tmux sessions/windows, splits new panes (never moves a pane out
-# of its window, never closes anything), starts one terminal-pet per window in its top-left pane, sends exactly one
-# line `cd '<cwd>' && claude --resume <id> --model <model>` + Enter to each session's pane (the transcript's model:
-# without --model a resumed session takes the default model, and a session with an agent loses the agent's model),
-# and opens a Windows Terminal window for each new tmux session, plus one for every other window holding a resumed
-# session that no client shows ("show": S itself when no client is attached to it, else a new tmux session <S>-<W>
-# grouped with S, showing window W; nothing is moved). Each is raised with win.sh front, then untop so it is not left always-on-top; "in the taskbar" if that fails.
+# Runs the steps of DIR/ops.tsv (from plan.sh). Never closes anything and never moves a pane out of its window.
+# Each session's pane gets one line, `cd '<cwd>' && claude --resume <id> --model <model>`, and Enter.
 # Exits 1 when a step ended in a WARNING; the other steps are done all the same.
-# Writes DIR/actions.log (every tmux/wt command, ET times), DIR/panes-final.tsv (key pane_id target) and
-# DIR/wt.tsv (tmux session or S:W, title, hwnd, status) and DIR/sent-<pane>.txt (the pane's shell screen right after the resume line). RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 skips wt.exe.
-# New windows use the Windows Terminal profile $RS_WT_PROFILE (default Ubuntu) so they get its font and colors;
-# without -p, wt.exe gives a bare command line the base settings (no Nerd Font: icons show as blanks).
+# Writes in DIR:
+#   actions.log       every tmux and wt.exe command, with its time
+#   panes-final.tsv   plan key, pane id, where it is now, where it was planned
+#   wt.tsv            each Windows Terminal window: tmux session or S:W, title, window handle, status
+#   sent-<pane>.txt   the pane's shell screen right after the resume line
+# RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 skips wt.exe; RS_WT_PROFILE is the Windows Terminal
+# profile of the new windows (default Ubuntu).
 set -uo pipefail
+
 dir="${1:?usage: apply.sh DIR}"
-ops="$dir/ops.tsv"; [ -f "$ops" ] || { echo "apply.sh: no $ops (run plan.sh first)" >&2; exit 2; }
-log="$dir/actions.log"; : > "$log"
-L=(); [ -n "${RS_TMUX_L:-}" ] && L=(-L "$RS_TMUX_L")
-# bash 3.2 (macOS) under set -u calls an empty array unbound, hence ${L[@]+...}
-tmx() { tmux ${L[@]+"${L[@]}"} "$@"; }
-tm() { printf '%s tmux %s\n' "$(date '+%H:%M:%S %Z')" "${L[*]-} $*" >> "$log"; tmx "$@"; }
-WIN="$HOME/.claude/local-tools/win.sh"
-WTP="${RS_WT_PROFILE:-Ubuntu}"
-WT="$(command -v wt.exe || bash "$HOME/.claude/local-tools/win-app.sh" --path wt || echo wt.exe)"
-PET="$(command -v terminal-pet || echo "$HOME/.cargo/bin/terminal-pet")"
-# Two lookups kept as lines of "<map> <name><TAB><value>", the last line for a name winning (bash 3.2 has no
-# declare -A): key, plan key -> pane id; win, "S:W" -> window id.
-MAP=""
-mset() { MAP="$MAP$1 $2	$3
-"; }
-mget() { printf '%s' "$MAP" | awk -F'\t' -v k="$1 $2" '$1 == k { v = $2 } END { printf "%s", v }'; }
-: > "$dir/wt.tsv"; warn=()
+ops="$dir/ops.tsv"
+log="$dir/actions.log"
+server=()
+[ -z "${RS_TMUX_L:-}" ] || server=(-L "$RS_TMUX_L")
+win_sh="$HOME/.claude/local-tools/win.sh"
+warnings=()
+# What the steps made, as lines of "<kind> <name><TAB><id>" (bash 3.2 has no `declare -A`). The kinds: "pane", a plan
+# key and its pane id; "window", a planned S:W and its window id.
+made=""
 
-wid() {  # S:W -> window id (resolved once); fails if the window does not exist, since an empty -t means the
-  # current window and would put everything there
-  local w; w=$(mget win "$1")
-  [ -n "$w" ] || w=$(tm list-windows -t "=${1%%:*}" -F '#{window_index} #{window_id}' 2>/dev/null |
-    awk -v w="${1#*:}" '$1 == w { print $2 }')
-  [ -n "$w" ] && printf '%s' "$w"
-}
-pid_of() {  # plan key -> pane id (existing panes use their %id as key)
-  case "$1" in new:*) mget key "$1" ;; *) printf '%s' "$1" ;; esac
-}
-ready() {  # wait (max 5 s) until a pane's shell has drawn its prompt, so typed keys are not echoed early
-  for _ in $(seq 1 25); do [ -n "$(tmx capture-pane -p -t "$1" 2>/dev/null | tr -d '[:space:]')" ] && return; sleep 0.2; done
-}
-hwnds() { [ -x "$WIN" ] && "$WIN" find "$1" 2>&1 | awk '$1 ~ /^[0-9]+$/ && !/ windows? match/ { print $1 }'; }   # every window titled $1
-open_wt() {  # open_wt SESSION TITLE LABEL: a Windows Terminal window attached to tmux SESSION, raised to the front
-  local t="$2" label="$3" old_h attached status hwnd
-  old_h=" $(hwnds "$t" | tr '\n' ' ') "   # windows with this title from an earlier run are not ours
-  if [ -n "${RS_NO_WT:-}" ]; then printf '%s\t%s\t\tskipped (RS_NO_WT)\n' "$label" "$t" >> "$dir/wt.tsv"; return; fi
-  printf '%s wt.exe -w new -p "%s" --title "%s" --suppressApplicationTitle wsl.exe -d %s -- tmux %s attach -t %s\n' \
-    "$(date '+%H:%M:%S %Z')" "$WTP" "$t" "${WSL_DISTRO_NAME:-Ubuntu}" "${L[*]-}" "$1" >> "$log"
-  "$WT" -w new -p "$WTP" --title "$t" --suppressApplicationTitle \
-    wsl.exe -d "${WSL_DISTRO_NAME:-Ubuntu}" -- tmux ${L[@]+"${L[@]}"} attach -t "=$1" >/dev/null 2>&1
-  for _ in $(seq 1 30); do [ -n "$(tmx list-clients -t "=$1" 2>/dev/null)" ] && break; sleep 0.5; done
-  attached=$([ -n "$(tmx list-clients -t "=$1" 2>/dev/null)" ] && echo yes || echo no)
-  status="in the taskbar (win.sh could not bring it to front)"; hwnd=""
-  if [ -x "$WIN" ]; then
-    for _ in $(seq 1 20); do
-      hwnd=$(hwnds "$t" | while read -r h; do [[ "$old_h" == *" $h "* ]] || echo "$h"; done | head -1)
-      [ -n "$hwnd" ] && break; sleep 0.5
-    done
-    if [ -n "$hwnd" ] && "$WIN" reg "$hwnd" "$t" >/dev/null 2>&1 && "$WIN" front "$hwnd" >/dev/null 2>&1; then
-      "$WIN" untop "$hwnd" >/dev/null 2>&1   # front pins it always-on-top; unpin so it stays raised but can go behind
-      status="frontmost"
-    fi
-  fi
-  printf '%s\t%s\t%s\t%s (attached: %s)\n' "$label" "$t" "$hwnd" "$status" "$attached" >> "$dir/wt.tsv"
-}
-last_pane() { tm list-panes -t "$1" -F '#{pane_index} #{pane_id}' | sort -n | tail -1 | cut -d' ' -f2; }
+warn() { warnings+=("$1"); }
+now() { date '+%H:%M:%S %Z'; }
 
-while IFS=$'\t' read -r -u 3 op a b c d e; do   # fd 3: wt.exe and powershell read stdin
-  case "$op" in
-    new-session)
-      if tm has-session -t "=$a" 2>/dev/null; then warn+=("tmux session $a appeared meanwhile; kept it"); continue; fi
-      tm new-session -d -s "$a" -c "$HOME" -x 200 -y 50 || { warn+=("new-session $a failed"); continue; }
-      mset win "$a:$b" "$(tm display -p -t "=$a:" '#{window_id}')" ;;
-    new-window)
-      w=$(tm new-window -d -t "=$a:" -c "$HOME" -P -F '#{window_index} #{window_id}') || { warn+=("new-window in $a failed"); continue; }
-      mset win "$a:$b" "${w#* }"
-      [ "${w%% *}" = "$b" ] || warn+=("window $a:$b was created as $a:${w%% *}") ;;
-    first-pane)
-      w=$(wid "$a") || { warn+=("window $a does not exist; nothing put there"); continue; }
-      mset key "$b" "$(tm list-panes -t "$w" -F '#{pane_index} #{pane_id}' | sort -n | head -1 | cut -d' ' -f2)" ;;
-    split)
-      w=$(wid "$a") || { warn+=("window $a does not exist; no pane split there"); continue; }
-      p=$(tm split-window -d -t "$(last_pane "$w")" -c "$HOME" -P -F '#{pane_id}' 2>>"$log")
-      if [ -z "$p" ]; then   # no space: re-tile and split the biggest pane
-        tm select-layout -t "$w" tiled >/dev/null
-        big=$(tm list-panes -t "$w" -F '#{e|*:#{pane_width},#{pane_height}} #{pane_id}' | sort -n | tail -1 | cut -d' ' -f2)
-        p=$(tm split-window -d -t "$big" -c "$HOME" -P -F '#{pane_id}') || { warn+=("split in $a failed"); continue; }
-      fi
-      mset key "$b" "$p"; tm select-layout -t "$w" tiled >/dev/null ;;
-    swap)
-      p=$(pid_of "$b"); q=$(pid_of "$c")
-      [ -n "$p" ] && [ -n "$q" ] || { warn+=("no pane to swap in $a; skipped"); continue; }
-      tm swap-pane -d -s "$p" -t "$q" ;;
-    layout)
-      w=$(wid "$a") && tm select-layout -t "$w" tiled >/dev/null ;;
-    pet)
-      p=$(pid_of "$b"); [ -n "$p" ] || { warn+=("no pane for the pet in $a; skipped"); continue; }
-      if [ ! -x "$PET" ]; then warn+=("terminal-pet not found; no pet in $a"); continue; fi
-      if [ "$c" = squid ]; then cmd="cd ~ && terminal-pet"; else cmd="cd ~ && terminal-pet --pet $c"; fi
-      ready "$p"; tm send-keys -t "$p" "$cmd" Enter ;;
-    resume)
-      p=$(pid_of "$b"); [ -n "$p" ] || { warn+=("no pane for $d in $a; not resumed"); continue; }
-      q=${c//\'/\'\\\'\'}; ready "$p"
-      m=${e:+ --model $e}; tm send-keys -t "$p" "cd '$q' && claude --resume $d$m" Enter
-      # Save the shell screen showing the typed line now: a later resize (Windows Terminal attaching) can cut it
-      # on tmux's saved screen once Claude has switched to the alternate screen.
-      for _ in $(seq 1 20); do
-        sc=$(tmx capture-pane -p -J -t "$p" 2>/dev/null)
-        [ "$(tmx display -p -t "$p" '#{alternate_on}' 2>/dev/null)" = 1 ] && sc=$(tmx capture-pane -a -p -J -t "$p" 2>/dev/null)
-        grep -qF "claude --resume $d" <<<"$sc" && break; sleep 0.1
-      done
-      printf '%s\n' "$sc" > "$dir/sent-${p#%}.txt" ;;
-    wt)
-      open_wt "$a" "tmux $a (restored)" "$a" ;;
-    show)
-      # a client shows S:W when it is attached to S (or a session grouped with it) and that window is current
-      shown=""
-      while read -r cs cw; do
-        [ "$cw" = "$b" ] || continue
-        [ "$cs" = "$a" ] && shown=1
-        [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && shown=1
-      done < <(tmx list-clients -F '#{client_session} #{window_index}' 2>/dev/null)
-      [ -n "$shown" ] && continue
-      if [ -z "$(tmx list-clients -t "=$a" 2>/dev/null)" ] && ! tmx list-clients -F '#{client_session}' 2>/dev/null |
-           { while read -r cs; do [ "$(tmx display -p -t "=$cs:" '#{session_group}' 2>/dev/null)" = "$a" ] && exit 0; done; exit 1; }; then
-        # nobody watches S: show W in S itself
-        tm select-window -t "=$a:$b" || { warn+=("window $a:$b not found"); continue; }
-        open_wt "$a" "tmux $a (restored)" "$a"; continue
-      fi
-      v="$a-$b"
-      if ! tm has-session -t "=$v" 2>/dev/null; then
-        tm new-session -d -s "$v" -t "=$a" || { warn+=("could not make a view of $a:$b; open it with: tmux select-window -t $a:$b"); continue; }
-      fi
-      tm select-window -t "=$v:$b" || { warn+=("window $a:$b not found for the view"); continue; }
-      open_wt "$v" "tmux $a:$b (restored)" "$a:$b" ;;
-    "") ;;
-    *) warn+=("unknown op: $op") ;;
+remember() { made="$made$1 $2"$'\t'"$3"$'\n'; }
+
+recall() {
+  local line found=""
+  while IFS= read -r line; do
+    case "$line" in "$1 $2"$'\t'*) found="${line#*$'\t'}" ;; esac
+  done <<< "$made"
+  printf '%s' "$found"
+}
+
+# ---------------------------------------------------------------------------- tmux
+
+# bash 3.2 (macOS) under set -u calls an empty array unbound, hence ${server[@]+...}
+ask_tmux() { tmux ${server[@]+"${server[@]}"} "$@"; }
+
+run_tmux() {
+  printf '%s tmux %s\n' "$(now)" "${server[*]-} $*" >> "$log"
+  ask_tmux "$@"
+}
+
+# The window id of S:W. Callers stop when there is none: tmux reads an empty -t as the current window.
+window_id() {
+  local id
+  id=$(recall window "$1")
+  [ -n "$id" ] || id=$(run_tmux list-windows -t "=${1%%:*}" -F '#{window_index} #{window_id}' 2> /dev/null |
+    awk -v number="${1#*:}" '$1 == number { print $2 }')
+  [ -n "$id" ] && printf '%s' "$id"
+}
+
+# The pane id of a plan key; a pane that was already there has its id as key.
+pane_id() {
+  case "$1" in
+    new:*) recall pane "$1" ;;
+    *) printf '%s' "$1" ;;
   esac
-done 3< "$ops"
+}
 
-# Where every planned pane ended up.
-: > "$dir/panes-final.tsv"
-while IFS=$'\t' read -r tgt role how k rest; do
-  p=$(pid_of "$k"); now=""   # a pane that could not be made has no id, and tmux reads an empty -t as the current pane
-  [ -z "$p" ] || now=$(tmx display -p -t "$p" '#{window_index}.#{pane_index}' 2>/dev/null)
-  [ -n "$now" ] && now="${tgt%%:*}:$now"   # by its planned session: a grouped <S>-<W> view shares the window
-  printf '%s\t%s\t%s\t%s\n' "$k" "$p" "${now:-gone}" "$tgt" >> "$dir/panes-final.tsv"
-done < "$dir/plan.tsv"
-echo "applied $(grep -c . "$ops") steps; log: $log"
-cat "$dir/wt.tsv" | sed 's/^/window: /'
-for w in "${warn[@]+"${warn[@]}"}"; do echo "WARNING: $w"; done
-[ ${#warn[@]} -eq 0 ]
+panes_of() { run_tmux list-panes -t "$1" -F '#{pane_index} #{pane_id}' | sort -n; }
+first_pane() { panes_of "$1" | head -1 | cut -d' ' -f2; }
+last_pane() { panes_of "$1" | tail -1 | cut -d' ' -f2; }
+tile() { run_tmux select-layout -t "$1" tiled > /dev/null; }
+
+biggest_pane() {
+  run_tmux list-panes -t "$1" -F '#{e|*:#{pane_width},#{pane_height}} #{pane_id}' | sort -n | tail -1 | cut -d' ' -f2
+}
+
+split_pane() { run_tmux split-window -d -t "$1" -c "$HOME" -P -F '#{pane_id}'; }
+
+# Waits at most 5 s until the pane's shell has drawn its prompt: keys typed earlier are echoed twice.
+wait_for_prompt() {
+  for _ in $(seq 1 25); do
+    [ -z "$(ask_tmux capture-pane -p -t "$1" 2> /dev/null | tr -d '[:space:]')" ] || return
+    sleep 0.2
+  done
+}
+
+type_line() {
+  wait_for_prompt "$1"
+  run_tmux send-keys -t "$1" "$2" Enter
+}
+
+# ---------------------------------------------------------------------------- windows and panes
+
+new_session() {
+  local session="$1" index="$2"
+  if run_tmux has-session -t "=$session" 2> /dev/null; then
+    warn "tmux session $session appeared meanwhile; kept it"
+  elif run_tmux new-session -d -s "$session" -c "$HOME" -x 200 -y 50; then
+    remember window "$session:$index" "$(run_tmux display -p -t "=$session:" '#{window_id}')"
+  else
+    warn "new-session $session failed"
+  fi
+}
+
+new_window() {
+  local session="$1" index="$2" window
+  window=$(run_tmux new-window -d -t "=$session:" -c "$HOME" -P -F '#{window_index} #{window_id}') || {
+    warn "new-window in $session failed"
+    return
+  }
+  remember window "$session:$index" "${window#* }"
+  [ "${window%% *}" = "$index" ] || warn "window $session:$index was created as $session:${window%% *}"
+}
+
+name_first_pane() {
+  local window
+  window=$(window_id "$1") || {
+    warn "window $1 does not exist; nothing put there"
+    return
+  }
+  remember pane "$2" "$(first_pane "$window")"
+}
+
+split_window() {
+  local window pane
+  window=$(window_id "$1") || {
+    warn "window $1 does not exist; no pane split there"
+    return
+  }
+  pane=$(split_pane "$(last_pane "$window")" 2>> "$log")
+  if [ -z "$pane" ]; then # no space there
+    tile "$window"
+    pane=$(split_pane "$(biggest_pane "$window")") || {
+      warn "split in $1 failed"
+      return
+    }
+  fi
+  remember pane "$2" "$pane"
+  tile "$window"
+}
+
+swap_panes() {
+  local one other
+  one=$(pane_id "$2")
+  other=$(pane_id "$3")
+  if [ -n "$one" ] && [ -n "$other" ]; then
+    run_tmux swap-pane -d -s "$one" -t "$other"
+  else
+    warn "no pane to swap in $1; skipped"
+  fi
+}
+
+lay_out() {
+  local window
+  window=$(window_id "$1") && tile "$window"
+}
+
+# ---------------------------------------------------------------------------- what runs in the panes
+
+start_pet() {
+  local window="$1" kind="$3" pane command="cd ~ && terminal-pet"
+  pane=$(pane_id "$2")
+  if [ -z "$pane" ]; then
+    warn "no pane for the pet in $window; skipped"
+  elif ! command -v terminal-pet > /dev/null && [ ! -x "$HOME/.cargo/bin/terminal-pet" ]; then
+    warn "terminal-pet not found; no pet in $window"
+  else
+    [ "$kind" = squid ] || command="$command --pet $kind"
+    type_line "$pane" "$command"
+  fi
+}
+
+# The screen the shell line is on: the saved normal one (-a) once Claude has switched to the alternate screen.
+shell_screen() {
+  if [ "$(ask_tmux display -p -t "$1" '#{alternate_on}' 2> /dev/null)" = 1 ]; then
+    ask_tmux capture-pane -a -p -J -t "$1" 2> /dev/null
+  else
+    ask_tmux capture-pane -p -J -t "$1" 2> /dev/null
+  fi
+}
+
+# Keeps the typed line for verify.sh now: a later resize (Windows Terminal attaching) can cut it on tmux's saved screen.
+keep_shell_screen() {
+  local pane="$1" id="$2" screen
+  for _ in $(seq 1 20); do
+    screen=$(shell_screen "$pane")
+    grep -qF "claude --resume $id" <<< "$screen" && break
+    sleep 0.1
+  done
+  printf '%s\n' "$screen" > "$dir/sent-${pane#%}.txt"
+}
+
+# Without --model a resumed session takes the default model, and one with an agent loses the agent's model.
+resume_session() {
+  local window="$1" folder="$3" id="$4" model="$5" pane
+  pane=$(pane_id "$2")
+  [ -n "$pane" ] || {
+    warn "no pane for $id in $window; not resumed"
+    return
+  }
+  type_line "$pane" "cd '${folder//\'/\'\\\'\'}' && claude --resume $id${model:+ --model $model}"
+  keep_shell_screen "$pane" "$id"
+}
+
+# ---------------------------------------------------------------------------- Windows Terminal
+
+is_attached() { [ -n "$(ask_tmux list-clients -t "=$1" 2> /dev/null)" ]; }
+
+windows_titled() {
+  [ -x "$win_sh" ] && "$win_sh" find "$1" 2>&1 | awk '$1 ~ /^[0-9]+$/ && !/ windows? match/ { print $1 }'
+}
+
+# start_terminal <tmux session> <title>: a Windows Terminal window attached to it
+start_terminal() {
+  local wt distro="${WSL_DISTRO_NAME:-Ubuntu}" profile="${RS_WT_PROFILE:-Ubuntu}"
+  wt=$(command -v wt.exe || bash "$HOME/.claude/local-tools/win-app.sh" --path wt || echo wt.exe)
+  # without -p, wt.exe gives a bare command line the base settings: no Nerd Font, so icons show as blanks
+  local options=(-w new -p "$profile" --title "$2" --suppressApplicationTitle)
+  printf '%s wt.exe -w new -p "%s" --title "%s" --suppressApplicationTitle wsl.exe -d %s -- tmux %s attach -t %s\n' \
+    "$(now)" "$profile" "$2" "$distro" "${server[*]-}" "$1" >> "$log"
+  "$wt" "${options[@]}" wsl.exe -d "$distro" -- tmux ${server[@]+"${server[@]}"} attach -t "=$1" >> "$log" 2>&1
+  for _ in $(seq 1 30); do
+    is_attached "$1" && return
+    sleep 0.5
+  done
+}
+
+# new_handle <title> <handles>: the window with this title that is not one of these, waiting at most 10 s for it
+new_handle() {
+  local handle
+  for _ in $(seq 1 20); do
+    for handle in $(windows_titled "$1"); do
+      [[ " $2 " == *" $handle "* ]] && continue
+      printf '%s' "$handle"
+      return
+    done
+    sleep 0.5
+  done
+}
+
+# `front` pins a window on top of every other; `untop` lets it go behind again.
+raise_window() {
+  "$win_sh" reg "$1" "$2" && "$win_sh" front "$1" || return
+  "$win_sh" untop "$1" || true
+}
+
+# show_session <tmux session> <title> <label>: in a Windows Terminal window of its own, in front
+show_session() {
+  local session="$1" title="$2" label="$3" earlier handle="" attached=no
+  local status="in the taskbar (win.sh could not bring it to front)"
+  if [ -n "${RS_NO_WT:-}" ]; then
+    printf '%s\t%s\t\tskipped (RS_NO_WT)\n' "$label" "$title" >> "$dir/wt.tsv"
+    return
+  fi
+  earlier=$(windows_titled "$title" | tr '\n' ' ')
+  start_terminal "$session" "$title"
+  is_attached "$session" && attached=yes
+  [ ! -x "$win_sh" ] || handle=$(new_handle "$title" "$earlier")
+  if [ -n "$handle" ] && raise_window "$handle" "$title" >> "$log" 2>&1; then
+    status=frontmost
+  fi
+  printf '%s\t%s\t%s\t%s (attached: %s)\n' "$label" "$title" "$handle" "$status" "$attached" >> "$dir/wt.tsv"
+}
+
+show_restored() { show_session "$1" "tmux $1 (restored)" "$1"; }
+
+# The window each client of a session, or of a view grouped with it, shows now: one number a line.
+windows_on_screen() {
+  local client window
+  ask_tmux list-clients -F '#{client_session} #{window_index}' 2> /dev/null | while read -r client window; do
+    if [ "$client" = "$1" ] || [ "$(ask_tmux display -p -t "=$client:" '#{session_group}')" = "$1" ]; then
+      echo "$window"
+    fi
+  done
+}
+
+# A window no client shows gets a Windows Terminal window: the session's own when nobody watches the session, else a
+# view <S>-<W>, a new tmux session grouped with it, so that nothing is moved.
+show_window() {
+  local session="$1" index="$2" view="$1-$2" on_screen
+  on_screen=$(windows_on_screen "$session")
+  if grep -qx "$index" <<< "$on_screen"; then
+    return
+  fi
+  if [ -z "$on_screen" ]; then
+    if run_tmux select-window -t "=$session:$index"; then
+      show_restored "$session"
+    else
+      warn "window $session:$index not found"
+    fi
+    return
+  fi
+  if ! run_tmux has-session -t "=$view" 2> /dev/null && ! run_tmux new-session -d -s "$view" -t "=$session"; then
+    warn "could not make a view of $session:$index; open it with: tmux select-window -t $session:$index"
+  elif run_tmux select-window -t "=$view:$index"; then
+    show_session "$view" "tmux $session:$index (restored)" "$session:$index"
+  else
+    warn "window $session:$index not found for the view"
+  fi
+}
+
+# ---------------------------------------------------------------------------- the run
+
+run_step() {
+  local step="$1"
+  shift
+  case "$step" in
+    new-session) new_session "$@" ;;
+    new-window) new_window "$@" ;;
+    first-pane) name_first_pane "$@" ;;
+    split) split_window "$@" ;;
+    swap) swap_panes "$@" ;;
+    layout) lay_out "$@" ;;
+    pet) start_pet "$@" ;;
+    resume) resume_session "$@" ;;
+    wt) show_restored "$@" ;;
+    show) show_window "$@" ;;
+    "") ;;
+    *) warn "unknown op: $step" ;;
+  esac
+}
+
+# Where a pane is now, S:W.P, or "gone". S is its planned session: a grouped view shares the window.
+place_now() {
+  local pane="$1" session="${2%%:*}" place=""
+  [ -z "$pane" ] || place=$(ask_tmux display -p -t "$pane" '#{window_index}.#{pane_index}' 2> /dev/null)
+  if [ -n "$place" ]; then echo "$session:$place"; else echo gone; fi
+}
+
+main() {
+  local step one two three four five target key pane warning
+  [ -f "$ops" ] || {
+    echo "apply.sh: no $ops (run plan.sh first)" >&2
+    exit 2
+  }
+  : > "$log"
+  : > "$dir/wt.tsv"
+  while IFS=$'\t' read -r -u 3 step one two three four five; do # fd 3: wt.exe and powershell read stdin
+    run_step "$step" "$one" "$two" "$three" "$four" "$five"
+  done 3< "$ops"
+
+  while IFS=$'\t' read -r target _ _ key _; do
+    pane=$(pane_id "$key")
+    printf '%s\t%s\t%s\t%s\n' "$key" "$pane" "$(place_now "$pane" "$target")" "$target"
+  done < "$dir/plan.tsv" > "$dir/panes-final.tsv"
+
+  echo "applied $(grep -c . "$ops") steps; log: $log"
+  sed 's/^/window: /' "$dir/wt.tsv"
+  for warning in ${warnings[@]+"${warnings[@]}"}; do echo "WARNING: $warning"; done
+  [ ${#warnings[@]} -eq 0 ]
+}
+
+main
