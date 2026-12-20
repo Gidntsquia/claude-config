@@ -7,7 +7,6 @@
 #   actions.log       every tmux and wt.exe command, with its time
 #   panes-final.tsv   plan key, pane id, where it is now, where it was planned
 #   wt.tsv            each Windows Terminal window: tmux session or S:W, title, window handle, status
-#   sent-<pane>.txt   the pane's shell screen right after the resume line
 # RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 skips wt.exe; RS_WT_PROFILE is the Windows Terminal
 # profile of the new windows (default Ubuntu).
 set -uo pipefail
@@ -70,11 +69,8 @@ first_pane() { panes_of "$1" | head -1 | cut -d' ' -f2; }
 last_pane() { panes_of "$1" | tail -1 | cut -d' ' -f2; }
 tile() { run_tmux select-layout -t "$1" tiled > /dev/null; }
 
-biggest_pane() {
-  run_tmux list-panes -t "$1" -F '#{e|*:#{pane_width},#{pane_height}} #{pane_id}' | sort -n | tail -1 | cut -d' ' -f2
-}
-
-split_pane() { run_tmux split-window -d -t "$1" -c "$HOME" -P -F '#{pane_id}'; }
+# split_pane <pane> [-h]
+split_pane() { run_tmux split-window -d ${2:+"$2"} -t "$1" -c "$HOME" -P -F '#{pane_id}'; }
 
 # Waits at most 5 s until the pane's shell has drawn its prompt: keys typed earlier are echoed twice.
 wait_for_prompt() {
@@ -131,10 +127,11 @@ split_window() {
     warn "window $1 does not exist; no pane split there"
     return
   }
+  # always the last pane: a split in the middle would move every pane after it one place on
   pane=$(split_pane "$(last_pane "$window")" 2>> "$log")
   if [ -z "$pane" ]; then # no space there
     tile "$window"
-    pane=$(split_pane "$(biggest_pane "$window")") || {
+    pane=$(split_pane "$(last_pane "$window")" 2>> "$log") || pane=$(split_pane "$(last_pane "$window")" -h) || {
       warn "split in $1 failed"
       return
     }
@@ -174,26 +171,6 @@ start_pet() {
   fi
 }
 
-# The screen the shell line is on: the saved normal one (-a) once Claude has switched to the alternate screen.
-shell_screen() {
-  if [ "$(ask_tmux display -p -t "$1" '#{alternate_on}' 2> /dev/null)" = 1 ]; then
-    ask_tmux capture-pane -a -p -J -t "$1" 2> /dev/null
-  else
-    ask_tmux capture-pane -p -J -t "$1" 2> /dev/null
-  fi
-}
-
-# Keeps the typed line for verify.sh now: a later resize (Windows Terminal attaching) can cut it on tmux's saved screen.
-keep_shell_screen() {
-  local pane="$1" id="$2" screen
-  for _ in $(seq 1 20); do
-    screen=$(shell_screen "$pane")
-    grep -qF "claude --resume $id" <<< "$screen" && break
-    sleep 0.1
-  done
-  printf '%s\n' "$screen" > "$dir/sent-${pane#%}.txt"
-}
-
 # Without --model a resumed session takes the default model, and one with an agent loses the agent's model.
 resume_session() {
   local window="$1" folder="$3" id="$4" model="$5" pane
@@ -203,7 +180,6 @@ resume_session() {
     return
   }
   type_line "$pane" "cd '${folder//\'/\'\\\'\'}' && claude --resume $id${model:+ --model $model}"
-  keep_shell_screen "$pane" "$id"
 }
 
 # ---------------------------------------------------------------------------- Windows Terminal

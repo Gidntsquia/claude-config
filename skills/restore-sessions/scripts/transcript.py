@@ -4,8 +4,10 @@ import json
 import re
 from dataclasses import dataclass
 
-CONVERSATION = {"user", "assistant", "system"}
 THINKING = {"thinking", "redacted_thinking"}
+TURN_MARKS = {"turn_duration", "api_error"}  # the system entries that say how a turn went
+# what a user entry starts with when no answer was due: the output of a local command, a `!` line, a stopped turn
+NO_ANSWER_DUE = ("<local-command-", "<command-name>", "<bash-", "[Request interrupted")
 
 
 def content_of(entry):
@@ -23,12 +25,22 @@ def prompt_text(entry):
     return content if entry.get("type") == "user" and isinstance(content, str) else None
 
 
+def first_text(entry):
+    """The text of a user entry, typed or put there by Claude Code."""
+    content = content_of(entry)
+    if isinstance(content, str):
+        return content
+    texts = [part.get("text") for part in content or [] if isinstance(part, dict)]
+    return next((text for text in texts if text), "")
+
+
 def is_exit(prompt):
     return any(f"<command-name>/{word}</command-name>" in prompt for word in ("exit", "quit"))
 
 
 @dataclass
 class Transcript:
+    path: str = ""
     cwd: str = ""  # the first one: where the session was started
     agent: str = ""
     model: str = ""
@@ -39,7 +51,11 @@ class Transcript:
     replies: int = 0
     closed: bool = False  # the last prompt was /exit or /quit
     _prompted: bool = False
-    _last: dict = None  # the last user, assistant or system entry
+    _last: dict = None  # the last user or assistant entry, or mark of a turn
+
+    @property
+    def is_headless(self):
+        return bool(self.entrypoint) and not self.entrypoint.startswith("cli")
 
     def add(self, entry):
         kind = entry.get("type")
@@ -53,7 +69,7 @@ class Transcript:
             self.mode = entry.get("permissionMode") or ""
         elif kind == "assistant":
             self._add_reply(entry)
-        if kind in CONVERSATION:
+        if kind in ("user", "assistant") or (kind == "system" and entry.get("subtype") in TURN_MARKS):
             self._last = entry
         if kind == "user":
             self._add_prompt(prompt_text(entry))
@@ -79,14 +95,16 @@ class Transcript:
 
     @property
     def midtask(self):
-        """The turn was not over: a tool call, a tool result, only thinking, or a turn that died while retrying."""
+        """The turn was not over: a tool call, a tool result, only thinking, a prompt (or the summary of a compaction
+        in the middle of a turn) without an answer, or a turn that died while retrying."""
         if self._last is None:
             return False
         kind, parts = self._last.get("type"), part_types(self._last)
         if kind == "assistant":
             return "tool_use" in parts or bool(parts and parts <= THINKING)
         if kind == "user":
-            return "tool_result" in parts
+            text = first_text(self._last).lstrip()
+            return "tool_result" in parts or bool(text) and not text.startswith(NO_ANSWER_DUE)
         return self._last.get("subtype") == "api_error"
 
 
@@ -102,13 +120,28 @@ def entries(path):
                 yield entry
 
 
+def transcripts(projects):
+    """(session id, path) of every top-level transcript."""
+    for path in sorted(projects.glob("*/*.jsonl")):
+        if path.parent.name != "memory" and path.is_file():
+            yield path.stem, path
+
+
 def read_transcript(path):
-    transcript = Transcript()
+    """All of it, but only the beginning of a headless run: none comes back on its own."""
+    transcript = Transcript(str(path))
     for entry in entries(path):
         transcript.add(entry)
+        if transcript.is_headless:
+            break
     return transcript
 
 
-def started_in(path):
-    """The folder a session was started in, without reading the whole transcript."""
-    return next((entry["cwd"] for entry in entries(path) if entry.get("cwd")), "")
+def read_beginning(path):
+    """Enough to tell whose session it is: up to its first prompt."""
+    transcript = Transcript(str(path))
+    for entry in entries(path):
+        transcript.add(entry)
+        if transcript.cwd and transcript.entrypoint:
+            break
+    return transcript

@@ -1,25 +1,31 @@
 #!/usr/bin/env bash
-# End-to-end test of /restore-sessions' scripts on a PRIVATE tmux server (tmux -L rs-e2e): never the user's.
+# End-to-end test of /restore-sessions on a PRIVATE tmux server (tmux -L rs-e2e): never the user's.
 # Uses four real throwaway Claude sessions (haiku, one-word replies) so `claude --resume` really runs.
-#   e2e.sh prep DIR   create the four sessions in DIR/{alpha,beta,gamma,delta} and accept folder trust for each
-#                     (costs four tiny haiku calls; trust is accepted in a separate private server rs-e2e-prep)
-#   e2e.sh run DIR    copy their transcripts into DIR/projects as if a stop hit at 2026-10-15 04:56:11 ET, build
-#                     session 0 like tmux-quad (4 panes) with delta already resumed in pane 2, then run find-sessions
-#                     -> plan (with and without "drop beta") -> apply -> verify and check the result. Session 1 does
-#                     not exist, so a Windows Terminal window opens attached to it.
-#   e2e.sh skill DIR  same setup, then start an interactive claude (private server rs-e2e-drv) with RS_TMUX_L=rs-e2e
-#                     and RS_PROJECTS=DIR/projects and type "/restore-sessions 2026-10-15 04:56:11" into it; answer it
-#                     by hand
-#   e2e.sh clean DIR  close that Windows Terminal window and end the private test servers.
+#   e2e.sh prep DIR   create the sessions and accept folder trust (four tiny haiku calls):
+#                       alpha  worker   duo/          two sessions in one git repo
+#                       beta   planner  duo/
+#                       gamma  worker   solo/plans/   started in a plans/ folder
+#                       delta  -        delta/        cut off in the middle of a task
+#   e2e.sh run DIR    as if a stop hit at 2026-10-15 04:56:11 ET, each session with a process file left behind: find ->
+#                     plan -> apply; then, as a user would, type into alpha's box (it was cut off mid-task too), start
+#                     another Claude in beta's pane and end gamma; then verify. Checks the closing lines.
+#   e2e.sh skill DIR  the same four sessions; a real Claude in pane 0:1.1 of the server is given /restore-sessions.
+#                     Checks its reply, that it asked nothing, its own pane and the number of panes.
+#   e2e.sh ask DIR    nine made-up sessions; checks that the skill asks one question that lists them, and answers No.
+#   e2e.sh clean DIR  end the private test servers, and the Windows Terminal windows of a run with RS_NO_WT= (empty).
+#   e2e.sh remove DIR clean, then delete DIR and the transcripts of the sessions in it: else the user's next restore
+#                     offers them as recent ones.
+# No Windows Terminal window opens unless RS_NO_WT is set and empty. RS_E2E_MODEL: the driving model (sonnet).
 set -uo pipefail
 
 SERVER=rs-e2e
 TRUST_SERVER=rs-e2e-prep
-DRIVER_SERVER=rs-e2e-drv
+STOP='2026-10-15 04:56:11'
 NAMES=(alpha beta gamma delta)
 evals="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 scripts="$evals/../scripts"
 win_sh="$HOME/.claude/local-tools/win.sh"
+export RS_NO_WT="${RS_NO_WT-1}"
 work=""
 out=""
 passed=0
@@ -37,13 +43,21 @@ stop() {
 
 on_server() { tmux -L "$SERVER" "$@"; }
 
+# A server started from a Claude session would hand that session's variables to the Claudes in it.
+start_server() {
+  env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" SHELL="${SHELL:-/bin/bash}" LANG="${LANG:-C.UTF-8}" \
+    TERM=xterm-256color RS_TMUX_L="$SERVER" RS_PROJECTS="$work/projects" RS_SESSIONS="$work/sessions" \
+    RS_NO_WT="$RS_NO_WT" tmux -L "$1" new-session -d -s "$2" -x 200 -y 50 -c "$HOME"
+}
+
 end_server() {
   local pid
   case "$1" in
     rs-e2e*) ;;
     *) stop "refusing to end tmux server $1" ;;
   esac
-  pid=$(tmux -L "$1" display -p '#{pid}') && [ -n "$pid" ] && kill "$pid" && echo "ended test server $1 (pid $pid)"
+  pid=$(tmux -L "$1" display -p '#{pid}' 2> /dev/null) && [ -n "$pid" ] && kill "$pid" &&
+    echo "ended test server $1 (pid $pid)"
 }
 
 # check <what it shows> <command...>
@@ -57,6 +71,19 @@ check() {
     echo "FAIL $what"
     failed=$((failed + 1))
   fi
+}
+
+summary() {
+  echo "passed $passed, failed $failed"
+  [ "$failed" = 0 ]
+}
+
+folder_of() {
+  case "$1" in
+    alpha | beta) echo "$work/duo" ;;
+    gamma) echo "$work/solo/plans" ;;
+    *) echo "$work/$1" ;;
+  esac
 }
 
 # ---------------------------------------------------------------------------- prep
@@ -73,234 +100,271 @@ wait_until() {
 # create_session <name> <agent, or "">
 create_session() {
   local name="$1" agent="$2" id
-  mkdir -p "$work/$name"
-  id=$(cd "$work/$name" && claude -p --model haiku ${agent:+--agent "$agent"} --output-format json \
+  id=$(cd "$(folder_of "$name")" && claude -p --model haiku ${agent:+--agent "$agent"} --output-format json \
     --max-budget-usd 0.50 --max-turns 15 \
-    "Reply with exactly: ok" | jq -er .session_id) || stop "no session $name: claude failed"
+    "Reply with exactly: ok" < /dev/null | jq -er .session_id) || stop "no session $name: claude failed"
   printf '%s\t%s\t%s\n' "$name" "$id" "$agent" >> "$work/ids.tsv"
+  cp "$(transcript_of "$name")" "$work/pristine/$id.jsonl"
   echo "$name $id agent=${agent:-none}"
 }
 
 # Two Ctrl-C in a row end Claude; it misses them while it is still starting.
+# back_at_shell <server> <pane>
 back_at_shell() {
   for _ in $(seq 1 15); do
-    tmux -L "$TRUST_SERVER" send-keys -t t C-c
+    tmux -L "$1" send-keys -t "$2" C-c
     sleep 0.3
-    tmux -L "$TRUST_SERVER" send-keys -t t C-c
+    tmux -L "$1" send-keys -t "$2" C-c
     sleep 1
-    [ "$(tmux -L "$TRUST_SERVER" display -p -t t '#{pane_current_command}')" != bash ] || return 0
+    [ "$(tmux -L "$1" display -p -t "$2" '#{pane_current_command}')" != bash ] || return 0
   done
   return 1
 }
 
 accept_trust() {
   local name="$1"
-  tmux -L "$TRUST_SERVER" send-keys -t t "cd '$work/$name' && claude" Enter
-  wait_until 30 "$TRUST_SERVER" t 'trust this folder\|^❯' || stop "$name: claude did not start"
-  if grep -q 'trust this folder' <<< "$(tmux -L "$TRUST_SERVER" capture-pane -p -t t)"; then
-    tmux -L "$TRUST_SERVER" send-keys -t t Down Enter
+  tmux -L "$TRUST_SERVER" send-keys -t t "cd '$(folder_of "$name")' && claude" Enter
+  wait_until 30 "$TRUST_SERVER" t 'rust this \|^❯' || stop "$name: claude did not start"
+  if grep -q 'rust this ' <<< "$(tmux -L "$TRUST_SERVER" capture-pane -p -t t)"; then
+    for _ in 1 2 3 4 5; do # the question takes no keys yet when it has just been drawn
+      ! grep -q '❯ Yes' <<< "$(tmux -L "$TRUST_SERVER" capture-pane -p -t t)" || break
+      sleep 1
+      tmux -L "$TRUST_SERVER" send-keys -t t Down
+      sleep 0.3
+    done
+    tmux -L "$TRUST_SERVER" send-keys -t t Enter
     wait_until 30 "$TRUST_SERVER" t '^❯' || stop "$name: no prompt after the trust question"
   fi
-  back_at_shell || stop "$name: claude did not end"
+  back_at_shell "$TRUST_SERVER" t || stop "$name: claude did not end"
   echo "$name: trusted"
 }
 
 prep() {
   local name
-  : > "$work/ids.tsv"
-  create_session alpha worker
-  create_session beta ""
-  create_session gamma planner
-  create_session delta worker
-  tmux -L "$TRUST_SERVER" new-session -d -s t -x 200 -y 50
-  for name in "${NAMES[@]}"; do accept_trust "$name"; done
+  mkdir -p "$work/duo" "$work/solo/plans" "$work/delta" "$work/pristine"
+  git -C "$work/duo" init -q
+  git -C "$work/solo" init -q
+  if [ "$(grep -c . "$work/ids.tsv" 2> /dev/null)" != 4 ]; then # an earlier prep got this far
+    : > "$work/ids.tsv"
+    create_session alpha worker
+    create_session beta planner
+    create_session gamma worker
+    create_session delta ""
+  fi
+  start_server "$TRUST_SERVER" t
+  for name in alpha gamma delta; do accept_trust "$name"; done
   end_server "$TRUST_SERVER"
 }
 
 # ---------------------------------------------------------------------------- the machine after the stop
 
 id_of() { awk -v name="$1" '$1 == name { print $2 }' "$work/ids.tsv"; }
+transcript_of() { find "$HOME/.claude/projects" -mindepth 2 -maxdepth 2 -name "$(id_of "$1").jsonl" | head -1; }
 
-# copy_transcript <name> <seconds>: as last written at 04:56:0<seconds>. Made with claude -p, but it stands for an
-# interactive session: plan.sh leaves headless (sdk-*) runs out.
-copy_transcript() {
-  local id source target
-  id=$(id_of "$1")
-  source=$(find "$HOME/.claude/projects" -mindepth 2 -maxdepth 2 -name "$id.jsonl" | head -1)
-  target="$work/projects/$(basename "$(dirname "$source")")"
-  mkdir -p "$target"
-  sed 's/"entrypoint":"sdk-cli"/"entrypoint":"cli"/g' "$source" > "$target/$id.jsonl"
-  touch -d "2026-10-15T04:56:0$2-04:00" "$target/$id.jsonl"
+# cut_off: the transcript on stdin with one more prompt, as when the stop came before its answer
+cut_off() {
+  jq -c -s '(map(select(.type == "user"))[0]) as $prompt | (map(select(.type == "assistant"))[-1].uuid) as $last | .[],
+    ($prompt | .parentUuid = $last | .uuid = "00000000-0000-4000-8000-00000000000c" |
+      .message.content = "Reply with exactly: fine")'
 }
 
-# Session 0 with four panes; delta already runs in the second one.
+# lay_down <name>: its transcript as it was at the stop, where Claude looks and where find-sessions does, and the
+# process file it left behind. Made with claude -p, but it stands for an interactive session that was idle for hours.
+lay_down() {
+  local name="$1" id target number pid
+  id=$(id_of "$name")
+  target="$work/projects/$(basename "$(dirname "$(transcript_of "$name")")")"
+  mkdir -p "$target"
+  case "$name" in
+    alpha | delta) cut_off < "$work/pristine/$id.jsonl" ;;
+    *) cat "$work/pristine/$id.jsonl" ;;
+  esac | sed 's/"entrypoint":"sdk-cli"/"entrypoint":"cli"/g' > "$target/$id.jsonl"
+  cp "$target/$id.jsonl" "$(transcript_of "$name")"
+  number=$(find "$work/sessions" -name '*.json' | wc -l)
+  touch -d "2026-10-15T01:0$number:00-04:00" "$target/$id.jsonl" # in the order of NAMES
+  pid=$((4194305 + number))                                      # above Linux's highest pid: nobody has it
+  printf '{"pid":%d,"procStart":"1","sessionId":"%s","kind":"interactive","entrypoint":"cli","status":"busy"}\n' \
+    "$pid" "$id" > "$work/sessions/$pid.json"
+  touch -d "2026-10-15T04:40:00-04:00" "$work/sessions/$pid.json"
+}
+
+empty_machine() {
+  ! on_server has-session 2> /dev/null || stop "test server $SERVER is still there: run 'e2e.sh clean $work' first"
+  rm -rf "${work:?}/projects" "${work:?}/sessions" "${out:?}"
+  mkdir -p "$work/projects" "$work/sessions" "$out"
+}
+
+# Session 0 with four panes, as a terminal opens it.
 build_server() {
-  on_server new-session -d -s 0 -c "$HOME" -x 200 -y 50
+  local pane
+  start_server "$SERVER" 0
   for _ in 1 2 3; do on_server split-window -d -t 0:1 -c "$HOME"; done
   on_server select-layout -t 0:1 tiled
-  on_server send-keys -t 0:1.2 "cd '$work/delta' && claude --resume $(id_of delta)" Enter
-  wait_until 30 "$SERVER" 0:1.2 '^❯' || stop "delta did not start"
-  on_server list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_id}' > "$out/before-ids.txt"
-  echo "== before"
-  on_server list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command}'
+  for pane in 1 2 3 4; do wait_until 10 "$SERVER" "0:1.$pane" '[^ ]' || stop "no shell in pane 0:1.$pane"; done
+  sleep 1 # a shell that still runs its start files counts as busy
 }
 
 set_up() {
-  local second=0 name
+  local name
   [ -s "$work/ids.tsv" ] || stop "run 'e2e.sh prep $work' first"
-  ! on_server has-session -t 0 2> /dev/null || stop "test server $SERVER already has session 0: run 'e2e.sh clean $work' first"
-  rm -rf "${work:?}/projects" "${out:?}"
-  mkdir -p "$work/projects" "$out"
-  for name in "${NAMES[@]}"; do
-    second=$((second + 1))
-    copy_transcript "$name" "$second"
-  done
+  empty_machine
+  for name in "${NAMES[@]}"; do lay_down "$name"; done
   build_server
 }
 
-# ---------------------------------------------------------------------------- skill
+# ---------------------------------------------------------------------------- what both runs check
 
-drive_skill() {
-  ! tmux -L "$DRIVER_SERVER" has-session -t d 2> /dev/null || stop "$DRIVER_SERVER already running: clean first"
-  set_up
-  tmux -L "$DRIVER_SERVER" new-session -d -s d -x 220 -y 60 -c "$work/alpha" \
-    "env RS_TMUX_L=$SERVER RS_PROJECTS='$work/projects' claude --model sonnet; exec bash"
-  wait_until 30 "$DRIVER_SERVER" d '^❯' || stop "the driving claude did not start"
-  tmux -L "$DRIVER_SERVER" send-keys -t d "/restore-sessions 2026-10-15 04:56:11"
-  sleep 1
-  tmux -L "$DRIVER_SERVER" send-keys -t d Enter
-  echo "driver: tmux -L $DRIVER_SERVER attach -t d   (answer the question there, or with send-keys)"
+pane_of() { # pane_of <name>: where the plan's session is now
+  awk -F'\t' -v id="$(id_of "$1")" 'NR == FNR { if ($5 == id) key = $4; next } $1 == key { print $2 }' \
+    "$out/plan.tsv" "$out/panes-final.tsv"
 }
 
-# ---------------------------------------------------------------------------- run: the checks
-
-beta_is_dropped() {
-  local beta
-  beta=$(id_of beta)
-  ! grep -q "| $beta |" "$out/plan-dropped.md" && grep -q "${beta:0:8} .*dropped by user" "$out/plan-dropped.md"
+all_four_are_planned() {
+  local name
+  for name in "${NAMES[@]}"; do grep -q "$(id_of "$name")" "$out/plan.tsv" || return; done
 }
 
-delta_is_skipped() {
-  local delta
-  delta=$(id_of delta)
-  grep -q "${delta:0:8} .*already running" "$out/plan.md"
+at_most_four_panes() {
+  local windows
+  windows=$(on_server list-windows -a -F '#{session_name}:#{window_index} #{window_panes}')
+  echo "$windows"
+  awk '$2 > 4 { bad = 1 } END { exit bad }' <<< "$windows"
 }
 
-delta_is_left_alone() {
-  local pane
-  pane=$(awk '$1 == "0:1.2" { print $2 }' "$out/before-ids.txt")
-  ! grep -q "send-keys -t $pane " "$out/actions.log"
-}
-
-old_panes_are_there() {
-  local pane
-  while read -r _ pane; do
-    on_server display -p -t "$pane" '#{pane_id}' > /dev/null || return
-  done < "$out/before-ids.txt"
-}
-
-session_0_is_filled() {
-  local panes
-  panes=$(on_server list-panes -t '=0:' -F '#{pane_index} #{pane_current_command}')
-  echo "$panes"
-  [ "${panes//$'\n'/ }" = "1 terminal-pet 2 claude 3 claude 4 claude" ]
-}
-
-pets_differ() {
-  local pid pets
-  pets=$(
-    for pid in $(on_server list-panes -a -F '#{pane_pid}' | sort -u); do
-      ps -o args= --ppid "$pid"
-    done | grep '^terminal-pet'
-  )
-  echo "$pets"
-  [ "$(wc -l <<< "$pets")" = 2 ] && [ "$(sort -u <<< "$pets" | wc -l)" = 2 ]
-}
-
-# The pane of a session shows the one line that resumed it, and an empty Claude prompt.
-is_resumed() {
-  local name="$1" id key pane shell_screen screen
-  id=$(id_of "$name")
-  key=$(awk -F'\t' -v id="$id" '$5 == id { print $4 }' "$out/plan.tsv")
-  pane=$(awk -F'\t' -v key="$key" '$1 == key { print $2 }' "$out/panes-final.tsv")
-  shell_screen=$(on_server capture-pane -a -p -J -t "$pane")
-  # a resize cut the live one: use the copy of apply.sh
-  grep -qF "claude --resume $id" <<< "$shell_screen" || shell_screen=$(cat "$out/sent-${pane#%}.txt")
-  screen=$(on_server capture-pane -p -J -t "$pane" | sed 's/\xc2\xa0/ /g') # Claude pads its prompt with no-break spaces
-  shell_screen=$(grep -v '^ *$' <<< "$shell_screen")
-  echo "$name shell screen:"
-  sed 's/^/    /' <<< "$shell_screen"
-  [ "$(grep -c "claude --resume" <<< "$shell_screen")" = 1 ] &&
-    grep -qF "cd '$work/$name' && claude --resume $id" <<< "${shell_screen##*$'\n'}" &&
-    grep -qx '❯ *' <<< "$screen"
-}
-
-five_lines_were_typed() { [ "$(grep -c 'send-keys' "$out/actions.log")" = 5 ]; }
-
-session_1_has_a_window() {
-  cut -f4 "$out/wt.tsv"
-  grep -q "frontmost" "$out/wt.tsv" && [ -n "$(on_server list-clients -t 1)" ]
-}
+continue_turns() { grep -c '"type":"user".*"content":"Continue"' "$(transcript_of "$1")"; }
+was_continued() { [ "$(continue_turns "$1")" = 1 ]; }
+was_not_continued() { [ "$(continue_turns "$1")" = 0 ]; }
 
 nothing_is_closed() {
   local word="kill" # apart from the rest, so that this file does not match
   ! grep -rnE "$word-(server|session|pane|window)" "$evals/.."
 }
 
+# ---------------------------------------------------------------------------- run
+
+closing_is() { [ "$(cat "$out/closing.txt")" = "$1" ]; }
+
 run() {
-  local beta name
   set_up
-  export RS_TMUX_L=$SERVER
-  beta=$(id_of beta)
-  echo "== find-sessions"
-  "$scripts/find-sessions.sh" '2026-10-15 04:56:11' "$work/projects" | tee "$out/candidates.tsv" | cut -f1-7
-  echo "== plan with: drop ${beta:0:8}"
-  "$scripts/plan.sh" --candidates "$out/candidates.tsv" --out "$out/dropped" --fix "drop ${beta:0:8}" | tee "$out/plan-dropped.md"
-  echo "== plan (accepted as proposed)"
-  "$scripts/plan.sh" --candidates "$out/candidates.tsv" --out "$out" | tee "$out/plan.md"
-  echo "== apply"
+  export RS_TMUX_L=$SERVER RS_PROJECTS="$work/projects" RS_SESSIONS="$work/sessions"
+  echo "== find-sessions, plan, apply"
+  "$scripts/find-sessions.sh" "$STOP" | tee "$out/candidates.tsv" | cut -f1-6,9
+  "$scripts/plan.sh" --candidates "$out/candidates.tsv" --out "$out"
   "$scripts/apply.sh" "$out"
+
+  echo "== the user in alpha's, beta's and gamma's panes"
+  local alpha beta gamma
+  alpha=$(pane_of alpha) beta=$(pane_of beta) gamma=$(pane_of gamma)
+  wait_until 30 "$SERVER" "$alpha" '^❯' || stop "alpha did not start"
+  on_server send-keys -t "$alpha" "half a thought"
+  back_at_shell "$SERVER" "$beta" || stop "beta did not end"
+  on_server send-keys -t "$beta" "claude --agent worker --name newcomer --max-budget-usd 0.50 --max-turns 15" Enter
+  wait_until 30 "$SERVER" "$beta" '^❯' || stop "the other Claude did not start"
+  back_at_shell "$SERVER" "$gamma" || stop "gamma did not end"
+
   echo "== verify"
-  "$scripts/verify.sh" "$out"
+  "$scripts/verify.sh" "$out" | tee "$out/closing.txt"
 
   echo "== checks"
-  check "'drop <id>' removes that row and lists it as dropped by user" beta_is_dropped
-  check "delta listed as already running" delta_is_skipped
-  check "nothing sent to the pane already running delta" delta_is_left_alone
-  check "every pane that was there is still there" old_panes_are_there
-  check "session 0: pane 1 terminal-pet, panes 2-4 claude" session_0_is_filled
-  check "two windows, two different pets" pets_differ
-  for name in alpha beta gamma; do
-    check "$name pane shows the one resume line and an empty Claude prompt" is_resumed "$name"
-  done
-  check "exactly 5 send-keys (2 pets and 3 resumes)" five_lines_were_typed
-  check "Windows Terminal window attached to new session 1" session_1_has_a_window
+  check "two sessions of one repo, one from plans/ and the fourth are all in the plan" all_four_are_planned
+  check "no window has more than 4 panes" at_most_four_panes
+  check "text in alpha's box: a plain line. beta: now newcomer. gamma: not back. delta: continued. Nothing else" \
+    closing_is "duo worker → $(place "$alpha")
+duo planner → $(place "$beta"), now newcomer
+delta claude → $(place "$(pane_of delta)"), continued
+not back: solo worker (the pane is at a shell prompt)"
+  check "delta's transcript has one new Continue" was_continued delta
+  check "alpha's has none: its box held text" was_not_continued alpha
+  check "alpha's text is still there" wait_until 1 "$SERVER" "$alpha" '^❯.half a thought'
+  [ -n "$RS_NO_WT" ] || check "Windows Terminal window attached to new session 1" session_1_has_a_window
   check "no tmux command that closes something in the skill's folder" nothing_is_closed
-  echo "passed $passed, failed $failed"
-  [ "$failed" = 0 ]
+  summary
+}
+
+place() { on_server display -p -t "$1" '#{session_name}:#{window_index}.#{pane_index}'; }
+
+session_1_has_a_window() { grep -q "frontmost" "$out/wt.tsv" && [ -n "$(on_server list-clients -t 1)" ]; }
+
+# ---------------------------------------------------------------------------- skill
+
+# drive <words>: a Claude in pane 0:1.1, where the user types, with the skill's command typed into it
+drive() {
+  on_server send-keys -t 0:1.1 "cd '$work/duo' && claude --model ${RS_E2E_MODEL:-sonnet} --permission-mode auto" Enter
+  wait_until 30 "$SERVER" 0:1.1 '^❯' || stop "the driving claude did not start"
+  on_server display -p -t 0:1.1 '#{pane_id}' > "$out/own-pane.txt"
+  on_server send-keys -t 0:1.1 "$1"
+  sleep 1
+  on_server send-keys -t 0:1.1 Enter
+}
+
+driver_transcript() { grep -l '<command-name>/restore-sessions' "$HOME/.claude/projects/${work//[^A-Za-z0-9]/-}-duo/"*.jsonl | xargs ls -t | head -1; }
+driver_entry() { jq -r "$1" "$(driver_transcript)" 2> /dev/null; }
+
+wait_for_turn_end() {
+  for _ in $(seq 1 360); do
+    [ -z "$(driver_entry 'select(.subtype == "turn_duration") | .subtype')" ] || return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+own_pane_is_first() { [ "$(place "$(cat "$out/own-pane.txt")")" = 0:1.1 ]; }
+asked() { [ "$(driver_entry 'select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") | .id' | sort -u | grep -c .)" = "$1" ]; }
+
+# The reply: `stop at`, one line for each of the four, and no other (nothing was recent, nothing was left out).
+reply_is_the_lines() {
+  local reply="$out/reply.txt"
+  driver_entry 'select(.type == "assistant") | .message.content[] | select(.type == "text") | .text' > "$reply"
+  cat "$reply"
+  [ "$(grep -c . "$reply")" = 5 ] && [ "$(grep -c ' → [01]:1\.[1-4]' "$reply")" = 4 ] &&
+    [ "$(head -1 "$reply")" = "stop at Thu 2026-10-15 04:56:11 EDT" ]
+}
+
+drive_skill() {
+  set_up
+  drive "/restore-sessions $STOP"
+  wait_for_turn_end || stop "the driving claude is not done after 3 min"
+  check "the reply is the stop line and one line per session" reply_is_the_lines
+  check "it asked nothing" asked 0
+  check "the pane it was typed in is still 0:1.1" own_pane_is_first
+  check "no window has more than 4 panes" at_most_four_panes
+  check "delta and alpha, cut off mid-task, were told to continue" eval "was_continued delta && was_continued alpha"
+  summary
+}
+
+drive_question() {
+  local n
+  empty_machine
+  for n in 1 2 3 4 5 6 7 8 9; do
+    python3 "$evals/../../../test/fixtures/restore-sessions/mksession.py" "$work/projects" \
+      "$n$n$n$n$n$n$n$n-0000-4000-8000-000000000001" "$work/nine/p$n" "2026-10-15 04:56:08"
+  done
+  build_server
+  drive "/restore-sessions $STOP"
+  wait_until 120 "$SERVER" 0:1.1 'Change something' || stop "no question after 2 min"
+  on_server capture-pane -p -t 0:1.1 | tee "$out/question.txt"
+  for n in 1 2 3 4 5 6 7 8 9; do check "p$n is listed" grep -q "p$n worker" "$out/question.txt"; done
+  check "nothing was opened before the answer" eval '[ "$(on_server list-panes -a | wc -l)" = 4 ]'
+  on_server send-keys -t 0:1.1 3
+  wait_for_turn_end || stop "the driving claude is not done after 3 min"
+  check "it asked once" asked 1
+  summary
 }
 
 # ---------------------------------------------------------------------------- clean
 
-# The handles of the windows opened on the test server: by `run`, and by a driven skill in its own folder.
-test_windows() {
-  local windows
-  [ ! -f "$out/wt.tsv" ] || cut -f3 "$out/wt.tsv"
-  for windows in "$HOME"/.cache/restore-sessions/*/wt.tsv; do
-    [ -f "$windows" ] && grep -q "$SERVER" "${windows%/*}/actions.log" && cut -f3 "$windows"
+clean() {
+  local handle
+  end_server "$SERVER"
+  for handle in $(cut -f3 "$out/wt.tsv" 2> /dev/null); do
+    if "$win_sh" close "$handle"; then echo "closed window $handle"; else echo "window $handle already closed"; fi
   done
 }
 
-clean() {
-  local handles handle
-  handles=$(test_windows)
-  end_server "$SERVER"
-  ! tmux -L "$DRIVER_SERVER" has-session 2> /dev/null || end_server "$DRIVER_SERVER"
-  sleep 2
-  for handle in $handles; do
-    "$win_sh" reg "$handle" "restored" # a driven skill's session may have opened it: win.sh closes only its own
-    if "$win_sh" close "$handle"; then echo "closed window $handle"; else echo "window $handle already closed"; fi
-  done
+remove() {
+  clean
+  [ -s "$work/ids.tsv" ] || stop "$work is no folder of this test"
+  rm -rf "$HOME/.claude/projects/${work//[^A-Za-z0-9]/-}"-{duo,solo-plans,delta} "${work:?}"
 }
 
 main() {
@@ -312,7 +376,9 @@ main() {
     prep) prep ;;
     run) run ;;
     skill) drive_skill ;;
+    ask) drive_question ;;
     clean) clean ;;
+    remove) remove ;;
     *) usage ;;
   esac
 }

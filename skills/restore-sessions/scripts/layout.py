@@ -19,6 +19,7 @@ class Pane:
     command: str = ""
     pet: Optional[str] = None
     idle: bool = False  # a shell with nothing running in it
+    is_own: bool = False  # the restore is typed in it: it stays where it is
     is_new: bool = False
     role: Optional[str] = None  # pet | pet-existing | claude
     candidate: Optional[Candidate] = None
@@ -49,6 +50,10 @@ class Window:
     def is_changed(self):
         return bool(self.steps) or any(pane.is_new or pane.role in ("pet", "claude") for pane in self.panes)
 
+    @property
+    def is_full(self):
+        return len(self.panes) >= WINDOW_PANES
+
     def in_order(self):
         return sorted(self.panes, key=lambda pane: pane.index)
 
@@ -62,9 +67,10 @@ def session_order(name):
 
 
 class Layout:
-    def __init__(self, live_panes, base_index, rng):
+    def __init__(self, live_panes, base_index, rng, own_pane=""):
         self.base_index = base_index
         self.rng = rng
+        self._own_pane = own_pane
         self.sessions = {}  # name -> {window index -> Window}
         self.new_sessions = []
         self.new_windows = []
@@ -81,7 +87,9 @@ class Layout:
         window = windows.setdefault(live.window, Window(live.session, live.window, exists=True))
         children = child_commands(live.pid)
         idle = live.command in SHELLS and not children
-        window.panes.append(Pane(live.id, live.index, live.command, pet_in(live, children), idle))
+        window.panes.append(
+            Pane(live.id, live.index, live.command, pet_in(live, children), idle, live.id == self._own_pane)
+        )
 
     def _next_key(self):
         self._new_panes += 1
@@ -122,7 +130,8 @@ class Layout:
         return kind
 
     def _give_pet(self, window):
-        """A pet in the top-left pane; what runs there now moves to the pane the pet came from."""
+        """A pet in the top-left pane; what runs there now moves to the pane the pet came from. A window keeps what it
+        has when its top-left pane is the one the restore is typed in, or when a pet would be its fifth pane."""
         if window.has_pet:
             return
         window.has_pet = True
@@ -130,17 +139,19 @@ class Layout:
         pet = next((pane for pane in window.in_order() if pane.pet), None)
         if pet:
             pet.role = "pet-existing"
+        elif top_left.is_own or (window.is_full and not top_left.idle):
+            return
         else:
             pet = top_left if top_left.idle else self._split(window)
             pet.role, pet.pet = "pet", self._pick_pet()
-        if pet is not top_left:
+        if pet is not top_left and not top_left.is_own:
             window.swap(pet, top_left)
 
     def _free_pane(self, window):
-        """An idle shell, else a new pane while the window has fewer than four, else None."""
+        """An idle shell, else a new pane while the window has fewer than four, else None: it is full."""
         self._give_pet(window)
         idle = next((pane for pane in window.panes if pane.free), None)
-        if idle or len(window.panes) >= WINDOW_PANES:
+        if idle or window.is_full:
             return idle
         return self._split(window)
 
@@ -151,7 +162,7 @@ class Layout:
             return windows.get(index) or self._open_window(session, index)
         for window in (windows[index] for index in sorted(windows)):
             self._give_pet(window)
-            if len(window.panes) < WINDOW_PANES or any(pane.free for pane in window.panes):
+            if not window.is_full or any(pane.free for pane in window.panes):
                 return window
         return self._open_window(session)
 
@@ -171,6 +182,8 @@ class Layout:
             following = max(pane.index for pane in window.panes) + 1
             if pane_index != following:
                 raise CorrectionError(f"{name} has no pane {pane_index} (the next new one is {following})")
+            if window.is_full:
+                raise CorrectionError(f"{name} is full: it has {WINDOW_PANES} panes")
             return self._split(window)
         if pane.role:
             raise CorrectionError(f"{name}.{pane_index} already holds {pane.role}")
@@ -182,7 +195,10 @@ class Layout:
         if pane_index is not None:
             return self._asked_pane(session, index, pane_index)
         window = self._asked_window(session, index)
-        return self._free_pane(window) or self._split(window)  # the user may ask for a fifth pane
+        pane = self._free_pane(window)
+        if not pane:
+            raise CorrectionError(f"{window.name} is full: it has {WINDOW_PANES} panes")
+        return pane
 
     def _next_place(self):
         for session in TARGETS:

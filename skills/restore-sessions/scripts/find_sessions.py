@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Lists the Claude Code sessions a WSL/Windows stop killed.
+"""Lists the Claude Code sessions a WSL/Windows stop ended, and the ones that had ended in the day before it.
 
-A top-level <projects-dir>/<project>/<id>.jsonl counts if
- (a) it was last written within [stop - 60 min, stop + 5 s] ("recent"), or
- (b) Claude's process file <sessions-dir>/<pid>.json for it survived (Claude deletes it on a clean exit), last
-     written in [since, stop + 5 s] ("open at stop"). since = --since (the stopped boot's start), else stop - 24 h.
+Column `why` of a top-level <projects-dir>/<project>/<id>.jsonl:
+  open at stop  its process file <sessions-dir>/<pid>.json was left behind by a dead process, last written in
+                [since, stop + 5 s]; or its transcript was last written in [stop - 60 s, stop + 5 s], because an
+                orderly shutdown lets Claude delete that file and write its closing lines.
+                since = --since (the stopped boot's start), else stop - 24 h.
+  recent        any other one last written in the 24 hours before the stop.
 sessions-dir is $RS_SESSIONS, else ~/.claude/sessions
-unless a projects dir was given (tests): then (b) is off.
+unless a projects dir was given (tests): then process files are not read.
 A session whose last prompt was /exit or /quit was closed on purpose and is never listed.
 Prints one TSV line per session, oldest first; the columns are the fields of candidate.py.
 Times are anything `date -d` reads, e.g. '2026-10-15 04:56:11' (local = ET) or 'Thu 2026-10-15 04:56:11 EDT'.
 """
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -20,11 +21,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from arguments import Parser
-from candidate import Candidate
-from clock import HOUR, read_time, show_time
-from transcript import read_transcript
+from candidate import OPEN, RECENT, candidate_of
+from clock import HOUR, read_time
+from live_claude import HOME_FOLDER, is_alive, read_processes
+from transcript import read_transcript, transcripts
 
 AFTER_STOP = 5  # seconds: the last writes of a dying session
+SHUTDOWN = 60  # seconds: seen between a session's closing lines and the stop: 1 to 12
 
 
 def fail(message):
@@ -50,51 +53,25 @@ def parse_args():
     return args
 
 
-def transcripts(projects):
-    """(session id, path) of every top-level transcript."""
-    for path in sorted(projects.glob("*/*.jsonl")):
-        if path.parent.name != "memory" and path.is_file():
-            yield path.stem, path
-
-
-def is_alive(process):
-    """The process of a process file still runs: the same pid with the same start time."""
-    try:
-        stat = Path(f"/proc/{int(process.get('pid'))}/stat").read_text(encoding="utf-8")
-    except (OSError, TypeError, ValueError):
-        return False
-    start_time = stat.rsplit(")", 1)[1].split()[19]
-    return start_time == str(process.get("procStart"))
-
-
-def open_sessions(folder, since, until):
+def left_behind(folder, since, until):
     """The ids of the interactive sessions whose process file outlived their process."""
-    for path in sorted(folder.glob("*.json")):
-        try:
-            written = path.stat().st_mtime
-            process = json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:  # its session has just ended
-            continue
-        except (OSError, ValueError) as error:
-            print(f"find-sessions: process file left out: {path}: {error}", file=sys.stderr)
-            continue
-        if not isinstance(process, dict) or not since <= written <= until:
-            continue
-        if process.get("kind", "interactive") == "interactive" and process.get("sessionId") and not is_alive(process):
-            yield process["sessionId"]
+    return {
+        process.session
+        for process in read_processes(folder)
+        if process.interactive and since <= process.written <= until and not is_alive(process)
+    }
 
 
-def killed_sessions(projects, sessions, stop, since):
-    """(last write, id, path, why) of every session the stop killed, oldest first."""
-    known = dict(transcripts(projects))
-    written = {session: path.stat().st_mtime for session, path in known.items()}
+def ended_sessions(projects, sessions, stop, since):
+    """(last write, id, path, why) of every session that was open at the stop or ended in the day before it."""
     until = stop + AFTER_STOP
-    why = {session: "recent" for session in known if stop - HOUR <= written[session] <= until}
-    if sessions and sessions.is_dir():
-        for session in open_sessions(sessions, since, until):
-            if session in known:
-                why.setdefault(session, "open at stop")
-    return sorted((written[session], session, known[session], reason) for session, reason in why.items())
+    killed = left_behind(sessions, since, until) if sessions and sessions.is_dir() else set()
+    for session, path in transcripts(projects):
+        written = path.stat().st_mtime
+        if session in killed or stop - SHUTDOWN <= written <= until:
+            yield written, session, path, OPEN
+        elif stop - 24 * HOUR <= written <= until:
+            yield written, session, path, RECENT
 
 
 def sessions_folder(projects_given):
@@ -102,7 +79,7 @@ def sessions_folder(projects_given):
         return Path(os.environ["RS_SESSIONS"])
     if projects_given or os.environ.get("RS_PROJECTS"):
         return None
-    return Path.home() / ".claude/sessions"
+    return HOME_FOLDER
 
 
 def main():
@@ -117,26 +94,12 @@ def main():
     if not projects.is_dir():
         fail(f"no such projects dir: {projects}")
 
-    for written, session, path, why in killed_sessions(projects.resolve(), sessions_folder(args.projects), stop, since):
+    for written, _, path, why in sorted(
+        ended_sessions(projects.resolve(), sessions_folder(args.projects), stop, since)
+    ):
         found = read_transcript(path)
-        if found.closed:
-            continue
-        candidate = Candidate(
-            id=session,
-            cwd=found.cwd,
-            agent=found.agent,
-            model=found.model,
-            mode=found.mode,
-            midtask="yes" if found.midtask else "no",
-            written=show_time(written),
-            transcript=str(path),
-            why=why,
-            name=found.name,
-            entrypoint=found.entrypoint,
-            first_command=found.first_command,
-            replies=str(found.replies),
-        )
-        print(candidate.line())
+        if not found.closed:
+            print(candidate_of(path, found, written, why).line())
 
 
 if __name__ == "__main__":

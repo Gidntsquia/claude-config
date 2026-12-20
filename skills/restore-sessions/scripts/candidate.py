@@ -1,6 +1,12 @@
-"""One line of candidates.tsv: a session the stop killed, as find_sessions.py writes it and plan.py reads it."""
+"""One line of candidates.tsv: a session that could come back, as find_sessions.py writes it and plan.py reads it."""
 
 from dataclasses import dataclass, fields
+
+from clock import show_time
+
+OPEN = "open at stop"
+RECENT = "recent"
+NAMED = "named by the user"
 
 
 @dataclass
@@ -15,7 +21,7 @@ class Candidate:
     midtask: str  # yes | no
     written: str  # the transcript's last write, ET
     transcript: str
-    why: str  # recent | open at stop
+    why: str  # OPEN | RECENT | NAMED
     name: str  # --name: Claude shows it on the prompt box instead of the agent
     entrypoint: str  # cli for an interactive session, sdk-* for a headless `claude -p` run
     first_command: str  # the slash command of the first prompt
@@ -23,6 +29,29 @@ class Candidate:
 
     def line(self):
         return "\t".join(getattr(self, field.name).replace("\t", " ") for field in fields(self))
+
+    @property
+    def is_headless(self):
+        return bool(self.entrypoint) and not self.entrypoint.startswith("cli")
+
+
+def candidate_of(path, found, written, why):
+    """The candidate of a transcript file; `found` is what read_transcript() says of it."""
+    return Candidate(
+        id=path.stem,
+        cwd=found.cwd,
+        agent=found.agent,
+        model=found.model,
+        mode=found.mode,
+        midtask="yes" if found.midtask else "no",
+        written=show_time(written),
+        transcript=str(path),
+        why=why,
+        name=found.name,
+        entrypoint=found.entrypoint,
+        first_command=found.first_command,
+        replies=str(found.replies),
+    )
 
 
 def read_candidates(path):

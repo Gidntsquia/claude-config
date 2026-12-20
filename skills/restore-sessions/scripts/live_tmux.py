@@ -60,6 +60,15 @@ def base_index():
     return int(tmux("show", "-gv", "base-index") or 1)
 
 
+def own_pane():
+    """The id of the pane this runs in, or "" when that is on another tmux server or on none."""
+    pane, server = os.environ.get("TMUX_PANE", ""), os.environ.get("TMUX", "").split(",")[0]
+    if not pane or not server:
+        return ""
+    socket = (tmux("display", "-p", "#{socket_path}") or "").strip()
+    return pane if socket and os.path.realpath(socket) == os.path.realpath(server) else ""
+
+
 def write_pane_list(panes, path):
     with open(path, "w", encoding="utf-8") as out:
         for pane in panes:

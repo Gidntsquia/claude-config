@@ -1,6 +1,7 @@
 #!/bin/bash
 # Fake tmux: answers from files in $FAKE_TMUX_DIR and logs every call. No server is ever contacted.
 #   panes        one line per pane: session window pane id command pid (tab separated); absent = no server
+#   on-key/<id>.<key>   run by bash when that key or text is sent to the pane (the answer of what runs there)
 #   cap/<id>     what capture-pane shows; cap-shell/<id> = the saved normal screen (capture-pane -a)
 # In bash with no other program started: the quick tests call it 115 times, and each Python start was 7 ms or more.
 d="$FAKE_TMUX_DIR"
@@ -44,6 +45,10 @@ fill() {
   printf '%s\n' "$f"
 }
 alt=""
+[ "$*" != "display -p #{socket_path}" ] || {
+  echo /tmp/fake
+  exit
+}
 case "${1:-}" in
   list-panes)
     opt -F "$@" || exit 1
@@ -55,6 +60,11 @@ case "${1:-}" in
     ;;
   show) echo 1 ;;
   send-keys) # send-keys -t <pane> <text> Enter: the typed line shows on the pane
+    if [ -f "$d/on-key/$3.$4" ]; then
+      # shellcheck disable=SC1090 # the test wrote it
+      . "$d/on-key/$3.$4"
+      exit
+    fi
     [ ! -f "$d/cap/$3" ] || printf '%s\n' "$4" >> "$d/cap/$3"
     ;;
   capture-pane | display)

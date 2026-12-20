@@ -16,6 +16,8 @@ no_stop_time() {
 
 if [ $# -ge 1 ] && [ -n "$1" ]; then
   e=$(date -d "$1" +%s 2> /dev/null) || no_stop_time "cannot read '$1'"
+  # a time without seconds means any moment of that minute: take its end, the sessions ended just before
+  [[ ! "$1" =~ [0-9]:[0-9][0-9] || "$1" =~ :[0-9][0-9]:[0-9][0-9] ]] || e=$((e + 59))
   printf 'stop\t%s\n' "$(date -d "@$e" '+%a %Y-%m-%d %H:%M:%S %Z')"
   exit 0
 fi
