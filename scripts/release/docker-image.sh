@@ -37,10 +37,7 @@ main() {
   local base
   context="$(mktemp -d)" # global: the trap removes it
   trap 'rm -rf "${context:?}"' EXIT
-  git clone -q "$REPO" "$context/clone"
-  git -C "$context/clone" checkout -q "$(git -C "$REPO" rev-parse HEAD)"
-  remove_deleted_files "$context/clone"
-  copy_present_files "$context/clone"
+  clone_as_it_is "$context/clone"
   write_dockerfile > "$context/Dockerfile"
   for base in "${BASES[@]}"; do
     [ "$base" = "${BASES[0]}" ] || sleep "$PAUSE_S"

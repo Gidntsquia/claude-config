@@ -15,8 +15,7 @@ his_settings() { python3 "$REPO/scripts/release/his_settings.py" "$@"; }
 # nothing is written to this one. Sets TARGET_CLONE and TARGET.
 make_target() {
   TARGET_CLONE="$1"
-  git clone -q "$REPO" "$1" && git -C "$1" checkout -q "$(git -C "$REPO" rev-parse HEAD)" || return 1
-  copy_present_files "$1" && remove_deleted_files "$1" || return 1
+  clone_as_it_is "$1" || return 1
   git -C "$1" add -A
   git -C "$1" diff --cached --quiet ||
     git -C "$1" -c user.name=test -c user.email=test@example.com commit -qm "working tree" || return 1
@@ -77,21 +76,20 @@ JSONL
 commit_his_work() {
   local ahead
   (
-    set -e
-    cd "$CLONE"
-    mkdir my-scripts
-    printf '#!/bin/sh\necho my backup\n' > my-scripts/backup.sh
-    git add my-scripts/backup.sh
-    git commit -qm "my backup script"
-    printf '\n%s\n' "$HIS_COMMITTED_LINE" >> agents/planner.md
-    git commit -qam "planner: my own reminder"
-    git checkout -q -b my-experiments
-    printf 'an idea I am trying\n' > my-experiment.md
-    git add my-experiment.md
-    git commit -qm "an experiment"
-    git checkout -q main
-  )
-  [ $? = 0 ] || return 1
+    # joined with &&, because make_start_state's `||` turns `set -e` off in here
+    cd "$CLONE" &&
+      mkdir my-scripts &&
+      printf '#!/bin/sh\necho my backup\n' > my-scripts/backup.sh &&
+      git add my-scripts/backup.sh &&
+      git commit -qm "my backup script" &&
+      printf '\n%s\n' "$HIS_COMMITTED_LINE" >> agents/planner.md &&
+      git commit -qam "planner: my own reminder" &&
+      git checkout -q -b my-experiments &&
+      printf 'an idea I am trying\n' > my-experiment.md &&
+      git add my-experiment.md &&
+      git commit -qm "an experiment" &&
+      git checkout -q main
+  ) || return 1
   git -C "$CLONE" rev-parse HEAD > "$HOME/orig/commit"
   git -C "$CLONE" rev-parse my-experiments > "$HOME/orig/branch"
   ahead="$(git -C "$CLONE" rev-list --count "$TARGET..HEAD")"

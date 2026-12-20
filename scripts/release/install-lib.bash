@@ -46,6 +46,14 @@ remove_deleted_files() {
   git -C "$REPO" ls-files -z --deleted | (cd "$1" && xargs -0 rm -f --)
 }
 
+# clone_as_it_is <folder>: a clone at this clone's HEAD, with the files as they are here now
+clone_as_it_is() {
+  git clone -q "$REPO" "$1" &&
+    git -C "$1" checkout -q "$(git -C "$REPO" rev-parse HEAD)" &&
+    remove_deleted_files "$1" &&
+    copy_present_files "$1"
+}
+
 # --- a throwaway home ---
 
 # new_keychain <home>: macOS looks for keychains in $HOME/Library/Keychains, and a home with no login keychain there
