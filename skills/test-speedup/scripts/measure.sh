@@ -161,6 +161,12 @@ timed_suite() {
       have_jq && jq -rj 'select(.Action == "output") | .Output' "$report" >> "$output" # what `go test` would print
       return "$status"
       ;;
+    gradle | maven)
+      run_suite "$@" > "$output" 2>&1
+      status=$?
+      "$here/junit_times.py" > "$report"
+      return "$status"
+      ;;
     *) run_suite "$@" > "$output" 2>&1 ;;
   esac
 }
@@ -177,7 +183,7 @@ tests_run() {
     go) have_jq && go_tests | cut -f2 | sort -u | wc -l | tr -d ' ' ;;
     rust) sed -nE 's/.*Summary \[[^]]*\] +([0-9]+) tests? run.*/\1/p' "$output" ;;
     rspec) grep -oE '^[0-9]+ examples?' "$output" | tail -1 | cut -d' ' -f1 ;;
-    gradle | maven) "$here/junit_times.py" | wc -l | tr -d ' ' ;;
+    gradle | maven) wc -l < "$report" | tr -d ' ' ;;
   esac
 }
 
@@ -187,7 +193,7 @@ test_times() {
     jest | vitest) have_jq && jq -r '.testResults[].assertionResults[] | [(.duration // 0) / 1000, .fullName] | @tsv' "$report" ;;
     go) have_jq && go_tests | awk -F'\t' '$3 != "skip" { print $1 "\t" $2 }' ;;
     rust) sed -nE 's/.*(PASS|FAIL) \[ *([0-9.]+)s\] +([^ ]+ +[^ ]+).*/\2'"$TAB"'\3/p' "$output" ;;
-    gradle | maven) "$here/junit_times.py" 2> /dev/null ;; # tests_run has named the reports left out
+    gradle | maven) cat "$report" ;;
   esac
 }
 
