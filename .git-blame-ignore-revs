@@ -7,3 +7,5 @@
 436f9be3b0c5904e3d698c376fd651bdcf225f20
 # daychart.py, with ruff
 c1cf25790aa8f921f87e904cb242ee6d304b0fe6
+# the test code, with shfmt and ruff
+a25df9c4e11b55c59226f1bcab5867db5ee7c480

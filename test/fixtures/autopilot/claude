@@ -146,10 +146,14 @@ verdict: pass"; fi
           ;;
       esac
       if [ "$equal" = 1 ]; then
-        printf 'Name: Plain\nDirection: Write the file by hand.\n\nNothing more.\n' > "$d/b$k.md"
+        name=Plain direction="Write the file by hand." plan="Nothing more."
       elif [ "$nameonly" = 1 ]; then
-        printf 'Name: %s\nDirection: Build phase %s the %s way, as builder number %s.\n\nBegin with the %s part.\n' "$name" "${AUTOPILOT_PHASE:-1}" "$name" "$k" "$name" > "$d/b$k.md"
-      else printf 'Name: %s\nDirection: Build phase %s the %s way: %s.\n\n%s\n' "$name" "${AUTOPILOT_PHASE:-1}" "$name" "$way" "$plan" > "$d/b$k.md"; fi
+        direction="Build phase ${AUTOPILOT_PHASE:-1} the $name way, as builder number $k."
+        plan="Begin with the $name part."
+      else
+        direction="Build phase ${AUTOPILOT_PHASE:-1} the $name way: $way."
+      fi
+      printf 'Name: %s\nDirection: %s\n\n%s\n' "$name" "$direction" "$plan" > "$d/b$k.md"
       k=$((k + 1))
     done
     result "wrote $((k - 1)) directions"

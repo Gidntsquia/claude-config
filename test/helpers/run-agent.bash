@@ -189,12 +189,14 @@ ra_tmux_setup() {
   mkdir -p "$RUN_AGENT_HOME"
   usage_at $(($(date +%s) + 7200))
   # The server carries the fake PATH and RA_OUT, so panes respawned by the detached runner see them too.
-  PANE_ENV="env PATH='$T/bin:$PATH' RA_OUT='$RA_OUT' RUN_AGENT_HOME='$RUN_AGENT_HOME' RUN_AGENT_USAGE_FILE='$RUN_AGENT_USAGE_FILE' RUN_AGENT_TZ=America/New_York SHELL='$T/bin/sh-norc'"
+  PANE_ENV="env PATH='$T/bin:$PATH' SHELL='$T/bin/sh-norc' RA_OUT='$RA_OUT' RUN_AGENT_HOME='$RUN_AGENT_HOME'"
+  PANE_ENV="$PANE_ENV RUN_AGENT_USAGE_FILE='$RUN_AGENT_USAGE_FILE' RUN_AGENT_TZ=America/New_York"
   ra_server
 }
 ra_server() {
   if [ -n "${RA_FILE_SOCK:-}" ]; then ra_env_sync || return 1; fi
-  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX="" TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" > /dev/null 2>&1 || return 1
+  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX="" TM -f /dev/null new-session -d -s t -c "$T/repo" \
+    "$PANE_ENV bash --norc --noprofile" > /dev/null 2>&1 || return 1
   ra_ready t
 }
 # A session is named "=<name>:", in full: a bare "t" is also the start of "tmux", the name a window has for its first

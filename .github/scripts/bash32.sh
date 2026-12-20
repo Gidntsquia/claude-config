@@ -6,7 +6,9 @@ set -eu
 cd "$(dirname "$0")/../.."
 docker run --rm --init -v "$PWD:/src:ro" bash:3.2 bash -euc '
   apk add -q --no-progress bats coreutils curl findutils gawk git grep jq nodejs perl procps py3-pytest python3 sed tar tmux tzdata
-  adduser -D -h /work tester; cp -R /src /work/claude-config; chown -R tester /work
+  adduser -D -h /work tester
+  cp -R /src /work/claude-config
+  chown -R tester /work
   cat > /tmp/go <<"GO"
 set -eu
 cd ~/claude-config

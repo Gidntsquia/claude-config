@@ -92,7 +92,13 @@ scheduling() {
   keys "'$S' worker '.' --at $R --at-text 'after window' --window -- --model fable > '$T/sched.out' 2>&1; '$S' --jobs > '$T/jobs1.out'"
   wait_until 20 test -s "$T/jobs1.out"
   fhas "$T/sched.out" "^scheduled #1: $SHOWN at .* ET live (after window, in [0-9]*m)\$"
-  python3 -c "import json,sys; j=json.load(open(sys.argv[1])); assert j['run_at']==int(sys.argv[2]) and j['at_text']=='after window' and j['window']==1 and j['source']=='live' and j['pane'].startswith('%') and j['session']=='t' and j['argv'][:3]==['claude','--agent','worker'] and j['cwd']==sys.argv[3], j" "$RUN_AGENT_HOME/jobs/1.json" "$R" "$T/repo"
+  run python3 -c '
+import json, sys
+job = json.load(open(sys.argv[1], encoding="utf-8"))
+print(job["run_at"], job["at_text"], job["window"], job["source"], job["pane"][0], job["session"], job["cwd"])
+print(*job["argv"][:3])' "$RUN_AGENT_HOME/jobs/1.json"
+  assert_output "$R after window 1 live % t $T/repo
+claude --agent worker"
   fhas "$T/jobs1.out" "^#1  $SHOWN  at .* ET live (after window, in [0-9]*m)  \[sleeping (pid [0-9]*)\]\$"
 }
 
@@ -176,7 +182,11 @@ handing_off() {
     git -C "$T/lane$i" commit -q --allow-empty -m init
   done
   for i in 1 2 3; do
-    (cd "$T/lane$i" && printf 'Next: lane %s\n' "$i" | PYTHONPATH="$RA_FIX/sync" RA_SYNC_DIR="$T/sync/seen" RA_SYNC_GO="$T/sync/go" RUN_AGENT_NOW="$frozen" ra --handoff worker "lane $i" > "$T/lane$i.out" 2>&1) 3>&- &
+    (
+      cd "$T/lane$i" || exit 1
+      export PYTHONPATH="$RA_FIX/sync" RA_SYNC_DIR="$T/sync/seen" RA_SYNC_GO="$T/sync/go" RUN_AGENT_NOW="$frozen"
+      printf 'Next: lane %s\n' "$i" | ra --handoff worker "lane $i" > "$T/lane$i.out" 2>&1
+    ) 3>&- &
   done
   wait
   for i in 1 2 3; do

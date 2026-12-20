@@ -114,7 +114,9 @@ usage_setup() {
   export FAKE RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_CRED_FILE="$TEST_HOME/credentials.json"
   if on_mac; then
     make_keychain
-  else printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$RUN_AGENT_CRED_FILE"; fi
+  else
+    printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$RUN_AGENT_CRED_FILE"
+  fi
 }
 # A keychain of the test's own, inside the throwaway home, holding the made-up login.
 make_keychain() {
