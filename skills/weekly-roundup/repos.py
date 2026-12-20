@@ -63,9 +63,9 @@ def normalize_remote(url: str) -> str:
         m = re.match(r"git@([^:]+):(.+?)(\.git)?$", url)
         if m:
             url = f"https://{m.group(1)}/{m.group(2)}"
-    elif url.endswith(".git"):
-        url = url[:-4]
-    return url
+        return url
+    # the pool ends in a page others read, and an https remote may carry a login: https://user:token@host/...
+    return re.sub(r"^(https?://)[^/@]*@", r"\1", url).removesuffix(".git")
 
 
 def remote_url(repo: Path) -> str:
