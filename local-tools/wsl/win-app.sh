@@ -65,11 +65,11 @@ windows_command_line() {
 }
 
 # keep_hidden <HWND> <window in front before the launch>: a detached winctl.ps1 that keeps the window hidden for
-# EVSHOW_LINGER_MS more (6000). Windows Terminal adds its taskbar button about 1.7 s in and takes the focus, Firefox moves its
+# EVSHOW_LINGER_MS more (6000) and tells <state>/linger.log what it did. Windows Terminal adds its taskbar button about 1.7 s in and takes the focus, Firefox moves its
 # window back about 1 s in, both after the title loaded and this script ended.
 keep_hidden() {
-  winctl_request linger "$1" 1 "${EVSHOW_LINGER_MS:-6000}" "${2:-0}"
-  setsid nohup "${WINCTL[@]}" > /dev/null 2>&1 < /dev/null &
+  winctl_request linger "$1" "${EVSHOW_LINGER_MS:-6000}" "${2:-0}"
+  setsid nohup "${WINCTL[@]}" >> "$state/linger.log" 2>&1 < /dev/null &
 }
 
 # open_hidden <app> <exe> <title> [argument...]
