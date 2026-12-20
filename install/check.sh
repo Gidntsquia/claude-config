@@ -59,16 +59,20 @@ check_agents() {
   done
 }
 
+# assistant_starts <path in assistant/>: the file is there, and the frontmatter starts it next to the real agent file
+assistant_starts() {
+  # shellcheck disable=SC2016 # the frontmatter's own words
+  [ -f "$REPO/assistant/$1" ] && grep -qF '$(readlink -f \"$f\")\")/'"$1" "$REPO/assistant/assistant.md"
+}
+
 # check_assistant: the assistant agent lives in assistant/ (not agents/, so it is not installed for every folder); a
 # project links its .claude/agents/assistant.md to it, and the frontmatter starts mcp/server.py and hooks/guard.py next
 # to the real file
 check_assistant() {
-  local folder="$REPO/assistant" started
-  # shellcheck disable=SC2016 # the frontmatter's own words
-  started="$(grep -oF -e '$(readlink -f \"$f\")\")/mcp/server.py' -e '$(readlink -f \"$f\")\")/hooks/guard.py' "$folder/assistant.md" | sort | uniq -c | tr -s ' ' | cut -d' ' -f2 | tr -d '\n')"
+  local folder="$REPO/assistant"
   if [ -e "$CLAUDE_DIR/agents/assistant.md" ] || [ -L "$CLAUDE_DIR/agents/assistant.md" ]; then
     fail "assistant agent: $CLAUDE_DIR/agents/assistant.md exists, so it starts in every folder (remove it; the agent is linked into one project from $folder/assistant.md)"
-  elif [ "$started" = 11 ] && [ -f "$folder/mcp/server.py" ] && [ -f "$folder/hooks/guard.py" ]; then
+  elif assistant_starts mcp/server.py && assistant_starts hooks/guard.py; then
     pass "assistant agent (agent file, MCP server and guard hook in $folder; starts only where a project links it)"
   else
     fail "assistant agent: the frontmatter of $folder/assistant.md does not resolve to $folder/mcp/server.py and $folder/hooks/guard.py"
