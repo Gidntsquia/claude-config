@@ -125,8 +125,8 @@ def merge(base, mine, release):
 
 
 def resolve_json(base, mine, release):
-    release_text = release.decode("utf-8-sig")
     try:
+        release_text = release.decode("utf-8-sig")
         merged = merge(*(json.loads(text.decode("utf-8-sig")) for text in (base or b"{}", mine, release)))
     except ValueError as error:
         raise Unresolved(str(error)) from error
