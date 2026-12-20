@@ -103,10 +103,12 @@ build_start() {
   local real_home="$1" origin="$HOME/remotes/Gidntsquia/claude-config.git"
   set_up_home "$HOME" "$real_home" || return 1
   make_target "$HOME/target" || {
-    bad "rehearsal: could not build the release commit"; return 1
+    bad "rehearsal: could not build the release commit"
+    return 1
   }
   make_origin "$origin" || {
-    bad "rehearsal: could not make the origin repository"; return 1
+    bad "rehearsal: could not make the origin repository"
+    return 1
   }
   make_start_state || return 1
   git -C "$CLONE" tag -d "$RELEASE_TAG"
