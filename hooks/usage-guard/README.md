@@ -20,7 +20,30 @@ session (you, the planner, the evaluator) is untouched and nothing is logged for
 | Budget flags | a headless launch without `--max-budget-usd` or `--max-turns` | `blocked by usage-guard: headless claude launch lacks --max-turns. Add --max-budget-usd 0.50 --max-turns 15.` |
 | Subagents at once | a 4th subagent while 3 run | `blocked by usage-guard: 3 subagents running (max 3); wait for one to finish` |
 | Repeat subagent | a description, or a whole prompt, already dispatched today | `blocked by usage-guard: "Transcribe VOD igDPMTZCnwg" was already dispatched today at 9:24 PM; reuse its output` |
-| Guard state | any command or edit that touches the guard's files, `settings.json`, `settings.local.json`, `worker.md`, or runs `guard allow` | `blocked by usage-guard: guard state is edited by the user only` |
+| Guard state | a write to the guard's state folder, or `guard allow\|revoke\|recount\|plan` run by the worker; `tmux send-keys` / `paste-buffer` at its own pane | `blocked by usage-guard: guard state is edited by the user only` |
+| No launch plan | a first launch before `## Launch plan — <time> ET` with `Total: N` is in `plans/WORKER_NOTES.md`, or N above what is left today | `blocked by usage-guard: no launch plan. Before the first launch append …` |
+
+## What it asks
+
+These do not stop the worker: they show Claude Code's Yes/No prompt in the pane the user is at. Yes applies that one
+call and the log gets an `OK` line; No blocks it. In a scheduled worker (`RUN_AGENT_SCHEDULED=1`, started by
+run-agent with `denyInsteadOfPrompting`) the same answer is a refusal whose reason ends with the exact line to type.
+
+| Ask | When | Rule for `guard allow` |
+| :- | :- | :- |
+| A guarded file | an Edit/Write, or a command's `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, script, aimed at the hook, `settings.json`, `settings.local.json` or `worker.md` (reads, `git add`, `git diff` and text that only names them pass) | `edits` |
+| Past the day | a launch past 30 in a project | `cap` |
+| Past the plan | a launch past the session's `Total` | `plan` |
+| A bigger model | a direct `claude -p --model opus\|fable` (judges, report-writer and launches inside scripts keep theirs); the reason names the same command with `--model sonnet` | `model` |
+
+The user lifts one rule for a project from his own terminal: `guard allow <edits|cap|plan|model> <minutes up to 120>
+"<reason>"`. Reason and expiry go in the log; `guard revoke` ends them. Outside a git folder it refuses and names
+the projects seen today. `guard allow 2h` without a rule keeps its old meaning (parallel limit and daily cap).
+
+Counted 0 and never asked: `judge-loop.py page|status`, `run-agent.sh --list|--parse|--next`, `bash -n <script>`.
+An interactive `claude --agent <name>` (no `-p`) counts 1 and needs no budget flags. Warnings come at 24 and 29 of 30
+and carry `plan used N of M`. On the first SessionStart of a day the hook saves yesterday's `guard usage` totals for
+each project (`<date>.usage.json`), so next month's audit has them; `cleanupPeriodDays: 3650` keeps the transcripts.
 
 A headless launch is `claude` (by any path, or through a variable set from `command -v claude`) with `-p`,
 `--print`, `--agent` or `--bg`, or a script that starts one. Scripts are read (first 200 lines) and followed three

@@ -27,7 +27,8 @@ wrap_recorded() {
 bin="${5:-claude}"
 if ! command -v "$bin" >/dev/null 2>&1; then printf "%s: command not found\n" "$bin" >&2; echo 127 > "$4"; exec "$2"; fi
 '"$WORKER_ENV_SH"'
-RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${@:8}"; echo $? > "$4"; exec "$2"'
+sched=(); [ "$3" = worker ] && sched=(--settings "{\"permissions\":{\"denyInsteadOfPrompting\":true}}")
+RUN_AGENT_SCHEDULED=1 RUN_AGENT_FROM="$3" "${w[@]}" "$bin" "${sched[@]}" "${@:8}"; echo $? > "$4"; exec "$2"'
   wrap=(bash -c "$script" run-agent "scheduled run #$id fired at $(fmt "$(date +%s)"): $shown"
     "${env_SHELL:-${SHELL:-bash}}" "$agent" "$exit_file" "$claude_bin" "$env_PATH" "$env_HOME" "${cmd[@]:1}")
 }

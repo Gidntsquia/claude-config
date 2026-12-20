@@ -2,6 +2,7 @@
 
   guard status                     today's count, unlock, live runs for the project of the current directory
   guard allow <2h|45m|until 9pm>   lift the parallel limit and the daily cap for this project until then
+  guard allow <edits|cap|plan|model> <minutes up to 120> "<reason>"   lift one rule for this project; reason is logged
   guard revoke                     end the unlock now
   guard log [n]                    last n decisions (default 20)
   guard usage [today|week|YYYY-MM-DD] [project]   FE tokens and API-$ by main session / subagents / headless
@@ -72,7 +73,39 @@ def stamp(ts):
     return ug.et(ts).strftime("%-I:%M %p ET") + ("" if ug.et(ts).date() == ug.et().date() else ug.et(ts).strftime(" %a %b %-d"))
 
 
+def project_hint():
+    try:
+        seen = sorted(d for d in os.listdir(ug.G) if os.path.exists(os.path.join(ug.G, d, f"{ug.today()}.count")))
+    except OSError:
+        seen = []
+    return ", ".join(seen) or "none yet"
+
+
+def cmd_allow_rule(args, slug):
+    """guard allow <edits|cap|plan|model> <minutes up to 120> "<reason>": one rule, one project, a time box, logged"""
+    rule = args[0]
+    if not sandbox() and inside_claude():
+        print("guard allow is for the user: run it in your own terminal, not from a Claude session", file=sys.stderr)
+        return 1
+    if not os.path.exists(os.path.join(ug.project_root(os.getcwd()), ".git")):
+        print(f"guard allow {rule}: run it inside the project's git folder. Projects the guard saw today: {project_hint()}",
+              file=sys.stderr)
+        return 2
+    if len(args) < 3 or not args[1].isdigit() or not 1 <= int(args[1]) <= 120 or not " ".join(args[2:]).strip():
+        print(f'usage: guard allow {rule} <minutes 1-120> "<reason>"', file=sys.stderr)
+        return 2
+    exp = ug.now() + int(args[1]) * 60
+    reason = " ".join(args[2:])
+    with open(os.path.join(ug.pdir(slug), "allow-" + rule), "w") as f:
+        f.write(f"{int(exp)}\n{stamp(exp)}\n")
+    ug.log(slug, "UNLOCK", ug.read_count(slug), f"guard allow {rule} {args[1]}", f"{rule} until {stamp(exp)}: {reason}")
+    print(f"{slug}: rule '{rule}' lifted until {stamp(exp)}")
+    return 0
+
+
 def cmd_allow(args, slug):
+    if args and args[0] in ug.RULES:
+        return cmd_allow_rule(args, slug)
     exp = parse_until(args)
     if exp is None:
         print("usage: guard allow <2h|45m|until 9pm>", file=sys.stderr)
@@ -95,6 +128,9 @@ def cmd_revoke(slug):
         print("guard revoke is for the user: run it in your own terminal", file=sys.stderr)
         return 1
     try:
+        import glob
+        for p in glob.glob(os.path.join(ug.pdir(slug), "allow-*")):
+            os.unlink(p)
         os.unlink(os.path.join(ug.pdir(slug), "allow"))
         ug.log(slug, "REVOKE", ug.read_count(slug), "guard revoke", "")
         print(f"{slug}: unlock ended")

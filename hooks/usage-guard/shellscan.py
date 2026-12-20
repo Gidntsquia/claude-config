@@ -427,6 +427,8 @@ def claude_args(args, env):
     if not any(a in ("-p", "--print", "--agent", "--bg") or a.startswith("--agent=")
                or re.fullmatch(r"-[a-oq-zA-Z]*p[a-zA-Z]*", a) for a in flat):
         return None
+    if not any(a in ("-p", "--print", "--bg") or re.fullmatch(r"-[a-oq-zA-Z]*p[a-zA-Z]*", a) for a in flat):
+        return []      # an interactive `claude --agent <name>`: one launch, and budget flags work in print mode only
     return [f for f in NEED if not any(a == f or a.startswith(f + "=") for a in flat)]
 
 

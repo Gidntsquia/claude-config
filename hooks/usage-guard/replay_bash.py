@@ -3,6 +3,8 @@
 what it would have allowed and blocked. Nothing is launched: temp HOME, PATH holding only a fake `claude` that exits
 99 and leaves a marker (the replay fails if it is ever run), the clock set to each command's own timestamp.
 
+  replay_bash.py --blocked <guard log> [--since YYYY-MM-DD]   each BLOCK line of the guard's log, run through the hook with
+                            the count it had: prints pass / ask / block per command and the totals
   replay_bash.py <claude project log dir> [--all] [-v]
 Default: the commands that mention agent-replay's run.sh, scene.sh or drive.py (the Nov 5-7 assistant-agent runs).
 --all: every Bash/Monitor command in the logs (the false-block check); -v prints one row per command.
@@ -15,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from zoneinfo import ZoneInfo
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -70,7 +73,52 @@ def full_suite_j(cmd, cwd=""):
     return best
 
 
+def replay_blocked(logfile, since):
+    """the commands the guard blocked, through today's hook: pass, ask (the user decides) or block (stopped)"""
+    tmp = tempfile.mkdtemp()
+    os.makedirs(os.path.join(tmp, "bin"))
+    with open(os.path.join(tmp, "bin", "claude"), "w") as f:
+        f.write("#!/bin/sh\nexit 99\n")
+    os.chmod(os.path.join(tmp, "bin", "claude"), 0o755)
+    env = {"HOME": tmp, "PATH": os.path.join(tmp, "bin") + os.pathsep + os.path.dirname(sys.executable) + ":/usr/bin:/bin"}
+    tally = {"pass": 0, "ask": 0, "block": 0}
+    for line in open(logfile, errors="ignore"):
+        f = [x.strip() for x in line.rstrip("\n").split(" | ")]
+        if len(f) < 6 or f[2] != "BLOCK" or f[0][:10] < since:
+            continue
+        try:
+            when = datetime.strptime(f[0], "%Y-%m-%d %I:%M:%S %p ET").replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
+        except ValueError:
+            continue
+        slug, cmd, used = f[1], f[4], int(f[3].split("/")[0])
+        proj = os.path.join(tmp, slug)
+        os.makedirs(os.path.join(proj, ".git"), exist_ok=True)
+        day = f[0][:10]
+        g = os.path.join(tmp, ".cache", "claude-guard", slug)
+        os.makedirs(os.path.join(g, "plan"), exist_ok=True)
+        open(os.path.join(g, f"{day}.count"), "w").write(f"{used}\n")
+        json.dump({"total": 1000, "used": 0}, open(os.path.join(g, "plan", "replay.json"), "w"))
+        tool, ti = "Bash", {"command": cmd}
+        m = re.match(r"(Write|Edit|NotebookEdit|MultiEdit) (\S+)$", cmd)
+        if m:
+            tool, ti = m.group(1), {"file_path": m.group(2)}
+        data = {"hook_event_name": "PreToolUse", "tool_name": tool, "agent_type": "worker", "session_id": "replay",
+                "cwd": proj, "tool_input": ti, "tool_use_id": "t"}
+        p = subprocess.run([sys.executable, os.path.join(HERE, "usage_guard.py"), "--now", str(when), "--live", "0"],
+                           input=json.dumps(data), capture_output=True, text=True, env=env)
+        verdict = "block" if p.returncode == 2 else ('ask' if '"ask"' in p.stdout else "pass")
+        tally[verdict] += 1
+        print(f"{verdict:5} {f[0][:10]}  {cmd[:100]}" + (f"\n        {p.stderr.strip()[:160]}" if verdict == "block" else ""))
+    print(f"{sum(tally.values())} blocked commands replayed: {tally['pass']} pass, {tally['ask']} ask, {tally['block']} block")
+    subprocess.run(["rm", "-rf", tmp])
+    return 0
+
+
 def main():
+    if "--blocked" in sys.argv:
+        i = sys.argv.index("--blocked")
+        since = sys.argv[sys.argv.index("--since") + 1] if "--since" in sys.argv else "0000"
+        return replay_blocked(sys.argv[i + 1], since)
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     every, verbose = "--all" in sys.argv, "-v" in sys.argv
     rows = commands(args[0])

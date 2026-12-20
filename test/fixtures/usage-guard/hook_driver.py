@@ -49,10 +49,15 @@ def one(args):
     fields, extra = args[9 : 9 + n], args[9 + n :]
     os.chdir(pwd)
     ug.NOW, ug.LIVE = None, int(live)
+    env = {}
     while extra:
         a = extra.pop(0)
         if a == "--now":
             ug.NOW = float(extra.pop(0))
+        elif a == "--env":
+            k, _, v = extra.pop(0).partition("=")
+            env[k] = os.environ.get(k)
+            os.environ[k] = v
     said = io.StringIO()
     keep = sys.stdin, sys.stdout, sys.stderr
     sys.stdin, sys.stdout, sys.stderr = io.StringIO(hook_json(at, tool, cwd, session, aid, event, fields)), said, said
@@ -68,6 +73,11 @@ def one(args):
         rc = 1
     finally:
         sys.stdin, sys.stdout, sys.stderr = keep
+        for k, v in env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     return rc, said.getvalue()
 
 

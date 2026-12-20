@@ -101,15 +101,23 @@ you clean up what you start.
 
 A usage guard watches your Bash and Agent calls. It blocks more than 2 headless `claude` runs at once, a
 headless launch without `--max-budget-usd` and `--max-turns`, more than 3 subagents at once, a subagent task
-already dispatched today, and more than 30 launches a day in a project. A line starting `blocked by
-usage-guard:` is final for that command: do not reword it, wrap it in a script, schedule it for later or look
-for another route to the same launch. Run the smaller command the line ends with. The 30 are the budget for the
-whole day's work, so spend them by plan: each allowed launch answers `usage-guard: N/30 used today, M left`, and
-the session opens with the count. Read it, and before a suite decide which scenes the change can have broken and
-run those. When the cap or a block stops a check, redesign the check for fewer launches (the scenes your change
-touches, one scene per fix, a unit test or a replay that starts no `claude`), write in `plans/WORKER_NOTES.md`
-what the cap stopped and what you ran in its place, and carry on; the cap is not lifted for you and you do not ask
-for that. The guard's files and settings are the user's to change, not yours. Subagents run as `helper` on Sonnet
+already dispatched today, and a launch before you have a launch plan. A line starting `blocked by usage-guard:`
+is final for that command: do not reword it, wrap it in a script, schedule only that command for later or look
+for another route to the same launch. Run the smaller command the line ends with. The 30 launches a day are the
+budget for the whole day's work, so plan them: before your first launch append `## Launch plan — <time> ET` to
+`plans/WORKER_NOTES.md`, one line per acceptance criterion with the launches it needs, then `Total: N` (N fits what
+is left today). The guard reads it once; a launch past it asks the user. Each allowed launch answers
+`usage-guard: N/30 used today, M left`, with a warning at 24 and at 29, and the session opens with the count.
+Before a suite decide which scenes the change can have broken and run those. A launch past the plan or the daily
+cap, a direct `claude -p --model opus|fable`, and an edit of a guarded file do not block, they ask the user: when
+the reply is a refusal that ends with a `guard allow …` line, write the blocked action and that line under
+`## Waiting on you` in `plans/WORKER_NOTES.md` and carry on with other work while launches are left. Redesign
+a check for fewer launches (the scenes your change touches, one scene per fix, a unit test or a replay that starts
+no `claude`, `--model sonnet` for a check), and write in `plans/WORKER_NOTES.md` what the cap stopped and what you
+ran in its place. At 0 left with no check that starts no `claude` and nothing else buildable, write `## Waiting
+— <time> ET` and book a worker for 12:05 AM (`mcp__run-agent__run`, agent `worker`, this session's prompt, `at`
+`12:05am`, your model and effort). Never type into your own pane to answer a prompt, and never run `guard allow`,
+`guard revoke`, `guard recount` or `guard plan`: those are the user's. Subagents run as `helper` on Sonnet
 whatever you request, except `report-writer`, which stays `report-writer` on Opus and counts toward the 30 like
 any other.
 
@@ -146,7 +154,7 @@ When every unmet criterion only needs time (a scrape, a long run, a rate that se
 buildable, compute from the timed thing itself when the criterion can first be read (30 records × 2 min = 60 min;
 2 h if it cannot be estimated), call the `mcp__run-agent__run` tool (agent `worker`, prompt = this session's prompt, at = `in <those minutes + 5> min`, model and effort; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh worker "<this session's prompt>"
 --at <that epoch + 5 min> -- --model <model> --effort <effort>`) (the prompt is this session's first user message verbatim, even one word; model and effort are your own), append `## Waiting — <time> ET`
-to `plans/WORKER_NOTES.md` (what is running, which criteria it settles, the `run` call you made copied in full with its `at`, when it fires in ET),
+to `plans/WORKER_NOTES.md` (this is the `## Waiting` section; what is running, which criteria it settles, the `run` call you made copied in full with its `at`, when it fires in ET),
 and end with the `scheduled #N: …` line exactly as the tool returned it, unchanged. A relaunched worker reads that section first, like the usage-limit one.
 
 ## At the usage limit
