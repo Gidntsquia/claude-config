@@ -538,7 +538,7 @@ if [ "${guard_count:-0}" -gt 0 ] 2>/dev/null; then
   [ -f "$guard_dir/$guard_day.fe" ] && read -r guard_fe < "$guard_dir/$guard_day.fe" 2>/dev/null
   case "$guard_fe" in ''|0.0) ;; *) guard_seg+=" ${guard_fe}M FE" ;; esac
   # the FE figure comes from a log scan too slow for a status line: refresh it in the background every 2 minutes
-  if [ -z "$(find "$guard_dir/$guard_day.fe" -newermt '-120 seconds' 2>/dev/null)" ] && [ -x "$HOME/.claude/hooks/usage-guard/guard" ]; then
+  if [ -z "$(find "$guard_dir/$guard_day.fe" -mmin -2 2>/dev/null)" ] && [ -x "$HOME/.claude/hooks/usage-guard/guard" ]; then
     touch "$guard_dir/$guard_day.fe" 2>/dev/null
     ("$HOME/.claude/hooks/usage-guard/guard" fe-refresh "$guard_root" >/dev/null 2>&1 &)
   fi
