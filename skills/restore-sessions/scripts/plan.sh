@@ -166,7 +166,9 @@ if prev and stop and os.path.isdir(projects):
             with open(best[2], encoding="utf-8", errors="replace") as fh:
                 for l in fh:
                     m = re.search(r'"cwd":"((?:[^"\\]|\\.)*)"', l)
-                    if m: cwd = m.group(1)
+                    if m:
+                        cwd = m.group(1)
+                        break
             ended.append((best[1], cwd, "ended earlier: last write %s, more than 60 min before the stop" % et(best[0])))
 
 # ---- corrections ------------------------------------------------------------------------------------------
