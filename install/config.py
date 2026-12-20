@@ -40,7 +40,7 @@ def read_or_empty(path, loss):
 
 
 def write_json(path, data, **how):
-    Path(path).write_text(json.dumps(data, **how) + "\n", encoding="utf-8")
+    Path(path).write_text(json.dumps(data, ensure_ascii=False, **how) + "\n", encoding="utf-8")
 
 
 # --- the saved choices ---
