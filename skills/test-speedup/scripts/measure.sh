@@ -108,11 +108,11 @@ baseline() {
               | awk '{s+=$1} END{print s+0}')
       ;;
     jest)
-      cap npx jest --silent --json --outputFile="$OUT.json" >"$OUT" 2>&1; status=$?
+      cap npx jest --silent --json --outputFile="$OUT.json" "$@" >"$OUT" 2>&1; status=$?
       if need_jq; then count=$(jq -r '.numTotalTests // 0' "$OUT.json" 2>/dev/null); fi
       ;;
     vitest)
-      cap npx vitest run --reporter=json --outputFile="$OUT.json" >"$OUT" 2>&1; status=$?
+      cap npx vitest run --reporter=json --outputFile="$OUT.json" "$@" >"$OUT" 2>&1; status=$?
       if need_jq; then count=$(jq -r '.numTotalTests // 0' "$OUT.json" 2>/dev/null); fi
       ;;
     go)
