@@ -1,141 +1,165 @@
 #!/usr/bin/env bash
 # The one test command.   test/run                    every test
 #                         test/run --test "<words>"   only the tests whose name holds the words
-# First the ceiling (test/ceiling.txt). Then the bats files one after the other, and beside them one lane with the long
-# scenarios some tests read (test/helpers/stories.bash), the static checks over the shipped files and pytest.
+# First the ceiling (test/runner/count.py). Then the bats files one after the other, and beside them one lane with the
+# long scenarios some tests read (test/helpers/stories.bash), the static checks (test/runner/checks.sh) and pytest.
 # The last three lines: PASS <n> tests | FAIL <failed> of <n>; time: <s> s; tests: <n> of <ceiling>; added ...
 # Nothing fails on seconds. When to add a test, when to delete one: TESTING.md.
 set -u
 export TZ=UTC LC_ALL=C
-[ ! -d /mnt/c/Windows ] || PATH="$(tr : '\n' <<<"$PATH" | grep -v '^/mnt/' | paste -sd: -)"   # WSL: 0.1 s a look-up in Windows' folders
-cd "$(dirname "$0")/.." || exit 2
-words=""
-case "$#:${1:-}" in
-  0:) ;;
-  2:--test) words="$2" ;;
-  *) echo 'usage: test/run [--test "<words>"]' >&2; exit 2 ;;
-esac
-now() { echo "${EPOCHREALTIME:-$(date +%s)}"; }
-start="$(now)"; beside=""
-W="$(mktemp -d)" || exit 2
-trap '[ -z "$beside" ] || kill "$beside" 2>/dev/null; rm -rf "$W"' EXIT
+
+# what a tool ran and how much of it failed, added up over bats and pytest
+ran=0
 failed=0
-problem() { echo "FAIL $*"; failed=$((failed + 1)); }
+work=""   # this run's scratch folder
+beside="" # the lane's process id, while it runs
 
-# ---- the ceiling: what may not grow without the user ------------------------------------------------------------
-IS_TEST='^@test |^ *(async )?def test_'
-# names: the name of every test on stdin, sorted
-names() { sed -nE -e 's/^@test +["'\'']?(.*[^"'\'' ])["'\'']? *\{.*$/\1/p' -e 's/^ *(async )?def (test_[A-Za-z0-9_]+).*/\2/p' | sort; }
-bats=(); pytests=()
-while IFS= read -r f; do   # wherever it is, so that no test is left out of the count
-  [ -f "$f" ] || continue
-  case "$f" in *.bats) bats+=("$f") ;; *) pytests+=("$f") ;; esac
-done < <(git ls-files --cached --others --exclude-standard -- '*.bats' '*/test_*.py' ':!test/fixtures')
-all() { cat /dev/null ${bats[@]+"${bats[@]}"} ${pytests[@]+"${pytests[@]}"}; }
-n=$(all | grep -cE "$IS_TEST")
-c=0; [ ! -f test/ceiling.txt ] || read -r c < test/ceiling.txt
-base="$(git merge-base HEAD origin/main 2>/dev/null)"
-if [ "$n" -gt "$c" ]; then
-  echo "FAIL tests $n over ceiling $c: delete a test or ask the user to raise test/ceiling.txt"
-  exit 1
-elif [ "$n" -lt "$c" ]; then
-  echo "$n" > test/ceiling.txt; c="$n"; echo "ceiling lowered to $n"
-fi
-all | names > "$W/now"; : > "$W/base"
-[ -z "$base" ] || git grep -hE "$IS_TEST" "$base" -- '*.bats' '*/test_*.py' ':!test/fixtures' | names > "$W/base"
-comm -23 "$W/now" "$W/base" > "$W/added"
-deleted=$(comm -13 "$W/now" "$W/base" | wc -l)
-was=""; [ -z "$base" ] || was="$(git show "$base:test/ceiling.txt" 2>/dev/null)"
-ceiling=same; [ "$c" -le "${was:-$c}" ] || ceiling="raised from $was"
-# a test since origin/main says what it is for, in a comment line above it
-awk -v is="$IS_TEST" '
-  $0 ~ is { if (!why) print; why = 0; next }
-  /^ *#.*why: (bug [^ ]|branch [^ ]+:[^ ])/ { why = 1; next }
-  !/^ *(#|@)/ { why = 0 }' /dev/null ${bats[@]+"${bats[@]}"} ${pytests[@]+"${pytests[@]}"} | names > "$W/no-why"
-[ -z "$base" ] || while IFS= read -r t; do
-  problem "$t: new since origin/main, and no line above it says \"# why: bug <commit or issue>\" or \"# why: branch <file:function>\""
-done < <(comm -12 "$W/added" "$W/no-why")
+now() { echo "${EPOCHREALTIME:-$(date +%s)}"; }
 
-# ---- the lane beside the bats files: the scenarios, the static checks over the shipped files, pytest --------------
-# linter <program> <package>==<version>: puts the words that start it in `tool`; uvx's pinned one, else the one on PATH
-linter() {
-  if uvx --from "$2" "$1" --version >/dev/null 2>&1; then tool=(uvx --from "$2" "$1")
-  elif command -v "$1" >/dev/null 2>&1; then tool=("$1")
-  else
-    echo "skipped: $1 not installed"
-    return 1
-  fi
+# without_windows_folders: on WSL each look-up of a missing command in Windows' folders takes 0.1 s
+without_windows_folders() {
+  local folder kept=""
+  while IFS= read -r folder; do
+    case "$folder" in /mnt/*) ;; *) kept="$kept:$folder" ;; esac
+  done < <(tr : '\n' <<< "$PATH")
+  PATH="${kept#:}"
 }
-# shell files not cleaned yet; with the list in ruff.toml it shrinks part by part
-NOT_YET=(':!agents' ':!hooks' ':!skills/weekly-roundup/tests' ':!test')
-checks() {
-  local sh=() changed=() f line bad=0 tool=()
-  found() { echo "FAIL $*"; bad=$((bad + 1)); }
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    case "$f" in *.sh|*.bash) sh+=("$f"); continue ;; *.*) continue ;; esac
-    line=""; IFS= read -r line < "$f" 2>/dev/null
-    case "$line" in '#!'*sh) sh+=("$f") ;; esac
-  done < <(git ls-files --cached --others --exclude-standard -- ':!test' ':!*/tests/*')
-  for f in "${sh[@]}" test/run; do bash -n "$f" || found "bash -n $f"; done
-  if linter ruff ruff==0.17.8; then
-    "${tool[@]}" check --quiet . || found "ruff check"
-    "${tool[@]}" format --quiet --check . || found "ruff format: run uvx --from ruff==0.17.8 ruff format"
-  fi
-  while IFS= read -r f; do
-    case " ${sh[*]} " in *" $f "*) changed+=("$f") ;; esac
-  done < <(git diff --name-only --diff-filter=d ${base:+"$base"} -- . "${NOT_YET[@]}"
-    git ls-files --others --exclude-standard -- . "${NOT_YET[@]}")
-  if linter shellcheck shellcheck-py==0.12.0.1 && [ ${#changed[@]} -gt 0 ]; then
-    "${tool[@]}" --severity=warning "${changed[@]}" || found "shellcheck"
-  fi
-  if linter shfmt shfmt-py==4.3.0 && [ ${#changed[@]} -gt 0 ]; then
-    "${tool[@]}" -d -i 2 -ci -sr "${changed[@]}" || found "shfmt"
-  fi
-  echo "$bad" > "$W/checks.bad"
-}
-with_pytest() { [ ${#pytests[@]} -gt 0 ] && { [ -z "$words" ] || cat "${pytests[@]}" | names | grep -qF -- "$words"; }; }
-py_tests() {
-  local pytest=(python3 -m pytest); python3 -c 'import pytest' 2>/dev/null || pytest=(uv run --quiet --group dev python -m pytest)
-  "${pytest[@]}" -q -p no:cacheprovider ${words:+-k "$words"} "${pytests[@]}"
-  echo $? > "$W/pytest.rc"
-}
-: > "$W/checks"; echo 0 > "$W/checks.bad"; stories=() readers=()
-[ -n "$words" ] || for i in "${!bats[@]}"; do   # the files that read a scenario go last; with --test each runs its own
-  s="$(sed -nE 's/^setup_file\(\).* story ([a-z]+).*/\1/p' "${bats[$i]}")"
-  [ -z "$s" ] || { mkdir -p "$W/stories/$s"; stories+=("$s"); readers+=("${bats[$i]}"); unset "bats[$i]"; }
-done
-bats+=(${readers[@]+"${readers[@]}"})
-{ [ ${#stories[@]} -eq 0 ] || bash test/helpers/stories.bash "$W/stories" "${stories[@]}"
-  [ -n "$words" ] || checks > "$W/checks" 2>&1
-  ! with_pytest || py_tests > "$W/pytest" 2>&1; } &
-beside=$!
 
-# ---- the tests --------------------------------------------------------------------------------------------------
-BATS=test/vendor/bats-core/bin/bats; [ -x "$BATS" ] || BATS=bats
-only=(); [ -z "$words" ] || only=(--filter "$(printf '%s' "$words" | sed 's/[][\.*^$()+?{}|]/\\&/g')")
-# the guard's own suite takes over 5 s and tests one folder: here it runs when the branch changes that folder
-guard=test/machine/usage-guard-cases.bats
-if [ -z "$words" ] && [ "${CI:-}" != true ] && [ -n "$base" ] && git diff --quiet "$base" -- hooks/usage-guard; then
-  for i in "${!bats[@]}"; do [ "${bats[$i]}" != "$guard" ] || unset "bats[$i]"; done
+# read_lines <file>: its lines, in the array `lines`
+read_lines() {
+  local line
+  lines=()
+  while IFS= read -r line; do
+    lines+=("$line")
+  done < "$1"
+}
+
+clean_up() {
+  [ -z "$beside" ] || kill "$beside" 2> /dev/null
+  rm -rf "${work:?}"
+}
+
+# ---- the lane beside the bats files ----
+
+run_pytest() {
+  local lines pytest=(python3 -m pytest)
+  read_lines "$work/pytest"
+  [ ${#lines[@]} -gt 0 ] || return 0
+  python3 -c 'import pytest' 2> /dev/null || pytest=(uv run --quiet --group dev python -m pytest)
+  "${pytest[@]}" -q -p no:cacheprovider ${words:+-k "$words"} "${lines[@]}" > "$work/pytest.out" 2>&1
+  echo $? > "$work/pytest.status"
+}
+
+lane() {
+  local lines
+  read_lines "$work/stories"
+  [ ${#lines[@]} -eq 0 ] || bash test/helpers/stories.bash "$work/story" "${lines[@]}"
+  [ -n "$words" ] || bash test/runner/checks.sh > "$work/checks" 2>&1
+  run_pytest
+}
+
+# ---- the bats files ----
+
+# The guard's own suite takes over 5 s and tests one folder: on your machine it runs when the branch changes that folder.
+leave_out_guard_suite() {
+  local guard=test/machine/usage-guard-cases.bats base i
+  [ -z "$words" ] && [ "${CI:-}" != true ] || return 0
+  base="$(git merge-base HEAD origin/main 2> /dev/null)" || return 0
+  git diff --quiet "$base" -- hooks/usage-guard || return 0
+  for i in "${!lines[@]}"; do
+    [ "${lines[$i]}" != "$guard" ] || unset "lines[$i]"
+  done
   echo "skipped: the guard's own suite: hooks/usage-guard/ is as on origin/main; CI runs it"
-fi
+}
+
 # a run of yours shows what failed or was skipped; CI's log shows each test and its time as it ends
-if [ "${CI:-}" = true ]; then timing=(--timing); show() { cat; }
-else timing=(); show() { sed -E -e '/^(ok [0-9]+ [^#]*|[0-9.]+)$/d' -e 's/^ok [0-9]+ (.*) # skip ?/skipped: \1: /'; }; fi
-TEST_STORIES="$W/stories" "$BATS" --tap ${timing[@]+"${timing[@]}"} ${only[@]+"${only[@]}"} "${bats[@]}" 2>&1 | tee "$W/bats" | show
-bats_rc=${PIPESTATUS[0]}
-ran=$(grep -cE '^(not )?ok ' "$W/bats"); bad=$(grep -c '^not ok ' "$W/bats")
-[ "$bad" -gt 0 ] || [ "$bats_rc" -eq 0 ] || { echo "FAIL bats ended with status $bats_rc"; bad=1; }
-wait "$beside"; beside=""; cat "$W/checks"; failed=$((failed + $(cat "$W/checks.bad")))
-if [ -f "$W/pytest" ]; then
-  pass=$(tail -1 "$W/pytest" | sed -nE 's/^(.* )?([0-9]+) passed.*/\2/p'); fail=$(tail -1 "$W/pytest" | sed -nE 's/^(.* )?([0-9]+) (failed|error).*/\2/p')
-  [ "$(cat "$W/pytest.rc" 2>/dev/null)" = 0 ] || { cat "$W/pytest"; fail=${fail:-1}; }
-  ran=$((ran + ${pass:-0} + ${fail:-0})); bad=$((bad + ${fail:-0}))
-fi
-failed=$((failed + bad))
-[ "$ran" -gt 0 ] || problem "no test ran${words:+: no name holds \"$words\"}"
-if [ "$failed" -eq 0 ]; then echo "PASS $ran tests"; else echo "FAIL $failed of $ran"; fi
-awk -v a="$start" -v b="$(now)" 'BEGIN { printf "time: %.1f s\n", b - a }'
-echo "tests: $n of $c; added $(($(wc -l < "$W/added"))), deleted $((deleted)), ceiling $ceiling"
-[ "$failed" -eq 0 ]
+show() {
+  if [ "${CI:-}" = true ]; then
+    cat
+  else
+    sed -E -e '/^(ok [0-9]+ [^#]*|[0-9.]+)$/d' -e 's/^ok [0-9]+ (.*) # skip ?/skipped: \1: /'
+  fi
+}
+
+run_bats() {
+  local lines status not_ok options=(--tap) bats=test/vendor/bats-core/bin/bats
+  [ -x "$bats" ] || bats=bats
+  [ "${CI:-}" != true ] || options+=(--timing)
+  [ -z "$words" ] || options+=(--filter "$(sed 's/[][\.*^$()+?{}|]/\\&/g' <<< "$words")")
+  read_lines "$work/bats"
+  leave_out_guard_suite
+  TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 | tee "$work/bats.out" | show
+  status=${PIPESTATUS[0]}
+  ran=$(grep -cE '^(not )?ok ' "$work/bats.out")
+  not_ok=$(grep -c '^not ok ' "$work/bats.out")
+  if [ "$not_ok" -eq 0 ] && [ "$status" -ne 0 ]; then
+    echo "FAIL bats ended with status $status"
+    not_ok=1
+  fi
+  failed=$((failed + not_ok))
+}
+
+# ---- what came of it ----
+
+# pytest_count <words>: the number before one of these words in pytest's last line
+pytest_count() {
+  tail -1 "$work/pytest.out" | sed -nE "s/^(.* )?([0-9]+) ($1).*/\2/p"
+}
+
+add_lane() {
+  local passed not_passed
+  if [ -f "$work/checks" ]; then
+    cat "$work/checks"
+    failed=$((failed + $(grep -c '^FAIL ' "$work/checks")))
+  fi
+  [ -f "$work/pytest.status" ] || return 0
+  passed="$(pytest_count passed)"
+  not_passed="$(pytest_count 'failed|error')"
+  if [ "$(< "$work/pytest.status")" != 0 ]; then
+    cat "$work/pytest.out"
+    not_passed="${not_passed:-1}"
+  fi
+  ran=$((ran + ${passed:-0} + ${not_passed:-0}))
+  failed=$((failed + ${not_passed:-0}))
+}
+
+main() {
+  local start status words=""
+  start="$(now)"
+  case "$#:${1:-}" in
+    0:) ;;
+    2:--test) words="$2" ;;
+    *)
+      echo 'usage: test/run [--test "<words>"]' >&2
+      exit 2
+      ;;
+  esac
+  [ ! -d /mnt/c/Windows ] || without_windows_folders
+  cd "$(dirname "$0")/.." || exit 2
+  work="$(mktemp -d)" || exit 2
+  trap clean_up EXIT
+
+  python3 test/runner/count.py "$work" "$words" > "$work/count" 2>&1
+  status=$?
+  cat "$work/count"
+  [ "$status" -eq 0 ] || exit 1
+  failed=$(grep -c '^FAIL ' "$work/count")
+
+  lane &
+  beside=$!
+  run_bats
+  wait "$beside"
+  beside=""
+  add_lane
+
+  if [ "$ran" -eq 0 ]; then
+    echo "FAIL no test ran${words:+: no name holds \"$words\"}"
+    failed=$((failed + 1))
+  fi
+  if [ "$failed" -eq 0 ]; then echo "PASS $ran tests"; else echo "FAIL $failed of $ran"; fi
+  awk -v a="$start" -v b="$(now)" 'BEGIN { printf "time: %.1f s\n", b - a }'
+  cat "$work/last-line"
+  [ "$failed" -eq 0 ]
+}
+
+main "$@"

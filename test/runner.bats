@@ -9,7 +9,7 @@ setup_file() {
   temp_home "$BATS_FILE_TMPDIR/home"
   git_identity
   mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"; cd "$BATS_FILE_TMPDIR/p"
-  cp "$REPO/test/run" test/run
+  cp -R "$REPO/test/run" "$REPO/test/runner" test/; cp "$REPO/ruff.toml" .
   printf '#!/bin/bash\necho hi\n' >tool.sh
   printf 'def test_py():\n    pass\n' >test/test_x.py
   # pytest stands in: the real one is started by the run this test is part of
