@@ -102,6 +102,7 @@ scheduling() {
 # API moved on. The last test of this file reads what came of them.
 window_runs() {
   unset RA_FILE_SOCK
+  # shellcheck disable=SC2034  # ra_setup and temp_home read them
   BATS_TEST_NUMBER=window BATS_TEST_TMPDIR="$BATS_FILE_TMPDIR/window"
   ra_setup || return 1
   echo "$T" > "$BATS_FILE_TMPDIR/window.T"

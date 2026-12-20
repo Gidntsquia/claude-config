@@ -10,34 +10,34 @@ import re
 import subprocess
 import sys
 
-sock, t = sys.argv[1:3]
-tmux = ["tmux", "-S", sock]
-skip = {"PATH", "SHELL", "TMUX", "TMUX_PANE", "_", "SHLVL"}
-have = subprocess.run(tmux + ["show-environment", "-g"], capture_output=True, text=True).stdout.splitlines()
-cmd = []
-for line in have:
-    name = line.lstrip("-").split("=", 1)[0]
-    if name not in os.environ and name not in skip:
-        cmd += ["set-environment", "-g", "-u", name, ";"]
-for name, value in os.environ.items():
-    if name in skip or name.startswith("RA_FILE_") or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-        continue
-    cmd += ["set-environment", "-g", name, value, ";"]
-shell = os.path.join(t, "bin", "sh-norc")
-cmd += [
-    "set-environment",
-    "-g",
-    "PATH",
-    os.path.join(t, "bin") + ":" + os.environ["PATH"],
-    ";",
-    "set-environment",
-    "-g",
-    "SHELL",
-    shell,
-    ";",
-    "set-option",
-    "-g",
-    "default-shell",
-    shell,
-]
-sys.exit(subprocess.run(tmux + cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode)
+KEPT = {"PATH", "SHELL", "TMUX", "TMUX_PANE", "_", "SHLVL"}
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def changes(server_names, folder):
+    """The tmux commands that make the server's environment this process's, each a list of words."""
+    for name in server_names:
+        if name not in os.environ and name not in KEPT:
+            yield ["set-environment", "-g", "-u", name]
+    for name, value in os.environ.items():
+        if name not in KEPT and not name.startswith("RA_FILE_") and NAME.fullmatch(name):
+            yield ["set-environment", "-g", name, value]
+    path = os.path.join(folder, "bin") + ":" + os.environ["PATH"]
+    shell = os.path.join(folder, "bin", "sh-norc")
+    yield ["set-environment", "-g", "PATH", path]
+    yield ["set-environment", "-g", "SHELL", shell]
+    yield ["set-option", "-g", "default-shell", shell]
+
+
+def main():
+    sock, folder = sys.argv[1:3]
+    tmux = ["tmux", "-S", sock]
+    shown = subprocess.run([*tmux, "show-environment", "-g"], capture_output=True, text=True, check=False)
+    names = [line.lstrip("-").split("=", 1)[0] for line in shown.stdout.splitlines()]
+    words = [word for change in changes(names, folder) for word in [*change, ";"]]
+    done = subprocess.run([*tmux, *words[:-1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    sys.exit(done.returncode)
+
+
+if __name__ == "__main__":
+    main()

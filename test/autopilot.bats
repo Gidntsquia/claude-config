@@ -22,6 +22,7 @@ setup() { ! on_windows || skip "autopilot starts detached jobs and needs git wor
   assert_output --partial "capped"
   saw report
   assert_success
+  # shellcheck disable=SC2034  # the assertions read it
   output="$(cat "$c"/proj/plans/auto/*/REPORT.md)"
   assert_output --partial "**Answer:** The run stopped at its round limit in phase 1 and kept no version."
   assert_output --partial "1 of 2 checks failed: The answer file holds 42."

@@ -76,6 +76,7 @@ setup() { ! on_windows || skip "the loop starts shell commands and headless sess
   assert_output --partial "passed; kept best"
   saw page
   assert_output --partial "page: plans/loop/page.html, 2 round(s)"
+  # shellcheck disable=SC2034  # the assertions read it
   output="$(cut -f1,2,4,5 "$BATS_FILE_TMPDIR/number/plans/loop/results.tsv")"
   a_line "^1	2	1	discard$"
   a_line "^2	2	2	keep$"

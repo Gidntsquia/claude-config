@@ -12,14 +12,17 @@ BATS_TEST_DIRNAME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 story_servers() {
   command -v uv > /dev/null 2>&1 || return 0
   temp_home "$BATS_FILE_TMPDIR/home"
-  export UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)"
+  UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)"
+  export UV_CACHE_DIR
   mkdir -p "$TEST_HOME/.claude/skills"
   ln -s "$REPO/skills/run-agent" "$TEST_HOME/.claude/skills/run-agent"
   # --script makes an environment for each path, 1 s in every new clone, and leaves it in the user's uv cache; this reads
   # the same packages out of the server's first lines and makes one for that list
-  local s
+  local s server
   for s in assistant/mcp helper-mcp; do
-    step "${s%%[/-]*}" python3 "$FIX/mcp-list-tools.py" uv run --no-project --python '>=3.12' --quiet --with-requirements "$REPO/$s/server.py" python "$REPO/$s/server.py"
+    server="$REPO/$s/server.py"
+    step "${s%%[/-]*}" python3 "$FIX/mcp-list-tools.py" \
+      uv run --no-project --python '>=3.12' --quiet --with-requirements "$server" python "$server"
   done
 }
 

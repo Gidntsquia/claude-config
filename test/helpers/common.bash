@@ -26,12 +26,11 @@ assert_success() { [ "${status:-1}" -eq 0 ] || _show "wanted exit 0"; }
 assert_failure() {
   if [ $# -gt 0 ]; then
     [ "${status:-0}" -eq "$1" ] || _show "wanted exit $1"
-  else [ "${status:-0}" -ne 0 ] || _show "wanted a non-zero exit"; fi
+  else
+    [ "${status:-0}" -ne 0 ] || _show "wanted a non-zero exit"
+  fi
 }
-assert_equal() { [ "$1" = "$2" ] || {
-  printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2" >&2
-  return 1
-}; }
+assert_equal() { [ "$1" = "$2" ] || fail "$(printf '%s\n' "-- values differ --" "got:    $1" "wanted: $2")"; }
 # assert_output [--partial] <text>
 assert_output() {
   case "${1:-}" in
@@ -48,7 +47,9 @@ refute_output() {
 # a_line <extended regexp>: one line of $output matches (^ and $ are that line's ends); no_line: none does
 _a_line() {
   local l
-  while IFS= read -r l; do [[ $l =~ $1 ]] && return 0; done <<< "${output:-}"
+  while IFS= read -r l; do
+    [[ $l =~ $1 ]] && return 0
+  done <<< "${output:-}"
   return 1
 }
 a_line() { _a_line "$1" || _show "no output line matches: $1"; }
@@ -67,10 +68,7 @@ step() {
 }
 saw() {
   local d="${STORY:-$BATS_FILE_TMPDIR}"
-  [ -f "$d/step.$1.rc" ] || {
-    fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)"
-    return 1
-  }
+  [ -f "$d/step.$1.rc" ] || fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)" || return 1
   output="$(< "$d/step.$1")"
   status="$(< "$d/step.$1.rc")"
 }
@@ -94,7 +92,7 @@ temp_home() {
   TEST_HOME="$(cd "$h" && pwd -P)"
   export TEST_HOME HOME="$TEST_HOME"
   # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home
-  case "${OSTYPE:-}" in darwin*) export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache" ;; esac
+  if on_mac; then export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache"; fi
 }
 on_windows() { case "${OSTYPE:-}" in msys* | mingw* | cygwin*) return 0 ;; *) return 1 ;; esac; }
 on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
@@ -105,7 +103,9 @@ on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
 # kill what you started in teardown.
 without_bats_fds() {
   (
-    for _fd in 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do eval "exec $_fd>&-"; done
+    for ((_fd = 3; _fd <= 24; _fd++)); do
+      eval "exec $_fd>&-" # bash 3.2 takes no variable for the number
+    done
     "$@"
   )
 }
@@ -120,11 +120,16 @@ wait_until() {
   done
 }
 
+_repo_files() {
+  git ls-files -z --cached --others --exclude-standard -- ':!archive' ':!wiki' |
+    while IFS= read -r -d '' f; do
+      [ -e "$f" ] && printf '%s\0' "$f"
+    done
+}
 # copy_repo <folder>: this clone's files as they are now (tracked and untracked, not the ignored ones), without .git
 copy_repo() {
   mkdir -p "$1" || return 1
-  (cd "$REPO" && git ls-files -z --cached --others --exclude-standard -- ':!archive' ':!wiki' |
-    while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done | tar --null -T - -cf -) | tar -xf - -C "$1"
+  (cd "$REPO" && _repo_files | tar --null -T - -cf -) | tar -xf - -C "$1"
 }
 # git_identity: whose commits the test, and what it starts, makes
 git_identity() {

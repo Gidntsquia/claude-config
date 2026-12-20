@@ -17,7 +17,7 @@ import sys
 import traceback
 
 sys.path.insert(0, sys.argv[1])
-import usage_guard as ug  # noqa: E402
+import usage_guard as ug
 
 
 def hook_json(at, tool, cwd, session, aid, event, fields):

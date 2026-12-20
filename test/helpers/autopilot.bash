@@ -1,6 +1,7 @@
 # story_autopilot (helpers/stories.bash): the unattended workflow's script driven the way its orchestrator drives it,
 # with a stand-in claude and phone-shot (fixtures/autopilot/). Two runs, one after the other; test/autopilot.bats reads
 # their steps: `phases` is a run through two phases to the merge, checked as it goes; the others are a capped run.
+# shellcheck disable=SC2034  # status and output are read by the assertions
 A="$REPO/skills/autopilot/scripts/autopilot.sh"
 
 story_autopilot() {
@@ -24,7 +25,8 @@ project() {
   export AUTOPILOT_CLAUDE="$FIX/autopilot/claude" AUTOPILOT_PHONE_SHOT="$FIX/autopilot/phone-shot.sh"
   export AUTOPILOT_RUN_AGENT="$FIX/autopilot/run-agent.sh"
   git_identity
-  unset AUTOPILOT_PHASE AUTOPILOT_RUN_DIR AUTOPILOT_JOB AUTOPILOT_ROUND AUTOPILOT_STALL_MIN AUTOPILOT_RESET_IN AUTOPILOT_CLAUDE_FLAGS
+  unset AUTOPILOT_PHASE AUTOPILOT_RUN_DIR AUTOPILOT_JOB AUTOPILOT_ROUND
+  unset AUTOPILOT_STALL_MIN AUTOPILOT_RESET_IN AUTOPILOT_CLAUDE_FLAGS
   cd "$P" || return 1
   git init -q -b main
   echo hi > README
@@ -66,11 +68,26 @@ prompt() { output="$(cat "$T/ctl/prompt.$1")"; }
 
 # begun <phases> <start flags...>: directive, two criteria (the second in the last phase), one gallery item, started
 begun() {
-  local n="$1"
+  local n="$1" # the number of phases
   shift
   ap init
   D="$P/plans/auto/$(ls "$P/plans/auto")"
-  printf '# Directive\n\n## The user'"'"'s words\n\n- "Make answer.txt hold 42, and\n  say who made it"\n\n## What to build\n\nMake answer.txt hold 42.\n\n## Phase 1\n\nThe answer file (alpha-part).\n' > "$D/DIRECTIVE.md"
+  cat > "$D/DIRECTIVE.md" << 'M'
+# Directive
+
+## The user's words
+
+- "Make answer.txt hold 42, and
+  say who made it"
+
+## What to build
+
+Make answer.txt hold 42.
+
+## Phase 1
+
+The answer file (alpha-part).
+M
   [ "$n" = 1 ] || printf '\n## Phase 2\n\nThe who file (beta-part).\n' >> "$D/DIRECTIVE.md"
   cat > "$D/criteria.json" << J
 {"criteria": [

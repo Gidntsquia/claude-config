@@ -4,12 +4,12 @@
 # the job store, a git repo, sibling folders, fake agents and every tmux socket (TMUX_TMPDIR). The caller's
 # claude, tmux and run-agent variables are removed, so a test run from inside an agent session behaves like one
 # run from a plain shell, and no tmux command can reach the server of the person running the suite.
+# shellcheck disable=SC2034  # SHOWN, S and others are read by the test files
 RA_SRC="$REPO/skills/run-agent/scripts"
 RA_FIX="$REPO/test/fixtures/run-agent"
 
 ra_setup() {
-  local v a
-  # run-agent needs tmux and a Unix process table; its tests never ran on Windows.
+  local v
   if on_windows; then skip "run-agent needs tmux, which Windows Git Bash lacks"; fi
   for v in $(compgen -e); do
     case "$v" in CLAUDE* | TMUX* | ANTHROPIC* | RUN_AGENT_*) unset "$v" ;; esac
@@ -30,14 +30,14 @@ ra_setup() {
   git_identity
   ra_tree "$T" || return 1
   export RUN_AGENT_AGENTS_DIR="$T/agents"
-  case "${OSTYPE:-}" in darwin*)
+  if on_mac; then
     # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux.
     v="$(command -v tmux)" && ln -s "$v" "$T/path/tmux"
     export PATH="$T/path:/usr/bin:/bin:/usr/sbin:/sbin" LANG=en_US.UTF-8
     unset LC_ALL
-    ;;
-  *) export PATH="$T/path:$PATH" LC_ALL=C.UTF-8 ;;
-  esac
+  else
+    export PATH="$T/path:$PATH" LC_ALL=C.UTF-8
+  fi
   cd "$T/repo" || return 1 # the git root: a call from a subfolder starts here anyway (startdir.py)
 }
 
@@ -54,29 +54,56 @@ ra_tree() {
   git -C "$T/repo" init -q
 }
 
-# Kill everything this test started: the runners named in any job store under "$T" (each leads its own process
-# group, with its sleep in it), every tmux server whose socket is under "$T", and any process naming "$T".
+# ra_teardown: what this test started ends, and its folder goes
 ra_teardown() {
   [ -n "${T:-}" ] && [ -d "$T" ] || return 0
-  local pid s
   cd / || return 1
-  for pid in $(ra_runner_pids); do ra_kill_runner "$pid"; done
-  if [ -n "${RA_FILE_SOCK:-}" ] && command -v tmux > /dev/null 2>&1; then
-    tmux -S "$RA_FILE_SOCK" list-sessions -F '#{session_id} #{session_name}' 2> /dev/null | while read -r pid s; do
-      [ "$s" = keeper ] || tmux -S "$RA_FILE_SOCK" kill-session -t "$pid" > /dev/null 2>&1
-    done
-  fi
-  if command -v tmux > /dev/null 2>&1; then
-    find "$T" -type s 2> /dev/null | while IFS= read -r s; do tmux -S "$s" kill-server > /dev/null 2>&1; done
-  fi
-  ps -A -o pid=,command= 2> /dev/null | grep -F "$T/" | grep -v grep | while read -r pid s; do
-    [ "$pid" != "$$" ] && kill -9 "$pid" 2> /dev/null
-  done
-  # A runner killed on its own (the revive and pane-gone cases do that) leaves its sleep behind, and a sleep names
-  # no folder in its arguments: it is found by its working directory.
-  for pid in $(ra_inside "$T"); do kill -9 "$pid" 2> /dev/null; done
-  rm -rf "$T" 2> /dev/null || rm -rf "$T"
+  ra_kill_runners
+  ra_end_tmux
+  ra_kill_the_rest
+  rm -rf "$T" 2> /dev/null || rm -rf "$T" # a killed process may have written into it once more
   return 0
+}
+
+# every runner any job store under "$T" names: each leads its own process group, with its sleep in it
+ra_kill_runners() {
+  local pid
+  for pid in $(ra_runner_pids); do
+    case "$(ps -p "$pid" -o command= 2> /dev/null)" in
+      *runner.sh*) kill -9 -- "-$pid" 2> /dev/null || kill -9 "$pid" 2> /dev/null ;;
+    esac
+  done
+}
+
+ra_runner_pids() {
+  cat "$T/runners" "$T"/*/runners 2> /dev/null
+  find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f -exec sed -nE 's/^ "pid": ([0-9]+).*/\1/p' {} + 2> /dev/null
+}
+
+# the sessions on the file's shared server but its keeper, and every server whose socket is under "$T"
+ra_end_tmux() {
+  local id name socket
+  command -v tmux > /dev/null 2>&1 || return 0
+  if [ -n "${RA_FILE_SOCK:-}" ]; then
+    while read -r id name; do
+      [ "$name" = keeper ] || tmux -S "$RA_FILE_SOCK" kill-session -t "$id" > /dev/null 2>&1
+    done < <(tmux -S "$RA_FILE_SOCK" list-sessions -F '#{session_id} #{session_name}' 2> /dev/null)
+  fi
+  while IFS= read -r socket; do
+    tmux -S "$socket" kill-server > /dev/null 2>&1
+  done < <(find "$T" -type s 2> /dev/null)
+}
+
+# Processes with "$T" in their command, and those working in it: a runner killed on its own (the revive and pane-gone
+# cases do that) leaves a sleep that names no folder.
+ra_kill_the_rest() {
+  local pid command
+  while read -r pid command; do
+    case "$command" in *"$T/"*) [ "$pid" = "$$" ] || kill -9 "$pid" 2> /dev/null ;; esac
+  done < <(ps -A -o pid=,command= 2> /dev/null)
+  for pid in $(ra_inside "$T"); do
+    kill -9 "$pid" 2> /dev/null
+  done
 }
 
 # ra_inside <folder>: pids of processes whose working directory is inside the folder, this shell's own excluded.
@@ -93,22 +120,9 @@ ra_inside() {
   fi
 }
 
-ra_runner_pids() {
-  cat "$T/runners" "$T"/*/runners 2> /dev/null
-  find "$T" \( -path '*/jobs/*.json' -o -path '*/done/*.json' \) -type f -exec sed -nE 's/^ "pid": ([0-9]+).*/\1/p' {} + 2> /dev/null
-}
-
-# ra_kill_runner <pid>: the runner's whole process group, only while <pid> still is a run-agent runner.
-ra_kill_runner() {
-  [ "$1" -gt 1 ] 2> /dev/null || return 0
-  case "$(ps -p "$1" -o command= 2> /dev/null)" in
-    *runner.sh*) kill -9 -- "-$1" 2> /dev/null || kill -9 "$1" 2> /dev/null ;;
-  esac
-  return 0
-}
-
 # Anything run-agent starts may leave a runner or a tmux server behind: no bats descriptor goes with it.
 ra() { without_bats_fds "$S" "$@"; }
+
 # ---- clock, usage API, parse ----------------------------------------------------------------------------------
 # BSD wc pads its count with spaces, GNU does not
 wc() { command wc "$@" | tr -d ' '; }
@@ -122,17 +136,15 @@ ra_clock() {
 }
 
 # ---- tmux ------------------------------------------------------------------------------------------------------
-need_tmux() {
-  command -v tmux > /dev/null 2>&1 || {
-    echo "tmux is missing" >&2
-    return 1
-  }
-}
+need_tmux() { command -v tmux > /dev/null 2>&1 || fail "tmux is missing"; }
+
 # TM: tmux on the test's server: the file's shared one (ra_file_server), else one of the test's own.
 TM() {
   if [ -n "${RA_FILE_SOCK:-}" ]; then
     without_bats_fds tmux -S "$RA_FILE_SOCK" "$@"
-  else without_bats_fds tmux -L "$SOCK" "$@"; fi
+  else
+    without_bats_fds tmux -L "$SOCK" "$@"
+  fi
 }
 
 # ---- one tmux server per test file ------------------------------------------------------------------------------
@@ -160,11 +172,9 @@ ra_file_server_stop() {
 # and its default shell the test's.
 ra_env_sync() { without_bats_fds python3 "$RA_FIX/envsync.py" "$RA_FILE_SOCK" "$T"; }
 # fhas <file> <grep regex>
-fhas() { grep -q -- "$2" "$1" 2> /dev/null || {
-  printf 'no line matches: %s\nin %s:\n' "$2" "$1" >&2
-  cat "$1" >&2
-  return 1
-}; }
+fhas() {
+  grep -q -- "$2" "$1" 2> /dev/null || fail "no line matches: $2" "in $1:" "$(cat "$1" 2>&1)"
+}
 
 # ---- scheduling in a private tmux server ------------------------------------------------------------------------
 SHOWN='claude --agent worker "." --model fable --name "worker: repo (fable)"'
@@ -184,16 +194,13 @@ ra_tmux_setup() {
 }
 ra_server() {
   if [ -n "${RA_FILE_SOCK:-}" ]; then ra_env_sync || return 1; fi
-  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX= TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" > /dev/null 2>&1 || return 1
+  PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" TMUX="" TM -f /dev/null new-session -d -s t -c "$T/repo" "$PANE_ENV bash --norc --noprofile" > /dev/null 2>&1 || return 1
   ra_ready t
 }
 # A session is named "=<name>:", in full: a bare "t" is also the start of "tmux", the name a window has for its first
 # half second, and that window wins over the session t.
 ra_prompt() { TM capture-pane -p -t "=$1:" | grep -q '\$ *$'; }
-ra_ready() { wait_until 15 ra_prompt "$1" || {
-  echo "no shell prompt in pane $1" >&2
-  return 1
-}; }
+ra_ready() { wait_until 15 ra_prompt "$1" || fail "no shell prompt in pane $1"; }
 # keys <command line>: type it into session $TARGET (default: t) and press Enter
 keys() { TM send-keys -t "=${TARGET:-t}:" "$1" Enter; }
 # usage_at <epoch>: the fake usage API now reports that reset time
@@ -205,13 +212,8 @@ usage_at() {
 jget() { python3 "$RA_SRC/jobs.py" get "$1" "$2"; }
 ra_asleep_now() { grep -qE '^ "pid": [1-9]' "$RUN_AGENT_HOME/jobs/$1.json"; }
 # ra_asleep <id>: wait until the job's runner pid is recorded
-ra_asleep() { wait_until 15 ra_asleep_now "$1" || {
-  echo "job $1 has no runner" >&2
-  return 1
-}; }
+ra_asleep() { wait_until 15 ra_asleep_now "$1" || fail "job $1 has no runner"; }
 # logged <seconds> <regex>: wait for a jobs.log line
-logged() { wait_until "$1" grep -q -- "$2" "$LOG" || {
-  printf 'jobs.log has no: %s\n' "$2" >&2
-  cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log >&2
-  return 1
-}; }
+logged() {
+  wait_until "$1" grep -q -- "$2" "$LOG" || fail "jobs.log has no: $2" "$(cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log 2>&1)"
+}

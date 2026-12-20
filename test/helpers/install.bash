@@ -1,5 +1,5 @@
-# The scratch homes of test/install.bats: story_install (helpers/stories.bash). Nothing here touches the real home: each home gets its own HOME, and what
-# ignores HOME is stood in for.
+# The scratch homes of test/install.bats: story_install (helpers/stories.bash). Nothing here touches the real home: each
+# home gets its own HOME, and what ignores HOME is stood in for.
 FLAGS=(--no-terminal --statusline squid --settings merge)
 
 # safe_home <folder>: make it the home (temp_home) and make it safe to run install.sh and claude in
@@ -39,27 +39,31 @@ release() { git -C "$ORIGIN" add -A && git_as -C "$ORIGIN" commit -qm "$1" && gi
 page_step() {
   awk -v n="$1" '/^## /{ on = ($0 == "## Steps"); in_step = 0; next }
     on && /^[0-9]+\. /{ in_step = (index($0, n ". ") == 1) }
-    on && in_step' "$REPO/UPDATING.md"
+    on && in_step' "${PAGE:-$REPO/UPDATING.md}"
 }
 command_in() {
   local span
   span="$(page_step "$1" | grep -oE '`[^`]+`' | sed 's/^`//; s/`$//' | awk -v s="$2" 'index($0, s) == 1' | head -1)"
-  [ -n "$span" ] || {
-    echo "UPDATING.md step $1 gives no command starting: $2" >&2
-    return 1
-  }
+  [ -n "$span" ] || fail "UPDATING.md step $1 gives no command starting: $2" || return 1
   printf '%s\n' "$span"
+}
+# do_step <n> <start>: run step <n>'s command that starts so, as the page has it
+do_step() {
+  local command
+  command="$(command_in "$1" "$2")" && eval "$command"
 }
 # update_as_documented: steps 3 to 8 (without gh) on the clone $K
 update_as_documented() {
-  local find look keep move pop resolve drop relink TAG
-  find="$(command_in 3 'git -C "$REPO" ls-remote')" && look="$(command_in 4 'git -C "$REPO" fetch')" &&
-    keep="$(command_in 5 'git -C "$REPO" stash push')" && move="$(command_in 6 'git -C "$REPO" merge --ff-only')" &&
-    pop="$(command_in 7 'git -C "$REPO" stash pop')" && resolve="$(command_in 7 'python3 "$REPO/bin/resolve-kept-edits.py"')" &&
-    drop="$(command_in 7 'git -C "$REPO" stash drop')" && relink="$(command_in 8 'cd "$REPO" && ./install.sh')" || return 1
-  local REPO="$K"
-  TAG="$(eval "$find")" && eval "$look" && eval "$keep" && eval "$move" && { eval "$pop" || { eval "$resolve" && eval "$drop"; }; } &&
-    (eval "$relink")
+  local PAGE="$REPO/UPDATING.md" REPO="$K" TAG
+  # shellcheck disable=SC2034  # the page's commands read it
+  TAG="$(do_step 3 'git -C "$REPO" ls-remote')" || return 1
+  do_step 4 'git -C "$REPO" fetch' || return 1
+  do_step 5 'git -C "$REPO" stash push' || return 1
+  do_step 6 'git -C "$REPO" merge --ff-only' || return 1
+  if ! do_step 7 'git -C "$REPO" stash pop'; then
+    do_step 7 'python3 "$REPO/bin/resolve-kept-edits.py"' && do_step 7 'git -C "$REPO" stash drop' || return 1
+  fi
+  (do_step 8 'cd "$REPO" && ./install.sh')
 }
 
 # ---- the two homes: each is made once; the tests read what each step printed (`saw <step>`) --------------------------
@@ -82,6 +86,7 @@ main_story() {
   C="$HOME/.claude"
   K="$HOME/old place/claude-config"
   git clone -q "$ORIGIN" "$K" || return 1
+  # shellcheck disable=SC2088  # install.sh opens the ~ itself
   step fresh inst --projects '~/files' "${FLAGS[@]}" --agent-clash replace
   step check inst --check
   step clone-status git -C "$K" status --porcelain

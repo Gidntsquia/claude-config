@@ -3,16 +3,14 @@
 load helpers/common
 
 # four runs of it: nothing changed, over the ceiling, two new tests, a deleted one
-suite() { {
-  printf '#!/usr/bin/env bats\n'
-  printf '%s\n' "$@"
-} > test/a.bats; } # the project's one .bats file
+# suite <line...>: the project's one .bats file
+suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
 setup_file() {
   local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
   temp_home "$BATS_FILE_TMPDIR/home"
   git_identity
   mkdir -p "$BATS_FILE_TMPDIR/p/test" "$BATS_FILE_TMPDIR/py"
-  cd "$BATS_FILE_TMPDIR/p"
+  cd "$BATS_FILE_TMPDIR/p" || return 1
   cp -R "$REPO/test/run" "$REPO/test/runner" test/
   cp "$REPO/ruff.toml" .
   printf '#!/bin/bash\necho hi\n' > tool.sh

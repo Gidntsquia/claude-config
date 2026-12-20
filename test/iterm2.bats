@@ -9,7 +9,10 @@
 
 load helpers/common
 
-ci_mac() { [ "$(uname -s)" = Darwin ] && { [ "${GITHUB_ACTIONS:-}" = true ] || [ "${ITERM2_LIVE:-}" = 1 ]; }; }
+ci_mac() {
+  on_mac || return 1
+  [ "${GITHUB_ACTIONS:-}" = true ] || [ "${ITERM2_LIVE:-}" = 1 ]
+}
 
 SEP_COMMIT=faaebbb # the last commit that tracks the plist
 PLIST=iterm2/com.googlecode.iterm2.plist
