@@ -7,7 +7,7 @@ to this repo.
 
 | Part | Folder or file | New work goes |
 |---|---|---|
-| Installer | `install.sh`, `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install.sh` and a `--check` line |
+| Installer | `install.sh` (the flags, the choices, the order of the steps) over `install/` (`platform.sh`, `links.sh`, `settings.sh`, `terminal.sh`, `check.sh`, `config.py` for `claude-config.json`), `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install/links.sh` and a `--check` line in `install/check.sh` |
 | Installed global config | `CLAUDE.md`, `settings.json`, `statusline.sh` | `settings.json` is edited by the user, never by a Claude session |
 | Agents | `agents/` (hand-off rules `agents/USAGE.txt`) | one `agents/<name>.md` per agent |
 | Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | a build step: the module of its job beside `build.py`; a check: the file of its subject in `checks/`, listed in `check.py` |
@@ -24,7 +24,7 @@ to this repo.
 | Helper | `agents/helper.md`, `helper-mcp/` (reads the wiki, cloned into `wiki/`) | the agent in `agents/helper.md`, its tools in `helper-mcp/server.py` |
 | Terminal setup | `terminal/` (tmux.conf, the starship prompt: every system), `bin/tmux-quad`, `iterm2/` (Mac), `wsl/` (Windows Terminal, the WSL notes) | per terminal or system |
 | Tests | `test/run`, `test/ceiling.txt` (the most tests there may be), `test/*.bats` by subject, `test/helpers/`, `test/fixtures/` | `TESTING.md`: a new test needs a reason, a deleted one does not |
-| Release tools | `scripts/release/` (`rehearsal.sh`: an update on a lived-in machine, with its two `install-*.bash` helpers; `docker-image.sh`) | run by hand |
+| Release tools | `scripts/release/` (`rehearsal.sh`: an update on a lived-in machine, with its two `install-*.bash` helpers and the modules `his_settings.py` and `transcript.py`; `docker-image.sh`) | run by hand |
 | Repo checks and project files | `scripts/find-personal-paths.sh`, `ruff.toml`, `.shellcheckrc`, `.git-blame-ignore-revs` (the commits that only format), `pyproject.toml`, `uv.lock`, `LICENSE` | a repo-wide check goes in `scripts/` with a test that runs it; `bin/` holds commands users run |
 | CI | `.github/workflows/install.yml`, `.github/workflows/rerun-mac.yml` | five jobs (Linux, macOS, Windows, WSL, Docker) that each run `test/run` once, 5 minutes at most; the Linux one also runs the smoke tests under bash 3.2 (`.github/scripts/bash32.sh`); `rerun-mac` reruns a macOS job that got no runner (`.github/scripts/rerun-mac.sh`) |
 | Records | `ARCHITECTURE.md`, `TESTING.md`, `CHANGELOG.md`, `AGENTS.md`, `.claude/CLAUDE.md`, `README.md` | rewrite a stale line in place |
