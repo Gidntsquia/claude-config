@@ -378,9 +378,9 @@ public class StayHidden {
     GiveBack("at start");
     uint shell = Win32.ProcessOf(Win32.FindWindowW("Shell_TrayWnd", null)), app = Win32.ProcessOf(window);
     var events = new WindowEvents(OnEvent);
-    events.Hook(WindowEvents.Create, WindowEvents.Reorder, shell);
-    events.Hook(WindowEvents.Create, WindowEvents.NameChange, app);
-    events.Hook(WindowEvents.Foreground, WindowEvents.Foreground, app);
+    if (!events.Hook(WindowEvents.Create, WindowEvents.Reorder, shell)) Log.Add("no events from the taskbar");
+    if (!events.Hook(WindowEvents.Create, WindowEvents.NameChange, app)) Log.Add("no events from the app");
+    if (!events.Hook(WindowEvents.Foreground, WindowEvents.Foreground, app)) Log.Add("no focus events from the app");
     clock.Restart();
     events.Pump(250, () => clock.ElapsedMilliseconds < milliseconds && StillHidden());
     events.Unhook();
