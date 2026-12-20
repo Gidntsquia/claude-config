@@ -33,6 +33,7 @@ set -uo pipefail
 CAP_SECONDS="${CAP_SECONDS:-900}"
 OUT="${TMPDIR:-/tmp}/measure-$$"
 RESULT_FILE="${RESULT_FILE:-}"
+TAB=$'\t'   # the sed of macOS reads \t as a plain t
 # Lock lives in TMPDIR, never the worktree: this skill requires a clean
 # `git status` and commits per step, so run state must not dirty the repo.
 LOCKDIR="${TMPDIR:-/tmp}/test-speedup.lock"
@@ -169,12 +170,12 @@ slowest_from_run() {
     jest)   need_jq && jq -r '.testResults[].assertionResults[] | [(.duration//0)/1000, .fullName] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
     vitest) need_jq && jq -r '.testResults[].assertionResults[] | [(.duration//0)/1000, .fullName] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
     go)     need_jq && jq -rs '.[] | select(.Test!=null and (.Action=="pass" or .Action=="fail")) | [.Elapsed, (.Package+"."+.Test)] | @tsv' "$OUT.json" 2>/dev/null | sort -rn | head -"$n" ;;
-    rust)   grep -oE '(PASS|FAIL) \[ *[0-9.]+s\] +\S+ +\S+' "$OUT" | sed -E 's/^[A-Z]+ \[ *([0-9.]+)s\] +(.*)$/\1\t\2/' | sort -rn | head -"$n" ;;
+    rust)   grep -oE '(PASS|FAIL) \[ *[0-9.]+s\] +\S+ +\S+' "$OUT" | sed -E "s/^[A-Z]+ \[ *([0-9.]+)s\] +(.*)\$/\1$TAB\2/" | sort -rn | head -"$n" ;;
     rspec)  sed -n '/Top .* slowest/,/^$/p' "$OUT" ;;
     gradle|maven)
             find . \( -path '*test-results*' -o -path '*surefire-reports*' \) -name '*.xml' 2>/dev/null \
               | xargs grep -ho 'testcase name="[^"]*"[^>]*time="[^"]*"' 2>/dev/null \
-              | sed 's/^testcase name="\([^"]*\)".*[[:space:]]time="\([^"]*\)"/\2\t\1/' | sort -rn | head -"$n" ;;
+              | sed 's/^testcase name="\([^"]*\)".*[[:space:]]time="\([^"]*\)"/\2'"$TAB"'\1/' | sort -rn | head -"$n" ;;
     *) echo "(no per-test timing for $RUNNER)" ;;
   esac
 }
