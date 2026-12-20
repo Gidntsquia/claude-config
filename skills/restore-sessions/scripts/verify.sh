@@ -75,8 +75,8 @@ checks = tsv("check.tsv")
 MODE_TEXT = {"auto": "auto mode on", "acceptEdits": "accept edits on", "plan": "plan mode on",
              "bypassPermissions": "bypass permissions on", "dontAsk": "don't ask on"}
 def model_name(m):  # claude-sonnet-5-5 -> Sonnet 5.5
-    m = re.match(r"claude-([a-z]+)-(\d+)-(\d+)", m or "")
-    return "%s %s.%s" % (m.group(1).capitalize(), m.group(2), m.group(3)) if m else ""
+    m = re.match(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)", m or "")   # a longer last number is a date
+    return "%s %s" % (m.group(1).capitalize(), ".".join(filter(None, m.groups()[1:]))) if m else ""
 def short(p): return p.replace(os.path.expanduser("~"), "~")
 
 results, changed, holds = [], [], {}
