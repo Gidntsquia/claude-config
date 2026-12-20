@@ -568,8 +568,10 @@ case "$SETTINGS" in
   replace)
     # a generated copy, not a link: the installed file names this clone's absolute path in the run-agent allow
     # rules (settings_rules), which the committed repo file must not carry. Rerun install.sh after editing the repo's.
+    new="$C/.settings.new.$$"
+    settings_generate "$new"   # before the installed file goes: settings_rules reads its plugin folders
     [ -L "$C/settings.json" ] && rm "$C/settings.json"   # an older install linked it; a real file of yours is overwritten, no copy kept
-    settings_generate "$C/settings.json"
+    mv "$new" "$C/settings.json"
     echo "  settings.json: generated from the repo's, run-agent allow rules naming $R (rerun install.sh after editing the repo's)" ;;
   keep)    echo "  settings.json: left as it is"
            $statusline_on && ! grep -qs 'statusline.sh' "$C/settings.json" && \
