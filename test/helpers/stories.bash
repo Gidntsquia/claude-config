@@ -39,8 +39,8 @@ story_docker() {
 exec 3>&- 4>&-
 dir="$1"
 shift
+for name in "$@"; do mkdir -p "$dir/$name"; done # all now: a test file that finds no folder starts the story itself
 for name in "$@"; do
-  mkdir -p "$dir/$name"
   (
     export BATS_FILE_TMPDIR="$dir/$name" BATS_RUN_TMPDIR="${BATS_RUN_TMPDIR:-$dir}"
     "story_$name"
