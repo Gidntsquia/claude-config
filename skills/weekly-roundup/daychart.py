@@ -20,6 +20,7 @@ import math
 import sys
 from pathlib import Path
 
+WEEK_SCRIPT = Path(__file__).resolve().with_name("week_chart.js")
 CSS = """.barchart-wrap{margin:16px 0 6px}
 .barchart-wrap h2.sub{margin:0 0 10px}
 .bc{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px}
@@ -76,7 +77,7 @@ def _y_axis(ymax):
 
 def _column(d, ymax, solo):
     # The week runs Sunday 22:00 to Sunday 22:00: 8 columns, the opening Sunday (22:00-24:00) first
-    # and the closing Sunday (00:00-22:00) last (gather_data.week_days).
+    # and the closing Sunday (00:00-22:00) last (week_report.week_days).
     date_title = f"{d['label']} {d['date']} · {d['total_pct']:.1f}%"
     if not d["segments"] or d["total_pct"] <= 0:
         return f'<div class="bc-col" title="{html.escape(date_title)}"></div>'
@@ -95,24 +96,6 @@ def _column(d, ymax, solo):
     )
 
 
-# Week page only. Click a segment: its project (pie slice name) lights up across every day and the
-# projects pie selects that slice (by clicking it, so the pie's own script does the selecting);
-# click it again or anywhere else to clear. Double-click: jump to the project's deep-dive card, found
-# like pie-jump-js does (a list pill's text, minus a trailing " · <person>"). The chart follows the
-# pie, so a pie or legend click re-highlights the bars too.
-WEEK_JS = """<script>(function(){var w=document.currentScript.parentNode,p=w.querySelector('.bc-plot');if(!p)return;
-var segs=[].slice.call(p.querySelectorAll('.bc-seg[data-name]')),map={},last=null,at=0;
-document.querySelectorAll('.proj-btn[href^="#"]').forEach(function(a){map[a.textContent.trim()]=a.getAttribute('href').slice(1)});
-function card(n){var i=n.lastIndexOf(' · '),id=map[n]||(i>0?map[n.slice(0,i)]:null);return id?document.getElementById(id):null}
-function slice(n){return document.querySelector('svg.pie .pie-slice[data-name="'+CSS.escape(n)+'"]')}
-function paint(n){if(n)p.setAttribute('data-sel','');else p.removeAttribute('data-sel');segs.forEach(function(s){s.classList.toggle('on',s.dataset.name===n)})}
-function sync(){var a=document.querySelector('svg.pie .pie-slice.active[data-name]');paint(a&&segs.some(function(s){return s.dataset.name===a.dataset.name})?a.dataset.name:null)}
-document.addEventListener('click',function(){setTimeout(sync)},true);
-segs.forEach(function(s){s.addEventListener('click',function(e){e.stopPropagation();var n=s.dataset.name,t=Date.now();
-if(last===n&&t-at<450){last=null;var c=card(n);if(c)c.scrollIntoView({behavior:'smooth',block:'start'});return}
-last=n;at=t;var sl=slice(n);if(sl)sl.dispatchEvent(new MouseEvent('click',{bubbles:true}));else paint(s.classList.contains('on')?null:n)})})})();</script>"""
-
-
 def week_html(days, solo):
     """The week page's "Usage by day" block: 8 columns, shared y-axis, caption, click script."""
     ymax = y_max([days])
@@ -127,7 +110,7 @@ def week_html(days, solo):
         + "</div>"
         + f'<div class="bc-x">{labels}</div></div>'
         + '<div class="bc-cap">Colors match the projects pie above.</div>'
-        + WEEK_JS
+        + f"<script>{WEEK_SCRIPT.read_text(encoding='utf-8')}</script>"
         + "</div>"
     )
 
