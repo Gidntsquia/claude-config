@@ -245,7 +245,7 @@ new_handle() {
 # `front` pins a window on top of every other; `untop` lets it go behind again.
 raise_window() {
   "$win_sh" reg "$1" "$2" && "$win_sh" front "$1" || return
-  "$win_sh" untop "$1" || true
+  "$win_sh" untop "$1" || warn "win.sh could not untop window $1; it stays above every other window"
 }
 
 # show_session <tmux session> <title> <label>: in a Windows Terminal window of its own, in front

@@ -131,9 +131,6 @@ def main():
 
     picture = "" if args.no_screenshot else run_local_tool("screen-capture.sh", "restore-sessions")
     windows = [TerminalWindow(*line) for line in read_tsv(args.dir / "wt.tsv")]
-    for window in windows:
-        if window.handle:  # brought to the front by apply.sh; it stays there, but no longer on top of everything
-            run_local_tool("win.sh", "untop", window.handle)
 
     report = [
         *windows_part(checks, panes),
