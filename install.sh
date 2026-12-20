@@ -378,7 +378,11 @@ if [ -n "$CHECK" ]; then
     # every form run-agent is called in has a narrow allow rule, so auto mode never sends one to the classifier
     rules=$("$PY" - "$C/settings.json" "$R" <<'PYEOF'
 import json, sys
-s = json.load(open(sys.argv[1])); repo = sys.argv[2]
+try:
+    s = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    s = {}  # named by the settings.json line above
+repo = sys.argv[2]
 have = set(s.get("permissions", {}).get("allow", []))
 want = ["Bash(~/.claude/skills/run-agent/scripts/run-agent.sh *)", f"Bash({repo}/skills/run-agent/scripts/run-agent.sh *)",
         "Bash(bash ~/.claude/skills/run-agent/scripts/*)", f"Bash(bash {repo}/skills/run-agent/scripts/*)",
