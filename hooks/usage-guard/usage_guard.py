@@ -151,7 +151,10 @@ def ask(slug, what, rule, why, data, count=None):
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, tid), "w") as f:
             json.dump({"what": what, "why": why}, f)
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+    # scheduled: deny here. An "ask" is turned into a deny by Claude Code with its own reason for a file it guards
+    # itself (~/.claude), and the worker never saw the line (seen 2026-12-21).
+    verdict = "deny" if os.environ.get("RUN_AGENT_SCHEDULED") else "ask"
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": verdict,
                                              "permissionDecisionReason": reason}}))
     sys.exit(0)
 

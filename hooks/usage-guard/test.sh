@@ -517,6 +517,8 @@ has "C5: Yes is logged as OK" "$(tail -1 "$S/log")" "| OK |"
 hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x" -- --env RUN_AGENT_SCHEDULED=1
 has "C7: a scheduled worker is told it is refused" "$OUT" "Refused, nobody is at the pane"
 has "C7: and gets the exact line" "$OUT" 'guard allow edits 30'
+# why: bug seen 2026-12-21, an ask on a ~/.claude file was denied with Claude Code's reason, not the guard's
+has "C7: as a deny, so the guard's reason is the one shown" "$OUT" '"permissionDecision": "deny"'
 (cd "$P" && "$GUARD" allow edits 30 "fix the guard" >/dev/null); is "C6: allow edits exits 0" "$?" 0
 hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; allows "C6: the lifted rule lets the edit through"
 bash_as worker 'claude -p "hi" --model opus --max-budget-usd 0.5 --max-turns 10'; asks "C6: other rules stay" "--model sonnet"
