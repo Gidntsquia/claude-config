@@ -102,6 +102,13 @@ import json, sys
 s = json.loads(sys.argv[1]); deny = s["permissions"]["deny"]; dirs = s["env"]["CLAUDE_CODE_PLUGIN_DIRS"]
 print(s["model"], s["statusLine"]["command"], "Bash(my-deny *)" in deny, len(deny) > 1, "/my/mod" in dirs, "mods/defer-artifact" in dirs, len(s["hooks"]) > 3)' "$output"
   assert_output "my-model my-status True True True True True"
+  # a hook entry an earlier release wrote gives its place to the repo's wider one; the user's own entries stay
+  hook='[{"type": "command", "command": "guard"}]'
+  echo "{\"hooks\": {\"PostToolUse\": [{\"matcher\": \"Bash|Monitor\", \"hooks\": $hook}, {\"matcher\": \"Mine\", \"hooks\": $hook}]}}" > "$BATS_TEST_TMPDIR/user.json"
+  echo "{\"hooks\": {\"PostToolUse\": [{\"matcher\": \"Bash|Monitor|Edit\", \"hooks\": $hook}]}}" > "$BATS_TEST_TMPDIR/repo.json"
+  python3 "$REPO/scripts/merge-settings.py" "$BATS_TEST_TMPDIR/repo.json" "$BATS_TEST_TMPDIR/user.json" "$BATS_TEST_TMPDIR/out.json"
+  run python3 -c 'import json, sys; print([e["matcher"] for e in json.load(open(sys.argv[1]))["hooks"]["PostToolUse"]])' "$BATS_TEST_TMPDIR/out.json"
+  assert_output "['Bash|Monitor|Edit', 'Mine']"
 }
 
 # why: branch install.sh:link

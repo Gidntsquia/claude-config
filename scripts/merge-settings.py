@@ -5,6 +5,8 @@ Usage: merge-settings.py <repo settings.json> <user settings.json> <out> [--drop
 
 Every key in the user's file keeps the user's value. Keys only the repo has are added. Objects are merged
 key by key, lists of strings (permissions.allow/deny/ask, ...) are unioned with the user's entries first.
+A hook entry of the user's that an earlier release wrote (same hooks as a repo entry, a matcher that names only
+tools the repo's matcher also names) gives its place to that repo entry, so no hook runs twice.
 --drop-key leaves a top-level repo key out (statusLine when the user keeps their own status line).
 A missing or empty user file counts as {}. Standard library only.
 """
@@ -21,8 +23,26 @@ def merge(user, repo):
             merged[key] = merge(user[key], value) if key in user else value
         return merged
     if isinstance(user, list) and isinstance(repo, list):
-        return user + [entry for entry in repo if entry not in user]
+        kept = []
+        for entry in user:
+            entry = newer_form(entry, user, repo) or entry
+            if entry not in kept:
+                kept.append(entry)
+        return kept + [entry for entry in repo if entry not in kept]
     return user
+
+
+def newer_form(entry, user, repo):
+    """The repo's hook entry that `entry` is an earlier form of: the same hooks under a wider matcher."""
+    if not isinstance(entry, dict) or "hooks" not in entry or "matcher" not in entry or entry in repo:
+        return None
+    tools = set(str(entry["matcher"]).split("|"))
+    for candidate in repo:
+        if not isinstance(candidate, dict) or candidate in user or candidate.get("hooks") != entry["hooks"]:
+            continue
+        if tools < set(str(candidate.get("matcher", "")).split("|")):
+            return candidate
+    return None
 
 
 def load(path):
