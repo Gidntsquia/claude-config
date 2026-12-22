@@ -1,0 +1,1 @@
+- [1:32 AM ET] b3: An unclosed fence: only its fence line is dropped; following lines are counted, since they are not between two fence lines. Apostrophes stay part of words ('quoted' keeps its quotes).

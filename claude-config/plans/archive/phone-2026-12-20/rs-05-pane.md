@@ -1,0 +1,4 @@
+- **Test:** typed in the top-left pane of a window with 3 panes, the three sessions go to panes 2, 3 and 4. Nothing goes to a 5th pane and no pane is swapped.
+- **My replay of this morning's stop:** the plan puts the pet in pane 1 and the two sessions in panes 2 and 3 of window 1, a total of 3.
+- **The worker's run with real Claudes:** the restore was typed in pane 1 of window 1 and was still there afterwards. The two windows held 4 and 2 panes.
+- Closing the session you typed in happens only when you ask ("and remove this session"). The worker tried this once on its private server.

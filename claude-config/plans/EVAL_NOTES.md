@@ -1,0 +1,6 @@
+- When the user says they are on their phone, show phone-sized PNGs in the chat instead of desktop windows.
+- On the phone, put a banner with the report label and page ("REPORT A - 1 of 8") on each PNG and show one report fully before the next; unlabeled cards got mixed up.
+- Show terminal programs and test runs as screenshots of a real terminal (tmux), not as rendered log text.
+- Do not run the long test suites (`test/run`, `test/run all`, repeat runs) during an eval here; the user finds them too slow and unnecessary.
+- A report or `.md` with linked pictures: show each linked picture (e.g. a run's `report/NN.png`) in the PNGs, never broken-image icons; check the PNGs for broken images before asking.
+- On the phone, never show files as numbered `text` pictures (mid-word wraps, no banner): render them as formatted markdown, one labelled banner ("NAME — n of N") per screen.
