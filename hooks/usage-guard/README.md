@@ -42,8 +42,11 @@ the projects seen today. `guard allow 2h` without a rule keeps its old meaning (
 
 Counted 0 and never asked: `judge-loop.py page|status`, `run-agent.sh --list|--parse|--next`, `bash -n <script>`.
 An interactive `claude --agent <name>` (no `-p`) counts 1 and needs no budget flags. Warnings come at 24 and 29 of 30
-and carry `plan used N of M`. On the first SessionStart of a day the hook saves yesterday's `guard usage` totals for
-each project (`<date>.usage.json`), so next month's audit has them; `cleanupPeriodDays: 3650` keeps the transcripts.
+and carry `plan used N of M`. A launch the user approves with Yes counts toward the day's 30 and the session's plan:
+a Bash launch when its PostToolUse arrives (the `OK` log line says `1 launch counted`), a subagent when it starts.
+At a worker's SessionStart the hook saves the `guard usage` totals of every past day that has a launch count and no
+totals yet, for each project (`<date>.usage.json`, one detached process, one day after the other), so next month's
+audit has them; `cleanupPeriodDays: 3650` keeps the transcripts.
 
 A headless launch is `claude` (by any path, or through a variable set from `command -v claude`) with `-p`,
 `--print`, `--agent` or `--bg`, or a script that starts one. Scripts are read (first 200 lines) and followed three

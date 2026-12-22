@@ -528,10 +528,29 @@ hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; asks
 out=$(cd "$T" && "$GUARD" allow edits 30 "x" 2>&1); is "C6: outside a git folder it refuses" "$?" 2
 has "C6: and names the project folders" "$out" "assistant-agent"
 out=$(cd "$P" && "$GUARD" allow edits 500 "x" 2>&1); is "C6: more than 120 minutes is refused" "$?" 2
-# ---- B2: yesterday's totals ----------------------------------------------------------------------------------------------
-YD=$(TZ=America/New_York date -d yesterday +%F); mkdir -p "$S/assistant-agent"; echo 7 > "$S/assistant-agent/$YD.count"
-EVENT=SessionStart hook worker Bash "$P"; sleep 1
-[ -e "$S/assistant-agent/$YD.usage.started" ] && ok "B2: a day with a count and no totals starts guard usage" || bad "B2: guard usage not started"
+# why: bug EVAL 2026-12-21, a launch the user approved with Yes was not counted
+mkdir -p "$S/assistant-agent/plan"; echo '{"total": 1, "used": 1}' > "$S/assistant-agent/plan/ap1.json"; setcount 11
+SESSION=ap1 bash_as worker "$L1"; asks "a launch past the plan asks" "launch plan is 1 and 1 are used"
+is "No (or no answer yet) leaves the count" "$(count)" 11; has "and the plan" "$(cat "$S/assistant-agent/plan/ap1.json")" '"used": 1'
+SESSION=ap1 EVENT=PostToolUse bash_as worker "$L1"
+is "Yes counts the approved launch toward the day" "$(count)" 12; has "and toward the plan" "$(cat "$S/assistant-agent/plan/ap1.json")" '"used": 2'
+has "and the OK line says so" "$(tail -1 "$S/log")" "| OK | 12/30 | claude -p \"hi\" --max-budget-usd 0.5 --max-turns 10 | the user answered Yes, 1 launch counted"
+SESSION=ap1 EVENT=PostToolUse bash_as worker "$L1"; is "a second PostToolUse of that call adds nothing" "$(count)" 12
+rm -f "$S"/*/live/pending-*; A="$T/askag"; mkdir -p "$A/.git"; AS="$S/askag"; mkdir -p "$AS"; echo 30 > "$AS/$DAY.count"
+agent "description=Past the cap" "prompt=pc" "subagent_type=helper"; asks "a subagent past the cap asks" "30/30 launches used today for askag"
+is "and is not counted before the answer" "$(count_a)" 30
+EVENT=SubagentStart AGENT_ID=q1 hook helper - "$A"
+is "the approved subagent's start counts it" "$(count_a)" 31; is "and it is live" "$(ls "$AS/live" | tr '\n' ' ')" "q1 "
+rm -f "${AS:?}/live/"*; A="$T/spire"; AS="$S/spire"; setcount 0
+# ---- B2: totals of every past day that has a count -----------------------------------------------------------------------
+# why: bug EVAL 2026-12-21, a day was saved only when a worker started on the day after it
+YD=$(TZ=America/New_York date -d yesterday +%F); D3=$(TZ=America/New_York date -d '3 days ago' +%F); mkdir -p "$S/assistant-agent"
+echo 7 > "$S/assistant-agent/$YD.count"; echo 4 > "$S/assistant-agent/$D3.count"; rm -f "$S/assistant-agent/$DAY.usage.started"
+EVENT=SessionStart hook worker Bash "$P"
+i=0; while { [ ! -e "$S/assistant-agent/$YD.usage.json" ] || [ ! -e "$S/assistant-agent/$D3.usage.json" ]; } && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+[ -e "$S/assistant-agent/$YD.usage.json" ] && ok "B2: yesterday's totals are saved at a worker start" || bad "B2: yesterday's totals not saved"
+[ -e "$S/assistant-agent/$D3.usage.json" ] && ok "B2: and those of a missed day three days back" || bad "B2: a missed day's totals not saved"
+[ ! -e "$S/assistant-agent/$DAY.usage.started" ] && ok "B2: today is left alone" || bad "B2: today is left alone"
 rm -f "$S/assistant-agent/$YD.usage.json"; before=$(ls -l --time-style=+%s "$S/assistant-agent/$YD.usage.started" | awk '{print $6}')
 EVENT=SessionStart hook worker Bash "$P"; sleep 1
 is "B2: and only once" "$(ls -l --time-style=+%s "$S/assistant-agent/$YD.usage.started" | awk '{print $6}')" "$before"

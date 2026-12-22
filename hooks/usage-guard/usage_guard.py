@@ -133,10 +133,10 @@ def rule_until(slug, rule):
     return exp if exp > now() else None
 
 
-def ask(slug, what, rule, why, data, count=None):
-    """the user decides: a Yes/No prompt in his pane (Yes applies this one call; PostToolUse logs OK). A scheduled run
-    has denyInsteadOfPrompting, so the same answer is a refusal whose reason carries the line he types. Returns when
-    the rule is lifted, else exits."""
+def ask(slug, what, rule, why, data, count=None, n=0):
+    """the user decides: a Yes/No prompt in his pane (Yes applies this one call; PostToolUse logs OK and counts the
+    call's `n` launches toward the day and the session's plan). A scheduled run has denyInsteadOfPrompting, so the
+    same answer is a refusal whose reason carries the line he types. Returns when the rule is lifted, else exits."""
     exp = rule_until(slug, rule)
     if exp:
         return
@@ -150,7 +150,11 @@ def ask(slug, what, rule, why, data, count=None):
         d = os.path.join(pdir(slug), "asks")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, tid), "w") as f:
-            json.dump({"what": what, "why": why}, f)
+            json.dump({"what": what, "why": why, "n": n, "t": now(), "session": data.get("session_id") or ""}, f)
+        if n and data.get("tool_name") == "Agent" and not os.environ.get("RUN_AGENT_SCHEDULED"):
+            # an asked subagent: SubagentStart is the sign of the user's Yes, and counts it there
+            with open(os.path.join(pdir(slug), "live", "pending-ask-" + tid), "w") as f:
+                f.write(data.get("session_id") or "")
     # scheduled: deny here. An "ask" is turned into a deny by Claude Code with its own reason for a file it guards
     # itself (~/.claude), and the worker never saw the line (seen 2026-12-21).
     verdict = "deny" if os.environ.get("RUN_AGENT_SCHEDULED") else "ask"
@@ -482,7 +486,7 @@ def bash_hook(data):
             tip = ("book a worker for 12:05 AM (mcp__run-agent__run, at 12:05am) if nothing else is buildable; otherwise " + NO_CLAUDE
                    ) if not left else (f"Run: {fit}" if fit else f"start at most {left} more, one at a time")
             ask(slug, cmd, "cap", f"{count}/{DAILY} headless launches used today for {slug}; this adds {r.total}. {left} left "
-                                  f"today: {tip}", data, count)
+                                  f"today: {tip}", data, count, r.total)
         if r.missing:
             miss = " and ".join(r.missing)
             if r.in_script:
@@ -498,7 +502,7 @@ def bash_hook(data):
             if (L.script is None and m and re.match(r"(opus|fable|claude-opus|claude-fable)", m.lower())
                     and not any(a == "report-writer" or a.endswith("=report-writer") for a in words)):
                 same = top_text(L).replace(m, "sonnet", 1)
-                ask(slug, cmd, "model", f"this headless claude runs on {m}; the same check on a cheaper model: {same}", data, count)
+                ask(slug, cmd, "model", f"this headless claude runs on {m}; the same check on a cheaper model: {same}", data, count, r.total)
         sess = data.get("session_id") or ""
         pl = plan_state(slug, sess)
         if pl is None:
@@ -517,7 +521,7 @@ def bash_hook(data):
             with open(plan_path(slug, sess), "w") as f:
                 json.dump(pl, f)
         elif pl.get("used", 0) + r.total > pl.get("total", 0) and not unlocked:
-            ask(slug, cmd, "plan", f"launch plan is {pl.get('total')} and {pl.get('used', 0)} are used; this adds {r.total}", data, count)
+            ask(slug, cmd, "plan", f"launch plan is {pl.get('total')} and {pl.get('used', 0)} are used; this adds {r.total}", data, count, r.total)
         if r.total >= BIG and 2 * r.total > left and not unlocked:
             # a big bite of what is left: turned back once, nothing counted; the same command again within 10 minutes runs
             cdir = os.path.join(pdir(slug), "confirm")
@@ -584,6 +588,15 @@ def headless_started(root, since, own):
     return n
 
 
+def approved(slug, session, n, what, why):
+    """the user's Yes: logged as OK, and the call's launches count toward the day's 30 and the session's plan"""
+    with Lock(slug):
+        count = add_count(slug, n) if n else read_count(slug)
+        if n:
+            plan_add(slug, session, n)
+        log(slug, "OK", count, what, "the user answered Yes" + (f", {n} launch{'es' if n != 1 else ''} counted" if n else "") + ": " + why)
+
+
 def post_hook(data):
     """after an allowed launch command: if it started more headless sessions than were counted, count the rest"""
     cwd = data.get("cwd") or os.getcwd()
@@ -593,9 +606,18 @@ def post_hook(data):
         try:
             rec = json.load(open(mark))
             os.unlink(mark)
-            log(slug, "OK", read_count(slug), rec.get("what") or "", "the user answered Yes: " + (rec.get("why") or ""))
         except (OSError, ValueError):
-            pass
+            rec = None
+        if rec is not None:
+            n = int(rec.get("n") or 0)
+            if n and data.get("tool_name") == "Agent":
+                n = 0          # counted at SubagentStart
+            approved(slug, rec.get("session") or data.get("session_id") or "", n, rec.get("what") or "", rec.get("why") or "")
+            if n and not (data.get("tool_input") or {}).get("run_in_background"):
+                # from here it is a counted launch like any other: more sessions than counted are added below
+                os.makedirs(os.path.join(G, slug, "runs"), exist_ok=True)
+                with open(os.path.join(G, slug, "runs", tid), "w") as f:
+                    json.dump({"t": rec.get("t", now()), "n": n, "cmd": (rec.get("what") or "")[:200]}, f)
     path = os.path.join(G, slug, "runs", tid)
     if not tid or not os.path.exists(path):
         return 0
@@ -616,33 +638,43 @@ def post_hook(data):
     return 0
 
 
-def save_yesterday():
-    """first SessionStart of a day: `guard usage <yesterday> <project>` runs detached for every project that has
-    yesterday's count and no saved totals, so next month's audit has them after the transcripts expire"""
+def save_past_days():
+    """SessionStart: `guard usage <day> <project>` for every past day of every project that has a launch count and
+    no saved totals (a day is not lost when no worker starts on the day after it), so next month's audit has them
+    after the transcripts expire. One detached process runs them one after the other."""
     if NOW is not None and not os.environ.get("GUARD_SAVE_USAGE"):
         return
-    from datetime import timedelta
-    y = (et() - timedelta(days=1)).strftime("%Y-%m-%d")
+    day, todo = today(), []
     try:
-        slugs = [d for d in os.listdir(G) if os.path.exists(os.path.join(G, d, f"{y}.count"))
-                 and not os.path.exists(os.path.join(G, d, f"{y}.usage.json"))]
+        slugs = sorted(os.listdir(G))
     except OSError:
         return
-    import subprocess
     for sl in slugs:
-        mark = os.path.join(G, sl, f"{y}.usage.started")
-        if os.path.exists(mark):
+        try:
+            names = set(os.listdir(os.path.join(G, sl)))
+        except OSError:
             continue
-        open(mark, "w").close()
-        subprocess.Popen([sys.executable, os.path.join(HERE, "usage_guard.py"), "cli", "usage", y, sl], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                         env=dict(os.environ, GUARD_SAVE_USAGE="1"))
+        for name in sorted(names):
+            m = re.fullmatch(r"(\d{4}-\d\d-\d\d)\.count", name)
+            if not m or m.group(1) >= day or f"{m.group(1)}.usage.json" in names or f"{m.group(1)}.usage.started" in names:
+                continue
+            open(os.path.join(G, sl, f"{m.group(1)}.usage.started"), "w").close()
+            todo += [m.group(1), sl]
+    if not todo:
+        return
+    import subprocess
+    each = ("import subprocess, sys\nfor i in range(2, len(sys.argv), 2):\n"
+            "    subprocess.run([sys.executable, sys.argv[1], 'cli', 'usage', sys.argv[i], sys.argv[i + 1]],"
+            " stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n")
+    subprocess.Popen([sys.executable, "-c", each, os.path.join(HERE, "usage_guard.py")] + todo, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                     env=dict(os.environ, GUARD_SAVE_USAGE="1"))
 
 
 def session_start(data):
     slug = slug_of(data.get("cwd") or os.getcwd())
     count = read_count(slug)
-    save_yesterday()
+    save_past_days()
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
           f"usage-guard: {count}/{DAILY} launches already used today for {slug}, {max(DAILY - count, 0)} left"}}))
     return 0
@@ -706,11 +738,18 @@ def agent_hook(data):
                                       f"{clock(row.get('t'))}; reuse its output", count)
             if count + 1 > DAILY:
                 ask(slug, what, "cap", f"{count}/{DAILY} launches used today for {slug}; this adds 1. 0 left today: do the work "
-                                       f"in this session and {NO_CLAUDE}, or book a worker for 12:05 AM", data, count)
+                                       f"in this session and {NO_CLAUDE}, or book a worker for 12:05 AM", data, count, 1)
         before, count = count, add_count(slug, 1)
         plan_add(slug, session, 1)
         with open(os.path.join(pdir(slug), f"{today()}.dispatched"), "a") as f:
             f.write(json.dumps({"t": now(), "desc": norm(desc), "prompt": norm(prompt[:200]), "full": digest(prompt), "shown": desc or prompt[:60]}) + "\n")
+        for name in os.listdir(os.path.join(pdir(slug), "live")):          # an ask of this session nobody said Yes to
+            if name.startswith("pending-ask-"):
+                try:
+                    if open(os.path.join(pdir(slug), "live", name)).read().strip() == session:
+                        os.unlink(os.path.join(pdir(slug), "live", name))
+                except OSError:
+                    pass
         pend = os.path.join(pdir(slug), "live", f"pending-{data.get('tool_use_id') or int(now() * 1000)}")
         with open(pend, "w") as f:
             f.write(session)
@@ -772,13 +811,23 @@ def subagent_start(data):
     pend = []
     for p in glob.glob(os.path.join(G, "*", "live", "pending-*")):
         try:
-            if open(p).read().strip() == session:
+            if open(p).read().strip() == session and now() - os.path.getmtime(p) <= STALE_LIVE:
                 pend.append((os.path.getmtime(p), p))
         except OSError:
             pass
     if not pend:
         return 0          # not a subagent the guard allowed for a worker
     _, p = min(pend)
+    if os.path.basename(p).startswith("pending-ask-"):
+        # a subagent the guard asked about has started: the user said Yes
+        slug, tid = os.path.basename(os.path.dirname(os.path.dirname(p))), os.path.basename(p)[len("pending-ask-"):]
+        mark = os.path.join(G, slug, "asks", tid)
+        try:
+            rec = json.load(open(mark))
+            os.unlink(mark)
+        except (OSError, ValueError):
+            rec = {}
+        approved(slug, session, int(rec.get("n") or 1), rec.get("what") or "Agent", rec.get("why") or "")
     live = os.path.join(os.path.dirname(p), aid)
     os.replace(p, live)
     os.utime(live, (now(), now()))
