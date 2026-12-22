@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The static checks over this repo's files, for test/run: bash's own parser, ruff, shellcheck and shfmt.
+# The static checks over this repo's files, for test/run: one version everywhere, bash's own parser, ruff, shellcheck
+# and shfmt.
 # Prints what they found and a FAIL line for each that found something.
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
@@ -63,8 +64,14 @@ check_shell() {
   fi
 }
 
+# pyproject.toml, uv.lock and the changelog's top released heading name one version (the script prints its own FAIL lines)
+check_version() {
+  bash scripts/release/check-version.sh > /dev/null
+}
+
 main() {
   local tool=()
+  check_version
   check_syntax
   check_python
   check_shell

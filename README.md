@@ -4,7 +4,7 @@
   <img alt="The status line showing the project name, git branch, model, and 5-hour usage" src="https://raw.githubusercontent.com/wiki/Gidntsquia/claude-config/statusline.png">
 </p>
 
-My [Claude Code](https://claude.com/claude-code) setup: thirteen agents, nine skills, a custom status line, and my global `CLAUDE.md` and `settings.json`. The files live in this repo and `~/.claude` holds symlinks to them, so edits made from either place end up here.
+My [Claude Code](https://claude.com/claude-code) setup: thirteen agents, twelve skills, a custom status line, and my global `CLAUDE.md` and `settings.json`. The files live in this repo and `~/.claude` holds symlinks to them, so edits made from either place end up here.
 
 The agents split a project into planning, building and checking. The [wiki](https://github.com/Gidntsquia/claude-config/wiki) is a beginner's guide to that workflow, starting from a fresh Windows or Mac install.
 
@@ -51,7 +51,7 @@ To update, tell Claude: "update my claude-config to the latest release, followin
 - The evaluator shows what was built as cards, then asks one question: ship it, back to the worker, back to the planner, or show more. Whatever you type is the verdict. On "ship" it commits and pushes in that session. Small changes you ask for are added to the spec, and big ones are sent back to the planner.
 - Every agent ends with the `/run-agent` line that starts the next one in the same tmux pane. Add a time like `in 2h` or `after window` to schedule the run.
 - With `evaluator "phone"` each card arrives as a picture in the chat, so you can check the work away from the desktop.
-- usage-guard stops a worker before it starts more than 2 headless `claude` runs at once, 3 subagents at once or 30 launches a day in a project.
+- usage-guard stops a worker before it starts more than 2 headless `claude` runs or 3 subagents at once. A launch past 30 a day in a project, or past the worker's own launch plan, asks you with a Yes/No prompt.
 - The director starts an unattended run. It asks through menus until every success criterion is a command or a screen capture, splits the work into phases and asks for two caps (dollars a session, rounds a phase). An orchestrator then runs 3 builders in parallel git worktrees, one phase at a time, each by a direction of its own that one session writes at the start of the phase: a fresh checker on another model tests each build from a clean checkout, its findings go back to the builders until a build is clean, a judge keeps one, and every builder starts the next phase from it. When you come back the evaluator is waiting in the pane: it opens a gallery of the app's real outputs and a report of at most 16 phone screens about the app, each opening with its answer in one sentence, with the directions tried in each phase and the run's cost and time, and merges the kept build into main only when you say yes.
 - The helper asks where you are in the workflow, then helps one step at a time. It answers only from the agent files, the wiki and the Claude Code docs.
 - The assistant runs your tmux sessions from one chat. It reports where each project is, starts agents in free panes and schedules runs.
