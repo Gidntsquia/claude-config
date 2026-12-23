@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Seven skills (autopilot, the three judge-loop ones, restore-sessions, run-agent, weekly-roundup) end with a `## Gotchas` heading that holds the known traps of their area, word for word from `.claude/rules/`.
 - The worker adds a note to `AGENTS.md` or a rules file only when a future session would get it wrong without it, in one line, and deletes a note that no longer holds.
 - The autopilot skill starts only when you type `/autopilot` (`disable-model-invocation: true`); the agents of an unattended run call its script as before.
 - The assistant runs on `opus`, the current Opus, in place of the pinned Opus 5.5.
