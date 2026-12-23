@@ -206,16 +206,16 @@ replaces the `roundup-data` block; rerun it after any later edit that rewrites t
 - Structure, top to bottom:
   1. Title + eyebrow with the date range covered.
   2. **Projects this week** — numbered list; each row: `<num>. <name pill>` on the left, then a
-     `Link` hyperlink (deployed app if any, else GitHub; omit if none) and the project's weekly
-     usage % on the right. The pill links to the project's deep-dive card (`#slug` id on the
-     card's `div.card`); `Link` goes to the external repo/app. Usage % is the project's
-     `weekly_pct`, points of the weekly cap (see Token breakdown). Sort by usage % descending.
+     `Link` hyperlink (deployed app if any, else GitHub; omit if none) and the project's `weekly_pct`
+     (points of the weekly cap, see Token breakdown) on the right, descending. The pill links to the
+     project's deep-dive card (`#slug` id on the card's `div.card`); `Link` goes to the external repo/app.
+     Last row, unnumbered, no pill or link: "Misc" and `misc.weekly_pct`, so the list sums to `p`.
      Below the list, a pie chart (CSS `conic-gradient` circle + swatch legend): the output's
      `pie_slices` in order, never re-sorted (grouped by person: the person with the most usage
      first with all their projects in their colors and then their Misc in their gray, then the
-     next person's; label and color as given), and a final "Unused" slice
-     colored `var(--muted)`, left out when `unused_pct` is 0. Every pie is drawn full: a slice's
-     arc is its share of the pie's sum, its label is its points. Under its legend, the "Usage by person" row (see above).
+     next person's; label and color as given), and a final "Unused" slice colored `var(--muted)`, left out when
+     `unused_pct` is 0. Every pie is drawn full: a slice's arc is its share of the pie's sum, its label is its points.
+     Under its legend, the "Usage by person" row (see above).
      Double-tapping (or double-clicking) a projects-pie slice or its legend label scrolls to that
      project's deep-dive card; a single tap still only selects it. Paste this script verbatim in
      `<script id="pie-jump-js">` right before `desktop-layout-js`. It matches the slice/legend
