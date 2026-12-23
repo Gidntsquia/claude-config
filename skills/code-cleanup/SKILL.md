@@ -111,19 +111,19 @@ Open the place of each row that deletes something or reports a bug, because thos
 The first question opens with what the audit found: how many rows by kind, and the 3 worst places in plain words, ending with the ledger's path. Ask what only the user knows, and leave out a question whose answer the repository gives:
 
 1. **How far may the structure change?** Default: as far as the faults call for, splitting big files and moving folders, with every command and path that something outside uses kept. Others: splits only, folders stay; inside functions only.
-2. **What about bugs whose fix changes what the program does?** Name them. Default: fix each in a commit of its own. Others: only the ones he ticks; list them and change none.
-3. **Which unused features or tests may go?** Name them, with multiSelect. Default: what nothing calls and no document names; a documented one stays unless he ticks it.
-4. **Is a part off limits?** Ask it only when the list of left-out and reserved files holds something he may want changed, or the repository shows a part someone else owns.
+2. **What about bugs whose fix changes what the program does?** Name them. Default: fix each in a commit of its own. Others: only the ones the user ticks; list them and change none.
+3. **Which unused features or tests may go?** Name them, with multiSelect. Default: what nothing calls and no document names; a documented one stays unless the user ticks it.
+4. **Is a part off limits?** Ask it only when the list of left-out and reserved files holds something the user may want changed, or the repository shows a part someone else owns.
 
 With fewer than about 5 rows found, the first question says the code is in good order and offers leaving it as it is.
 
-After the answers, a row he turned down becomes `rejected: <his words>`, so that the next run knows.
+After the answers, a row the user turned down becomes `rejected: <their words>`, so that the next run knows.
 
 ## 5. The plan
 
 Write `plans/PLAN.md` under your usual headings, with these differences:
 
-- **Opening.** The first message is only the skill's name and a folder, so `## Ask` and `## What to build` quote the purpose sentence at the top of this file and whatever the user typed after the name, then his answers.
+- **Opening.** The first message is only the skill's name and a folder, so `## Ask` and `## What to build` quote the purpose sentence at the top of this file and whatever the user typed after the name, then their answers.
 - **Facts.** The survey's counts, the commands that test and check, the ledger's path, the outside callers.
 - **Requirements** stay near your usual length by naming rows ("rows 3, 8 and 11"), because the ledger holds place, fault and fix. Every `open` row is in one of them, or in a closing line that leaves it out with the reason.
 - **Constraints.** What must not change, the parts left out, the uncommitted work, no new dependency, linters run without installing them.

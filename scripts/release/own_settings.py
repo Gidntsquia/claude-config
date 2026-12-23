@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The settings file of the dirty start state (install-dirty.bash): make his edit, and check what the update left.
+"""The settings file of the dirty start state (install-dirty.bash): make the user's own edit, check what the update left.
 
-usage: his_settings.py edit <settings.json> <the release's>    change one line the release changed too; print it
-       his_settings.py holds-release <settings.json> <the release's>
-                                                               every value of the release's is there but the one he
-                                                               changed, and no hook is listed twice
-       his_settings.py holds-his <settings.json>               the keys of HIS_SETTINGS are there
+usage: own_settings.py edit <settings.json> <the release's>    change one line the release changed too; print it
+       own_settings.py holds-release <settings.json> <the release's>
+                                                               every value of the release's is there but the one
+                                                               the user changed, and no hook is listed twice
+       own_settings.py holds-own <settings.json>               the keys of OWN_SETTINGS are there
 """
 
 import difflib
@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-HIS_WORDS = ("my-own-hook", "my-own-tool")
+OWN_WORDS = ("my-own-hook", "my-own-tool")
 
 
 def read(path):
@@ -28,8 +28,8 @@ def changed_lines(old, new):
             yield from range(start, end)
 
 
-def his_version(line, line_before):
-    """The line as he would have changed it, or None when it holds neither a hook command nor a rule."""
+def own_version(line, line_before):
+    """The line as the user would have changed it, or None when it holds neither a hook command nor a rule."""
     command = re.match(r'^(\s*)"command": "(.*)"(,?)$', line)
     if command:
         return '{}"command": "echo my-own-hook >/dev/null; {}"{}'.format(*command.groups())
@@ -42,7 +42,7 @@ def edit(path, release_path):
     old = Path(path).read_text(encoding="utf-8").split("\n")
     new = Path(release_path).read_text(encoding="utf-8").split("\n")
     for number in changed_lines(old, new):
-        changed = his_version(old[number], old[number - 1])
+        changed = own_version(old[number], old[number - 1])
         if changed is not None:
             old[number] = changed
             Path(path).write_bytes("\n".join(old).encode("utf-8"))
@@ -52,7 +52,7 @@ def edit(path, release_path):
 
 
 def missing(mine, release, path=""):
-    """The paths of the release's values that mine lacks; a value he wrote himself is none of them."""
+    """The paths of the release's values that mine lacks; a value the user wrote is none of them."""
     if isinstance(release, dict):
         if not isinstance(mine, dict):
             return [path]
@@ -69,13 +69,13 @@ def missing(mine, release, path=""):
             if entry not in mine
             for found in missing_from_twin(mine, entry, f"{path}[{number}]")
         ]
-    if mine == release or (isinstance(mine, str) and any(word in mine for word in HIS_WORDS)):
+    if mine == release or (isinstance(mine, str) and any(word in mine for word in OWN_WORDS)):
         return []
     return [path]
 
 
 def missing_from_twin(mine, entry, path):
-    """An entry that is not there as the release has it may be the one he edited, which stays one entry."""
+    """An entry that is not there as the release has it may be the one the user edited, which stays one entry."""
     twins = [
         other
         for other in mine
@@ -99,7 +99,7 @@ def holds_release(path, release_path):
             sys.exit(f"{event} lists more entries than the release for matcher {twice}")
 
 
-def holds_his(path):
+def holds_own(path):
     settings = read(path)
     commands = [hook.get("command", "") for entry in settings["hooks"]["PreToolUse"] for hook in entry.get("hooks", [])]
     wrong = [
@@ -107,16 +107,16 @@ def holds_his(path):
         for name, right in {
             "model": settings.get("model") == "opus",
             "cleanupPeriodDays": settings.get("cleanupPeriodDays") == 365,
-            "his deny rule": "Bash(rm -rf:*)" in settings["permissions"]["deny"],
-            "his hook": any("my-own-settings-hook" in command for command in commands),
+            "own deny rule": "Bash(rm -rf:*)" in settings["permissions"]["deny"],
+            "own hook": any("my-own-settings-hook" in command for command in commands),
         }.items()
         if not right
     ]
     if wrong:
-        sys.exit(f"not as he left it: {', '.join(wrong)}")
+        sys.exit(f"not as the user left it: {', '.join(wrong)}")
 
 
-COMMANDS = {"edit": edit, "holds-release": holds_release, "holds-his": holds_his}
+COMMANDS = {"edit": edit, "holds-release": holds_release, "holds-own": holds_own}
 
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in COMMANDS:

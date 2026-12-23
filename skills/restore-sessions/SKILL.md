@@ -15,14 +15,14 @@ The user typed: `$ARGUMENTS`
 
 ## 1. Run it
 
-Turn what he typed into options, and run it at once. Without words, run it without options. Ask nothing first.
+Turn what the user typed into options, and run it at once. Without words, run it without options. Ask nothing first.
 
 - a time ("2026-10-15 04:56") → `--stop "<time>"`
-- a session he wants too ("also the web shop worker") → `--fix "keep web shop worker"`, one `--fix` per
-  session, his own words for its project and agent
-- a session he does not want ("except the planner in web-shop") → `--fix "drop web-shop planner"`
+- a session the user wants too ("also the web shop worker") → `--fix "keep web shop worker"`, one `--fix` per
+  session, the user's own words for its project and agent
+- a session the user does not want ("except the planner in web-shop") → `--fix "drop web-shop planner"`
 - a place for one → `--fix "<id> -> S:W"` or `"<id> -> S:W.P"`
-- the session he types in should go ("and remove this session", "close this assistant session") →
+- the session the user types in should go ("and remove this session", "close this assistant session") →
   `--close-this-session`. It ends after your reply. Only on such words.
 
 ## 2. Answer
@@ -33,10 +33,10 @@ panes yourself and do not take a screenshot. A line that starts `not back:`, `bl
 `not found:` is a problem and is copied like the rest.
 
 **Exit 4** (more than 8 sessions; nothing is changed yet): one AskUserQuestion, header `Restore`. The question is
-`Reopen these <N> sessions?` and under it the printed sessions, one a line. Options `Yes`, `Change something` (he types
+`Reopen these <N> sessions?` and under it the printed sessions, one a line. Options `Yes`, `Change something` (the user types
 what: "drop web-shop planner"), `No`. Then do not ask again:
 - Yes → the same command with `--yes`.
-- Changes → the same command with them as `--fix` and with `--yes`. If he named none, ask for them in one line.
+- Changes → the same command with them as `--fix` and with `--yes`. If none was named, ask for them in one line.
 - No → reply `Nothing was changed.`
 
 **Exit 1** (`no stop time: …`): ask for the stop time with AskUserQuestion, saying why, and run it with `--stop`.
@@ -56,4 +56,4 @@ was one). `--only` reopens nothing else. Reply with its lines as above.
 - Every clock time is US Eastern with its `EDT`/`EST` suffix.
 - `RS_TMUX_L`, `RS_PROJECTS` and `RS_SESSIONS` are test hooks the scripts read themselves. Never set them.
 - The detail of a run (panes, screens of the problems, why each other session was left out) is in
-  `~/.cache/restore-sessions/<time of the run>/report.md`. Read it when he asks about a run; do not name it unasked.
+  `~/.cache/restore-sessions/<time of the run>/report.md`. Read it when the user asks about a run; do not name it unasked.

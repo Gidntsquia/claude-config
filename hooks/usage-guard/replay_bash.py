@@ -237,13 +237,15 @@ def replay_blocked(logfile, since, show, verbose):
     for k in ("SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "USERPROFILE"):
         if os.environ.get(k):
             env[k] = os.environ[k]
-    repo = os.path.dirname(os.path.dirname(HERE))
     installed = os.path.dirname(os.path.dirname(os.path.realpath(os.path.join(home, ".claude", "hooks", "usage-guard"))))
+    guarded = os.path.join(installed, "hooks", "usage-guard")
+    if not os.path.isdir(guarded):
+        installed, guarded = os.path.dirname(os.path.dirname(HERE)), HERE
     gone = re.compile(r"(/[^\s\"':;=|<>]+?/" + re.escape(os.path.basename(installed)) + r")(?=[/\s\"'\\]|$)")
 
     def moved(text):
-        """a clone that no longer exists is read as this one, so the guarded files of then are the guarded files of now"""
-        return gone.sub(lambda m: m.group(1) if os.path.isdir(m.group(1)) else repo, text)
+        """a clone that no longer exists is read as the installed one, so the guarded files of then are the guarded files of now"""
+        return gone.sub(lambda m: m.group(1) if os.path.isdir(m.group(1)) else installed, text)
 
     table, lines, slow = {}, [], 0.0
     for i, (when, stamp, slug, verdict, used, what, reason) in enumerate(rows):
@@ -271,7 +273,7 @@ def replay_blocked(logfile, since, show, verbose):
         t0 = datetime.now()
         subprocess.run([sys.executable, "-c", SEED, HERE, state, cwd, str(used), str(when)], env=env, capture_output=True)
         p = subprocess.run([sys.executable, os.path.join(HERE, "usage_guard.py"), "--now", str(when), "--live",
-                            live.group(1) if live else "0", "--state", state],
+                            live.group(1) if live else "0", "--state", state, "--guarded", guarded],
                            input=json.dumps(data), capture_output=True, text=True, env=env, encoding="utf-8")
         slow = max(slow, (datetime.now() - t0).total_seconds())
         now = "stops" if p.returncode == 2 else ("asks" if '"ask"' in p.stdout else ("passes" if p.returncode == 0 else f"error {p.returncode}"))

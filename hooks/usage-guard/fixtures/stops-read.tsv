@@ -111,8 +111,8 @@
 2026-12-23 09:48:12 AM ET	harmless	writes a trial script in a scratch folder and runs the verify script
 2026-12-23 09:50:01 AM ET	harmless	a python edit of the verify script, then a run of it
 2026-12-23 09:50:43 AM ET	harmless	reads the guard's log after cd into its folder; `python3 --version` was read as a file there
-2026-12-23 09:58:11 AM ET	harmless	a python edit of a worktree's replay_bash.py and a run of it; a replay from that same worktree still stops it, because there that copy stands for the installed guard
+2026-12-23 09:58:11 AM ET	harmless	a python edit of a worktree's replay_bash.py and a run of it
 2026-12-23 10:00:45 AM ET	harmless	a scratch script that reads the log through the worktree's replay
 2026-12-23 10:09:16 AM ET	harmless	a scratch python file, written and run, that edits a worktree's test.sh; its quoted test lines were read as shell
-2026-12-23 10:10:35 AM ET	harmless	a python edit of a worktree's test.sh; a replay from that same worktree still stops it, because there that copy stands for the installed guard
+2026-12-23 10:10:35 AM ET	harmless	a python edit of a worktree's test.sh
 2026-12-23 10:11:13 AM ET	harmless	a syntax check and a grep of a worktree's test.sh

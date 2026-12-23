@@ -325,10 +325,18 @@ status_line() {
   has "$line" project "Opus" "15%" "75%"
 }
 
+# user_firefoxes: the pids of the Firefoxes a person opened; a tool's own (a profile folder named, or headless) comes and goes
+user_firefoxes() {
+  local pid
+  for pid in $(pgrep -x firefox | sort); do
+    ps -o command= -p "$pid" | grep -qE -- ' --?(profile|headless)( |$)' || printf '%s ' "$pid"
+  done
+}
+
 # the evaluator's own window: a Firefox beside the user's, ended by its close
 own_window() {
-  local win="$CLAUDE_HOME/local-tools/win.sh" title="cc-verify window" seen before after
-  before="$(pgrep -x firefox | sort | tr '\n' ' ')"
+  local win="$CLAUDE_HOME/local-tools/win.sh" title="cc-verify window" seen id own pid before
+  before="$(user_firefoxes)"
   export EVSHOW_STATE="$W/window"
   mkdir -p "$EVSHOW_STATE"
   echo "<!doctype html><title>$title</title><h1>The evaluator's own Firefox window</h1><p>It closes by itself. Your own Firefox stays as it was." > "$W/window.html"
@@ -336,12 +344,19 @@ own_window() {
   seen="$("$win" show "$title" 2>&1)"
   has "$seen" "shown: " "mode=firefox" || return 1
   sleep "${1:-1}"
-  "$win" close "$(printf '%s\n' "$seen" | awk '/^shown: / { print $2 }')"
-  after="$(pgrep -x firefox | sort | tr '\n' ' ')"
-  [ "$before" = "$after" ] || {
-    echo "Firefox processes before: $before after: $after"
+  id="$(printf '%s\n' "$seen" | awk '/^shown: / { print $2 }')"
+  own="$(cat "$EVSHOW_STATE/item/$id.pid")"
+  "$win" close "$id"
+  if [ -z "$own" ] || kill -0 "$own" 2> /dev/null; then
+    echo "the evaluator's Firefox (pid ${own:-not recorded}) did not close"
     return 1
-  }
+  fi
+  for pid in $before; do
+    kill -0 "$pid" 2> /dev/null || {
+      echo "a Firefox that was open before (pid $pid) is gone"
+      return 1
+    }
+  done
 }
 
 # ------------------------------------------------------------------------------------------------------------------------

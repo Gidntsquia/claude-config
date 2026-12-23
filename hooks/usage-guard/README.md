@@ -9,7 +9,7 @@ week. Instructions in the worker's prompt did not stop either. A hook does: a re
 
 It is not there to stop the work. A refusal ends that one call and nothing else, it comes at once (no Yes/No
 prompt, nothing waits for an answer, in an attended session and a scheduled one alike), and its last line is what
-passes: the smaller command where there is one, else the exact `guard allow …` line the user can type in his own
+passes: the smaller command where there is one, else the exact `guard allow …` line the user can type in their own
 terminal. Where the guard cannot tell whether a command launches or edits (a script it cannot read, a path or a
 `cd` it cannot resolve, shell text it cannot parse), the command runs.
 
@@ -36,7 +36,7 @@ session (you, the planner, the evaluator) is untouched and nothing is logged for
 A first line that does not already hold the command ends `Only this call is refused: go on with the rest.` and
 says whose the last line is. The log keeps the first line.
 
-The user lifts one rule for a project from his own terminal: `guard allow <edits|cap|plan|model> <minutes up to 120>
+The user lifts one rule for a project from their own terminal: `guard allow <edits|cap|plan|model> <minutes up to 120>
 "<reason>"`. Reason and expiry go in the log; `guard revoke` ends them. Outside a git folder it refuses and names
 the projects seen today. `guard allow 2h` without a rule lifts the at-once limits, the repeat rule and the daily
 cap. `guard allow` is the user's to type: it refuses to run inside a Claude session, and the hook refuses a worker
