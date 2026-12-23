@@ -73,9 +73,11 @@ __DAYCHART_CSS__</style>
 <script>
 (function(){
   function conicGradient(slices){
+    // over 100 the pie is full: each slice as large as its share of them all
+    var sum = slices.reduce(function(a,s){ return a + s.pct; }, 0), scale = sum > 100 ? 100 / sum : 1;
     var acc = 0, stops = [];
     slices.forEach(function(s){
-      var start = acc, end = acc + s.pct;
+      var start = acc, end = acc + s.pct * scale;
       stops.push(s.color + ' ' + start.toFixed(2) + '% ' + end.toFixed(2) + '%');
       acc = end;
     });

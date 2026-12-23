@@ -3,11 +3,14 @@
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 from people import UNKNOWN_PERSON
 
 BLOCK_RE = re.compile(r'<script type="application/json" id="roundup-data">(.*?)</script>', re.S)
+# where a card's picture stands in the page; embed_pool.py fills it
+FIGURE_RE = re.compile(r'(?P<open><figure\b[^>]*\bdata-snapshot="(?P<name>[^"]*)"[^>]*>)(?P<body>.*?)</figure>', re.S)
 
 
 def load_pool(path):
@@ -19,6 +22,12 @@ def load_pool(path):
             sys.exit(f"{path}: no roundup-data block; this page predates pooling")
         text = block.group(1)
     return json.loads(text)
+
+
+def picture_caption(entry):
+    """What stands under a picture: "as of Dec 19, 2026, 1a2b3c4"."""
+    day = date.fromisoformat(entry["commit_date"])
+    return f"as of {day:%b} {day.day}, {day.year}, {entry['commit']}"
 
 
 def host_of(device):
@@ -41,8 +50,8 @@ def session_ids(entries):
 
 
 def public_contribution(c):
-    """A contribution as stored in the published page: drops first prompts, local paths and
-    screenshot paths (the page may be shared publicly; other devices can't use them anyway)."""
+    """A contribution as stored in the published page: drops first prompts and local
+    paths (the page may be shared publicly; other devices can't use them anyway)."""
     return {
         "device": c["device"],
         "hostname": host_of(c["device"]),
@@ -67,7 +76,7 @@ def public_contribution(c):
 def merge_projects(contributions):
     """Merge projects across devices: same remote URL or same repo name is one project: the page, its feature links
     and its colors know a project by its name.
-    Sessions merge by id, commits by hash. Local-only fields (path, screenshot, prompts)
+    Sessions merge by id, commits by hash. Local-only fields (path, prompts)
     come from whichever device has them."""
     merged = []
     for c in contributions:
@@ -86,7 +95,6 @@ def merge_projects(contributions):
                     "name": p["name"],
                     "path": p.get("path", ""),
                     "remote_url": p["remote_url"],
-                    "screenshot": p.get("screenshot"),
                     "commits": [],
                     "sessions": {},
                     "devices": [],
@@ -94,7 +102,6 @@ def merge_projects(contributions):
                 merged.append(hit)
             hit["remote_url"] = hit["remote_url"] or p["remote_url"]
             hit["path"] = hit["path"] or p.get("path", "")
-            hit["screenshot"] = hit["screenshot"] or p.get("screenshot")
             hit["devices"].append(c["device"])
             hashes = {x["hash"] for x in hit["commits"]}
             hit["commits"] += [x for x in p["commits"] if x["hash"] not in hashes]

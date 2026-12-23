@@ -29,7 +29,7 @@ The `Artifact` tool may be deferred: before its first read or publish, load it w
    `weekStart`.
 2. If the chosen week's `weekStart` is listed, this is a **joining run** (and a **rerun** when the
    page's `roundup-data` already has an entry for this machine's hostname). Never publish a new
-   artifact for a listed week; always update its artifact in place. Read that artifact: read that artifact and
+   artifact for a listed week; always update its artifact in place. Read that artifact and
    keep its saved file path (`<this-week page>`). Take `window_start` and `token_window_start`
    from its `roundup-data` block and use them below, so every machine counts the same window.
    If the page has no `roundup-data` block, it was built before pooling: leave that week as it
@@ -72,21 +72,18 @@ cool hue ranges do not overlap, so two people never share a hue. With one person
 the whole color wheel (the script's `full` palette), as in the early roundups; a second person
 joining switches the week to the per-person schemes.
 
-**Stable project colors.** `project_colors.json` (this skill's directory, committed) maps
-`<person>|<project key>` to an accent; the key is the project's GitHub remote URL, else its
-folder name, and a single-person week uses `solo|<key>`. A mapped project keeps its accent week
-after week (while that accent is still in the person's palette). A new project gets the first
-accent of its person's palette not yet used this week, else the accent used least in the map,
-then the palette cycles (a 13th project reuses one). The map travels in the page's
-`roundup-data` (`project_colors`); each run merges the page's map over the local file (the page
-wins on conflict), uses it, and writes the merged map back to both. A week that goes from one
-person to two gets fresh per-person colors (`solo|` entries stay for later solo weeks).
-`--colors-file` overrides the file path (tests only). Store
-the answer as `person` in `state.json` (step 6).
+**Stable project colors.** `project_colors.json` (this skill's directory, committed) maps `<person>|<project key>` to
+an accent; the key is the project's GitHub remote URL, else its folder name, and a single-person week uses
+`solo|<key>`. A mapped project keeps its accent week after week (while that accent is still in the person's palette).
+A new project gets the first accent of its person's palette not yet used this week, else the accent used least in the
+map, then the palette cycles (a 13th project reuses one). The map travels in the page's `roundup-data`
+(`project_colors`); each run merges the page's map over the local file (the page wins on conflict), uses it, and
+writes the merged map back to both. A week that goes from one person to two gets fresh per-person colors (`solo|`
+entries stay for later solo weeks). Store the person's answer as `person` in `state.json` (step 6).
 
 `plan-cost` ($/mo, flat-rate plan) is hardcoded at `100` below; update it here if the plan changes.
 
-Run the bundled script once for all deterministic data-gathering (git, remotes/screenshots, jsonl
+Run the bundled script once for all deterministic data-gathering (git, remotes, jsonl
 token tallies, pricing, FE normalization, weekly-cap math):
 
 ```
@@ -112,26 +109,30 @@ Pass `--files-dir` the projects folder (`projects` in `~/.claude/claude-config.j
 `~/files` doesn't exist, ask the user where their repos live. The same project on two machines merges by GitHub remote, else by repo folder
 name; shared commits and sessions count once.
 
-It prints JSON for the pooled week: `people` (person, palette name, `color`, `accents`, devices,
-sessions, fe_tokens, cost, weekly_pct; in palette order), `pie_slices` (one per project x person
-plus Misc per person: label, pct, color; grouped by person, most-used person first, each
-person's projects by usage then their Misc; the projects pie, ready to draw), `devices` (label,
-person, collected_at), `projects` (name, path, remote_url, commits, screenshot path, token_rows
-per model, fe_total, cost_total, weekly_pct, `accent`, `lead_person`, `people` (per-person
-fe_tokens, weekly_pct, pct of the project, color), `sessions`), `misc` (with `people`),
-`unused_pct`, `implied_cap_fe`, `combined_cost`, `days` (8 entries: the opening Sunday, Monday through Saturday,
-the closing Sunday; local calendar days: `date`, `label` "Sun".."Sat","Sun", `segments` [{project, person, color,
-pct}] largest first, `total_pct`; `pct` is weekly-cap %, the same basis as `weekly_pct`, so a
-project x person's days sum to its pie slice and all days sum to 100 - `unused_pct`; colors are
-the pie's; the first column holds only the opening Sunday's 22:00-midnight, the last the closing
-Sunday's 00:00-22:00), `model_breakdown` (per model across all
-projects + Misc: model_display, raw_tokens, fe_tokens, cost, usage_pct), `model_effort_breakdown`
-(per family x effort: label, color, usage_pct), `unpriced_models`. Use its numbers and colors
-directly; do not recompute them.
+It prints JSON for the pooled week: `people` (person, palette name, `color`, `accents`, devices, sessions, fe_tokens,
+cost, weekly_pct; in palette order), `pie_slices` (one per project x person plus Misc per person: label, pct, color;
+grouped by person, most-used person first, each person's projects by usage then their Misc; the projects pie, ready to
+draw), `devices` (label, person, collected_at), `projects` (name, path, remote_url, commits, token_rows per model,
+fe_total, cost_total, weekly_pct, `accent`, `lead_person`, `people` (per-person fe_tokens, weekly_pct, color),
+`sessions`), `misc` (with `people`), `unused_pct`, `implied_cap_fe`, `combined_cost`, `days` (8 entries: the opening
+Sunday, Monday through Saturday, the closing Sunday; local calendar days: `date`, `label` "Sun".."Sat","Sun",
+`segments` [{project, person, color, pct}] largest first, `total_pct`; `pct` is weekly-cap %, the same basis as
+`weekly_pct`, so a project x person's days sum to its pie slice and all days sum to the week's cap %; colors are the
+pie's; the first column holds only the opening Sunday's 22:00-midnight, the last the closing Sunday's 00:00-22:00),
+`model_breakdown` (per model across all projects + Misc: model_display, raw_tokens, fe_tokens, cost, usage_pct),
+`model_effort_breakdown` (per family x effort: label, color, usage_pct), `unpriced_models`. Every percentage is in
+points of the weekly cap: each group sums to `cap_pct` (180 in a week that used 180%), never to 100% of what was used.
+Use its numbers and colors directly; do not recompute them.
 
-If a project's `remote_url` is empty, name it without a link. If it has no `screenshot`, omit the
-picture. Check each project's README yourself for a deployed-app URL (Vercel/Netlify/Pages/etc;
-the script doesn't) and use it as the "Link" instead of the GitHub link when present.
+Then the pictures: `python3 "$SKILL_DIR/snapshots.py" --data <output.json> --pool <scratch>/pool.json` (add `--page
+<this-week page>` on a joining run; it takes minutes where a project has to be built, so run it in the background). It
+takes each project from its last commit of the week, keeps the originals in `~/.claude/weekly-roundup/<weekStart>/`,
+reuses them once the week has ended and puts them into the pool. Look at each file it names; a wrong one is a wrong
+recipe in `capture_recipes.json`, whose keys the script's head explains. Run it after the last `gather_data.py` run,
+since that writes the pool anew.
+
+If a project's `remote_url` is empty, name it without a link. Check each project's README yourself for a deployed-app
+URL (Vercel/Netlify/Pages/etc; the script doesn't) and use it as the "Link" instead of the GitHub link when present.
 
 Also list artifacts (`Artifact` action: list) updated in the window; they count as project work
 even without a git commit (e.g. the Pokemon Go Podium tools). The script can't see them; add them
@@ -139,31 +140,28 @@ manually with a placeholder/zero token row if no matching Claude project directo
 
 ### Key features per project
 
-Each project's `sessions` list (id, start, first prompt, device, person, fe_tokens, weekly_pct; subagent
-usage is already in its parent session) feeds the drawer's feature breakdown. For each project with
-sessions, pick roughly 2-6 key features (what was built or changed this week) and assign every
-session belonging to one, judging by first prompts, commit subjects and diffs. Write
-`{"<project name>": {"<Feature name>": ["<session id or unique prefix>", ...]}}` to a scratch file
-and rerun the script (same arguments) with `--features-file <file>`. On a joining run, start from
-the `features` map already in `<scratch>/pool.json` (the script applies it by default) and only
-assign this machine's sessions (other machines' sessions have an empty prompt and are already
-assigned); add new features or reuse existing names. On a rerun the script has already dropped
-every link to this machine's earlier sessions: reassign all of this machine's sessions from
-scratch, reusing existing feature names where they fit, and keep other machines' links. A link to
-a session no longer in the pool is warned about on stderr and dropped. The file you pass replaces the stored map. Each project then gains `features`: name,
-fe_tokens, weekly_pct (same basis as the project's `weekly_pct`; features sum to it), sessions,
-`models` (family, color, pct of that feature's tokens) and `people` (person, color, pct of that
-feature's tokens). Unassigned sessions land in an
-automatic "Other" feature; a session goes to exactly one feature. Fix any `no session matches`
-warnings on stderr. Use the rerun's output for everything downstream. A project with no sessions
-(artifact-only) gets no drawer.
+Each project's `sessions` list (id, start, first prompt, device, person, fe_tokens, weekly_pct; subagent usage is
+already in its parent session) feeds the drawer's feature breakdown. For each project with sessions, pick roughly 2-6
+key features (what was built or changed this week) and assign every session belonging to one, judging by first
+prompts, commit subjects and diffs. Write `{"<project name>": {"<Feature name>": ["<session id or unique prefix>",
+...]}}` to a scratch file and rerun the script (same arguments) with `--features-file <file>`. On a joining run, start
+from the `features` map already in `<scratch>/pool.json` (the script applies it by default) and only assign this
+machine's sessions (other machines' sessions have an empty prompt and are already assigned); add new features or reuse
+existing names. On a rerun the script has already dropped every link to this machine's earlier sessions: reassign all
+of this machine's sessions from scratch, reusing existing feature names where they fit, and keep other machines'
+links. A link to a session no longer in the pool is warned about on stderr and dropped. The file you pass replaces the
+stored map. Each project then gains `features`: name, fe_tokens, weekly_pct (same basis as the project's `weekly_pct`;
+features sum to it), sessions, `models` (family, color, weekly_pct) and `people` (person, color, weekly_pct), each
+summing to the feature's weekly_pct. Unassigned sessions land in an automatic "Other" feature; a session goes to
+exactly one feature. Fix any `no session matches` warnings on stderr. Use the rerun's output for everything
+downstream. A project with no sessions (artifact-only) gets no drawer.
 
 Read a few actual diffs for the meatiest commits (each project's `commits` list), not just commit
 messages, to inform the deep-dive paragraphs. Diffs only exist for repos on this machine.
 
 ### Joining run: build on the existing page
 
-Start from `<this-week page>`, not from scratch. Keep every existing card's picture, paragraph,
+Start from `<this-week page>`, not from scratch. Keep every existing card's figure, paragraph,
 card-meta and link, and every "Things fixed" entry. Replace all numbers and colors (project
 list, pies, person tags, total cost, token tables, drawers, Data sources) with the new output,
 which already covers every machine; accents come from the output's `accent` and can change when
@@ -172,7 +170,7 @@ this machine worked on. Add "Things fixed" entries from this machine's transcrip
 (`data-fixed-id="<slug>"` on the entry).
 
 **Rerun (the output has `rewrite`):** for every project in `rewrite.projects`, rewrite the
-deep-dive paragraph, re-pick the picture and card-meta from the current repo state; re-derive
+deep-dive paragraph and card-meta from the current repo state; re-derive
 this machine's "Things fixed" entries from transcripts and remove the old ones listed in
 `rewrite.fixed`. Cards and entries owned by other hostnames are kept verbatim. Numbers and colors
 are always replaced. Never duplicate a card, list row, pie slice, Data sources row or "Things
@@ -210,14 +208,14 @@ replaces the `roundup-data` block; rerun it after any later edit that rewrites t
   2. **Projects this week** — numbered list; each row: `<num>. <name pill>` on the left, then a
      `Link` hyperlink (deployed app if any, else GitHub; omit if none) and the project's weekly
      usage % on the right. The pill links to the project's deep-dive card (`#slug` id on the
-     card's `div.card`); `Link` goes to the external repo/app. Usage % is the project's FE tokens
-     over the week's grand total FE tokens (see Token breakdown). Sort by usage % descending.
+     card's `div.card`); `Link` goes to the external repo/app. Usage % is the project's
+     `weekly_pct`, points of the weekly cap (see Token breakdown). Sort by usage % descending.
      Below the list, a pie chart (CSS `conic-gradient` circle + swatch legend): the output's
      `pie_slices` in order, never re-sorted (grouped by person: the person with the most usage
      first with all their projects in their colors and then their Misc in their gray, then the
      next person's; label and color as given), and a final "Unused" slice
-     colored `var(--muted)`, computed against the actual weekly cap usage (see Token breakdown),
-     not just 100%. Under its legend, the "Usage by person" row (see above).
+     colored `var(--muted)`, left out when `unused_pct` is 0. Every pie is drawn full: a slice's
+     arc is its share of the pie's sum, its label is its points. Under its legend, the "Usage by person" row (see above).
      Double-tapping (or double-clicking) a projects-pie slice or its legend label scrolls to that
      project's deep-dive card; a single tap still only selects it. Paste this script verbatim in
      `<script id="pie-jump-js">` right before `desktop-layout-js`. It matches the slice/legend
@@ -234,7 +232,7 @@ if(last===n&&t-at<450){last=null;c.scrollIntoView({behavior:'smooth',block:'star
      ```
      Below it, a second pie (same style) titled "Usage by model": one slice per entry of
      `model_effort_breakdown` (all projects + Misc; one entry per model family x effort), sized by
-     `usage_pct` (FE-token weighted). Slices sum to 100% of used tokens; no "Unused" slice. Color
+     `usage_pct` (points of the weekly cap). Slices sum to `cap_pct`; no "Unused" slice. Color
      each slice with the entry's `color` exactly as given (one hue per family: Sonnet blue, Fable
      purple, Opus orange, Haiku green; darker = higher effort, low -> max). Slices arrive ordered
      family, then effort, so a family's shades sit together. Legend: rows grouped by family, each
@@ -275,16 +273,18 @@ if(last===n&&t-at<450){last=null;c.scrollIntoView({behavior:'smooth',block:'star
      one-line problem statement, then one or two plain sentences on the fix, in the write-readme
      skill's voice (direct, first person where natural, no hedging, no "not X but Y" contrasts, no
      closing reassurance clauses).
-  4. **Project deep dives** — one card per project: representative picture (if found), a tight
-     3-5 sentence paragraph on what the app does *as of this report* (for a reader with zero
-     context), and a token table with columns Model / Raw tokens / FE tokens / Weekly % (one row
-     per model used on the project that week, tabular-nums, sorted by FE tokens descending). Below
-     the table, a collapsed `<details class="drawer">` (summary "Usage breakdown by feature",
-     styled with the card's `--accent`) opening to one row per entry of the project's `features`
-     (already sorted, "Other" last): feature name, its `weekly_pct` (share of the whole week's
-     usage; sums to the project's weekly %), and a small pie (same style) of that feature's usage
-     by model, one slice per `models` entry using its `color` and `pct` (versions merged). Omit
-     the drawer when the project has no `features`.
+  4. **Project deep dives** — one card per project: first `<figure class="shot" data-snapshot="<the output's
+     project name>"></figure>`, left empty (`embed_pool.py` fills in the week's picture and its caption, "as
+     of <date>, <commit>", or the line that says why there is none; CSS for every width: `.shot{margin:0}` and
+     `.shot figcaption{padding:6px 18px 0;color:var(--muted);font-size:13px}`), then a tight 3-5 sentence
+     paragraph on what the app does *as of this report* (for a reader with zero context), and a token table
+     with columns Model / Raw tokens / FE tokens / Weekly % (one row per model used on the project that week,
+     tabular-nums, sorted by FE tokens descending). Below the table, a collapsed `<details class="drawer">`
+     (summary "Usage breakdown by feature", styled with the card's `--accent`) opening to one row per entry of
+     the project's `features` (already sorted, "Other" last): feature name, its `weekly_pct` (share of the
+     whole week's usage; sums to the project's weekly %), and a small pie (same style) of that feature's usage
+     by model, one slice per `models` entry using its `color` and `weekly_pct` (versions merged). Omit the
+     drawer when the project has no `features`.
   5. **Data sources** — last thing before the footer, collapsed so it takes one line: a
      `<details class="drawer sources">` (summary "Data sources", `--accent: var(--muted)`, no
      section header) opening to a small table with one row per entry of the output's `devices`:
@@ -388,9 +388,9 @@ Use as-is. Method, for reference:
   across models comparable.
 - **Misc** = FE tokens from every Claude Code project directory active in the window that isn't
   mapped to a tracked project. Legend/pie entry only, no card.
-- **Weekly cap**: the `--cap-pct` you pass is `p`; implied cap = `combined_fe / (p/100)`, each
-  row's `weekly_pct` = its FE tokens over the implied cap, so project shares + Misc +
-  `unused_pct` (`100 - p`) sum to 100%.
+- **Weekly cap**: the `--cap-pct` you pass is `p`; implied cap = `combined_fe / (p/100)`, and
+  every percentage = FE tokens over the implied cap, so projects + Misc sum to `p`, also over 100.
+  `unused_pct` is what is left to 100, never below 0.
 - A repo may map to several Claude Code project directories (renamed/moved repos, sandbox
   copies); the script sums them. Repos moved since an earlier week (backfills) need an entry in
   `moved_from` in `people_and_folders.json`, or their old-path usage lands in Misc.
@@ -448,12 +448,12 @@ identically to a normal week: no report-type-specific notes, disclaimers, or wor
   drawers, pie slices per project x person from `pie_slices`, the "Usage by person" row, and the
   Person column in Data sources; every person color comes from the script (warm vs cool schemes
   from two people on; one full-range palette for a single person).
-- Project pie = `pie_slices` + Unused summing to 100%, against the weekly cap %. Pie and legend
-  keep `pie_slices` order: one person's slices together (most-used person first), then the next. `p` is
-  the real figure the user gave (100% for a week that hit the cap); never call it assumed or
+- Project pie = `pie_slices` + Unused in points of the weekly cap, summing to 100, or to `p` when `p` is over 100
+  (then no Unused). Pie and legend keep `pie_slices` order: one person's slices together (most-used person first),
+  then the next. `p` is the real figure the user gave (100% for a week that hit the cap); never call it assumed or
   estimated on the page.
 - "Usage by model" pie sits above the total cost, which is last in the projects section; it is
-  split by effort, uses the script's `color` values, sums to 100%, has no Unused slice.
+  split by effort, uses the script's `color` values, sums to `p`, has no Unused slice.
 - `pie-jump-js` is present verbatim: double-tapping a project slice or legend label lands on its
   deep-dive card.
 - "Usage by day" (`daychart.py` output, unedited) sits between the "Usage by model" pie and the
@@ -523,8 +523,8 @@ is organization-only, so public viewers would not see the weeks.
 }
 ```
 
-Omit the "Unused" slice if `unused_pct` is 0. Slices must sum to 100: when cap usage is over
-100%, divide every weekly % by `p/100`.
+Omit the "Unused" slice if `unused_pct` is 0. Slices are the points as given and sum to 100, or to
+`p` when `p` is over 100; never scale them. The page draws the pie full.
 
 ## 6. Update state
 
@@ -541,5 +541,5 @@ devices entry spells it>"}`.
   is in the cap % but not in the pool); say so.
 
 - If zero repos had activity in the window, still publish a short artifact saying so.
-- Keep tool calls modest: commit logs, diffs of significant commits, and README/screenshot lookups
+- Keep tool calls modest: commit logs, diffs of significant commits, and README lookups
   are enough; don't read entire repos.

@@ -60,18 +60,19 @@ def _model_row(model, use):
     }
 
 
-def _model_breakdown(projects, misc_usage):
+def _model_breakdown(projects, misc_usage, implied_cap_fe):
     """Per-model usage across tracked projects + Misc, weighted by FE tokens
-    (cost-normalized), as a share of total used FE tokens (sums to 100%, no Unused)."""
+    (cost-normalized), in points of the weekly cap (sums to the week's cap %, no Unused)."""
     models = {}
     for model, use in misc_usage.items():
         models.setdefault(base_model(model), Usage()).add(use)
     for project in projects:
         for row in project["token_rows"]:
             models.setdefault(row["model"], Usage()).add(Usage(row["fe_tokens"], row["cost"], row["raw_tokens"]))
-    used = total(models.values()).fe
     rows = [
-        {**_model_row(model, use), "usage_pct": percent(use.fe, used)} for model, use in models.items() if use.fe > 0
+        {**_model_row(model, use), "usage_pct": percent(use.fe, implied_cap_fe)}
+        for model, use in models.items()
+        if use.fe > 0
     ]
     return sorted(rows, key=lambda r: r["fe_tokens"], reverse=True)
 
@@ -80,9 +81,9 @@ def _shade(effort):
     return EFFORT_ORDER.index(effort) if effort in EFFORT_ORDER else DEFAULT_SHADE
 
 
-def _model_effort_breakdown(counts):
+def _model_effort_breakdown(counts, implied_cap_fe):
     """Per (family, effort) breakdown for the "Usage by model" pie. Versions of one
-    family (e.g. Fable 5 / 5.1) merge, since they share a color."""
+    family (e.g. Fable 5 / 5.1) merge, since they share a color. In points of the weekly cap."""
     groups, names = {}, {}
     for (model, effort), model_counts in counts.items():
         use = priced(model_counts, model)
@@ -90,7 +91,6 @@ def _model_effort_breakdown(counts):
             group = family_for(model), effort
             groups.setdefault(group, Usage()).add(use)
             names.setdefault(group, set()).add(display_name(model))
-    used = total(groups.values()).fe
     return [
         {
             "family": family,
@@ -100,7 +100,7 @@ def _model_effort_breakdown(counts):
             "color": FAMILY_COLORS[family][_shade(effort)],
             "fe_tokens": round(use.fe, 2),
             "cost": round(use.cost, 4),
-            "usage_pct": percent(use.fe, used),
+            "usage_pct": percent(use.fe, implied_cap_fe),
         }
         for (family, effort), use in sorted(
             groups.items(), key=lambda item: (FAMILY_ORDER.index(item[0][0]), _shade(item[0][1]))
@@ -109,7 +109,7 @@ def _model_effort_breakdown(counts):
 
 
 def _by_person(sessions, order, implied_cap_fe, color_of):
-    """[{person, fe_tokens, cost, sessions, weekly_pct, pct, color}] for a group of sessions,
+    """[{person, fe_tokens, cost, sessions, weekly_pct, color}] for a group of sessions,
     sorted by fe desc. `color_of(person)` picks the swatch."""
     usage, session_count = {}, {}
     for session in sessions:
@@ -117,7 +117,6 @@ def _by_person(sessions, order, implied_cap_fe, color_of):
         for use in usage_by_model([session]).values():
             usage.setdefault(who, Usage()).add(use)
         session_count[who] = session_count.get(who, 0) + 1
-    group = total(usage.values()).fe
     rows = [
         {
             "person": who,
@@ -125,7 +124,6 @@ def _by_person(sessions, order, implied_cap_fe, color_of):
             "cost": round(use.cost, 4),
             "sessions": session_count[who],
             "weekly_pct": percent(use.fe, implied_cap_fe),
-            "pct": percent(use.fe, group),
             "color": color_of(who),
         }
         for who, use in usage.items()
@@ -153,7 +151,7 @@ def _people_rows(sessions, order, implied_cap_fe, contributions):
     with_usage = {r["person"] for r in rows}
     for who in order:
         if who not in with_usage:
-            nothing = dict.fromkeys(("fe_tokens", "cost", "sessions", "weekly_pct", "pct"), 0)
+            nothing = dict.fromkeys(("fe_tokens", "cost", "sessions", "weekly_pct"), 0)
             rows.append({"person": who, **nothing, "color": palette_for(who, order)["main"]})
     for row in rows:
         palette = palette_for(row["person"], order)
@@ -284,11 +282,10 @@ def _assign_features(project_name, wanted, session_ids):
     return assigned
 
 
-def _shares(fe_by_name, named):
-    """One row per name, largest first, each with its share of them all. `named(name)` starts the row."""
-    whole = sum(fe_by_name.values())
+def _split(fe_by_name, implied_cap_fe, named):
+    """One row per name, largest first, each in points of the weekly cap. `named(name)` starts the row."""
     return [
-        {**named(name), "fe_tokens": round(fe, 2), "pct": percent(fe, whole)}
+        {**named(name), "fe_tokens": round(fe, 2), "weekly_pct": percent(fe, implied_cap_fe)}
         for name, fe in sorted(fe_by_name.items(), key=lambda kv: kv[1], reverse=True)
     ]
 
@@ -313,10 +310,14 @@ def _feature_rows(sessions, usage, assigned, order, implied_cap_fe):
                 "fe_tokens": round(fe_total, 2),
                 "weekly_pct": percent(fe_total, implied_cap_fe),
                 "sessions": len(sids),
-                "models": _shares(
-                    families, lambda f: {"family": f, "color": FAMILY_COLORS[f][EFFORT_ORDER.index("high")]}
+                "models": _split(
+                    families,
+                    implied_cap_fe,
+                    lambda f: {"family": f, "color": FAMILY_COLORS[f][EFFORT_ORDER.index("high")]},
                 ),
-                "people": _shares(people, lambda who: {"person": who, "color": palette_for(who, order)["main"]}),
+                "people": _split(
+                    people, implied_cap_fe, lambda who: {"person": who, "color": palette_for(who, order)["main"]}
+                ),
             }
         )
     return sorted(rows, key=lambda f: (f["name"] == "Other", -f["fe_tokens"]))
@@ -378,7 +379,6 @@ def report(contributions, order, features, colormap, args):
     _add_totals(projects)
     misc_usage = usage_by_model(misc_sessions.values())
     misc = total(misc_usage.values())
-    model_breakdown = _model_breakdown(projects, misc_usage)
     counts = counts_by(sessions, lambda model, effort: (model, effort or None))
 
     combined_fe = sum(p["fe_total"] for p in projects) + misc.fe
@@ -417,8 +417,8 @@ def report(contributions, order, features, colormap, args):
             "weekly_pct": percent(misc.fe, implied_cap_fe),
             "people": misc_people,
         },
-        "unused_pct": round(100 - args.cap_pct, 2),
-        "model_breakdown": model_breakdown,
-        "model_effort_breakdown": _model_effort_breakdown(counts),
+        "unused_pct": round(max(0, 100 - args.cap_pct), 2),
+        "model_breakdown": _model_breakdown(projects, misc_usage, implied_cap_fe),
+        "model_effort_breakdown": _model_effort_breakdown(counts, implied_cap_fe),
         "unpriced_models": sorted({model for model, _effort in counts if model not in PRICING}),
     }
