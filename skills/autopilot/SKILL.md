@@ -53,7 +53,3 @@ Worktrees are under `~/.claude/autopilot/wt/`, outside the project.
 Headless sessions run as `claude -p --agent <direction-setter|builder|checker|judge> --permission-mode auto --permission-prompts none
 --max-budget-usd <cap>`. A builder silent for 15 minutes, or ended without `finish`, shows as `stalled` or `exited`
 and is restarted. At the usage limit a job waits for the reset and starts again.
-
-## Gotchas
-
-- `REPORT.md` of an unattended run shows only the screen pictures; each screen's title, `**Answer:**` line and `- ` sentences are in an HTML comment over its picture (grep them there). `md2html.py` drops comments, turns a `<!-- part -->` line into `data-part` on the next block and makes a lone picture `<p class="pic">` (full width); `phone-cuts.js` starts a part at every `data-part` block.

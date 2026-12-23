@@ -43,7 +43,3 @@ Write one per line as `Name: value`, with these names exactly, because the worke
 - `Target:` (number mode) the number that passes.
 
 Judge mode's `Rejected:` and `Accepted:` lines follow them, one per path, as the pilot file describes.
-
-## Gotchas
-
-- The planner's judged-loop rules are two more hidden skills, `skills/judge-loop-setup/` (modes, time-limit menu, the section's lines) and `skills/judge-loop-pilot/` (pilot plan, replan steps, `Rejected:`/`Accepted:` lines). `agents/planner.md` names only the setup skill, by its `~/.claude/skills/…` path, and reads it with Read: `skills:` preload does not load under `claude --agent`, and no setting lists a skill for one agent. A new skill folder needs `./install.sh` before `./install.sh --check` passes.

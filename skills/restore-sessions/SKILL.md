@@ -57,7 +57,3 @@ was one). `--only` reopens nothing else. Reply with its lines as above.
 - `RS_TMUX_L`, `RS_PROJECTS` and `RS_SESSIONS` are test hooks the scripts read themselves. Never set them.
 - The detail of a run (panes, screens of the problems, why each other session was left out) is in
   `~/.cache/restore-sessions/<time of the run>/report.md`. Read it when the user asks about a run; do not name it unasked.
-
-## Gotchas
-
-- restore-sessions, seen with Claude Code 2.1.353 (2026-12-20): an orderly stop (SIGTERM, a WSL or Windows restart) lets Claude delete `~/.claude/sessions/<pid>.json` and write closing lines to its transcript, 1 to 12 s before the stop `journalctl` gives; only a killed Claude leaves its file. So `find_sessions.py` counts a session as open at the stop by either sign (transcript written in the last 60 s). There is no process file while the trust question ("Trust this repository?") is up. Grey suggestions are dim (SGR 2) in `capture-pane -e`. The "Resume from summary" menu could not be brought up on 2.1.353 (nor with `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` and `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD`); the test draws it from a capture of 2026-12-12. `evals/e2e.sh` (`prep`, then `run`, `skill`, `ask`, each after a `clean`) drives real Claudes on the private server `rs-e2e`; a server started from a Claude session needs `env -i`, or its Claudes inherit that session's variables.

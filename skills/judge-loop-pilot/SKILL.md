@@ -34,7 +34,3 @@ Skip the pilot when the user's answers name a path they rejected or accepted, or
 ## The lines
 
 `Rejected: <path> | <words>` and `Accepted: <path> | <words>`, one per path, after the section's other lines. The words are the user's, copied, because a judge is shown them beside the path and a rewording is your judgement in place of theirs.
-
-## Gotchas
-
-- The planner's judged-loop rules are two more hidden skills, `skills/judge-loop-setup/` (modes, time-limit menu, the section's lines) and `skills/judge-loop-pilot/` (pilot plan, replan steps, `Rejected:`/`Accepted:` lines). `agents/planner.md` names only the setup skill, by its `~/.claude/skills/…` path, and reads it with Read: `skills:` preload does not load under `claude --agent`, and no setting lists a skill for one agent. A new skill folder needs `./install.sh` before `./install.sh --check` passes.

@@ -56,7 +56,3 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
 - A judge is given the description, the references and one candidate's files, in a neutral folder. Keep it that way when a prompt is tightened: a prompt names no candidate, round, score or earlier version, because a judge that knows a set is a revision judges the change instead of the result.
 
 A judge is a headless session on Opus at medium effort with no tools, capped at 6 dollars and 40 turns, two at a time; a round of 3 candidates starts 12 sessions.
-
-## Gotchas
-
-- Judged loop (`skills/judge-loop/`, hidden by `disable-model-invocation: true`): `scripts/judge-loop.py` reads the `## Judged loop` section of the project's `plans/PLAN.md` (found from the working folder upward) and keeps everything in `plans/loop/` (`state.json`, `results.tsv`, `round-<n>/cand-<k>/out/`, `anchors/`, the project's own copies of the two prompts, `page.html`). Judges run in `~/.cache/judge-loop/j<k>`. Its tests use the stand-in `test/fixtures/judge-loop/claude`, whose replies are set by tokens in the judged text (`MAJORS=`, `REJECT=`, `SEQ=`, `GARBLE`).
