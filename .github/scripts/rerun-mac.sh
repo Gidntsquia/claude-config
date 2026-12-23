@@ -1,12 +1,12 @@
 #!/bin/bash
 # rerun-mac.sh <run id>: rerun an `install` run whose macOS job was cancelled before any step ran (GitHub found
 # no Mac runner). Such a job tested nothing, so the rerun hides no result; the run stays red until the Mac
-# tests ran and passed. A job that ran a step is never rerun. At most attempt 4. Prints one line.
+# tests ran and passed. A job that ran a step is never rerun. At most attempt 8 (run 51445652466 got a Mac on its fifth). Prints one line.
 # GH_REPO names the repository (GitHub sets it in the workflow); gh needs `actions: write`.
 set -euo pipefail
 run="${1:?usage: rerun-mac.sh <run id>}"
 repo="${GH_REPO:?GH_REPO is not set}"
-max=4
+max=8
 
 attempt="$(gh api "repos/$repo/actions/runs/$run" --jq '.run_attempt')"
 # the jobs of this attempt only (the default, filter=latest)

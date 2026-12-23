@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CI: `rerun-mac` now reruns a macOS job that got no runner up to attempt 8 (it stopped at 4). On 2026-12-23 run 51445652466 on main got no Mac four times and stayed red, with no test failed, until a fifth attempt started by hand passed.
 - Six changes made on this branch after the config comparison are reverted, because none proved worth taking: `install.sh --dry-run` and `--uninstall`, the assistant on `model: opus`, `disable-model-invocation` on the autopilot skill, the worker's bar for `AGENTS.md` notes, the `## Gotchas` headings copied into seven skills, and the narrower `settings_merged` check in `mac-verify.sh`.
 - `/review-skill` no longer points a git diff at `/code-review`, which `settings.json` turns off: asked about a diff, it reads the diff itself and audits each `SKILL.md` the diff changes.
 - `agents/USAGE.txt` describes the unattended run as it works now: phases, a direction-setter, a checker on another model, the caps (dollars a session, rounds a phase), and a kept branch that is merged only on your yes to the evaluator. It used to say the orchestrator merges and that there is no cap.

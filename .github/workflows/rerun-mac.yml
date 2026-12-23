@@ -1,7 +1,7 @@
 name: rerun-mac
 
 # GitHub's Mac pool sometimes gives a job no runner and cancels it after 15 min with no step run ("The job was
-# not acquired by Runner of type hosted"). That job tested nothing. This workflow reruns it, up to attempt 4, so
+# not acquired by Runner of type hosted"). That job tested nothing. This workflow reruns it, up to attempt 8, so
 # nobody has to; the run stays red until the Mac tests ran and passed. A job that ran a step is never rerun.
 # A workflow_run workflow runs from the default branch's copy of this file.
 on:
