@@ -209,7 +209,6 @@ replaces the `roundup-data` block; rerun it after any later edit that rewrites t
      `Link` hyperlink (deployed app if any, else GitHub; omit if none) and the project's `weekly_pct`
      (points of the weekly cap, see Token breakdown) on the right, descending. The pill links to the
      project's deep-dive card (`#slug` id on the card's `div.card`); `Link` goes to the external repo/app.
-     Last row, unnumbered, no pill or link: "Misc" and `misc.weekly_pct`, so the list sums to `p`.
      Below the list, a pie chart (CSS `conic-gradient` circle + swatch legend): the output's
      `pie_slices` in order, never re-sorted (grouped by person: the person with the most usage
      first with all their projects in their colors and then their Misc in their gray, then the
@@ -274,9 +273,9 @@ if(last===n&&t-at<450){last=null;c.scrollIntoView({behavior:'smooth',block:'star
      skill's voice (direct, first person where natural, no hedging, no "not X but Y" contrasts, no
      closing reassurance clauses).
   4. **Project deep dives** — one card per project: first `<figure class="shot" data-snapshot="<the output's
-     project name>"></figure>`, left empty (`embed_pool.py` fills in the week's picture and its caption, "as
-     of <date>, <commit>", or the line that says why there is none; CSS for every width: `.shot{margin:0}` and
-     `.shot figcaption{padding:6px 18px 0;color:var(--muted);font-size:13px}`), then a tight 3-5 sentence
+     project name>"></figure>`, left empty (`embed_pool.py` fills in the week's picture, or
+     nothing when there is none; no caption or other text goes in it; CSS for every width: `.shot{margin:0}`),
+     then a tight 3-5 sentence
      paragraph on what the app does *as of this report* (for a reader with zero context), and a token table
      with columns Model / Raw tokens / FE tokens / Weekly % (one row per model used on the project that week,
      tabular-nums, sorted by FE tokens descending). Below the table, a collapsed `<details class="drawer">`

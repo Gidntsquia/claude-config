@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- weekly-roundup: every figure is in points of the weekly cap, so a week that used 180% sums to 180 in each group and in the archive (`Unused` is left out at 0); archived weeks entered over 100 are stored again in cap points at the next run. Each project's picture shows the repo at the last commit of that week (`snapshots.py`, `capture_recipes.json`), with an "as of" caption; it is kept in `~/.claude/weekly-roundup/<weekStart>/` and in the page, and a week built again keeps it. `snapshots.py --backfill` fetches README pictures for archived weeks.
+- weekly-roundup: every figure is in points of the weekly cap, so a week that used 180% sums to 180 in each group and in the archive (`Unused` is left out at 0); weeks already in the archive stay as they were stored. Each project's picture shows the repo at the last commit of that week (`snapshots.py`, `capture_recipes.json`), with no caption; it is kept in `~/.claude/weekly-roundup/<weekStart>/` and in the page, and a week built again keeps it. Earlier weeks get no pictures.
 - `phone-shot.sh --desktop` takes a 1680x640 picture; without it the size stays 390x844.
 - The planner looks for precedent before it picks an approach: each open question gets its own researcher, the plan names who did it, with what result and on what kind of evidence, or says "no precedent found" and marks the requirement assumed. It asks you about goals, taste and how you will judge the result; a small detail goes to the worker as "(worker's choice)" with the outcome it must serve.
 - The researcher ranks its sources, labels every line with the kind of source, reports disagreements, reopens what a recommendation rests on, and writes its own `plans/research/<slug>.md`; the planner gets the gist and the path.
