@@ -1,0 +1,39 @@
+{
+ "deadlock-optimal-build-finder": {
+  "setup": ["npm ci --ignore-scripts --no-audit --no-fund"],
+  "serve": "npx vite --port {port} --strictPort",
+  "wait_ms": 4000
+ },
+ "deadlock-street-brawl-helper": {
+  "picture": ["media/screenshot-1-draft.png", "media/thumbnail.png"]
+ },
+ "open-video-editor": {
+  "env": {"ELECTRON_SKIP_BINARY_DOWNLOAD": "1"},
+  "setup": [
+   "npm ci --ignore-scripts --no-audit --no-fund",
+   "npx vite build",
+   "echo 'window.api = new Proxy({}, { get: () => () => Promise.resolve(null) })' > dist/no-electron.js",
+   "perl -pi -e 's#<head>#<head><script src=\"./no-electron.js\"></script>#' dist/index.html"
+  ],
+  "serve": "npx vite preview --port {port} --strictPort",
+  "wait_ms": 3000
+ },
+ "pogo-gbl-team-generator": {
+  "setup": [
+   "npm install --no-audit --no-fund",
+   "npm run setup",
+   "scripts/sim.sh --quick fixtures/sample-pokegenie.csv --name snapshot --cpu-only"
+  ],
+  "html": "out/evolve-snapshot/my-teams-evolve.html"
+ },
+ "slideshow-maker": {
+  "setup": ["npm install --no-audit --no-fund"],
+  "serve": "npx vite --port {port} --strictPort",
+  "wait_ms": 3000
+ },
+ "terminal-pet": {
+  "setup": ["cargo build --release"],
+  "terminal": "HOME=\"$SNAP_HOME\" ./target/release/terminal-pet --solo --no-mouse --seed 7",
+  "wait_ms": 6000
+ }
+}

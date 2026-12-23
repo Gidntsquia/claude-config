@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Gather a week's numbers for the weekly-roundup skill and print them as JSON: the repos worked on (commits, remote,
-newest picture) and the token and cost breakdowns. What needs judgment (key learnings, the page itself, which picture
-to show) stays with Claude.
+"""Gather a week's numbers for the weekly-roundup skill and print them as JSON: the repos worked on (commits, remote)
+and the token and cost breakdowns. The projects' pictures come from snapshots.py; what needs judgment (key learnings,
+the page itself) stays with Claude.
 
 Pooling: several machines on one account each add their data to the week's one artifact.
 Each run collects this machine's raw per-session token counts and commits, merges them with
@@ -219,6 +219,7 @@ def main():
             "people": people,
             "project_colors": colormap,
             "days": out["days"],
+            "pictures": pool.get("pictures", {}),
             "devices": [*others, public_contribution(mine)],
         }
         write_pool(args, merged)

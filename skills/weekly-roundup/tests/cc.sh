@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 # Runs INSIDE a container. cc.sh <logfile> <prompt>: drives interactive claude (the Artifact tool is not
 # available in headless mode) in a tmux session, waits for /tmp/cc.done, prints its content (a URL).
+#   cc.sh --by-hand            that claude in this terminal, for you to type in
+#   cc.sh --login | --logout   a login of the container's own, for publishing when the token cannot
+#   cc.sh --clean              forgets earlier sessions and keeps the login
 set -u
-LOG="$1"
-PROMPT="$2"
 DONE=/tmp/cc.done
 export IS_SANDBOX=1 # claude refuses --dangerously-skip-permissions as root without this
 # The driving claude gets its own config dir so its sessions don't land in ~/.claude/projects (they would be
 # counted as Misc by gather_data). Skills and state.json stay shared through a symlink.
 export CLAUDE_CONFIG_DIR=/root/.claude-driver
+LOGIN="$CLAUDE_CONFIG_DIR/.credentials.json" # written by `cc.sh --login` only
+
+# use_token: run.sh's setup token, unless the container has its own login (the variable would win over it)
+use_token() {
+  [ ! -s "$LOGIN" ] || return 0
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat /root/.oauth-token)"
+  export CLAUDE_CODE_OAUTH_TOKEN
+}
 
 make_config() {
   mkdir -p "$CLAUDE_CONFIG_DIR"
   ln -sfn /root/.claude/skills "$CLAUDE_CONFIG_DIR/skills"
-  cp /root/.claude/.credentials.json "$CLAUDE_CONFIG_DIR/.credentials.json"
-  chmod 600 "$CLAUDE_CONFIG_DIR/.credentials.json"
   if [ ! -f "$CLAUDE_CONFIG_DIR/.claude.json" ] && [ -f /root/.claude.json ]; then
     cp /root/.claude.json "$CLAUDE_CONFIG_DIR/.claude.json"
   fi
@@ -57,8 +64,11 @@ wait_for_answer() {
   done
 }
 
-main() {
+# drive <logfile> <prompt>
+drive() {
+  LOG="$1"
   make_config
+  use_token
   : > "$LOG" # a container has many calls; check.py reads one call's log
   rm -f "$DONE"
   tmux kill-server 2> /dev/null
@@ -66,7 +76,7 @@ main() {
   tmux new-session -d -s cc -x 220 -y 60 "claude --dangerously-skip-permissions" # must keep a TTY (no pipe)
   tmux pipe-pane -t cc "cat >> '$LOG'"
   wait_for_input_box
-  tmux send-keys -t cc -l "$PROMPT When completely finished, run in Bash: echo '<the URL asked for, or DONE>' > $DONE  (that file must be the very last thing you write)."
+  tmux send-keys -t cc -l "$2 When completely finished, run in Bash: echo '<the URL asked for, or DONE>' > $DONE  (that file must be the very last thing you write)."
   sleep 1
   tmux send-keys -t cc Enter
   wait_for_answer
@@ -78,4 +88,17 @@ main() {
   [ -s "$DONE" ] && tr -d '\r' < "$DONE" | tail -1
 }
 
-main
+by_hand() {
+  make_config
+  use_token
+  cd /root || exit 1
+  exec claude --dangerously-skip-permissions
+}
+
+case "$1" in
+  --by-hand) by_hand ;;
+  --login) make_config && claude auth login ;;
+  --logout) claude auth logout ;;
+  --clean) find "$CLAUDE_CONFIG_DIR" -mindepth 1 -maxdepth 1 ! -name "${LOGIN##*/}" -exec rm -rf {} + ;;
+  *) drive "$@" ;;
+esac

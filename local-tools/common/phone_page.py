@@ -31,6 +31,9 @@ STYLE = (
     "code{font:12px ui-monospace,Menlo,monospace;background:#f3f3f3;padding:0 3px}pre code{background:none;padding:0}"
     "pre.code{background:#f3f3f3;padding:6px;border-radius:4px}"
     "blockquote{margin:0 0 0 8px;padding-left:8px;border-left:3px solid #ccc;color:#444}"
+    # phone-shot.sh --desktop: text as large as on a slide, a terminal over the whole window
+    "@media(min-width:1000px){body{zoom:1.7;max-width:860px;margin:24px auto}"
+    "body:has(>pre.term){max-width:none;margin:0;background:#111}pre.term{border-radius:0}}"
 )
 SET_STYLE = "body{margin:0;background:#888}img{display:block;width:390px;margin:12px auto;box-shadow:0 0 6px #333}"
 

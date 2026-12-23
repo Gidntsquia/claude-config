@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- weekly-roundup: every figure is in points of the weekly cap, so a week that used 180% sums to 180 in each group and in the archive (`Unused` is left out at 0); archived weeks entered over 100 are stored again in cap points at the next run. Each project's picture shows the repo at the last commit of that week (`snapshots.py`, `capture_recipes.json`), with an "as of" caption; it is kept in `~/.claude/weekly-roundup/<weekStart>/` and in the page, and a week built again keeps it. `snapshots.py --backfill` fetches README pictures for archived weeks.
+- `phone-shot.sh --desktop` takes a 1680x640 picture; without it the size stays 390x844.
+- The planner looks for precedent before it picks an approach: each open question gets its own researcher, the plan names who did it, with what result and on what kind of evidence, or says "no precedent found" and marks the requirement assumed. It asks you about goals, taste and how you will judge the result; a small detail goes to the worker as "(worker's choice)" with the outcome it must serve.
+- The researcher ranks its sources, labels every line with the kind of source, reports disagreements, reopens what a recommendation rests on, and writes its own `plans/research/<slug>.md`; the planner gets the gist and the path.
+- The past-research finder reads its notes with no model call below 100 files (about 0.02 s, where it took three calls, about 31,600 tokens and $0.10) and makes one call from 100 up, which may answer "none". The planner calls it once a session.
+- `scripts/login-check.sh` (WSL and macOS) says in its last line why Claude Code asks to log in again and what fixes it, and adds a line to `~/.claude/login-check.log`; `--fix` moves a leftover refresh lock aside while no `claude` runs. `docs/login.md` ranks the ways to log in less often, with their costs. The weekly-roundup container test uses a `claude setup-token` token in place of a copy of your login, and the assistant's usage reader looks in the Mac's Keychain before the credentials file.
+
 ## v1.4.0 — 2026-12-22
 
 - Release tools: `scripts/release/check-version.sh [tag]` exits 0 only when `pyproject.toml`, `uv.lock` and the changelog's top released heading name one version (and the tag, when given); `test/run` runs it with the static checks. `scripts/release/update-from.sh <tag>` installs that real release into a scratch home, tags this commit as the next release in a scratch copy of the repo only, updates by `UPDATING.md`'s own commands and prints `--check`'s result, the recorded version and the two changed settings. From v1.3.1 it ends `all checks passed`.

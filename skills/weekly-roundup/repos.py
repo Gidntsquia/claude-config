@@ -19,7 +19,6 @@ TMP_DIR = Path(os.path.realpath(tempfile.gettempdir()))
 # Claude Code session scratchpads: <realpath /tmp>/claude-<uid>/<project slug>-<session>/scratchpad.
 # Sessions started inside one count for the project whose slug it carries. Windows has no uid and no such folder.
 SCRATCH_ROOT = Path(os.path.realpath("/tmp")) / f"claude-{os.getuid()}" if hasattr(os, "getuid") else None
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
 def git(repo: Path, *args):
@@ -72,19 +71,6 @@ def remote_url(repo: Path) -> str:
     if "origin" not in git(repo, "remote").splitlines():
         return ""
     return normalize_remote(git(repo, "remote", "get-url", "origin"))
-
-
-def find_screenshot(repo: Path):
-    """The newest picture in the repo's usual places, or None."""
-    folders = [repo / sub for sub in ("docs", "screenshots", "screenshot", "assets", ".")]
-    pictures = [
-        f
-        for folder in folders
-        if folder.exists()
-        for f in folder.glob("*")
-        if f.suffix.lower() in IMAGE_EXTS and f.is_file()
-    ]
-    return str(max(pictures, key=lambda f: f.stat().st_mtime)) if pictures else None
 
 
 def repo_commits(repo: Path, start: str, end: str):
@@ -146,7 +132,6 @@ def _project(repo: Path, claude_folders, window, args):
         "name": repo.name,
         "path": str(repo),
         "remote_url": remote_url(repo) if is_git else "",
-        "screenshot": find_screenshot(repo),
         "commits": commits,
         "sessions": sessions,
     }

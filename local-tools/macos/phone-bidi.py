@@ -14,6 +14,7 @@ PHONE_FIREFOX_APP=<Firefox.app>   another Firefox than /Applications/Firefox.app
 PHONE_PORT_WAIT=<s>               how long its port may stay silent, 20
 PHONE_SETTLE_MS=<ms>              the wait after the page has loaded, 500
 PHONE_OVERLAY_SCROLLBARS=0        gives the page classic scroll bars (the test of the 375 px case)
+PHONE_WINDOW=1680x640             (phone-shot.sh --desktop) only the top of the page in that window, 1x, one PNG and no cuts
 PHONE_KEEP=<folder>               keeps the Firefox for the next run with the same folder, which saves its start"""
 
 import base64
@@ -29,7 +30,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from bidi import Fail
 from headless_firefox import HeadlessFirefox, KeptFirefox
 
-WIDTH, SCREEN, SCALE = 390, 844, 2
+WIDTH, SCREEN = map(int, (os.environ.get("PHONE_WINDOW") or "390x844").split("x"))
+DESKTOP = WIDTH > 390
+SCALE = 1 if DESKTOP else 2
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 # a Mac set to "always show scroll bars" (a mouse, a CI runner) gives the page 375 css px beside a 15 px bar
 HIDE_SCROLL_BAR = f"""if (document.documentElement.clientWidth < {WIDTH}) {{
@@ -92,7 +95,9 @@ def png_size(png):
 
 
 def take_pictures(page, base):
-    """([(path, PNG)] of the page, (path, content) of its cuts.json)"""
+    """([(path, PNG)] of the page, (path, content) of its cuts.json, None for a desktop window)"""
+    if DESKTOP:
+        return [(f"{base}.png", page.picture(0, SCREEN))], None
     measured, height, parts = page.measure()
     if len(parts) == 1 and height <= SCREEN:  # short content: no blank tail
         height = max(120, int(height))
@@ -128,7 +133,7 @@ def shoot(base, url):
         try:
             firefox.open_tab()
             pictures, cuts = take_pictures(PhonePage(firefox, url), base)
-            write_all([cuts, *pictures])
+            write_all([*([cuts] if cuts else []), *pictures])
         finally:
             ignore_stop_signals()  # while Firefox is ended
     for path, png in pictures:

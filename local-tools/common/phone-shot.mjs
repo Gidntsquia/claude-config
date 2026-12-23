@@ -2,6 +2,7 @@
 // into numbered parts when the page is taller than one phone screen (844 css px = 1688 px tall); no part is ever over
 // 780x1688, and a part ends between text lines, table rows and pictures, not through one. <out-base>.cuts.json holds
 // the page's height, the places a picture of it may end, and the parts (css px; phone-cuts.js measures them).
+// PHONE_WINDOW=1680x640 (phone-shot.sh --desktop): only the top of the page in that window, 1x, one PNG and no cuts.
 //   node phone-shot.mjs <out-base> <url>        -> <out-base>.png, or <out-base>-p1.png, -p2.png ... ; prints "png <path> WxH" per part
 // Playwright: PLAYWRIGHT_DIR, ./node_modules, any project in the projects folder chosen at install, then npm's global folder.
 import { createRequire } from 'node:module';
@@ -49,9 +50,9 @@ async function launch() {
   process.exit(1);
 }
 
-const WIDTH = 390;
-const SCREEN = 844;
-const SCALE = 2;
+const [WIDTH, SCREEN] = (process.env.PHONE_WINDOW || '390x844').split('x').map(Number);
+const DESKTOP = WIDTH > 390;
+const SCALE = DESKTOP ? 1 : 2;
 
 async function openPage(browser) {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: SCREEN }, deviceScaleFactor: SCALE });
@@ -60,14 +61,19 @@ async function openPage(browser) {
   return page;
 }
 
-async function takePicture(page, path, clip) {
-  await page.screenshot({ path, fullPage: true, clip });
+async function takePicture(page, path, clip, fullPage = true) {
+  await page.screenshot({ path, fullPage, clip });
   const png = readFileSync(path);
   console.log(`png ${path} ${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
 }
 
 const browser = await launch();
 const page = await openPage(browser);
+if (DESKTOP) {
+  await takePicture(page, `${base}.png`, undefined, false);
+  await browser.close();
+  process.exit(0);
+}
 const measured = JSON.parse(await page.evaluate(readFileSync(new URL('./phone-cuts.js', import.meta.url), 'utf8')));
 writeFileSync(`${base}.cuts.json`, `${JSON.stringify(measured)}\n`);
 const { height, parts } = measured;
