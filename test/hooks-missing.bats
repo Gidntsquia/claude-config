@@ -37,7 +37,7 @@ EOF
 
 # bats test_tags=feature:usage-guard
 @test "hooks: settings.json hooks only the events the tests below cover" {
-  # the format hook's PostToolUse entry is the user's to paste (plans/settings-lines.md): one more once it is there
+  # the format hook's PostToolUse entry goes into a script the user runs (plans/finish.sh): one more once it is there
   local post=1
   ! hooks | grep -q 'format-on-edit/format.sh' || post=2
   assert_equal "$(hooks | cut -f1 | sort | uniq -c | awk '{print $2 "=" $1}' | tr '\n' ' ')" \
