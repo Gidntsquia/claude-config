@@ -25,6 +25,8 @@ git clone https://github.com/Gidntsquia/claude-config ~/.claude-config
 cd ~/.claude-config
 ./install.sh --projects ~/files --terminal --statusline squid --settings merge   # Installs the choices you pass
 ./install.sh --check   # Prints one PASS/FAIL line per item
+./install.sh --dry-run # Prints what an install would link; changes nothing
+./install.sh --uninstall # Takes the links out again
 ```
 
 `./install.sh --help` lists every flag. Your choices are saved in `~/.claude/claude-config.json`, so a later `./install.sh` with no flags applies them again.
