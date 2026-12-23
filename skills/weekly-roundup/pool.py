@@ -3,7 +3,6 @@
 import json
 import re
 import sys
-from datetime import date
 from pathlib import Path
 
 from people import UNKNOWN_PERSON
@@ -22,12 +21,6 @@ def load_pool(path):
             sys.exit(f"{path}: no roundup-data block; this page predates pooling")
         text = block.group(1)
     return json.loads(text)
-
-
-def picture_caption(entry):
-    """What stands under a picture: "as of Dec 19, 2026, 1a2b3c4"."""
-    day = date.fromisoformat(entry["commit_date"])
-    return f"as of {day:%b} {day.day}, {day.year}, {entry['commit']}"
 
 
 def host_of(device):

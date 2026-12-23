@@ -6,7 +6,8 @@
 
 Writes it as <script type="application/json" id="roundup-data"> just before </body>, so the
 next device's gather_data.py --pool-in <page.html> can merge into it. The pictures that snapshots.py put into the pool go
-into the page's <figure data-snapshot="<project>">, each with its caption; the block keeps only what is known about them.
+into the page's <figure data-snapshot="<project>">, with no text beside them (a project without one gets an empty figure); the
+block keeps only what is known about them.
 """
 
 import argparse
@@ -15,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from pool import BLOCK_RE, FIGURE_RE, authored_by, picture_caption
+from pool import BLOCK_RE, FIGURE_RE, authored_by
 
 
 def parse_args():
@@ -52,12 +53,10 @@ def with_pictures(page, pictures):
             return figure[0]
         shown.add(name)
         if "missing" in entry:
-            return f"{figure['open']}<figcaption>{html.escape(entry['missing'])}</figcaption></figure>"
+            return f"{figure['open']}</figure>"
         if "data" not in entry:
             return figure[0]
-        caption = html.escape(picture_caption(entry))
-        picture = f'<img src="{entry["data"]}" alt="{html.escape(name)} {caption}">'
-        return f"{figure['open']}{picture}<figcaption>{caption}</figcaption></figure>"
+        return f'{figure["open"]}<img src="{entry["data"]}" alt="{html.escape(name)}"></figure>'
 
     page = FIGURE_RE.sub(filled, page)
     for name in pictures.keys() - shown:

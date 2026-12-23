@@ -2,10 +2,9 @@
 """A picture of every project as it looked in one week, taken from its last commit of that week.
 
   snapshots.py --data <gather output.json> --pool <pool.json> [--page <this week's published page.html>]
-  snapshots.py --backfill --files-dir <folder> [<folder> ...]     README pictures for the weeks of the archive
 
 The originals and their list (pictures.json: repo, commit, commit date, capture date, source) are in
-~/.claude/weekly-roundup/<weekStart>/. A week that has ended keeps the pictures it has; the running week is captured
+~/.claude/weekly-roundup/<weekStart>/. Only the week of --data is touched, never an earlier one. A week that has ended keeps the pictures it has; the running week is captured
 anew. --page brings the pictures other machines captured. The pool gets every picture, small enough for a page;
 embed_pool.py puts it into the page's <figure data-snapshot="<project>">.
 
@@ -30,7 +29,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,8 +37,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from build_archive import read_json, weeks_file  # noqa: E402
-from pool import FIGURE_RE, picture_caption  # noqa: E402
+from build_archive import read_json  # noqa: E402
+from pool import FIGURE_RE  # noqa: E402
 
 NOT_HERE = "no snapshot: repo not on this machine"
 SETUP_LIMIT_S = 900
@@ -263,19 +261,16 @@ def checkout(repo: Path, commit, scratch: Path):
         subprocess.run([*git, "remove", "--force", str(tree)], check=False, capture_output=True)
 
 
-def capture(name, repo: Path, commit, folder: Path, recipe=None, only_pictures=False):
-    """The project's picture at this commit, in `folder`, and what the list says about it. `only_pictures`: nothing is
-    run or drawn from text, the README's picture or none."""
+def capture(name, repo: Path, commit, folder: Path, recipe=None):
+    """The project's picture at this commit, in `folder`, and what the list says about it."""
     whole, short, day = commit
     with tempfile.TemporaryDirectory(prefix="roundup-") as made:
         scratch = Path(made).resolve()
         out = scratch / "picture.png"
         with checkout(repo, whole, scratch) as tree:
-            tries = [lambda: from_readme_picture(tree, out)]
+            tries = [lambda: from_readme_picture(tree, out), lambda: from_readme_page(tree, out)]
             if recipe:
                 tries.insert(0, lambda: from_recipe(recipe, tree, out, scratch))
-            if not only_pictures:
-                tries.append(lambda: from_readme_page(tree, out))
             why = []
             for source in tries:
                 try:
@@ -412,58 +407,24 @@ def snapshot_week(args, recipes):
         if name in stored:
             entry = {key: value for key, value in stored[name].items() if key not in ("file", "sha256")}
             pool["pictures"][name] = {**entry, "data": for_page(folder / stored[name]["file"])}
-            print(f"{name}: {folder / stored[name]['file']} ({stored[name]['source']}, {picture_caption(entry)})")
+            print(
+                f"{name}: {folder / stored[name]['file']} ({stored[name]['source']}, {entry['commit']} of {entry['commit_date']})"
+            )
         else:
             pool["pictures"][name] = {"repo": name, "missing": missing[name]}
             print(f"{name}: {missing[name]}")
     Path(args.pool).write_text(json.dumps(pool, separators=(",", ":")), encoding="utf-8")
 
 
-def name_key(name):
-    """One key for a folder and for what an archived week calls it: "Pokémon Go GBL Team Generator" is
-    pogo-gbl-team-generator."""
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]", "", plain).replace("pokemongo", "pogo")
-
-
-def backfill(args):
-    """The README's picture at the last commit of each archived week, for the repos in --files-dir."""
-    clones = {}
-    for git in (git for folder in args.files_dir for git in sorted(folder.glob("*/.git"))):
-        clones.setdefault(name_key(git.parent.name), []).append(git.parent)
-    for week in read_json(weeks_file()):
-        start = datetime.fromisoformat(week["weekStart"] + "T22:00:00")
-        folder = args.weeks_dir / week["weekStart"]
-        stored = stored_pictures(folder)
-        for key in dict.fromkeys(name_key(s["name"].split(" · ")[0]) for s in week["slices"]):
-            found = [(commit, repo) for repo in clones.get(key, []) if (commit := last_commit(repo, start))]
-            if not found:
-                continue
-            commit, repo = max(found, key=lambda one: one[0][2])  # an old clone may lack the week's commits
-            name = repo.name
-            if name not in stored:
-                with contextlib.suppress(NoPicture):
-                    stored[name] = capture(name, repo, commit, folder, only_pictures=True)
-                    print(f"{week['weekStart']} {name}: {picture_caption(stored[name])}")
-        write_list(folder, stored)
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", help="gather_data.py's output")
-    ap.add_argument("--pool", help="gather_data.py's --pool-out; the pictures are added to it")
+    ap.add_argument("--data", required=True, help="gather_data.py's output")
+    ap.add_argument("--pool", required=True, help="gather_data.py's --pool-out; the pictures are added to it")
     ap.add_argument("--page", help="this week's published page, for the pictures other machines captured")
-    ap.add_argument("--backfill", action="store_true")
-    ap.add_argument("--files-dir", type=lambda p: Path(p).expanduser(), nargs="+", default=[])
     ap.add_argument("--weeks-dir", type=Path, default=Path.home() / ".claude" / "weekly-roundup")
     ap.add_argument("--recipes", default=str(HERE / "capture_recipes.json"))
     args = ap.parse_args()
-    if args.backfill:
-        backfill(args)
-    elif args.data and args.pool:
-        snapshot_week(args, read_json(args.recipes))
-    else:
-        ap.error("--data and --pool, or --backfill")
+    snapshot_week(args, read_json(args.recipes))
 
 
 if __name__ == "__main__":
