@@ -6,8 +6,9 @@
 # Writes in DIR:
 #   actions.log       every tmux and wt.exe command, with its time
 #   panes-final.tsv   plan key, pane id, where it is now, where it was planned
-#   wt.tsv            each Windows Terminal window: tmux session or S:W, title, window handle, status
-# RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 skips wt.exe; RS_WT_PROFILE is the Windows Terminal
+#   wt.tsv            each terminal window it opened: tmux session or S:W, title, window handle, status. Windows
+#                     Terminal; on a Mac the app that opens .command files (Terminal), without a handle
+# RS_TMUX_L=<name> uses tmux -L <name> (tests); RS_NO_WT=1 opens no window; RS_WT_PROFILE is the Windows Terminal
 # profile of the new windows (default Ubuntu).
 set -uo pipefail
 
@@ -182,7 +183,7 @@ resume_session() {
   type_line "$pane" "cd '${folder//\'/\'\\\'\'}' && claude --resume $id${model:+ --model $model}"
 }
 
-# ---------------------------------------------------------------------------- Windows Terminal
+# ---------------------------------------------------------------------------- terminal windows
 
 is_attached() { [ -n "$(ask_tmux list-clients -t "=$1" 2> /dev/null)" ]; }
 
@@ -190,8 +191,20 @@ windows_titled() {
   [ -x "$win_sh" ] && "$win_sh" find "$1" 2>&1 | awk '$1 ~ /^[0-9]+$/ && !/ windows? match/ { print $1 }'
 }
 
-# start_terminal <tmux session> <title>: a Windows Terminal window attached to it
-start_terminal() {
+# start_mac_terminal <tmux session> <title>: a window of the app that opens .command files (Terminal), attached to it
+start_mac_terminal() {
+  local script="$dir/${2//[^a-zA-Z0-9 ()-]/_}.command"
+  {
+    echo '#!/bin/bash'
+    printf 'exec %q %sattach -t %q\n' "$(command -v tmux)" "${server[*]+${server[*]} }" "=$1"
+  } > "$script"
+  chmod +x "$script"
+  printf '%s open %s\n' "$(now)" "$script" >> "$log"
+  open "$script" >> "$log" 2>&1
+}
+
+# start_windows_terminal <tmux session> <title>
+start_windows_terminal() {
   local wt distro="${WSL_DISTRO_NAME:-Ubuntu}" profile="${RS_WT_PROFILE:-Ubuntu}"
   wt=$(command -v wt.exe || bash "$HOME/.claude/local-tools/win-app.sh" --path wt || echo wt.exe)
   # without -p, wt.exe gives a bare command line the base settings: no Nerd Font, so icons show as blanks
@@ -199,6 +212,11 @@ start_terminal() {
   printf '%s wt.exe -w new -p "%s" --title "%s" --suppressApplicationTitle wsl.exe -d %s -- tmux %s attach -t %s\n' \
     "$(now)" "$profile" "$2" "$distro" "${server[*]-}" "$1" >> "$log"
   "$wt" "${options[@]}" wsl.exe -d "$distro" -- tmux ${server[@]+"${server[@]}"} attach -t "=$1" >> "$log" 2>&1
+}
+
+# start_terminal <tmux session> <title>: a terminal window attached to it, waiting at most 15 s for that
+start_terminal() {
+  if [ "$(uname -s)" = Darwin ]; then start_mac_terminal "$@"; else start_windows_terminal "$@"; fi
   for _ in $(seq 1 30); do
     is_attached "$1" && return
     sleep 0.5
@@ -224,21 +242,22 @@ raise_window() {
   "$win_sh" untop "$1" || warn "win.sh could not untop window $1; it stays above every other window"
 }
 
-# show_session <tmux session> <title> <label>: in a Windows Terminal window of its own, in front
+# show_session <tmux session> <title> <label>: in a terminal window of its own, in front (a Mac puts a new one there)
 show_session() {
-  local session="$1" title="$2" label="$3" earlier handle="" attached=no
+  local session="$1" title="$2" label="$3" earlier="" handle="" attached=no
   local status="in the taskbar (win.sh could not bring it to front)"
+  [ "$(uname -s)" != Darwin ] || status="opened with open"
   if [ -n "${RS_NO_WT:-}" ]; then
     printf '%s\t%s\t\tskipped (RS_NO_WT)\n' "$label" "$title" >> "$dir/wt.tsv"
     return
   fi
-  earlier=$(windows_titled "$title" | tr '\n' ' ')
+  [ "$(uname -s)" = Darwin ] || earlier=$(windows_titled "$title" | tr '\n' ' ')
   start_terminal "$session" "$title"
   is_attached "$session" && attached=yes
-  [ ! -x "$win_sh" ] || handle=$(new_handle "$title" "$earlier")
+  [ ! -x "$win_sh" ] || [ "$(uname -s)" = Darwin ] || handle=$(new_handle "$title" "$earlier")
   if [ -z "$handle" ] && [ "$attached" = no ]; then
     status="not opened"
-    warn "no Windows Terminal window for $label; attach with: tmux attach -t '=$session'"
+    warn "no terminal window for $label; attach with: tmux attach -t '=$session'"
   elif [ -n "$handle" ] && raise_window "$handle" "$title" >> "$log" 2>&1; then
     status=frontmost
   fi

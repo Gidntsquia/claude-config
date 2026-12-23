@@ -29,12 +29,16 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
   run bash -c 'python3 "$1" < "$2"' _ "$REPO/hooks/usage-guard/usage_guard.py" "$BATS_TEST_TMPDIR/hook.json"
 }
 
+# why: branch hooks/usage-guard/guard_cli.py:inside_claude
 # bats test_tags=feature:usage-guard
-@test "usage-guard: the cases of its own suite pass, now and at 11:50 PM ET" {
-  [ "$(uname -s)" = Linux ] || skip "hooks/usage-guard/test.sh needs bash 4 and GNU date: it runs on Linux"
+@test "usage-guard: the cases of the usage guard's own suite pass, now and at 11:50 PM ET" {
+  ! on_windows || skip "hooks/usage-guard/test.sh needs a Linux or a Mac"
+  # on a Mac with Apple's own tools only
+  local tools="$PATH" bash=bash
+  ! on_mac || { tools=/usr/bin:/bin:/usr/sbin:/sbin bash=/bin/bash; }
   # The account's own home, as in a terminal: under any other HOME five of its "refuses inside a Claude session"
   # cases fail. The suite makes its own scratch folders.
-  run env -i PATH="$PATH" HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases
+  run env -i PATH="$tools" HOME="$REAL_HOME" LANG=C.UTF-8 "$bash" "$REPO/test/fixtures/usage-guard/suite.sh" --cases
   assert_success
   assert_a_line_matches '^[0-9]+ passed, 0 failed$'
 
@@ -43,20 +47,23 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
   echo "case: at 11:50 PM ET"
   # The stand-in clock is a zone: a scratch zone folder in which America/New_York is a fixed offset that makes this
   # moment 11:50 PM. `date` (TZDIR), the guard's python (PYTHONTZPATH) and the status line (STATUSLINE_GUARD_TZ) read
-  # it, and file times stay true.
-  local z="$BATS_TEST_TMPDIR/zone" off sign=""
+  # it, and file times stay true. Apple's `date` does not know TZDIR, and takes the path of the zone's file.
+  local z="$BATS_TEST_TMPDIR/zone" off sign="" zone=America/New_York
   # the offset from UTC that makes now 11:50 PM of today's ET date (the status line names the day by its own rule)
-  off=$(($(date -u -d "$(TZ=America/New_York date +%F) 23:50" +%s) - $(date +%s)))
+  off=$(python3 -c '
+import calendar, sys, time
+print(calendar.timegm(time.strptime(sys.argv[1] + " 23:50", "%Y-%m-%d %H:%M")) - int(time.time()))' "$(TZ=America/New_York date +%F)")
   [ "$off" -ge 0 ] || {
     off=$((-off))
     sign=-
   }
   mkdir -p "$z"
   printf 'Zone America/New_York %s%d:%02d:%02d - EST\n' "$sign" $((off / 3600)) $((off % 3600 / 60)) $((off % 60)) > "$z/src"
-  zic -d "$z" "$z/src"
-  assert_equal "$(TZDIR="$z" TZ=America/New_York date +%H:%M)" "23:50"
+  PATH="$PATH:/usr/sbin" zic -d "$z" "$z/src"
+  ! on_mac || zone=":$z/America/New_York"
+  assert_equal "$(TZDIR="$z" TZ="$zone" date +%H:%M)" "23:50"
   assert_equal "$(PYTHONTZPATH="$z" python3 -c 'import datetime, zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York")).strftime("%H:%M"))')" "23:50"
-  run env -i PATH="$PATH" TZDIR="$z" PYTHONTZPATH="$z" STATUSLINE_GUARD_TZ=America/New_York HOME="$REAL_HOME" LANG=C.UTF-8 bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases
+  run env -i PATH="$tools" TZDIR="$z" PYTHONTZPATH="$z" STATUSLINE_GUARD_TZ="$zone" HOME="$REAL_HOME" LANG=C.UTF-8 "$bash" "$REPO/test/fixtures/usage-guard/suite.sh" --cases
   assert_success
   assert_a_line_matches '^[0-9]+ passed, 0 failed$'
 }

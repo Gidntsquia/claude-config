@@ -211,6 +211,7 @@ install_all() {
   [ "$OS" != mac ] || undo_old_iterm
   if [ "$OS" != windows ]; then
     install_commands
+    put_on_path
     install_mcp_server
   fi
   install_terminal

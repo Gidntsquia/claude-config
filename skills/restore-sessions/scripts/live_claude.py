@@ -71,9 +71,12 @@ def stat_fields(pid):
 
 
 def is_alive(process):
-    """It still runs: the same pid with the same start time (macOS has no /proc: the same pid)."""
-    if not os.path.isdir("/proc/self"):
-        return subprocess.run(["ps", "-p", str(process.pid)], check=False, capture_output=True).returncode == 0
+    """It still runs: the same pid with the same start time."""
+    if not os.path.isdir("/proc/self"):  # macOS: Claude writes the start as `ps` gives it, in UTC
+        command = ["ps", "-o", "lstart=", "-p", str(process.pid)]
+        env = {**os.environ, "TZ": "UTC", "LC_ALL": "C"}
+        started = subprocess.run(command, check=False, capture_output=True, text=True, env=env).stdout.split()
+        return bool(started) and (":" not in process.started or started == process.started.split())
     fields = stat_fields(process.pid)
     return bool(fields) and fields[19] == process.started
 

@@ -1,11 +1,11 @@
 ---
 name: restore-sessions
-description: After WSL or Windows stopped (Windows Update restart, WSL update), reopen the Claude Code sessions that were open, in tmux sessions 0 and 1 (2x2 tiled, pet in the top-left pane), and continue the ones cut off mid-task. User-invoked only.
+description: After the computer stopped (a Mac restart, a Windows Update restart, a WSL update), reopen the Claude Code sessions that were open, in tmux sessions 0 and 1 (2x2 tiled, pet in the top-left pane), and continue the ones cut off mid-task. User-invoked only.
 argument-hint: [stop time] [also <session>] [except <session>] [and close this session]
 disable-model-invocation: true
 ---
 
-# /restore-sessions: reopen the sessions a WSL/Windows stop ended
+# /restore-sessions: reopen the sessions a stop of the computer ended (Mac, WSL or Windows)
 
 One command does all of it: `~/.claude/skills/restore-sessions/scripts/restore.sh`, run with Bash and a timeout of
 600000 (it waits up to 2 minutes for interrupted sessions). It finds every session that was open at the stop, reopens

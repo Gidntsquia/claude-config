@@ -12,12 +12,23 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timedelta
 
 import usage_guard as ug
 
 MAX_ALLOW = 24 * 3600
+
+
+def process(p):
+    """(command line as words, parent) of a process; macOS has no /proc, so `ps` answers there"""
+    if sys.platform == "darwin":
+        out = subprocess.run(["/bin/ps", "-o", "ppid=,command=", "-p", str(p)], capture_output=True, text=True).stdout
+        parent, *argv = out.split()
+        return argv, int(parent)
+    argv = open(f"/proc/{p}/cmdline", "rb").read().decode("utf-8", "replace").split("\0")
+    return argv, int(open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[1])
 
 
 def inside_claude():
@@ -27,10 +38,10 @@ def inside_claude():
     p = os.getppid()
     while p > 1:
         try:
-            argv = open(f"/proc/{p}/cmdline", "rb").read().decode("utf-8", "replace").split("\0")
+            argv, parent = process(p)
             if os.path.basename(argv[0]) == "claude" or (len(argv) > 1 and os.path.basename(argv[1]) == "claude"):
                 return True
-            p = int(open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[1])
+            p = parent
         except (OSError, ValueError, IndexError):
             break
     return False

@@ -60,6 +60,40 @@ add_to_rc() {
   printf '%s\n' "$@" >> "$(shell_rc)"
 }
 
+# on_new_path <folder>: a new terminal has it on PATH. A Mac is asked by its files alone: a Claude started by its full
+# path hands the installer a PATH that new terminals do not have.
+on_new_path() {
+  local file words=(-e "${1#"$HOME/"}")
+  if [ "$OS" != mac ]; then
+    case ":$STARTED_PATH:" in *":$1:"*) return 0 ;; esac
+    in_rc "${1#"$HOME/"}"
+    return
+  fi
+  # `brew shellenv` puts Homebrew's folder there without naming it as one; a commented-out line does nothing
+  [ "$1" != /opt/homebrew/bin ] || words+=(-e 'brew shellenv')
+  for file in "$HOME"/.zshrc "$HOME"/.zprofile "$HOME"/.zshenv /etc/paths /etc/paths.d/*; do
+    [ -f "$file" ] || continue
+    ! grep -v '^ *#' "$file" | grep -F "${words[@]}" > /dev/null || return 0
+  done
+  return 1
+}
+
+# put_on_path: new terminals find claude, uv, guard, run-agent and, with the terminal setup, a Mac's Homebrew tmux
+put_on_path() {
+  local folder
+  if ! on_new_path "$HOME/.local/bin"; then
+    # shellcheck disable=SC2016 # the rc file expands them
+    add_to_rc "" 'export PATH="$HOME/.local/bin:$PATH"'
+    echo "  added ~/.local/bin to PATH in $(shell_rc)"
+  fi
+  [ "$OS" = mac ] && [ "$TERMINAL" = true ] || return 0
+  folder="$(dirname "$(command -v tmux)")"
+  if ! on_new_path "$folder"; then
+    add_to_rc "export PATH=\"\$PATH:$folder\""
+    echo "  added $folder to PATH in $(shell_rc)"
+  fi
+}
+
 # revive_scheduled_runs: a reboot or WSL restart kills the runners of scheduled /run-agent runs. A systemd user service
 # restarts them at boot, silently (overdue runs are skipped); without one the shell rc does it.
 revive_scheduled_runs() {
@@ -162,6 +196,12 @@ make_iterm_default() {
   fi
 }
 
+# how_to_get_font: works without Homebrew, and for an account that may not write to Homebrew's folders
+how_to_get_font() {
+  # shellcheck disable=SC2016 # the shell it is pasted into expands $HOME
+  echo 'mkdir -p "$HOME/Library/Fonts" && curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" | tar -xJ -C "$HOME/Library/Fonts" "JetBrainsMonoNerdFontMono-*"'
+}
+
 install_iterm() {
   if [ ! -d /Applications/iTerm.app ]; then
     echo "  iTerm2 is not installed (/Applications/iTerm.app): skipped the Claude tmux profile. Run tmux-quad in any terminal."
@@ -172,7 +212,8 @@ install_iterm() {
   echo "  iTerm2: added the \"Claude tmux\" profile (Settings > Profiles); colors also in $REPO/iterm2/claude-colors.itermcolors"
   [ "$DEFAULT_PROFILE" != true ] || make_iterm_default
   if ! compgen -G "$HOME/Library/Fonts/JetBrainsMono*Nerd*" > /dev/null && ! compgen -G "/Library/Fonts/JetBrainsMono*Nerd*" > /dev/null; then
-    echo "  Install the Nerd Font or the prompt shows boxes: brew install --cask font-jetbrains-mono-nerd-font"
+    echo "  Install the Nerd Font or the prompt shows boxes:"
+    echo "      $(how_to_get_font)"
   fi
 }
 
@@ -185,18 +226,8 @@ install_terminal() {
     echo "  terminal setup: skipped (tmux needs WSL, see https://github.com/Gidntsquia/claude-config/wiki/Setting-Up-WSL)"
     return
   fi
-  mkdir -p "$HOME/.local/bin" "$HOME/.config"
+  mkdir -p "$HOME/.config"
   link "$REPO/bin/tmux-quad" "$HOME/.local/bin/tmux-quad"
-  case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *)
-      if ! in_rc .local/bin; then
-        # shellcheck disable=SC2016 # the rc file expands them
-        add_to_rc "" 'export PATH="$HOME/.local/bin:$PATH"'
-        echo "  added ~/.local/bin to PATH in $(shell_rc)"
-      fi
-      ;;
-  esac
   link "$REPO/terminal/tmux.conf" "$HOME/.tmux.conf"
   install_starship
   revive_scheduled_runs

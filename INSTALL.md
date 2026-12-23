@@ -4,12 +4,25 @@ For a Claude session installing this repo on a new machine, started by a message
 
 ## 1. Check the tools
 
-Run `command -v claude git bash python3 || command -v python`. Claude Code is already running, so `claude` is there.
+Claude Code is already running, so `claude` is there. On macOS start with the part below; elsewhere run `command -v git bash python3 || command -v python`. If `git` or `python3` is missing, ask once with AskUserQuestion whether to install it, then run `sudo apt-get install -y git python3` (Ubuntu/WSL) or `winget install Git.Git Python.Python.3.12` (Windows). If the user says no, STOP and tell them which tool is missing.
 
-- If `git` or `python3` is missing, ask once with AskUserQuestion whether to install it, then run `brew install git python` (macOS, needs Homebrew), `sudo apt-get install -y git python3` (Ubuntu/WSL) or `winget install Git.Git Python.Python.3.12` (Windows). If the user says no, STOP and tell them which tool is missing.
-- macOS: check `ls -d /Applications/Firefox.app`. The evaluator shows each item as a page in a separate Firefox that it closes again, and makes its phone pictures with the same Firefox, headless. Without it items open in the default browser and there are no phone pictures (`./install.sh --check` prints `WARN Firefox not installed: items open in the default browser, no phone pictures`). If it is missing, say so in one line and offer `brew install --cask firefox`; the install goes on either way.
-- Check `command -v uv`. The run-agent and assistant MCP servers start through `uv` and do not start without it; the rest of the install works either way. If it is missing, install it: `brew install uv` when `command -v brew` prints a path, otherwise `curl -LsSf https://astral.sh/uv/install.sh | sh` (uv's own installer, into `~/.local/bin`).
-- `tmux` is needed only if the user picks the terminal setup in step 4. Check for it then, and install it the same way (`brew install tmux` / `sudo apt-get install -y tmux`) after a yes.
+On every system check `ls ~/.local/bin/uv || command -v uv`. The run-agent and assistant MCP servers start through `uv` and do not start without it; the rest of the install works either way. If it is missing, install it: `curl -LsSf https://astral.sh/uv/install.sh | sh` (uv's own installer, into `~/.local/bin`; it needs no password and no Homebrew).
+
+`tmux` is needed only if the user picks the terminal setup in step 4. Check for it then, and install it after a yes: `sudo apt-get install -y tmux`, or on macOS with Homebrew as below.
+
+### macOS
+
+- **git and python3**: run `xcode-select -p`. Do not trust `command -v git python3`: a new Mac has both names in `/usr/bin` as stand-ins that only open an "install developer tools" window. When it prints a folder, both are there. When it fails, ask once with AskUserQuestion whether to install Apple's Command Line Tools (free, about 5 to 15 minutes), then run `xcode-select --install`, tell the user to click **Install** in the window that opens, and wait until `xcode-select -p` prints a folder. If the user says no, STOP and say that git and python3 are missing.
+- **Homebrew** is needed only for a missing `tmux`, Firefox or iTerm2. Look for it with `ls /opt/homebrew/bin/brew /usr/local/bin/brew`, not with `command -v brew`: a new account's shell does not have its folder on PATH. Run it by the path that prints. The same goes for `tmux`: `ls /opt/homebrew/bin/tmux /usr/local/bin/tmux` (`./install.sh` finds it there and puts the folder on PATH).
+- **No Homebrew, and one of those three is missing**: it asks for the Mac password, which you cannot type, so the user runs it. Tell them to open Terminal, paste this line, and come back when it says "Installation successful!". Their account must be an administrator.
+
+  ```
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  ```
+
+- **`brew install` says a folder is not writable**: another account on this Mac owns Homebrew. The user runs the same `brew install` line in that account; what it installs is there for this one too.
+- **Firefox**: check `ls -d /Applications/Firefox.app`. The evaluator shows each item as a page in a separate Firefox that it closes again, and makes its phone pictures with the same Firefox, headless. Without it items open in the default browser and there are no phone pictures (`./install.sh --check` prints `WARN Firefox not installed: items open in the default browser, no phone pictures`). If it is missing, say so in one line and offer `brew install --cask firefox`; the install goes on either way.
+- **iTerm2** is needed only for the terminal setup's "Claude tmux" profile: check `ls -d /Applications/iTerm.app` when the user picks it, and offer `brew install --cask iterm2`. Without it `tmux-quad` opens the four panes in any terminal.
 
 ## 2. Clone
 
@@ -18,6 +31,8 @@ Clone into `~/.claude-config` unless the user named another folder in their mess
 ```
 git clone https://github.com/Gidntsquia/claude-config ~/.claude-config
 ```
+
+If the address in the message names a branch (`.../tree/<branch>`), add `--branch <branch>` to that command.
 
 If the folder already holds a clone of this repo, run `git -C ~/.claude-config pull --ff-only` instead. Call the folder `$REPO`; every command below runs in it.
 
@@ -53,6 +68,8 @@ If the user's own agents, skills or commands have the same name as the repo's, t
 - **Use Jaxon's**: yours is deleted and no copy is kept. Say so in the option's description. → `<name>=replace`
 
 If any answer is not the first, rerun the same command with `--agent-clash <name>=<answer>,<name>=<answer>` added. Remember every `<name>=keep` for the tour.
+
+macOS: if it printed `Install the Nerd Font or the prompt shows boxes:`, run the command on the line after it. It puts the font into this account's `~/Library/Fonts`.
 
 If it exits 1 or 2, show the user the last lines it printed and STOP.
 

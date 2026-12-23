@@ -271,7 +271,7 @@ check_terminal() {
     skip "terminal setup (not chosen$([ "$OS" != windows ] || echo '; needs WSL'))"
     return
   fi
-  if has_command tmux-quad && in_clone "$(command -v tmux-quad)"; then
+  if in_clone "$HOME/.local/bin/tmux-quad" && on_new_path "$HOME/.local/bin"; then
     pass "tmux-quad on PATH"
   else
     fail "tmux-quad not on PATH (open a new terminal, or add ~/.local/bin to PATH)"
