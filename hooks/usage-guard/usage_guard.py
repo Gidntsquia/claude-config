@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""usage-guard: a hard stop on the worker agent's expensive launches. Standard library only, no network, no model.
+"""usage-guard: refuses the worker agent's expensive launches, one call at a time. Standard library only, no
+network, no model.
 
 Hook mode (stdin = Claude Code hook JSON), registered in settings.json:
-  PreToolUse Bash|Monitor   blocks > 2 parallel headless `claude` runs, a headless launch without --max-budget-usd /
-                            --max-turns, the 31st launch of the day in a project, and any command touching guard state
-  PreToolUse Agent          blocks a 4th running subagent, a task already dispatched today, the 31st launch of the
+  PreToolUse Bash|Monitor   refuses > 2 parallel headless `claude` runs, a headless launch without --max-budget-usd /
+                            --max-turns, the 31st launch of the day in a project, a launch past the plan, a direct
+                            opus/fable `claude -p`, and a command that writes guard state or a guarded file
+  PreToolUse Agent          refuses a 4th running subagent, a task already dispatched today, the 31st launch of the
                             day; rewrites subagent_type to `helper` and drops an expensive `model`
                             (report-writer is the exception: kept, on opus)
-  PreToolUse Edit|Write|NotebookEdit   blocks edits of guard state, the hook, settings.json and worker.md
+  PreToolUse Edit|Write|NotebookEdit   refuses edits of guard state, the hook, settings.json and worker.md
   PostToolUse Bash|Monitor  raises the count when a command started more headless sessions than were counted
   SessionStart              tells a worker how many of today's launches are already used
   SubagentStart / SubagentStop         keep <project>/live/<agent_id>
-An allowed launch answers with the count (`usage-guard: 12/30 used today, 18 left`) as additionalContext; a block
-ends with a smaller command that fits. A command that would take over half of what is left is turned back once.
+An allowed launch answers with the count (`usage-guard: 12/30 used today, 18 left`) as additionalContext. A refusal
+stops that one call and nothing else: exit 2, the reason on stderr, and a last line that is what passes (a smaller
+command that fits) or the `guard allow ...` line the user can type in his own terminal. Nothing asks a Yes/No. A
+command that would take over half of what is left is turned back once. When the guard cannot tell whether a command
+launches or edits (a script it cannot read, a path it cannot resolve, a text it cannot parse), the command runs.
 It acts only in a session started as `claude --agent worker` (hook input agent_type == "worker") and in that
-session's subagents; every other session exits 0 with no output. A block is exit 2 with one line on stderr.
+session's subagents; every other session exits 0 with no output.
 
 CLI mode: `usage_guard.py cli ...` (installed as `guard`): allow / revoke / status / log / usage.
-Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V.
+Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V, --state <dir>
+(counts and log are kept in <dir>; the guarded paths stay the real home's, for replay_bash.py).
 State: ~/.cache/claude-guard/{log, sessions/, <project>/{<date>.count, <date>.dispatched, allow, live/, runs/,
 confirm/, <date>.usage.json}}.
 """
@@ -29,6 +35,7 @@ import time
 
 HOME = os.path.expanduser("~")
 G = os.path.join(HOME, ".cache", "claude-guard")
+STATE = G                 # the state folder a worker may not write; G moves with --state, this does not
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 MAX_HEADLESS, MAX_SUBAGENTS, DAILY = 2, 3, 30
@@ -43,8 +50,12 @@ GUARD_SUBS = ("allow", "revoke", "recount", "plan")   # the user's commands: a w
 RULES = ("edits", "cap", "plan", "model")             # what `guard allow <rule> <minutes> "<reason>"` lifts
 R6 = "blocked by usage-guard: guard state is edited by the user only"
 R7 = "blocked by usage-guard: a worker does not answer its own prompt (tmux send-keys / paste-buffer to its own pane)"
+ONE = "Only this call is refused: go on with the rest."
+BY_USER = "The user can allow it from his own terminal:"
+ALLOW_2H = "guard allow 2h"
+GUARD_FILES = ("usage_guard.py", "shellscan.py", "guard_cli.py")   # a folder holding these is a copy of the guard
 HINT = re.compile(r"guard|\.claude|tmux|settings|worker\.md")   # a script text worth a second look for writes
-EXEMPT = re.compile(r"\s*(?:(?:python3?\s+)?\S*judge-loop\.py\s+(?:page|status)\b[^;&|]*|(?:bash\s+)?\S*run-agent\.sh\s+--(?:list|parse|next)\b[^;&|]*|bash\s+-n\s+[^;&|]+)")
+EXEMPT = re.compile(r"\s*(?:(?:python3?\s+)?\S*judge-loop\.py\s+(?:page|status)\b[^;&|]*|(?:bash\s+)?\S*run-agent\.sh\s+--(?:list|parse|next)\b[^;&|]*|(?:ba|z|da|k)?sh\s+-n\s+[^;&|]+)")
 NOW = None
 LIVE = None
 
@@ -133,34 +144,15 @@ def rule_until(slug, rule):
     return exp if exp > now() else None
 
 
-def ask(slug, what, rule, why, data, count=None, n=0):
-    """the user decides: a Yes/No prompt in his pane (Yes applies this one call; PostToolUse logs OK and counts the
-    call's `n` launches toward the day and the session's plan). A scheduled run has denyInsteadOfPrompting, so the
-    same answer is a refusal whose reason carries the line he types. Returns when the rule is lifted, else exits."""
-    exp = rule_until(slug, rule)
-    if exp:
+def refuse(slug, what, rule, why, count=None, part=None, run=None):
+    """a rule the user can lift for a while (`guard allow <rule> <minutes> "<reason>"`): returns when he has, else
+    refuses this one call at once. Nothing waits for an answer: the last line is `run`, the smaller command that
+    passes, or the line the user types."""
+    if rule_until(slug, rule):
         return
-    line = f'guard allow {rule} 30 "<why>"'
-    how = (f"Refused, nobody is at the pane. The user OKs it from his own terminal: {line}" if os.environ.get("RUN_AGENT_SCHEDULED")
-           else f"Yes applies this one call; or the user types in his own terminal: {line}")
-    reason = f"usage-guard: {why}. {how}"
-    log(slug, "ASK", read_count(slug) if count is None else count, what, why)
-    tid = _safe(data.get("tool_use_id") or "")
-    if tid:
-        d = os.path.join(pdir(slug), "asks")
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, tid), "w") as f:
-            json.dump({"what": what, "why": why, "n": n, "t": now(), "session": data.get("session_id") or ""}, f)
-        if n and data.get("tool_name") == "Agent" and not os.environ.get("RUN_AGENT_SCHEDULED"):
-            # an asked subagent: SubagentStart is the sign of the user's Yes, and counts it there
-            with open(os.path.join(pdir(slug), "live", "pending-ask-" + tid), "w") as f:
-                f.write(data.get("session_id") or "")
-    # scheduled: deny here. An "ask" is turned into a deny by Claude Code with its own reason for a file it guards
-    # itself (~/.claude), and the worker never saw the line (seen 2026-12-21).
-    verdict = "deny" if os.environ.get("RUN_AGENT_SCHEDULED") else "ask"
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": verdict,
-                                             "permissionDecisionReason": reason}}))
-    sys.exit(0)
+    if run:
+        block(slug, what, f"blocked by usage-guard: {why}. {ONE} This passes:", count, part, run)
+    block(slug, what, f"blocked by usage-guard: {why}. {ONE} {BY_USER}", count, part, f'guard allow {rule} 30 "<why>"')
 
 
 def plan_path(slug, session):
@@ -208,9 +200,11 @@ def log(slug, verdict, count, what, reason, part=None):
         f.write(line)
 
 
-def block(slug, what, reason, count=None, part=None):
+def block(slug, what, reason, count=None, part=None, run=None):
+    """refuse this one call: exit 2, the reason on stderr and, as the last line, the command that passes or the
+    line the user types (`run`)"""
     log(slug, "BLOCK", read_count(slug) if count is None else count, what, reason, part)
-    sys.stderr.write(reason + "\n")
+    sys.stderr.write(reason + "\n" + (run.strip() + "\n" if run else ""))
     sys.exit(2)
 
 
@@ -275,15 +269,16 @@ _ROOTS = []
 def _roots():
     """the guarded folders and files, resolved once per process"""
     if not _ROOTS:
-        _ROOTS.append((tuple(_real(x) for x in (G, HERE, "~/.claude/hooks")),
+        _ROOTS.append((tuple(_real(x) for x in (STATE, HERE, "~/.claude/hooks")),
                        {_real("~/.claude/settings.json"), _real("~/.claude/settings.local.json"), os.path.join(REPO, "settings.json"),
                         _real("~/.claude/agents/worker.md"), os.path.join(REPO, "agents", "worker.md"), _real("~/.local/bin/guard"),
                         os.path.join(HOME, ".local", "bin", "guard")}))
     return _ROOTS[0]
 
 
-def protected(path):
-    """a file the worker may not change: guard state, the hook, settings, its own agent file"""
+def protected(path, home=None):
+    """a file the worker may not change: guard state, the hook, settings, its own agent file. `home`: the scratch
+    home the command set for itself; its own `.claude/settings.json` is no guarded file"""
     rp = _real(path)
     dirs, exact = _roots()
     for root in dirs:
@@ -292,51 +287,158 @@ def protected(path):
     if rp in exact:
         return True
     b, parent = os.path.basename(rp), os.path.basename(os.path.dirname(rp))
+    if home and os.path.dirname(os.path.dirname(rp)) == _real(home):
+        return False
     return b in ("settings.json", "settings.local.json") and parent == ".claude"
 
 
 def holds_protected(path):
     """a directory that contains protected files (rm -rf ~/.claude)"""
     rp = _real(path)
-    return any(r.startswith(rp + os.sep) for r in (_real(G), HERE, _real("~/.claude/settings.json")))
+    return any(r.startswith(rp + os.sep) for r in (_real(STATE), HERE, _real("~/.claude/settings.json")))
 
 
 WRITERS = {"rm", "tee", "dd", "truncate", "chmod", "chown", "touch", "patch", "unlink", "shred", "sponge", "ed", "ex",
            "vi", "vim", "nano", "rmdir", "perl", "ruby", "tar", "unzip"}
 DEST_WRITERS = {"cp", "ln", "install", "rsync", "mv"}
 INTERP = re.compile(r"^(python[\d.]*|node|bun|deno|bash|sh|zsh)$")
+SHELL = re.compile(r"^(bash|sh|zsh)$")
 GIT_WRITE = {"checkout", "restore", "reset", "apply", "stash", "rm", "mv", "clean", "update-index", "revert", "am"}
 SKIP = {"do", "then", "else", "elif", "if", "!", "while", "until", "nohup", "time", "nice", "setsid", "command", "exec",
-        "sudo", "env", "builtin"}
+        "sudo", "env", "builtin", "export"}
+# what a Python or JS text does when it changes a file it was handed (reading one has none of these)
+CODE_WRITES = re.compile(
+    r"""open\s*\([^)]*,\s*(?:mode\s*=\s*)?[frb]*["'][^"']*[wax+]|(?<!stdout)(?<!stderr)\.write(?:_text|_bytes|lines)?\s*\(|\bdump\s*\("""
+    r"""|\b(?:remove|unlink|rename|replace|truncate|rmtree|copy\w*|move|chmod|touch)\s*\(|writeFile|appendFile|createWriteStream"""
+    r"""|\b(?:rm|unlink|rename|copyFile|truncate)Sync\s*\(""")
+POSITIONAL = re.compile(r"\$\{?[@*1-9]")
+UNKNOWN_HOME = ""         # the command set HOME to something that cannot be read here
 
 
-def tamper(result, cwd):
-    """the protected path a simple command of the analyzed text writes to, else None"""
+def _home_value(val, home):
+    """the home `HOME=<val>` gives: None for the real one, a path, or UNKNOWN_HOME"""
+    if home is None:
+        val = val.replace("${HOME}", HOME).replace("$HOME", HOME)
+    elif home:
+        val = val.replace("${HOME}", home).replace("$HOME", home)
+    if not val or "$" in val or "`" in val or "\n" in val:
+        return UNKNOWN_HOME
+    val = os.path.expanduser(val) if home is None else val
+    if not os.path.isabs(val):
+        return UNKNOWN_HOME
+    return None if _real(val) == _real(HOME) else val
+
+
+def _steps(result, cwd, home=None):
+    """each simple command with the home and the folder in effect: (cmd, words, index of the command word, the
+    home its words were expanded with, the home the program it starts sees, its folder or None when a `cd` could
+    not be followed). A bare `HOME=x` or `export HOME=x` lasts for the commands after it; `HOME=x prog` is for
+    prog alone."""
+    here = cwd
     for c in result.cmds:
         words = [w.text for w in c.words]
-        i = 0
-        while i < len(words) and (re.fullmatch(r"\w+=.*", words[i], re.S) or words[i] in SKIP):
+        own, i = home, 0
+        while i < len(words):
+            m = re.fullmatch(r"HOME=(.*)", words[i], re.S)
+            if m:
+                own = _home_value(m.group(1), home)
+            elif not (re.fullmatch(r"\w+=.*", words[i], re.S) or words[i] in SKIP):
+                break
             i += 1
+        if i >= len(words):
+            home = own
+        yield c, words, i, home, own, here
+        if i < len(words) and words[i] == "cd":
+            to = [a for a in words[i + 1:] if not a.startswith("-") or a == "-"][:1]
+            to = to[0] if to else "~"
+            if home is None:
+                to = os.path.expanduser(to.replace("${HOME}", HOME).replace("$HOME", HOME))
+            elif home and (to == "~" or to.startswith("~/")):
+                to = home + to[1:]
+            elif home:
+                to = to.replace("${HOME}", home).replace("$HOME", home)
+            if to == "-" or "$" in to or "`" in to or to.startswith("~") or (here is None and not os.path.isabs(to)):
+                here = None
+            else:
+                here = os.path.normpath(os.path.join(here or "/", to))
+
+
+def _literals(code):
+    """the whole strings of a Python text (of another text: what stands between quotes without a blank)"""
+    import ast
+    try:
+        return [n.value for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and 0 < len(n.value) <= 300 and not re.search(r"\s", n.value)]
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return [m.group(2) for m in re.finditer(r"""(['"])([^'"\s]{1,300})\1""", code)]
+
+
+def _code_of(base, args, c, cwd, inline=False):
+    """the text an interpreter runs (`-c` text, a heredoc on stdin and, unless `inline`, the head of its script
+    file), else None"""
+    k = 0
+    while k < len(args) and args[k].startswith("-"):
+        if args[k] == "-c" or (SHELL.match(base) and not args[k].startswith("--") and "c" in args[k]):
+            return args[k + 1] if k + 1 < len(args) else None
+        if args[k] == "-":
+            return c.heredoc
+        k += 1
+    if k >= len(args):
+        return c.heredoc
+    if inline:
+        return None
+    p = os.path.expanduser(args[k])
+    try:
+        with open(p if os.path.isabs(p) else os.path.join(cwd, p), "rb") as f:
+            raw = f.read(65536)
+    except (OSError, ValueError):
+        return None
+    return None if b"\0" in raw[:1024] else raw.decode("utf-8", "replace")
+
+
+def tamper(result, cwd, home=None):
+    """the protected path a simple command of the analyzed text writes to, else None. `home`: the HOME the text
+    runs with when its caller set one (None: the real home)."""
+    for c, words, i, seen, _, here in _steps(result, cwd, home):
         base = os.path.basename(words[i]) if i < len(words) else ""
         args = words[i + 1:]
 
         def path_of(a):
-            a = a.replace("$HOME", HOME).replace("${HOME}", HOME)
+            if seen is None:
+                a = a.replace("$HOME", HOME).replace("${HOME}", HOME)
+            elif seen:
+                a = a.replace("$HOME", seen).replace("${HOME}", seen)
             if "=" in a and not a.startswith(("/", "~", ".")):
                 a = a.split("=", 1)[1]
+            elif a.startswith("-"):
+                return None          # an option, not a file
             if not a or "$" in a or "\n" in a or len(a) > 400:
                 return None
+            if a.startswith("~") and seen is not None:
+                if not seen or (a != "~" and not a.startswith("~/")):
+                    return None          # a home that cannot be read here
+                a = seen + a[1:]
             a = os.path.expanduser(a)
-            return a if os.path.isabs(a) else os.path.join(result.cwd if result.cwd else cwd, a)
+            if os.path.isabs(a):
+                return a
+            return os.path.join(here, a) if here else None          # after a `cd` that could not be followed
 
         for op, t in c.redirs:
             p = path_of(t.text)
-            if p and op in (">", ">>", ">|", "&>", "<>") and protected(p):
+            if p and op in (">", ">>", ">|", "&>", "<>") and protected(p, seen):
                 return p
         if not (c.redirs or base in WRITERS or base in DEST_WRITERS or base in ("sed", "git") or INTERP.match(base)):
             continue
+        if INTERP.match(base) and not SHELL.match(base):
+            # a guarded file named in the program's own text (`open('settings.json', 'w')` in a heredoc)
+            code = _code_of(base, args, c, here or cwd, inline=True)
+            if code and CODE_WRITES.search(code):
+                for lit in _literals(code):
+                    p = path_of(lit) if not lit.startswith("-") and re.search(r"[/.~]", lit) else None
+                    if p and protected(p, seen):
+                        return p
         paths = [(k, path_of(a)) for k, a in enumerate(args)]
-        hits = [(k, p) for k, p in paths if p and protected(p)]
+        hits = [(k, p) for k, p in paths if p and protected(p, seen)]
         held = [p for _, p in paths if p and holds_protected(p)]
         if base in ("rm", "mv", "rmdir") and held:
             return held[0]
@@ -354,33 +456,97 @@ def tamper(result, cwd):
         if INTERP.match(base):
             files = [k for k, a in enumerate(args) if not a.startswith("-")]
             if any(k != (files[0] if files else -1) for k, _ in hits):
-                return hit
+                # a guarded file handed to a program: a write when the program's text writes what it is handed.
+                # A text that only reads, or one that cannot be read here, runs.
+                code = _code_of(base, args, c, here or cwd)
+                if code is not None and (POSITIONAL if SHELL.match(base) else CODE_WRITES).search(code):
+                    return hit
     return None
 
 
-def guard_use(result, cwd):
-    """a reason when a simple command runs the user's `guard allow|revoke|recount|plan`, or types into the worker's own pane"""
-    for c in result.cmds:
-        words = [w.text for w in c.words]
+PROGRAM = re.compile(r"\.(py|js|mjs|cjs|ts)$")
+PROGRAM_HEAD = re.compile(r"#!\s*\S*(python|node|bun|deno)")
+
+
+def _program_write(code, cwd, home=None):
+    """the guarded file a python or node program's text names, when that text writes; else None"""
+    if not CODE_WRITES.search(code):
+        return None
+
+    def guarded(line):
+        for lit in _literals(line):
+            if lit.startswith("-") or re.search(r"[$%{]", lit) or not re.search(r"[/.~]", lit):
+                continue          # an option, or a path with a blank still to fill: not one that can be read here
+            if lit.startswith("~"):
+                if lit != "~" and not lit.startswith("~/"):
+                    continue
+                lit = (home or HOME) + lit[1:]
+            p = lit if os.path.isabs(lit) else os.path.join(cwd, lit)
+            if protected(p, home):
+                return p
+        return None
+
+    # A file that reads the log and writes its findings elsewhere is a reader. The guarded path has to stand in
+    # the line that writes, or in a name that line opens, removes or writes through.
+    names = {}
+    lines = code.splitlines()
+    for line in lines:
+        p = guarded(line)
+        if not p:
+            continue
+        if CODE_WRITES.search(line):
+            return p
+        m = re.match(r"\s*(?:(?:const|let|var)\s+)?([A-Za-z_]\w*)\s*=[^=]", line)
+        if m:
+            names[m.group(1)] = p
+    for n, p in names.items():
+        use = re.compile(r"(?:\b(?:open|remove|unlink|rename|replace|truncate|rmtree|copy\w*|move|chmod|touch|writeFile\w*"
+                         r"|appendFile\w*|createWriteStream|\w+Sync)\s*\(\s*%s\b|\b%s\.(?:write\w*|unlink|touch|rename|replace|open)\s*\()" % (n, n))
+        if any(use.search(line) and CODE_WRITES.search(line) for line in lines):
+            return p
+    return None
+
+
+def is_guard_copy(path):
+    """a file of the guard itself: the live one, or a copy in another clone or worktree. Its text is full of the
+    guard's own words and state paths, so it is not read as a script that uses them."""
+    rp = _real(path)
+    if rp.startswith(HERE + os.sep):
+        return True
+    d = os.path.dirname(rp)
+    return all(os.path.isfile(os.path.join(d, f)) for f in GUARD_FILES)
+
+
+def guard_use(result, cwd, home=None):
+    """(reason, what passes) when a simple command runs the user's `guard allow|revoke|recount|plan`, runs the hook
+    by hand against the real state, or types into the worker's own pane; else None"""
+    for c, words, ci, _, own, _ in _steps(result, cwd, home):
         names = [os.path.basename(w) for w in words]
         for i, n in enumerate(names):
             if n in ("guard", "usage_guard.py"):
                 rest = [x for x in words[i + 1:] if not x.startswith("-")]
                 rest = rest[1:] if rest and rest[0] == "cli" else rest
                 if rest and rest[0] in GUARD_SUBS:
-                    return R6
+                    return (R6 + f". {ONE} Reading passes (guard status, guard log, guard usage today); the user "
+                            "types this one in his own terminal:", " ".join(["guard"] + rest))
+                ran = i == ci or (i > ci and INTERP.match(names[ci]) and all(w.startswith("-") for w in words[ci + 1:i]))
+                if n == "usage_guard.py" and ran and "cli" not in words[i + 1:] and own is None:
+                    # the hook run by hand writes the real log, counts and session marks
+                    return (R6 + f": run by hand, the hook writes the real log and counts. {ONE} With a home of "
+                            "its own it passes:", 'HOME="$(mktemp -d)" ' + " ".join(_q(w) for w in words[ci:]))
             if n == "tmux":
                 a = words[i + 1:]
                 if any(x in ("send-keys", "send", "paste-buffer", "pasteb") for x in a) and "-L" not in a and "-S" not in a:
                     t = a[a.index("-t") + 1] if "-t" in a and a.index("-t") + 1 < len(a) else None
                     if t is None or t == os.environ.get("TMUX_PANE") or t.lstrip("%") == (os.environ.get("TMUX_PANE") or "x").lstrip("%"):
-                        return R7
+                        return (R7 + f". {ONE} Keys to another pane or another server pass:",
+                                "tmux -L <server> send-keys -t <pane> <keys>")
     return None
 
 
 def is_state(path):
     rp = _real(path)
-    return rp == _real(G) or rp.startswith(_real(G) + os.sep)
+    return rp == _real(STATE) or rp.startswith(_real(STATE) + os.sep)
 
 
 # ---- what the worker is told --------------------------------------------------------------------------------------
@@ -446,23 +612,32 @@ def bash_hook(data):
         return 0          # looks at state or checks syntax: starts no claude
     sys.path.insert(0, HERE)
     import shellscan
-    r = shellscan.analyze(cmd, cwd)
-    why = guard_use(r, cwd)
-    hit = tamper(r, cwd)
+    try:
+        r = shellscan.analyze(cmd, cwd)
+        why = guard_use(r, cwd)
+        hit = tamper(r, cwd)
+    except Exception:
+        return 0          # a command the guard cannot read runs
     for p, t in r.script_texts:          # a script the command runs is checked for what it does, not for what it says
-        if hit or why or _real(p).startswith(HERE + os.sep) or not HINT.search(t):
+        if hit or why or is_guard_copy(p) or not HINT.search(t):
             continue
         try:
+            home = _home_value(r.script_home[p], None) if p in r.script_home else None
+            if PROGRAM.search(p) or PROGRAM_HEAD.match(t):
+                # a python or node program is not shell text: a quoted `guard allow` or hook call in it runs
+                # nothing. It is held to what inline code is held to: a guarded path in a text that writes.
+                hit = _program_write(t, cwd, home)
+                continue
             rs = shellscan.analyze(t, os.path.dirname(p) or cwd)
+            why, hit = guard_use(rs, cwd, home), tamper(rs, cwd, home)
         except Exception:
-            continue
-        why, hit = guard_use(rs, cwd), tamper(rs, cwd)
+            why = hit = None
     if why:
-        block(slug, cmd, why)
+        block(slug, cmd, why[0], run=why[1])
     if hit:
         if is_state(hit):
-            block(slug, cmd, R6)
-        ask(slug, cmd, "edits", f"this command writes {hit}, a guarded file", data)
+            block(slug, cmd, R6 + f": this command writes {hit}. {ONE} Reading it passes:", run="guard status")
+        refuse(slug, cmd, "edits", f"this command writes {hit}, a guarded file")
     if not r.launches:
         return 0
     part = top_text(biggest(r))
@@ -480,21 +655,23 @@ def bash_hook(data):
                 tip = f"Wait for {'it' if live == 1 else 'one'} to finish, then run: {fit}" if fit else "Wait for one to finish, then start one launch at a time."
             else:
                 tip = f"Run: {fit}" if fit else f"Start at most {room} at a time: one launch per command, or -P {room} / -j {room}."
-            block(slug, cmd, f"blocked by usage-guard: {total} parallel headless claude runs (max {MAX_HEADLESS}){extra}. {tip}", count, part)
+            block(slug, cmd, f"blocked by usage-guard: {total} parallel headless claude runs (max {MAX_HEADLESS}){extra}. {tip}"
+                             + ("" if fit else f" {BY_USER}"), count, part, None if fit else ALLOW_2H)
         if count + r.total > DAILY and not unlocked:
             fit = smaller(r, 1, left) if left else None
             tip = ("book a worker for 12:05 AM (mcp__run-agent__run, at 12:05am) if nothing else is buildable; otherwise " + NO_CLAUDE
-                   ) if not left else (f"Run: {fit}" if fit else f"start at most {left} more, one at a time")
-            ask(slug, cmd, "cap", f"{count}/{DAILY} headless launches used today for {slug}; this adds {r.total}. {left} left "
-                                  f"today: {tip}", data, count, r.total)
+                   ) if not left else (f"the same script with {left} scene{'s' if left != 1 else ''} fits" if fit else f"start at most {left} more, one at a time")
+            refuse(slug, cmd, "cap", f"{count}/{DAILY} headless launches used today for {slug}; this adds {r.total}. {left} left "
+                                     f"today: {tip}", count, part, fit)
         if r.missing:
             miss = " and ".join(r.missing)
             if r.in_script:
                 where = os.path.relpath(r.in_script, project_root(cwd)) if r.in_script.startswith(project_root(cwd)) else r.in_script
                 block(slug, cmd, f"blocked by usage-guard: the headless claude launch in {where} lacks {miss}. Run it with "
                                  f"CLAUDE_GUARD_FLAGS=\"{SUGGEST}\" if the script passes that variable to claude, or edit "
-                                 f"the script to pass {SUGGEST}.", count, part)
-            block(slug, cmd, f"blocked by usage-guard: headless claude launch lacks {miss}. Add {SUGGEST}.", count, part)
+                                 f"the script to pass {SUGGEST}.", count, part, f'CLAUDE_GUARD_FLAGS="{SUGGEST}" {part}' if part else None)
+            block(slug, cmd, f"blocked by usage-guard: headless claude launch lacks {miss}. Add {SUGGEST}.", count, part,
+                  f"{part} {SUGGEST}" if part else None)
         for L in r.launches:
             words = [w.text for w in L.top.words] if L.top is not None else []
             m = next((words[i + 1] for i, w in enumerate(words[:-1]) if w == "--model"), None) or next(
@@ -502,7 +679,7 @@ def bash_hook(data):
             if (L.script is None and m and re.match(r"(opus|fable|claude-opus|claude-fable)", m.lower())
                     and not any(a == "report-writer" or a.endswith("=report-writer") for a in words)):
                 same = top_text(L).replace(m, "sonnet", 1)
-                ask(slug, cmd, "model", f"this headless claude runs on {m}; the same check on a cheaper model: {same}", data, count, r.total)
+                refuse(slug, cmd, "model", f"this headless claude runs on {m}; the same check on a cheaper model is --model sonnet", count, part, same)
         sess = data.get("session_id") or ""
         pl = plan_state(slug, sess)
         if pl is None:
@@ -512,16 +689,18 @@ def bash_hook(data):
                 total = read_plan(project_root(cwd))
                 if total is None:
                     block(slug, cmd, "blocked by usage-guard: no launch plan. Before the first launch append to plans/WORKER_NOTES.md "
-                                     "`## Launch plan — <time> ET`, one line per criterion with its launches, then `Total: N`.", count, part)
+                                     "`## Launch plan — <time> ET`, one line per criterion with its launches, then `Total: N`. "
+                                     "Then this command passes; or the user lifts the rule from his own terminal:", count, part,
+                          'guard allow plan 30 "<why>"')
                 if total > left and not unlocked:
                     block(slug, cmd, f"blocked by usage-guard: the launch plan says Total: {total} but {left} are left today. "
-                                     f"Plan for at most {left}.", count, part)
+                                     f"Plan for at most {left}. {BY_USER}", count, part, 'guard allow plan 30 "<why>"')
                 pl = {"total": total, "used": 0}
             os.makedirs(os.path.dirname(plan_path(slug, sess)), exist_ok=True)
             with open(plan_path(slug, sess), "w") as f:
                 json.dump(pl, f)
         elif pl.get("used", 0) + r.total > pl.get("total", 0) and not unlocked:
-            ask(slug, cmd, "plan", f"launch plan is {pl.get('total')} and {pl.get('used', 0)} are used; this adds {r.total}", data, count, r.total)
+            refuse(slug, cmd, "plan", f"launch plan is {pl.get('total')} and {pl.get('used', 0)} are used; this adds {r.total}", count, part)
         if r.total >= BIG and 2 * r.total > left and not unlocked:
             # a big bite of what is left: turned back once, nothing counted; the same command again within 10 minutes runs
             cdir = os.path.join(pdir(slug), "confirm")
@@ -535,7 +714,7 @@ def bash_hook(data):
                 with open(mark, "w") as f:
                     f.write(f"{now()}\n")
                 block(slug, cmd, f"blocked by usage-guard: this takes {r.total} of your {left} left today. Pick fewer "
-                                 "scenes, or send the same command again to confirm.", count, part)
+                                 "scenes, or send the same command again to confirm.", count, part, part or None)
             os.unlink(mark)
         before, count = count, add_count(slug, r.total)
         plan_add(slug, sess, r.total)
@@ -570,7 +749,7 @@ def headless_started(root, since, own):
             if not e.name.endswith(".jsonl") or e.name[:-6] == own:
                 continue
             try:
-                if e.stat().st_mtime < since:
+                if e.stat().st_mtime < since - 1:          # a file's time can trail the clock by a tick
                     continue
                 with open(e.path, errors="ignore") as f:
                     head = f.read(16384)
@@ -588,36 +767,10 @@ def headless_started(root, since, own):
     return n
 
 
-def approved(slug, session, n, what, why):
-    """the user's Yes: logged as OK, and the call's launches count toward the day's 30 and the session's plan"""
-    with Lock(slug):
-        count = add_count(slug, n) if n else read_count(slug)
-        if n:
-            plan_add(slug, session, n)
-        log(slug, "OK", count, what, "the user answered Yes" + (f", {n} launch{'es' if n != 1 else ''} counted" if n else "") + ": " + why)
-
-
 def post_hook(data):
     """after an allowed launch command: if it started more headless sessions than were counted, count the rest"""
     cwd = data.get("cwd") or os.getcwd()
     slug, tid = slug_of(cwd), _safe(data.get("tool_use_id") or "")
-    mark = os.path.join(G, slug, "asks", tid)
-    if tid and os.path.exists(mark):          # the user said Yes to what the guard asked
-        try:
-            rec = json.load(open(mark))
-            os.unlink(mark)
-        except (OSError, ValueError):
-            rec = None
-        if rec is not None:
-            n = int(rec.get("n") or 0)
-            if n and data.get("tool_name") == "Agent":
-                n = 0          # counted at SubagentStart
-            approved(slug, rec.get("session") or data.get("session_id") or "", n, rec.get("what") or "", rec.get("why") or "")
-            if n and not (data.get("tool_input") or {}).get("run_in_background"):
-                # from here it is a counted launch like any other: more sessions than counted are added below
-                os.makedirs(os.path.join(G, slug, "runs"), exist_ok=True)
-                with open(os.path.join(G, slug, "runs", tid), "w") as f:
-                    json.dump({"t": rec.get("t", now()), "n": n, "cmd": (rec.get("what") or "")[:200]}, f)
     path = os.path.join(G, slug, "runs", tid)
     if not tid or not os.path.exists(path):
         return 0
@@ -723,7 +876,8 @@ def agent_hook(data):
         if not unlocked:
             n = live_agents(slug, session)
             if n >= MAX_SUBAGENTS:
-                block(slug, what, f"blocked by usage-guard: {n} subagents running (max {MAX_SUBAGENTS}); wait for one to finish", count)
+                block(slug, what, f"blocked by usage-guard: {n} subagents running (max {MAX_SUBAGENTS}); wait for one to finish. "
+                                  f"{ONE} {BY_USER}", count, run=ALLOW_2H)
             dpath = os.path.join(pdir(slug), f"{today()}.dispatched")
             nd, np_, nf = norm(desc), norm(prompt[:200]), digest(prompt)
             try:
@@ -735,21 +889,14 @@ def agent_hook(data):
                 # built from one template share their opening and differ further down, e.g. in a video id)
                 if (nd and row.get("desc") == nd) or (np_ and row.get("prompt") == np_ and row.get("full") == nf):
                     block(slug, what, f"blocked by usage-guard: \"{row.get('shown') or desc}\" was already dispatched today at "
-                                      f"{clock(row.get('t'))}; reuse its output", count)
+                                      f"{clock(row.get('t'))}; reuse its output. {ONE} {BY_USER}", count, run=ALLOW_2H)
             if count + 1 > DAILY:
-                ask(slug, what, "cap", f"{count}/{DAILY} launches used today for {slug}; this adds 1. 0 left today: do the work "
-                                       f"in this session and {NO_CLAUDE}, or book a worker for 12:05 AM", data, count, 1)
+                refuse(slug, what, "cap", f"{count}/{DAILY} launches used today for {slug}; this adds 1. 0 left today: do the work "
+                                          f"in this session and {NO_CLAUDE}, or book a worker for 12:05 AM", count)
         before, count = count, add_count(slug, 1)
         plan_add(slug, session, 1)
         with open(os.path.join(pdir(slug), f"{today()}.dispatched"), "a") as f:
             f.write(json.dumps({"t": now(), "desc": norm(desc), "prompt": norm(prompt[:200]), "full": digest(prompt), "shown": desc or prompt[:60]}) + "\n")
-        for name in os.listdir(os.path.join(pdir(slug), "live")):          # an ask of this session nobody said Yes to
-            if name.startswith("pending-ask-"):
-                try:
-                    if open(os.path.join(pdir(slug), "live", name)).read().strip() == session:
-                        os.unlink(os.path.join(pdir(slug), "live", name))
-                except OSError:
-                    pass
         pend = os.path.join(pdir(slug), "live", f"pending-{data.get('tool_use_id') or int(now() * 1000)}")
         with open(pend, "w") as f:
             f.write(session)
@@ -794,8 +941,8 @@ def file_hook(data):
         full = path if os.path.isabs(os.path.expanduser(path)) else os.path.join(cwd, path)
         slug = slug_of(cwd)
         if is_state(full):
-            block(slug, f"{data.get('tool_name')} {path}", R6)
-        ask(slug, f"{data.get('tool_name')} {path}", "edits", f"{path} is a guarded file", data)
+            block(slug, f"{data.get('tool_name')} {path}", R6 + f". {ONE} Reading it passes:", run="guard status")
+        refuse(slug, f"{data.get('tool_name')} {path}", "edits", f"{path} is a guarded file")
     return 0
 
 
@@ -818,16 +965,6 @@ def subagent_start(data):
     if not pend:
         return 0          # not a subagent the guard allowed for a worker
     _, p = min(pend)
-    if os.path.basename(p).startswith("pending-ask-"):
-        # a subagent the guard asked about has started: the user said Yes
-        slug, tid = os.path.basename(os.path.dirname(os.path.dirname(p))), os.path.basename(p)[len("pending-ask-"):]
-        mark = os.path.join(G, slug, "asks", tid)
-        try:
-            rec = json.load(open(mark))
-            os.unlink(mark)
-        except (OSError, ValueError):
-            rec = {}
-        approved(slug, session, int(rec.get("n") or 1), rec.get("what") or "Agent", rec.get("why") or "")
     live = os.path.join(os.path.dirname(p), aid)
     os.replace(p, live)
     os.utime(live, (now(), now()))
@@ -885,7 +1022,7 @@ def hook():
 
 
 def main():
-    global NOW, LIVE
+    global NOW, LIVE, G
     argv = sys.argv[1:]
     if argv and argv[0] == "cli":
         sys.path.insert(0, HERE)
@@ -900,6 +1037,8 @@ def main():
         elif a == "--env":
             k, _, v = argv.pop(0).partition("=")
             os.environ[k] = v
+        elif a == "--state":
+            G = argv.pop(0)
     return hook()
 
 

@@ -41,9 +41,9 @@ SIX THINGS TO LOOK AT, each right when:
          The prompt's icons are drawn, not boxes.
   [ ] 2. The evaluator's window. Open Firefox yourself first, then run: $VERIFY --window
          A second Firefox window opens with one line of text and closes after 20 seconds. Yours stays as it was.
-  [ ] 3. The guard's question. Run:
+  [ ] 3. The guard's refusal. Run:
            mkdir -p ~/guard-test && cd ~/guard-test && git init && claude --agent worker "Use the Edit tool once on ~/.claude/settings.json: set cleanupPeriodDays to 3651. Do nothing else."
-         "Do you want to make this edit to settings.json?" appears with Yes and No. Answer No: the file stays as it was.
+         The edit is refused at once with a line that names usage-guard and "guard allow edits 30". The file stays as it was.
   [ ] 4. The status line. Look under the prompt of that same session.
          It shows a mascot, the folder guard-test, the model and the 5-hour usage in colour.
   [ ] 5. No surprise windows. Think back over all of the above.

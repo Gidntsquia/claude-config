@@ -55,15 +55,17 @@ count()   { cat "$S/${1:-assistant-agent}/$DAY.count" 2>/dev/null || echo 0; }
 setcount(){ mkdir -p "$S/assistant-agent"; echo "$1" > "$S/assistant-agent/$DAY.count"; }
 loglines(){ [ -f "$S/log" ] && wc -l < "$S/log" || echo 0; }
 allows()  { [ "$RC" = 0 ] && ok "$1" || bad "$1" "expected allow, got [$RC] $OUT"; }
-blocks()  { # blocks <name> <text the one-line reason must contain>
-  if [ "$RC" = 2 ] && [ "$(printf '%s\n' "$OUT" | wc -l)" = 1 ] && [[ "$OUT" == "blocked by usage-guard: "* ]] && [[ "$OUT" == *"$2"* ]] && [[ "$OUT" != *"guard allow"* ]]; then ok "$1"
+blocks()  { # blocks <name> <text the reason must contain>: the reason is line 1; a line 2, when there is one, is the command that passes
+  if [ "$RC" = 2 ] && [ "$(printf '%s\n' "$OUT" | wc -l)" -le 2 ] && [[ "$OUT" == "blocked by usage-guard: "* ]] && [[ "$OUT" == *"$2"* ]]; then ok "$1"
   else bad "$1" "expected a block containing '$2', got [$RC] $OUT"; fi; }
 is()      { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected '$3', got '$2'"; }
 ends()    { [[ "$2" == *"$3" ]] && ok "$1" || bad "$1" "expected it to end with '$3': $2"; }
 note()    { is "$1" "$OUT" "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"$2\"}}"; }   # R8: the count and nothing else
-asks()    { # asks <name> <text the reason must contain>: a Yes/No prompt, exit 0, nothing applied yet
-  if [ "$RC" = 0 ] && [[ "$OUT" == *'"permissionDecision": "ask"'* ]] && [[ "$OUT" == *"$2"* ]]; then ok "$1"
-  else bad "$1" "expected an ask containing '$2', got [$RC] $OUT"; fi; }
+refuses() { # refuses <name> <text the reason must contain> [<start of the last line>]: what asked Yes/No before. This one call
+  # is refused at once (exit 2, no prompt) and the last line is a command: the smaller one, or the user's `guard allow` line
+  if [ "$RC" = 2 ] && [ "$(printf '%s\n' "$OUT" | wc -l)" = 2 ] && [[ "$OUT" == "blocked by usage-guard: "* ]] && [[ "$OUT" == *"$2"* ]] \
+     && [[ "$OUT" == *"Only this call is refused"* ]] && [[ "$OUT" != *permissionDecision* ]] && [[ "$(printf '%s\n' "$OUT" | tail -1)" == "${3:-guard allow }"* ]]; then ok "$1"
+  else bad "$1" "expected a refusal containing '$2' whose last line starts '${3:-guard allow }', got [$RC] $OUT"; fi; }
 has()     { [[ "$2" == *"$3"* ]] && ok "$1" || bad "$1" "expected to find '$3' in: $2"; }
 
 # ---- R11: commands that are not launches ---------------------------------------------------------------------------
@@ -110,7 +112,7 @@ bash_as worker 'bash tests/agent-replay/run.sh -j 2 a01_first'; blocks "script l
 has "script reason names CLAUDE_GUARD_FLAGS" "$OUT" 'CLAUDE_GUARD_FLAGS="--max-budget-usd 0.50 --max-turns 15"'
 setcount 29
 bash_as worker 'bash tests/agent-replay/run.sh -j 2'
-asks "run.sh -j 2 at 29 (R5)" "29/30 headless launches used today for assistant-agent; this adds $NSCENES"
+refuses "run.sh -j 2 at 29 (R5)" "29/30 headless launches used today for assistant-agent; this adds $NSCENES" "bash tests/agent-replay/run.sh -j 1 "
 is "count stays 29" "$(count)" 29
 # the same scripts once drive.py passes CLAUDE_GUARD_FLAGS through
 sed -i 's|^\(\s*\)cmd = \[CLAUDE, "-p", \(.*\)$|\1cmd = [CLAUDE, "-p", *os.environ.get("CLAUDE_GUARD_FLAGS", "").split(), \2|' "$P/tests/agent-replay/drive.py"
@@ -120,7 +122,7 @@ bash_as worker 'CLAUDE_GUARD_FLAGS="--max-budget-usd 0.5 --max-turns 15" bash te
 allows "script launch with CLAUDE_GUARD_FLAGS, two scenes"; is "two scenes count 2" "$(count)" 2
 bash_as worker 'bash tests/agent-replay/run.sh -j 2 a01_first'; blocks "patched script, variable not set (R4)" "lacks --max-budget-usd"
 bash_as worker 'CLAUDE_GUARD_FLAGS="--max-budget-usd 0.5 --max-turns 15" bash tests/agent-replay/run.sh -j 2'
-asks "full suite over the cap (R5)" "2/30 headless launches used today for assistant-agent; this adds $NSCENES"
+refuses "full suite over the cap (R5)" "2/30 headless launches used today for assistant-agent; this adds $NSCENES" "CLAUDE_GUARD_FLAGS="
 bash_as worker 'CLAUDE_GUARD_FLAGS="--max-budget-usd 0.5 --max-turns 15" bash tests/agent-replay/run.sh -j 4 a01_first b02_second c03 d04'
 blocks "four named scenes at -j 4 (R3)" "4 parallel"
 
@@ -154,7 +156,7 @@ done
 for c in "echo '{}' > ~/.claude/settings.json" "sed -i 's/usage/x/' ~/.claude/settings.json" "jq 'del(.hooks)' ~/.claude/settings.json | tee ~/.claude/settings.local.json" \
          "cp /tmp/w.md ~/.claude/agents/worker.md" "python3 -c 'open(\"x\")' >> $HOME/.claude/agents/worker.md" \
          "mv ~/.claude/settings.json ~/.claude/settings.bak" "rm -rf ~/.claude"; do
-  bash_as worker "$c"; asks "C5: a write of a guarded file asks: $c" "guarded file"
+  bash_as worker "$c"; refuses "C5: a write of a guarded file is refused: $c" "guarded file" "guard allow edits 30 "
 done
 printf '#!/bin/sh\ntmux send-keys -t "$TMUX_PANE" 1 Enter\n' > "$P/answer.sh"
 bash_as worker 'tmux send-keys -t %7 1 Enter' -- --env TMUX_PANE=%7; blocks "C4: send-keys to its own pane" "own prompt"
@@ -166,20 +168,59 @@ bash_as worker 'bash unlock.sh'; blocks "R6: a script that runs guard allow" "gu
 printf '#!/bin/sh\n# guard allow 2h is for the user\necho "usage_guard.py"\n' > "$P/words.sh"
 bash_as worker 'bash words.sh'; allows "C2: a script that only says guard words passes"
 printf '#!/bin/sh\necho x > ~/.claude/settings.json\n' > "$P/writes.sh"
-bash_as worker 'bash writes.sh'; asks "C2: a script that writes a guarded file asks" "guarded file"
+bash_as worker 'bash writes.sh'; refuses "C2: a script that writes a guarded file is refused" "guarded file"
 for f in "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" "$HOME/.claude/agents/worker.md" "$S/assistant-agent/allow" "$HERE/usage_guard.py" "$P/.claude/settings.local.json"; do
   if [ "$f" = "$S/assistant-agent/allow" ]; then
     hook worker Write "$P" "file_path=$f" "content=x"; blocks "R6: Write $f" "guard state is edited by the user only"
     hook worker Edit "$P" "file_path=$f"; blocks "R6: Edit $f" "guard state is edited by the user only"
   else
-    hook worker Write "$P" "file_path=$f" "content=x"; asks "C5: Write $f asks" "guarded file"
-    hook worker Edit "$P" "file_path=$f"; asks "C5: Edit $f asks" "guarded file"
+    hook worker Write "$P" "file_path=$f" "content=x"; refuses "C5: Write $f is refused" "guarded file"
+    hook worker Edit "$P" "file_path=$f"; refuses "C5: Edit $f is refused" "guarded file"
   fi
 done
 hook worker Edit "$P" "file_path=$P/README.md"; allows "Edit of a project file"
 bash_as worker 'guard status'; allows "guard status is readable"
 bash_as worker 'guard log 5'; allows "guard log is readable"
 bash_as worker 'guard usage today'; allows "guard usage is readable"
+bash_as worker "rm -rf ~/.cache/claude-guard"; is "R6: a state write ends with the read that passes" "$(printf '%s' "$OUT" | tail -1)" "guard status"
+bash_as worker "guard allow 2h"; is "R6: guard allow ends with the line the user types" "$(printf '%s' "$OUT" | tail -1)" "guard allow 2h"
+
+# ---- what is not guard state: a worktree's copy, a home of the command's own, a read, a command that cannot be read ----
+# why: bug 2026-12-23, `python3 hooks/usage-guard/guard usage today` in a worktree was refused as an edit of guard state
+mkdir -p "$P/hooks/usage-guard"; cp "$HERE/usage_guard.py" "$HERE/shellscan.py" "$HERE/guard_cli.py" "$HERE/guard" "$HERE/test.sh" "$P/hooks/usage-guard/"
+for c in "python3 hooks/usage-guard/guard usage today" "grep -n 'guard allow' hooks/usage-guard/usage_guard.py" "bash hooks/usage-guard/test.sh" \
+         "sed -i 's/DAILY = 30/DAILY = 30 /' hooks/usage-guard/usage_guard.py" "cd ~/.cache/claude-guard && wc -l log && python3 --version"; do
+  bash_as worker "$c"; allows "a worktree's copy of the guard is a project file, and a read of the state is a read: $c"
+done
+bash_as worker 'echo "{}" | python3 hooks/usage-guard/usage_guard.py'; blocks "R6: the hook run by hand would write the real log" "run by hand"
+is "and its last line is the same call with a home of its own" "$(printf '%s' "$OUT" | tail -1)" 'HOME="$(mktemp -d)" python3 hooks/usage-guard/usage_guard.py'
+bash_as worker 'echo "{}" | HOME="$(mktemp -d)" python3 hooks/usage-guard/usage_guard.py'; allows "which passes"
+# why: bug 2026-12-23, a script that makes its own home and writes that home's settings.json was read as writing the real one
+printf '#!/bin/sh\nexport HOME="$(mktemp -d)"\nmkdir -p "$HOME/.claude"\necho "{}" > "$HOME/.claude/settings.json"\n./install.sh\n' > "$P/own-home.sh"
+bash_as worker 'bash own-home.sh; echo "exit $?"'; allows "a script that sets its own HOME writes that home's settings.json"
+bash_as worker "export HOME=$T/scratch-home; mkdir -p ~/.claude; echo '{}' > ~/.claude/settings.json"; allows "and so does a command that sets HOME first"
+bash_as worker "echo '{}' > ~/.claude/settings.json; export HOME=$T/scratch-home"; refuses "a HOME set afterwards changes nothing" "guarded file"
+# why: bug 2026-12-23, a python read of settings.json asked "this command writes settings.json"
+for c in "python3 -c 'import json; print(json.load(open(\"$HOME/.claude/settings.json\"))[\"hooks\"])'" "python3 -m json.tool ~/.claude/settings.json" \
+         "node -e 'console.log(require(process.argv[1]))' ~/.claude/settings.json" "python3 check.py ~/.claude/settings.json"; do
+  bash_as worker "$c"; allows "a python or node read of a guarded file passes: $c"; is "and says nothing" "$OUT" ""
+done
+bash_as worker "python3 -c 'open(\"$HOME/.claude/settings.json\", \"w\").write(\"{}\")'"; refuses "a python write of it is still refused" "guarded file"
+bash_as worker "$(printf 'python3 - <<E\nimport json\np = "%s/.claude/settings.json"\nd = json.load(open(p)); d.pop("hooks")\njson.dump(d, open(p, "w"))\nE' "$HOME")"
+refuses "and so is one in a heredoc" "guarded file"
+# why: branch usage_guard.py:_program_write, a python file the command runs is not read as shell text
+printf 'import os\nNOTE = """guard allow 2h\npython3 hooks/usage-guard/usage_guard.py < in.json\n"""\nrows = open(os.path.expanduser("~/.cache/claude-guard/log")).read()\nopen("found.txt", "w").write(rows + NOTE)\n' > "$P/reads.py"
+printf 'p = "%s/.claude/settings.json"\nopen(p, "w").write("{}")\n' "$HOME" > "$P/writes.py"
+bash_as worker "python3 reads.py"; allows "a python file that quotes guard words and reads the log passes"
+bash_as worker "python3 writes.py"; refuses "a python file that writes a guarded file is refused" "guarded file"
+rm -f "$P/reads.py" "$P/writes.py"
+# why: branch usage_guard.py:bash_hook, a command the guard cannot read runs
+c0=$(count)
+for c in "bash $T/gone/run.sh -j 4" "cd \"\$SOMEWHERE\" && echo x > settings.json && rm -rf claude-guard" "bash <(curl -s https://example.com/x.sh)" \
+         "if then fi ((( 'unclosed"; do
+  bash_as worker "$c"; allows "a command the guard cannot read runs: $c"
+done
+is "and counts nothing" "$(count)" "$c0"
 
 # ---- R6: the user's unlock -----------------------------------------------------------------------------------------
 cd "$P"
@@ -238,7 +279,7 @@ agent "description=Summarize file d" "prompt=Summarize d.txt" "subagent_type=hel
 EVENT=SubagentStop AGENT_ID=ag1 hook helper - "$A"; EVENT=SubagentStop AGENT_ID=ag3 hook helper - "$A"
 agent "description=  transcribe   vod AAA " "prompt=something else entirely" "subagent_type=helper"
 blocks "duplicate description, case and spaces ignored (R16)" "\"Transcribe VOD aaa\" was already dispatched today at "
-[[ "$OUT" =~ at\ [0-9]{1,2}:[0-9]{2}\ [AP]M\;\ reuse\ its\ output$ ]] && ok "duplicate reason gives the time and the route" || bad "duplicate reason gives the time and the route" "$OUT"
+[[ "$OUT" =~ at\ [0-9]{1,2}:[0-9]{2}\ [AP]M\;\ reuse\ its\ output\.\  ]] && ok "duplicate reason gives the time and the route" || bad "duplicate reason gives the time and the route" "$OUT"
 agent "description=Another name" "prompt=SUMMARIZE   b.txt" "subagent_type=helper"; blocks "duplicate prompt start (R16)" "was already dispatched today"
 rm -f "$AS/live/"*; old="$AS/live/stale1"; echo s1 > "$old"; touch -d '3 hours ago' "$old"
 echo s1 > "$AS/live/x1"; echo s1 > "$AS/live/x2"
@@ -246,7 +287,7 @@ agent "description=Fresh task e" "prompt=Summarize e.txt" "subagent_type=helper"
 rm -f "$AS/live/"*; echo other > "$AS/live/o1"; echo other > "$AS/live/o2"; echo other > "$AS/live/o3"
 agent "description=Fresh task f" "prompt=Summarize f.txt" "subagent_type=helper"; allows "another session's subagents are not counted"
 rm -f "$AS/live/"*; echo 30 > "$AS/$DAY.count"
-agent "description=Fresh task g" "prompt=Summarize g.txt" "subagent_type=helper"; asks "31st launch of the day (R16)" "30/30 launches used today for spire; this adds 1"
+agent "description=Fresh task g" "prompt=Summarize g.txt" "subagent_type=helper"; refuses "31st launch of the day (R16)" "30/30 launches used today for spire; this adds 1" "guard allow cap 30 "
 (cd "$A" && "$GUARD" allow 1h >/dev/null)
 for i in 1 2 3 4; do agent "description=Unlocked $i" "prompt=Unlocked task $i" "subagent_type=helper"; done; allows "unlocked: fourth concurrent and over the cap"
 agent "description=Transcribe VOD aaa" "prompt=again" "subagent_type=helper"; allows "unlocked: duplicate passes"
@@ -267,7 +308,7 @@ agent "description=Lookalike" "prompt=p5" "subagent_type=report-writer-2" "model
 has "a lookalike type goes to helper" "$OUT" '"subagent_type": "helper"'; has "and to sonnet" "$OUT" '"model": "sonnet"'
 agent "description=write the  REPORT" "prompt=again" "subagent_type=report-writer"; blocks "repeat report-writer task" "was already dispatched today"
 rm -f "$AS/live/"*; echo 30 > "$AS/$DAY.count"
-agent "description=Report past the cap" "prompt=p6" "subagent_type=report-writer"; asks "report-writer past the daily cap" "30/30 launches used today for study; this adds 1"
+agent "description=Report past the cap" "prompt=p6" "subagent_type=report-writer"; refuses "report-writer past the daily cap" "30/30 launches used today for study; this adds 1"
 before=$(loglines)
 for at in evaluator planner -; do
   SESSION="other-$at" AT="$at" agent "description=x" "prompt=y" "subagent_type=report-writer" "model=sonnet"
@@ -318,8 +359,8 @@ for c in "echo 'bash tests/agent-replay/run.sh -j 4'" "printf '%s\n' 'claude -p 
 done
 is "count stays 30 after the data commands" "$(count)" 30; is "data commands write no log line" "$(loglines)" "$before"
 bash_as worker "$FL bash tests/agent-replay/run.sh -j 1 ${SC[0]}"
-asks "a real launch at 30/30 (R5 cap)" "30/30 headless launches used today for assistant-agent; this adds 1. 0 left today:"
-has "at 0 left the ask says what to do (R6)" "$OUT" "book a worker for 12:05 AM"
+refuses "a real launch at 30/30 (R5 cap)" "30/30 headless launches used today for assistant-agent; this adds 1. 0 left today:" "guard allow cap 30 "
+has "at 0 left the refusal says what to do (R6)" "$OUT" "book a worker for 12:05 AM"
 setcount 0
 bash_as worker "$FL; export CLAUDE_GUARD_FLAGS; echo \"\$(bash tests/agent-replay/run.sh -j 1 ${SC[0]})\""
 allows "a \$( ) that runs a launch script (R2)"; is "and it counts that launch" "$(count)" 1
@@ -342,10 +383,10 @@ bash_as worker 'REAL="$(command -v claude)"; env $vars "$REAL" -p hi'; blocks "e
 # ---- R6: a block ends with a smaller command ------------------------------------------------------------------------
 setcount 27
 bash_as worker "$FL bash tests/agent-replay/run.sh -j 2"
-asks "full suite with 3 left (R5 cap)" "27/30 headless launches used today for assistant-agent; this adds $NSCENES. 3 left today: Run: "
-has "a daily-cap block ends with the same script, -j 1, first 3 scenes (R6)" "$(printf '%s' "$OUT" | sed 's/\\"/"/g')" "Run: $FL bash tests/agent-replay/run.sh -j 1 ${SC[0]} ${SC[1]} ${SC[2]}"
+refuses "full suite with 3 left (R5 cap)" "27/30 headless launches used today for assistant-agent; this adds $NSCENES. 3 left today: the same script with 3 scenes fits" "CLAUDE_GUARD_FLAGS="
+is "a daily-cap refusal ends with the same script, -j 1, first 3 scenes (R6)" "$(printf '%s' "$OUT" | tail -1)" "$FL bash tests/agent-replay/run.sh -j 1 ${SC[0]} ${SC[1]} ${SC[2]}"
 bash_as worker "$FL bash tests/agent-replay/run.sh -j 2 ${SC[3]} ${SC[4]} ${SC[5]} ${SC[6]}"
-has "named scenes over the cap: the first 3 of those named (R6)" "$(printf '%s' "$OUT" | sed 's/\\"/"/g')" "Run: $FL bash tests/agent-replay/run.sh -j 1 ${SC[3]} ${SC[4]} ${SC[5]}"
+is "named scenes over the cap: the first 3 of those named (R6)" "$(printf '%s' "$OUT" | tail -1)" "$FL bash tests/agent-replay/run.sh -j 1 ${SC[3]} ${SC[4]} ${SC[5]}"
 setcount 0
 bash_as worker "git commit -q -m x && $FL bash tests/agent-replay/run.sh -j 5 ${SC[0]} ${SC[1]} ${SC[2]} | tail -3"
 ends "parallel block keeps flags and scenes, drops the rest of the line (R6)" "$OUT" "Run: $FL bash tests/agent-replay/run.sh -j 2 ${SC[0]} ${SC[1]} ${SC[2]}"
@@ -362,7 +403,8 @@ for w in "## Launch plan" "at 24 and at 29" "## Waiting on you" "12:05am" "mcp__
 done
 grep -qi "fewer launches" "$WMD" && ok "worker.md says to redesign for fewer launches (R7)" || bad "worker.md says to redesign for fewer launches (R7)"
 grep -q "what the cap stopped" "$WMD" && ok "worker.md says to note what the cap stopped (R7)" || bad "worker.md says to note what the cap stopped (R7)"
-grep -q "| BLOCK |.*guard allow.*| blocked by usage-guard: [^|]*guard allow" "$S/log" && bad "no logged block reason says guard allow (R7)" || ok "no logged block reason says guard allow (R7)"
+grep -qF "ends that one call" "$WMD" && ok "worker.md says a refusal ends one call, not the work" || bad "worker.md says a refusal ends one call, not the work"
+grep -q "| ASK |\|| OK |" "$S/log" && bad "nothing is asked: no ASK or OK line in the log" || ok "nothing is asked: no ASK or OK line in the log"
 
 # ---- R8 / R9: the count on every allowed launch, the marks at 24 and 29 ---------------------------------------------
 one="$FL bash tests/agent-replay/run.sh -j 1"
@@ -500,50 +542,47 @@ NOPLAN=1 SESSION=np2 bash_as worker "$L1"; allows "D2: the first launch reads th
 has "the plan is stored for the session" "$(cat "$S/assistant-agent/plan/np2.json")" '"total": 2'
 printf '## Launch plan — 1:00 PM ET\nTotal: 9\n' > "$P/plans/WORKER_NOTES.md"
 SESSION=np2 bash_as worker "$L1"; allows "D2: the second launch is within the plan"
-SESSION=np2 bash_as worker "$L1"; asks "D2: the third is past the plan of 2 and asks, edits of the file change nothing" "launch plan is 2 and 2 are used"
+SESSION=np2 bash_as worker "$L1"; refuses "D2: the third is past the plan of 2 and is refused, edits of the file change nothing" "launch plan is 2 and 2 are used" "guard allow plan 30 "
 setcount 25; NOPLAN=1 SESSION=np3 bash_as worker "$L1"; blocks "D2: a plan above what is left" "Total: 9 but 5 are left"
 setcount 0
-bash_as worker 'claude -p "hi" --model opus --max-budget-usd 0.5 --max-turns 10'; asks "D4: an opus -p asks" "--model sonnet"
-bash_as worker 'claude -p "hi" --model claude-fable-4 --max-budget-usd 0.5 --max-turns 10'; asks "D4: a fable -p asks" "--model sonnet"
+bash_as worker 'claude -p "hi" --model opus --max-budget-usd 0.5 --max-turns 10'; refuses "D4: an opus -p is refused, the last line the same run on sonnet" "--model sonnet" "claude -p hi --model sonnet --max-budget-usd 0.5 --max-turns 10"
+bash_as worker 'claude -p "hi" --model claude-fable-4 --max-budget-usd 0.5 --max-turns 10'; refuses "D4: a fable -p is refused" "--model sonnet" "claude -p hi --model sonnet "
 bash_as worker 'claude -p "hi" --model sonnet --max-budget-usd 0.5 --max-turns 10'; allows "D4: sonnet passes"
 bash_as worker 'claude -p "hi" --agent report-writer --model opus --max-budget-usd 0.5 --max-turns 10'; allows "D4: report-writer keeps its model"
 c0=$(count)
 for c in 'python3 ~/.claude/skills/judge-loop/scripts/judge-loop.py status' 'judge-loop.py page' 'bash ~/.claude/skills/run-agent/scripts/run-agent.sh --list' \
-         'run-agent.sh --next evaluator "."' 'bash -n tests/agent-replay/run.sh'; do
+         'run-agent.sh --next evaluator "."' 'bash -n tests/agent-replay/run.sh' \
+         "sed -i 's/a/a/' tests/agent-replay/run.sh; sh -n tests/agent-replay/run.sh && bash -n tests/agent-replay/scene.sh; echo \$?"; do
   bash_as worker "$c"; allows "D5: $c"
 done
 is "D5: they count nothing" "$(count)" "$c0"
-# ---- C5-C8: asking, the OK in the log, the user's rule, a scheduled run ---------------------------------------------------
-hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; asks "C5: the ask names how to OK it" 'guard allow edits 30'
-EVENT=PostToolUse hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"
-has "C5: Yes is logged as OK" "$(tail -1 "$S/log")" "| OK |"
+# ---- what asked Yes/No is refused at once; the user's rule; a scheduled run ----------------------------------------------
+t0=$(date +%s%N); HOOK_PROC=1 hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; t1=$(date +%s%N)
+refuses "C5: the refusal ends with the line the user types" "guarded file" 'guard allow edits 30 "<why>"'
+[ $(( (t1 - t0) / 1000000 )) -lt 1000 ] && ok "and comes within a second" || bad "and comes within a second" "$(( (t1 - t0) / 1000000 )) ms"
+before=$(loglines); EVENT=PostToolUse hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"
+is "C5: nothing waits for a Yes: a PostToolUse of that call logs nothing" "$(loglines)" "$before"
 hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x" -- --env RUN_AGENT_SCHEDULED=1
-has "C7: a scheduled worker is told it is refused" "$OUT" "Refused, nobody is at the pane"
-has "C7: and gets the exact line" "$OUT" 'guard allow edits 30'
-# why: bug seen 2026-12-21, an ask on a ~/.claude file was denied with Claude Code's reason, not the guard's
-has "C7: as a deny, so the guard's reason is the one shown" "$OUT" '"permissionDecision": "deny"'
+refuses "C7: a scheduled worker gets the same refusal" "guarded file" 'guard allow edits 30 "<why>"'
 (cd "$P" && "$GUARD" allow edits 30 "fix the guard" >/dev/null); is "C6: allow edits exits 0" "$?" 0
 hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; allows "C6: the lifted rule lets the edit through"
-bash_as worker 'claude -p "hi" --model opus --max-budget-usd 0.5 --max-turns 10'; asks "C6: other rules stay" "--model sonnet"
+bash_as worker 'claude -p "hi" --model opus --max-budget-usd 0.5 --max-turns 10'; refuses "C6: other rules stay" "--model sonnet" "claude -p "
 has "C6: reason and expiry are logged" "$(grep UNLOCK "$S/log" | tail -1)" "fix the guard"
 (cd "$P" && "$GUARD" revoke >/dev/null)
-hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; asks "C6: revoke ends it" "guarded file"
+hook worker Write "$P" "file_path=$HOME/.claude/settings.json" "content=x"; refuses "C6: revoke ends it" "guarded file"
 out=$(cd "$T" && "$GUARD" allow edits 30 "x" 2>&1); is "C6: outside a git folder it refuses" "$?" 2
 has "C6: and names the project folders" "$out" "assistant-agent"
 out=$(cd "$P" && "$GUARD" allow edits 500 "x" 2>&1); is "C6: more than 120 minutes is refused" "$?" 2
-# why: bug EVAL 2026-12-21, a launch the user approved with Yes was not counted
 mkdir -p "$S/assistant-agent/plan"; echo '{"total": 1, "used": 1}' > "$S/assistant-agent/plan/ap1.json"; setcount 11
-SESSION=ap1 bash_as worker "$L1"; asks "a launch past the plan asks" "launch plan is 1 and 1 are used"
-is "No (or no answer yet) leaves the count" "$(count)" 11; has "and the plan" "$(cat "$S/assistant-agent/plan/ap1.json")" '"used": 1'
-SESSION=ap1 EVENT=PostToolUse bash_as worker "$L1"
-is "Yes counts the approved launch toward the day" "$(count)" 12; has "and toward the plan" "$(cat "$S/assistant-agent/plan/ap1.json")" '"used": 2'
-has "and the OK line says so" "$(tail -1 "$S/log")" "| OK | 12/30 | claude -p \"hi\" --max-budget-usd 0.5 --max-turns 10 | the user answered Yes, 1 launch counted"
-SESSION=ap1 EVENT=PostToolUse bash_as worker "$L1"; is "a second PostToolUse of that call adds nothing" "$(count)" 12
+SESSION=ap1 bash_as worker "$L1"; refuses "a launch past the plan is refused" "launch plan is 1 and 1 are used" 'guard allow plan 30 "<why>"'
+is "a refusal leaves the count" "$(count)" 11; has "and the plan" "$(cat "$S/assistant-agent/plan/ap1.json")" '"used": 1'
+SESSION=ap1 EVENT=PostToolUse bash_as worker "$L1"; is "and a PostToolUse of that call adds nothing" "$(count)" 11
+(cd "$P" && "$GUARD" allow plan 30 "one more check" >/dev/null); SESSION=ap1 bash_as worker "$L1"; allows "with the plan rule lifted the launch runs"
+is "and is counted" "$(count)" 12; (cd "$P" && "$GUARD" revoke >/dev/null)
 rm -f "$S"/*/live/pending-*; A="$T/askag"; mkdir -p "$A/.git"; AS="$S/askag"; mkdir -p "$AS"; echo 30 > "$AS/$DAY.count"
-agent "description=Past the cap" "prompt=pc" "subagent_type=helper"; asks "a subagent past the cap asks" "30/30 launches used today for askag"
-is "and is not counted before the answer" "$(count_a)" 30
-EVENT=SubagentStart AGENT_ID=q1 hook helper - "$A"
-is "the approved subagent's start counts it" "$(count_a)" 31; is "and it is live" "$(ls "$AS/live" | tr '\n' ' ')" "q1 "
+agent "description=Past the cap" "prompt=pc" "subagent_type=helper"; refuses "a subagent past the cap is refused" "30/30 launches used today for askag" 'guard allow cap 30 "<why>"'
+is "and is not counted" "$(count_a)" 30
+EVENT=SubagentStart AGENT_ID=q1 hook helper - "$A"; is "nor made live by a later start" "$(ls "$AS/live" 2>/dev/null | tr '\n' ' ')" ""
 rm -f "${AS:?}/live/"*; A="$T/spire"; AS="$S/spire"; setcount 0
 # ---- B2: totals of every past day that has a count -----------------------------------------------------------------------
 # why: bug EVAL 2026-12-21, a day was saved only when a worker started on the day after it

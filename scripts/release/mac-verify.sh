@@ -143,16 +143,20 @@ def hook(tool, **tool_input):
     return said
 
 
-ASK = '"permissionDecision": "ask"'
+REFUSED = ("[2] blocked by usage-guard:", "guarded file", "guard allow edits 30")
 guarded, plain = home + "/.claude/settings.json", project + "/notes.md"
 wanted = [
-    ("an Edit of settings.json asks Yes/No", hook("Edit", file_path=guarded, old_string="a", new_string="b"), ASK),
-    ("a Write of settings.json asks Yes/No", hook("Write", file_path=guarded, content="x"), ASK),
-    ("a shell write to settings.json asks Yes/No", hook("Bash", command="echo x >> " + guarded), ASK),
-    ("a Write of a project file passes", hook("Write", file_path=plain, content="x"), "[0] "),
-    ("git status passes", hook("Bash", command="git status"), "[0] "),
+    ("an Edit of settings.json is refused", hook("Edit", file_path=guarded, old_string="a", new_string="b"), REFUSED),
+    ("a Write of settings.json is refused", hook("Write", file_path=guarded, content="x"), REFUSED),
+    ("a shell write to settings.json is refused", hook("Bash", command="echo x >> " + guarded), REFUSED),
+    ("a Write of a project file passes", hook("Write", file_path=plain, content="x"), None),
+    ("git status passes", hook("Bash", command="git status"), None),
 ]
-wrong = [f"{what}: got {got}" for what, got, want in wanted if (want not in got if want == ASK else got.strip() != want.strip())]
+wrong = [
+    f"{what}: got {got}"
+    for what, got, want in wanted
+    if (got.strip() != "[0]" if want is None else any(words not in got for words in want))
+]
 print("\n".join(wrong))
 sys.exit(bool(wrong))
 PY
@@ -366,8 +370,8 @@ check "assistant: its server starts through uv" assistant_server
 check "check-version.sh: the version is the same in every file" version
 check "settings merge: the user's choice stays and the older hook gets the new matcher once" settings_merged
 check "update-from.sh v1.3.1: the update by UPDATING.md passes --check" updated
-check "usage guard: the installed hooks ask Yes/No before an edit of settings.json and leave other calls alone" guard_hooks
-check "usage guard: its own cases pass (Yes/No, allow, Edit and Write, launch counts, a Claude session refused)" guard_cases
+check "usage guard: the installed hooks refuse an edit of settings.json, name the line that allows it, and leave other calls alone" guard_hooks
+check "usage guard: its own cases pass (refusals, allow, Edit and Write, launch counts, a Claude session refused)" guard_cases
 check "/code-cleanup: the survey reads a project" code_cleanup
 check "judged loop: with stand-in judges the best of three candidates is kept and passes" judged_loop
 check "/restore-sessions: the time of the last stop is found" restore_sessions

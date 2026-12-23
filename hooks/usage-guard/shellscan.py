@@ -471,6 +471,7 @@ class Scan:
         self.cmds = []          # every simple command seen at the top level (for the tamper check)
         self.written = {}       # path -> text of files the command itself writes (cat > x.sh <<E), read when run
         self.script_texts = []  # (path, text) of scripts opened
+        self.script_home = {}   # path -> the HOME a script was started with, when the command set one
 
     # -- files ---------------------------------------------------------------------------------------------------
     def _resolve(self, text, base, env):
@@ -521,14 +522,17 @@ class Scan:
             return []
         self.files += 1
         self.script_texts.append((path, text))
+        if "HOME" in env:
+            self.script_home[path] = env["HOME"]
         first = text.split("\n", 1)[0]
         is_py = path.endswith((".py", ".js", ".mjs", ".ts")) or (first.startswith("#!") and re.search(r"python|node", first))
         if is_py:
             found = self.code(text, path, depth)
         else:
-            sub = Scan(os.path.dirname(path), {})
+            sub = Scan(os.path.dirname(path), {"HOME": env["HOME"]} if "HOME" in env else {})
             sub.origin = self.origin
             sub.files, sub.script_texts, sub.written = self.files, self.script_texts, self.written
+            sub.script_home = self.script_home
             found = sub.shell(text, depth, script=path)
             self.files = sub.files
         if not found:
@@ -782,6 +786,8 @@ class Scan:
             if base == "eval":
                 return self.shell(" ".join(args), depth, script)
             while j < len(args) and args[j].startswith("-") and base in SHELLS:
+                if "n" in args[j] and not args[j].startswith("--"):
+                    return []          # `bash -n file`, `sh -n file`: a syntax check runs nothing
                 if "c" in args[j] and not args[j].startswith("--"):
                     return self.shell(args[j + 1], depth, script) if j + 1 < len(args) else []
                 j += 2 if args[j] in ("-o", "-O", "--rcfile", "--init-file") else 1
@@ -860,6 +866,7 @@ class Result:
         self.launches = launches
         self.cmds = scan.cmds
         self.script_texts = scan.script_texts
+        self.script_home = scan.script_home
         self.cwd = scan.cwd
         # background launches all run together; foreground ones run one pipeline at a time
         bg = sum(L.conc for L in launches if L.bg)
