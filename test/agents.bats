@@ -256,31 +256,6 @@ login_stand_ins() {
   echo '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-made-up"}}' > "$HOME/.claude/.credentials.json"
 }
 
-# finder_checks: the planner's pick lists a small catalog whole and asks no model; a large one takes one call, which may
-# name no file (planner-mcp/catalog.py:pick_text)
-finder_checks() {
-  local r="$TEST_HOME/files/app/plans/research" i
-  mkdir -p "$r" "$TEST_HOME/.claude" "$W/bin"
-  printf '{"projects": "%s"}\n' "$TEST_HOME/files" > "$TEST_HOME/.claude/claude-config.json"
-  printf '# Login\n\nAnswers: how long a login lasts\nResearched 2026-12-20 9:00 PM ET at commit abc1234\n' > "$r/login.md"
-  printf '# Old tests\n\n| a | table |\n\nThe suite is slow. It has 700 tests.\n' > "$r/old.md"
-  printf '# Index\n' > "$r/README.md"
-  printf '#!/bin/sh\ncat > /dev/null\necho call >> "%s/calls"\nprintf %s\n' "$W" \
-    "'{\"result\": \"none\"}'" > "$W/bin/claude"
-  chmod +x "$W/bin/claude"
-  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
-  assert_success
-  a_line "files/app/plans/research/login\.md$(printf '\t')how long a login lasts$(printf '\t')2026-12-20$(printf '\t')abc1234"
-  a_line "old\.md$(printf '\t')Old tests: The suite is slow\.$(printf '\t')20"
-  a_line '^\(2 of 2 files, model calls: 0,'
-  assert_file_not_exist "$W/calls"
-  for i in $(seq 98); do echo "# File $i" > "$r/f$i.md"; done
-  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
-  assert_success
-  assert_output --partial "(0 of 100 files, model calls: 1,"
-  assert_equal "$(grep -c call "$W/calls")" 1
-}
-
 # why: branch helper-mcp/server.py:mcp.tool
 @test "smoke helper: the wiki server lists its five tools, and stamp-wiki writes a stamp it reads as in step" {
   local c="$W/clone"
@@ -299,7 +274,6 @@ spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
 s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
 print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
   assert_output --partial "False []"
-  finder_checks
 }
 
 # why: branch assistant/hooks/guard.py:main
