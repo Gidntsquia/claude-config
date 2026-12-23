@@ -195,7 +195,7 @@ teardown_file() {
   defaults write com.googlecode.iterm2 'Default Bookmark Guid' -string my-own-profile
   run bash "$REPO/install.sh" --projects "$TEST_HOME/files" --terminal --default-profile
   assert_success
-  run env HOME="$TEST_HOME" /bin/zsh -c '. "$HOME/.zshrc" 2> /dev/null; command -v tmux tmux-quad'
+  run env HOME="$TEST_HOME" /bin/zsh -lc '. "$HOME/.zshrc" 2> /dev/null; command -v tmux tmux-quad'
   assert_output "$tmux_folder/tmux"$'\n'"$TEST_HOME/.local/bin/tmux-quad"
   assert_equal "$(defaults read com.googlecode.iterm2 'Default Bookmark Guid')" claude-config-claude-tmux
   run python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("itermDefault"))' "$TEST_HOME/.claude/claude-config.json"

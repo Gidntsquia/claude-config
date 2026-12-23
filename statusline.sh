@@ -137,7 +137,7 @@ draw_snack() {
   if [ "$drawing" -gt "$done_at" ]; then
     mascot="$PLAIN_MASCOT"
   elif [ "$drawing" -eq "$done_at" ]; then
-    mascot="$PLAIN_MASCOT😌"
+    mascot="${PLAIN_MASCOT}😌"
   else
     printf -v dots '%*s' "$drawing" ''
     mascot="$PLAIN_MASCOT${SNACKS[$snack]}${dots// /.}"

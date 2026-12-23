@@ -85,6 +85,8 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   assert_equal "$(printf '%s\n' "$output" | grep -c '^squid ')" 25
   assert_equal "$(printf '%s\n' "$output" | grep -c '^plane ')" 25
   assert_equal "$(printf '%s\n' "$output" | grep -cE '^(squid|plane) .*: [^ |]')" 50
+  # the contented face right after the mascot: bash 3.2 once took its first byte into the variable's name
+  assert_output --partial "🦑😌"
   run bash "$REPO/statusline.sh" --preview whale
   assert_failure 1
   assert_output "usage: statusline.sh --preview [squid|plane]"

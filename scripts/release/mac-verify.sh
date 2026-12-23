@@ -3,8 +3,8 @@
 #        scripts/release/mac-verify.sh --window   opens the evaluator's own Firefox window for 20 s, to look at
 # Run it in Terminal on a Mac after ./install.sh. One PASS or FAIL line per feature of claude-config, with what was seen under
 # a FAIL; the same goes to /Users/Shared/cc-verify/result.txt (CC_VERIFY_OUT=<file> puts it elsewhere). Exits 0 when no
-# line is a FAIL. A check that needs Claude's login prints NOT CHECKED in an account that is not logged in. It reads this account's install and works in a scratch folder, with a job store, a tmux server and a
-# usage-guard state of its own. One real Claude session (haiku, one short question) is started, to see that a scheduled
+# line is a FAIL. A check that needs Claude's login prints NOT CHECKED in an account that is not logged in. It reads this
+# account's install and works in a scratch folder, with a job store, a tmux server and a usage-guard state of its own. One real Claude session (haiku, one short question) is started, to see that a scheduled
 # run starts; that needs the login.
 set -u
 
@@ -27,9 +27,18 @@ unchecked=0
 clean_up() {
   RUN_AGENT_HOME="$JOBS" "$RUN_AGENT" --cancel 1 > /dev/null 2>&1 # stopped early: the run is not due yet
   tmux -S "$W/tmux" kill-server 2> /dev/null
+  # stopped with the window open: end its Firefox before its profile goes. One left running held 974 dead child
+  # processes and used up the account's process limit (2026-12-23).
+  [ ! -d "$W/window" ] || EVSHOW_STATE="$W/window" "$CLAUDE_HOME/local-tools/win.sh" close-cloaked > /dev/null 2>&1
+  rm -rf "${W:?}"
+  sleep 1 # the ended runner may still write its last line, into a folder it makes again
   rm -rf "${W:?}"
 }
 trap clean_up EXIT
+# bash 3.2 skips the EXIT trap when a signal ends it
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say() { printf '%s\n' "$*" | tee -a "$OUT"; }
 
