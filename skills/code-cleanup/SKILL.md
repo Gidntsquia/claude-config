@@ -18,14 +18,14 @@ You end with `plans/PLAN.md`, made from this project's own faults. The practices
 Where one of these differs from your own steps, the user wants it this way here.
 
 1. **Research.** The only research is the audit of this repository, because practices, approaches and existing cleanup skills are settled in the references.
-2. **Pick.** Call `mcp__research-catalog__pick` only for a language the references do not cover, once for each. The first message and the kinds of thing the plan builds get no pick.
+2. **Pick.** Call `mcp__research-catalog__pick` only when the code has a language the references do not cover, once for the session.
 3. **Your own look-ups.** Running the survey script is part of the skim.
 4. **One audit round.** Send another researcher only when a requirement would otherwise name no file.
 5. **Auditors.** Each gets the checklist, one part of the code and its own budget, and no open question. The brief below replaces the fact list, the tiers and their budgets.
 6. **One round of questions,** 4 at most, each with a default. Another round comes only when an answer picks none of the options, changes what the cleanup is for, names a part no option covered, or can be read in ways that lead to different work.
 7. **Already answered, so not asked.** The purpose is cleaner code with the same behaviour. A fresh reader judges it, then the user's own read of one page. How it looks and where it runs go into the plan as "unchanged". The purpose being one, there is no refocus question.
 8. **No judged loop.** Rounds of candidates with a judge were tried on source code twice: each took hours and cost over $150, and the user found them far too slow. A fresh reader with planted faults takes their place, so the plan has no `## Judged loop` section.
-9. **The ledger** is `plans/research/cleanup-ledger.md`, the one file you write beside the plan. It holds the places; the plan's requirements name its rows.
+9. **The ledger** is `plans/research/cleanup-ledger.md`, the one file you write beside the plan and the one in that folder that is yours. It holds the places; the plan's requirements name its rows.
 10. **A rejected row stays rejected.** A row an earlier ledger marks `rejected` is neither raised again by an auditor nor put to the user.
 11. **The project's own rules win.** What its `AGENTS.md`, `CLAUDE.md` or linter configuration says outranks a reference.
 12. **Soon.** The first question is on the screen within 15 minutes of the user's command. The audit is the only wait in it, so do your reading while the auditors run.
@@ -45,7 +45,7 @@ What the print-out decides:
 - **An earlier ledger**: its `open` and `next run` rows are this run's first rows. Its other rows stay as they are.
 - **Test command**: take it from the commands the survey lists, because file names alone miss suites kept in a script.
 - **No test for a part**: the plan's first requirement records the part's real outputs before any edit and compares them after. A part with neither tests nor outputs to record gets only the deletion of code proven dead, and comment edits.
-- **A language without a reference, over about 500 lines**: one pick for it. When that returns nothing, one researcher goes out beside the auditors for the language's official style guide, its linter and formatter commands, and a way to compare old and new output. Save the answer as `plans/research/<language>-practices.md` with an `Answers:` line, where the next project's pick finds it. Less than that is audited by the checklist alone.
+- **A language without a reference, over about 500 lines**: the pick, once. When none of its notes names the language, one researcher goes out beside the auditors for the language's official style guide, its linter and formatter commands, and a way to compare old and new output. The researcher writes the answer to `plans/research/<language>-practices.md`, where the next project's pick finds it. Less than that is audited by the checklist alone.
 
 ## 2. Audit
 
@@ -56,7 +56,7 @@ Not audited, and named in the plan's Constraints: generated and vendored files, 
 The brief, with its three blanks filled in:
 
 <example>
-You audit one part of the code in this repository for faults. This is the whole task, and the user has set its size: up to 40 calls and 10 minutes, in place of your usual budgets and reply lines.
+You audit one part of the code in this repository for faults. This is the whole task, and the user has set its size: up to 40 calls and 10 minutes, in place of your usual budgets, research file and reply lines. Your reply is the one output, and you write no file.
 
 Read these first: `${CLAUDE_SKILL_DIR}/references/faults.md` (the checklist by letter, what a reply holds, the limits, what stays), `${CLAUDE_SKILL_DIR}/references/<language>.md` for each language of the part, `AGENTS.md`, and `plans/research/cleanup-ledger.md` when it exists.
 

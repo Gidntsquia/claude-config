@@ -148,6 +148,20 @@ import usage_window
 t = usage_window.oauth_token()
 print("match" if t == os.environ["FAKE"] else "no token" if not t else "another token")' "$P"
   assert_output match
+  # the assistant's server too, with an old credentials file beside the Keychain
+  mkdir -p "$HOME/.claude/skills"
+  ln -s "$REPO/skills/run-agent" "$HOME/.claude/skills/run-agent"
+  echo '{"claudeAiOauth":{"accessToken":"an-old-token"}}' > "$HOME/.claude/.credentials.json"
+  run python3 -c '
+import io, os, sys, urllib.request
+sys.path.insert(0, sys.argv[1])
+import usage_resets
+def look(request, **kw):
+    print("match" if request.get_header("Authorization") == "Bearer " + os.environ["FAKE"] else "another token")
+    return io.BytesIO(b"{}")
+urllib.request.urlopen = look
+usage_resets.usage_resets()' "$REPO/assistant/mcp"
+  assert_output match
   assert_equal "$(kc)" "$before"
 }
 
@@ -190,6 +204,81 @@ usage_window.fetch_reset()' "$P"
   run python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset
   assert_success
   assert_output --partial "$(printf '1792714801\tlive')" # rounded up to a whole second
+
+  # the login check of the same account names one cause and its fix in its last line
+  on_windows && return 0 # it runs on WSL and macOS
+  local lock="$HOME/.claude/.oauth_refresh.lock"
+  login_stand_ins
+  login_check
+  a_line '^no cause found: run again at the next prompt, before logging in$'
+  a_line '^Sign-in ends: *2099-01-19 09:56 PM ET$'
+  mkdir "$lock"
+  touch "$lock/left"
+  login_check
+  a_line '^leftover lock: update, then run with --fix$'
+  echo "   77 pts/3    claude --agent worker a-private-prompt" >> "$W/ps"
+  login_check --fix
+  assert_failure
+  a_line '^  pid 77 on pts/3 \(agent worker\)$'
+  refute_output --partial a-private-prompt
+  assert_file_exist "$lock/left"
+  echo "    1 ??       /sbin/init" > "$W/ps"
+  login_check --fix
+  assert_success
+  assert_file_not_exist "$lock"
+  assert_file_exist "$(echo "$lock".20*/left)"
+  echo 90 > "$W/off"
+  login_check
+  a_line '^wrong clock: '
+  echo 0 > "$W/off"
+  echo "Sign-in ends: 2020-01-20T02:56:00.000Z" > "$W/status"
+  login_check
+  a_line '^login ended on 2020-01-19 09:56 PM ET: log in once, lasts about 28 days$'
+  assert_equal "$(grep -c ' ET | ' "$HOME/.claude/login-check.log")" 6
+  assert_equal "$(grep -c 'sk-ant\|made-up\|private' "$HOME/.claude/login-check.log")" 0
+}
+
+# login_check [--fix]: scripts/login-check.sh in the throwaway home with stand-ins for all it asks
+login_check() { PATH="$W/bin:$PATH" run bash "$REPO/scripts/login-check.sh" "$@"; }
+
+# login_stand_ins: a claude (version and sign-in end from files), a ps, a clock $W/off seconds away, an empty Keychain
+login_stand_ins() {
+  mkdir -p "$W/bin" "$HOME/.claude"
+  printf '#!/bin/sh\ncase "$1" in --version) cat "%s/version" ;; auth) cat "%s/status" ;; esac\n' "$W" "$W" > "$W/bin/claude"
+  printf '#!/bin/sh\ncat "%s/ps"\n' "$W" > "$W/bin/ps"
+  printf '#!/bin/sh\nexec python3 -c "import email.utils, time; print(\\"Date: \\" + email.utils.formatdate(time.time() - $(cat "%s/off"), usegmt=True))"\n' "$W" > "$W/bin/curl"
+  printf '#!/bin/sh\nexit 44\n' > "$W/bin/security"
+  chmod +x "$W/bin/"*
+  echo "2.1.353 (Claude Code)" > "$W/version"
+  echo "Sign-in ends: 2099-01-20T02:56:00.000Z" > "$W/status"
+  echo "    1 ??       /sbin/init" > "$W/ps"
+  echo 0 > "$W/off"
+  echo '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-made-up"}}' > "$HOME/.claude/.credentials.json"
+}
+
+# finder_checks: the planner's pick lists a small catalog whole and asks no model; a large one takes one call, which may
+# name no file (planner-mcp/catalog.py:pick_text)
+finder_checks() {
+  local r="$TEST_HOME/files/app/plans/research" i
+  mkdir -p "$r" "$TEST_HOME/.claude" "$W/bin"
+  printf '{"projects": "%s"}\n' "$TEST_HOME/files" > "$TEST_HOME/.claude/claude-config.json"
+  printf '# Login\n\nAnswers: how long a login lasts\nResearched 2026-12-20 9:00 PM ET at commit abc1234\n' > "$r/login.md"
+  printf '# Old tests\n\n| a | table |\n\nThe suite is slow. It has 700 tests.\n' > "$r/old.md"
+  printf '# Index\n' > "$r/README.md"
+  printf '#!/bin/sh\ncat > /dev/null\necho call >> "%s/calls"\nprintf %s\n' "$W" \
+    "'{\"result\": \"none\"}'" > "$W/bin/claude"
+  chmod +x "$W/bin/claude"
+  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
+  assert_success
+  a_line "files/app/plans/research/login\.md$(printf '\t')how long a login lasts$(printf '\t')2026-12-20$(printf '\t')abc1234"
+  a_line "old\.md$(printf '\t')Old tests: The suite is slow\.$(printf '\t')20"
+  a_line '^\(2 of 2 files, model calls: 0,'
+  assert_file_not_exist "$W/calls"
+  for i in $(seq 98); do echo "# File $i" > "$r/f$i.md"; done
+  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
+  assert_success
+  assert_output --partial "(0 of 100 files, model calls: 1,"
+  assert_equal "$(grep -c call "$W/calls")" 1
 }
 
 # why: branch helper-mcp/server.py:mcp.tool
@@ -210,6 +299,7 @@ spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
 s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
 print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
   assert_output --partial "False []"
+  finder_checks
 }
 
 # why: branch assistant/hooks/guard.py:main

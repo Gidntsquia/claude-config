@@ -49,7 +49,8 @@ def _cached_or_fetched() -> tuple[dict, str]:
             return cached["data"], "the usage endpoint (cached)"
     except (OSError, ValueError, KeyError, TypeError):
         pass  # no cache yet, or a damaged one: ask again
-    token = _read_json(CREDENTIALS)["claudeAiOauth"]["accessToken"]
+    # the Keychain first: a Mac can hold an old credentials file beside it, whose token ended long ago
+    token = run_agent_usage.keychain_token() or _read_json(CREDENTIALS)["claudeAiOauth"]["accessToken"]
     headers = {"Authorization": f"Bearer {token}", "anthropic-beta": "oauth-2025-04-20"}
     with urllib.request.urlopen(urllib.request.Request(USAGE_URL, headers=headers), timeout=10) as reply:
         usage = json.load(reply)

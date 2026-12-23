@@ -3,8 +3,14 @@
 Two Docker containers (`machine-a`, `machine-b`) with fake git repos and fake Claude sessions each run
 `/weekly-roundup` for the current week against a throwaway Roundup Archive; `check.py` verifies the pooled data.
 
-Prerequisites: WSL2 with sudo or `wsl.exe -u root`, Claude credentials in `~/.claude/.credentials.json`,
-Windows Firefox. `setup_docker.sh` installs Docker Engine (`docker.io`) if missing.
+Prerequisites: WSL2 with sudo or `wsl.exe -u root`, a token of `claude setup-token` (WSL: in
+`~/.config/claude-config/oauth-token`, mode 600; Mac: the Keychain item `claude-config-rehearsal`), Windows Firefox.
+`setup_docker.sh` installs Docker Engine (`docker.io`) if missing. Without the token `run.sh` stops and says how to make it.
+
+This machine's own login is never copied into a container: a copied login logs the machine out. A session
+with the token could publish an artifact on 2026-12-23. The docs say publishing needs a `/login` session, so if the
+first page is ever refused, `run.sh` asks you to log in once inside each container (two links, two codes), and signs
+those logins out and removes them at the end.
 
 Run everything: `skills/weekly-roundup/tests/run.sh`
 Headless `claude -p` has no Artifact tool, so `cc.sh` drives interactive `claude` in tmux inside each container
