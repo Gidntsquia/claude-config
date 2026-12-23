@@ -8,7 +8,8 @@
 set -u
 
 NOT_INSTALLED='^(wiki|archive|plans|examples|agents/evals|\.git)/'
-PERSONAL=(-e "jax""on" -e "/Us""ers/" -e "/ho""me/" -e "september""-trip") # in two pieces, so this file does not match
+# /Users/Shared is no person's
+PERSONAL=(-e "jax""on" -e "/Us""ers/[^S]" -e "/Us""ers/S[^h]" -e "/ho""me/" -e "september""-trip") # in two pieces, so this file does not match
 
 # list_matches <prefix>: print <prefix><file> for each file on stdin that names one, and exit 1 on any. One grep for
 # the whole list: a process per file is slow on Windows.

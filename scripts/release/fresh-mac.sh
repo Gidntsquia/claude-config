@@ -6,6 +6,7 @@ set -u
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ACCOUNT=cctest
+# shellcheck disable=SC2088  # printed, not run
 VERIFY='~/.claude-config/scripts/release/mac-verify.sh'
 
 # the page to install from: main, or the branch this clone is on

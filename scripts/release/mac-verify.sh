@@ -101,9 +101,9 @@ PY
 
 # the hook commands of the installed settings.json, given what Claude Code sends; the guard's state goes to a scratch home
 guard_hooks() {
-  mkdir -p "$W/home" && ln -sfn "$CLAUDE_HOME" "$W/home/.claude"
+  mkdir -p "$W/account" && ln -sfn "$CLAUDE_HOME" "$W/account/.claude"
   git init -q "$W/project" 2> /dev/null
-  HOME="$W/home" python3 - "$W/project" << 'PY'
+  HOME="$W/account" python3 - "$W/project" << 'PY'
 import json, os, re, subprocess, sys
 
 project, home = sys.argv[1], os.environ["HOME"]
@@ -144,14 +144,11 @@ guard_cases() {
   has "$seen" " passed, 0 failed"
 }
 
-guard_totals() {
-  local seen
-  seen="$(guard usage today 2>&1)" || {
-    echo "$seen"
-    return 1
-  }
-  has "$seen" "main"
-}
+# the scheduled run's own project, so there is a session to count in an account that has no other
+guard_totals() (
+  cd "$W/scheduled" || return 1
+  has "$(guard usage today 2>&1)" "scheduled: " "main session" "Haiku"
+)
 
 # ---- skills ------------------------------------------------------------------------------------------------------------
 
@@ -296,9 +293,9 @@ phone_pictures() {
 
 status_line() {
   local line
-  line="$(printf '{"workspace":{"current_dir":"%s","project_dir":"%s"},"model":{"display_name":"Opus 5.6"},"effort":{"level":"high"},"rate_limits":{"five_hour":{"used_percentage":15},"seven_day":{"used_percentage":40}}}' \
+  line="$(printf '{"workspace":{"current_dir":"%s","project_dir":"%s"},"model":{"display_name":"Opus 5.6"},"effort":{"level":"high"},"rate_limits":{"five_hour":{"used_percentage":15},"seven_day":{"used_percentage":75}}}' \
     "$W/project" "$W/project" | bash "$CLAUDE_HOME/statusline.sh" 2>&1)"
-  has "$line" project "Opus" "15%" "40%"
+  has "$line" project "Opus" "15%" "75%"
 }
 
 # the evaluator's own window: a Firefox beside the user's, ended by its close
@@ -346,7 +343,6 @@ check "settings merge: the user's choice stays and the older hook gets the new m
 check "update-from.sh v1.3.1: the update by UPDATING.md passes --check" updated
 check "usage guard: the installed hooks ask Yes/No before an edit of settings.json and leave other calls alone" guard_hooks
 check "usage guard: its own cases pass (Yes/No, allow, Edit and Write, launch counts, a Claude session refused)" guard_cases
-check "guard usage: today's totals are printed" guard_totals
 check "/code-cleanup: the survey reads a project" code_cleanup
 check "judged loop: with stand-in judges the best of three candidates is kept and passes" judged_loop
 check "/restore-sessions: the time of the last stop is found" restore_sessions
@@ -355,6 +351,7 @@ check "status line: project, model and both usage windows are drawn" status_line
 check "evaluator's window: a Firefox of its own opens and closes, the others stay" own_window
 check "run-agent: the scheduled run started at its time" run_started
 check "run-agent: the started session answered its question" run_answered
+check "guard usage: the tokens of that session are counted" guard_totals
 say "$passed passed, $failed failed"
 echo "written to $OUT"
 [ "$failed" -eq 0 ]

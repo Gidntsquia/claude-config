@@ -37,8 +37,9 @@ Put `PLAYWRIGHT_DIR=…` in front when a project's notes say the cards need it.
 Read the reply's last line.
 
 - Ends with the output directory, the check.py line and the checker line: the report is written. Open it for the user
-  at phone width: `"/mnt/c/Program Files/Mozilla Firefox/firefox.exe" -new-window "$(wslpath -w "<dir>/report.html")" &`
-  (one window), and record the check.py and checker lines in `plans/WORKER_NOTES.md`.
+  at phone width (one window): on a Mac `open -a Firefox "<dir>/report.html"`; on WSL
+  `"/mnt/c/Program Files/Mozilla Firefox/firefox.exe" -new-window "$(wslpath -w "<dir>/report.html")" &`.
+  Then record the check.py and checker lines in `plans/WORKER_NOTES.md`.
 - Ends with `send-back: needs data`: the data cannot settle the ask. `<dir>/NEEDS-DATA.md` names the comparison,
   the rule that fired (`ci_includes_zero`, `n_below_two`, `arm_not_run`) and a `## Collect` section with the arms,
   how many more runs each and the exact command. Run that command (the study's own, not a stand-in), put the results
