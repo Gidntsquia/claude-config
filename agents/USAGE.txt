@@ -20,9 +20,8 @@ claude --agent planner     # only when EVAL.md says replan (big changes)
 
 One subagent of the planner:
 
-researcher                 # settles the planner's facts and finds who has done it before and how it went: one per open
-                           # question, side by side, and another round while findings leave gaps; each writes its own
-                           # file in plans/research/ and returns a gist and the path
+researcher                 # settles the planner's fact list: one per part of the ask, side by side, and another
+                           # round while findings leave gaps; findings in plans/research/
 
 One agent outside the plan loop:
 

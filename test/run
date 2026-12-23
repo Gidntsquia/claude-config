@@ -139,8 +139,7 @@ main() {
   esac
   [ ! -d /mnt/c/Windows ] || without_windows_folders
   cd "$(dirname "$0")/.." || exit 2
-  # a template, because macOS mktemp without one passes over TMPDIR
-  work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
+  work="$(mktemp -d)" || exit 2
   trap clean_up EXIT
 
   python3 test/runner/count.py "$work" "$words" > "$work/count" 2>&1
