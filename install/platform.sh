@@ -21,6 +21,11 @@ detect_system() {
     mac) TOOLS_OS=macos ;;
     *) TOOLS_OS="" ;;
   esac
+  # A new account's shell knows neither folder: claude, uv and this repo's commands are in the first, and on a Mac
+  # Homebrew's programs in the others, put there by another account maybe. put_on_path adds them to new terminals.
+  STARTED_PATH="$PATH"
+  PATH="$PATH:$HOME/.local/bin"
+  [ "$OS" != mac ] || PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
   # Git Bash makes copies for ln -s unless told to make real Windows symlinks (needs Developer Mode or admin).
   if [ "$OS" = windows ]; then
     export MSYS=winsymlinks:nativestrict

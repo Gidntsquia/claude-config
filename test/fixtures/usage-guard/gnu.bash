@@ -28,6 +28,7 @@ wc() { command wc "$@" | tr -d ' '; }
 # mapfile -t <array>
 mapfile() {
   local line at=0
+  # shellcheck disable=SC2034  # the eval reads it
   while IFS= read -r line; do
     eval "$2[$at]=\$line"
     at=$((at + 1))

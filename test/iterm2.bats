@@ -180,22 +180,23 @@ teardown_file() {
   [ -d /Applications/iTerm.app ] || skip "install.sh sets the default profile only where /Applications/iTerm.app exists"
   temp_home
   unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS CLAUDE_CONFIG_INSTALL_OS
-  # a stand-in `defaults` (the real one ignores HOME), a starship so that nothing is downloaded, and no claude on PATH:
-  # run in a home without a keychain it opens a dialog
-  local d bin="$BATS_TEST_TMPDIR/bin" kept dirs
+  # the PATH of a new account: neither ~/.local/bin nor Homebrew's folder, where tmux is, and a .zshrc that names the
+  # first in a comment only. Stand-ins: `defaults` (the real one ignores HOME), a starship so that nothing is
+  # downloaded, and a claude: the real one, run in a home without a keychain, opens a dialog.
+  local name bin="$BATS_TEST_TMPDIR/bin" tmux_folder
+  tmux_folder="$(dirname "$(command -v tmux)")"
   mkdir -p "$bin" "$TEST_HOME/.local/bin"
   cp "$FIX/install/defaults" "$bin/defaults"
-  chmod +x "$bin/defaults"
-  kept="$bin"
-  printf '#!/bin/sh\n' > "$TEST_HOME/.local/bin/starship"
-  chmod +x "$TEST_HOME/.local/bin/starship"
-  IFS=: read -r -a dirs <<< "$PATH"
-  for d in "${dirs[@]}"; do [ -x "$d/claude" ] || kept="$kept:$d"; done
-  PATH="$kept"
-  [ "$(command -v defaults)" = "$bin/defaults" ] && [ -z "$(command -v claude)" ] || fail "the stand-ins are not first on PATH"
+  for name in starship claude; do printf '#!/bin/sh\n' > "$TEST_HOME/.local/bin/$name"; done
+  chmod +x "$bin/defaults" "$TEST_HOME/.local/bin/"*
+  echo '# export PATH=$HOME/.local/bin:$PATH' > "$TEST_HOME/.zshrc"
+  PATH="$bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  [ "$(command -v defaults)" = "$bin/defaults" ] || fail "the stand-in is not first on PATH"
   defaults write com.googlecode.iterm2 'Default Bookmark Guid' -string my-own-profile
   run bash "$REPO/install.sh" --projects "$TEST_HOME/files" --terminal --default-profile
   assert_success
+  run env HOME="$TEST_HOME" /bin/zsh -c '. "$HOME/.zshrc" 2> /dev/null; command -v tmux tmux-quad'
+  assert_output "$tmux_folder/tmux"$'\n'"$TEST_HOME/.local/bin/tmux-quad"
   assert_equal "$(defaults read com.googlecode.iterm2 'Default Bookmark Guid')" claude-config-claude-tmux
   run python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("itermDefault"))' "$TEST_HOME/.claude/claude-config.json"
   assert_output my-own-profile

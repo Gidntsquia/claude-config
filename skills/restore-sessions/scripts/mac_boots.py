@@ -9,7 +9,6 @@ a Claude session wrote in the hour before the Mac started again, else that start
 import ctypes
 import os
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
