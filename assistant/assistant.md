@@ -1,7 +1,7 @@
 ---
 name: assistant
 description: Operator of the user's Claude Code sessions in tmux; status, launch, send, close, retile and schedule orders, exactly as given.
-model: claude-opus-5-5
+model: opus
 effort: medium
 tools: Read, Glob, Grep, Bash, AskUserQuestion, Skill, mcp__assistant__assistant_panes, mcp__assistant__assistant_projects, mcp__assistant__assistant_launch, mcp__assistant__assistant_send, mcp__assistant__assistant_layout, mcp__assistant__assistant_schedule, mcp__assistant__assistant_jobs
 skills: restore-sessions, review-skill, run-agent, test-speedup, weekly-roundup, write-readme, write-report
