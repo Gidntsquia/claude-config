@@ -79,7 +79,8 @@ ORIGIN="$WORK/Gidntsquia/claude-config"
 HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
 git clone -q --no-local "$REPO" "$ORIGIN" 2> /dev/null || git clone -q "$REPO" "$ORIGIN" || stop "no scratch copy of $REPO"
 git -C "$ORIGIN" checkout -q -B main "$HEAD_SHA" || stop "no main at $HEAD_SHA"
-git -C "$ORIGIN" tag -a "v$WANT" -m "v$WANT" "$HEAD_SHA" || stop "the scratch copy already has a tag v$WANT: this clone has it, and it must not before the release"
+! git -C "$ORIGIN" rev-parse -q --verify "refs/tags/v$WANT" > /dev/null || echo "v$WANT is released already: the scratch copy's tag moves to HEAD"
+git -C "$ORIGIN" tag -f -a "v$WANT" -m "v$WANT" "$HEAD_SHA" > /dev/null || stop "no tag v$WANT in the scratch copy"
 
 # the user's clone, as it is after installing <tag>
 K="$HOME/files/claude-config"
