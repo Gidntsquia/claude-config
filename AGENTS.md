@@ -5,7 +5,7 @@ that area's `paths` is read or edited; read the file yourself before work that t
 
 - `~/.claude` files are symlinks into this clone, made by `./install.sh`. `./install.sh --check` prints a PASS or FAIL line per link.
 - `test/run` is the one test command, locally and in CI; `test/run --test "<words>"` runs the tests whose name holds the words. `test/ceiling.txt` is the user's to raise.
-- `settings.json` is the user's to edit: a worker session's write to it is refused. Lines for it go into a script the user runs.
+- `settings.json` is the user's to edit: a worker session's write to it is refused. Lines for it go to the user to paste.
 - No file that installs into `~/.claude` names the author's own repos or projects; the smoke test `installed-text` checks it.
 - `wiki/` is its own git repo (the GitHub wiki). After changing a line of `agents/*.md` that the wiki quotes, run `helper-mcp/stamp-wiki` and `helper-mcp/check-wiki-quotes`, and commit inside `wiki/`.
 - Stack: bash 3.2 and python3's standard library; ruff, shellcheck and shfmt clean (`test/runner/checks.sh`). Tools open files with `encoding="utf-8"`, because Windows Python defaults to cp1252.

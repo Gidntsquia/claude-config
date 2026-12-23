@@ -105,8 +105,7 @@ settings_merged() {
   python3 - "$REPO/settings.json" "$W/user.json" << 'PY' || return 1
 import json, sys
 hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]["PostToolUse"]
-# only the usage guard's entry had a narrower matcher in older releases; any other entry (the format hook) stays as it is
-old = [dict(entry, matcher="Bash|Monitor") if "usage_guard.py" in json.dumps(entry) else entry for entry in hooks]
+old = [dict(entry, matcher="Bash|Monitor") for entry in hooks]
 json.dump({"effortLevel": "low", "hooks": {"PostToolUse": old}}, open(sys.argv[2], "w", encoding="utf-8"))
 PY
   python3 "$REPO/scripts/merge-settings.py" "$REPO/settings.json" "$W/user.json" "$W/merged.json" || return 1
