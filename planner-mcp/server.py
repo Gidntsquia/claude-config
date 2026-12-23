@@ -23,26 +23,26 @@ import catalog
 
 mcp = FastMCP(
     "research-catalog",
-    instructions="Lists the earlier research files of every project's plans/research/ folder, with a note on each.",
+    instructions="Picks earlier research files, from every project's plans/research/ "
+    "folder, that are likely to help with a request.",
 )
 
 PICK_DESCRIPTION = (
-    "List the earlier research of every project, so that a question already answered is not researched again. Call it "
-    "once, at the start of a planning session: the answer covers the whole session, because it holds the files for "
-    "every part of the plan. `request` is the user's first message, word for word; when that message points at a file, "
-    "add the user's own words from that file after it.\n"
-    "Returns one line per research file from a project's plans/research/ folder: its absolute path, a tab, a note on the "
-    "questions the file answers, a tab, its date, a tab, and the commit it was written at (`no commit` when the file "
-    f"names none). With fewer than {catalog.WHOLE_UNDER} files the lines are all of them, newest first, whether they fit "
-    "the request or not, so you choose by the notes. With more, one model call picks the files that fit the request, "
-    f"best first: {catalog.PICKS} at most, and none when none fits. A last line in brackets gives how many files of the "
-    "catalog are listed, the model calls made and the seconds taken.\n"
-    f'When no pick can be made the result is one sentence that opens with "{catalog.NO_PICK.strip()}" and gives the '
-    "reason (the config file could not be read, the catalog is empty, or the model call did not answer); the session "
-    "goes on without picks.\n"
-    "The catalog is rebuilt on every call, so a file written a minute ago is in it. A call takes under a second without "
-    f"a model call and up to {catalog.LIMIT_S} seconds with one, which sends the catalog's lines and the request to "
-    "Anthropic through headless `claude -p`."
+    "Pick the earlier research most likely to help with a request. Call it at the start of a planning session with "
+    "the user's first message, and once more for each kind of thing the plan builds, because another project may "
+    "already hold the answer or the practices for that kind, and a file found here saves the researcher a search. "
+    "`request` is the user's first message, word for word; when that message points at a file, add the user's own "
+    "words from that file after it. In a call for a kind of thing, `request` is the user's words for it.\n"
+    f"Returns up to {catalog.PICKS} lines, best first, each one research file from a project's plans/research/ folder: its "
+    "absolute path, a tab, and a one-line note on the questions the file answers (empty when the file has no note). "
+    f"A last line in brackets gives the catalog's size, how many of the {len(catalog.SEEDS)} picking calls answered, and the "
+    "seconds taken, so a short list can be traced to a small catalog or to calls that did not answer. Every path is a file "
+    "that exists.\n"
+    f'When no pick can be made the result is one sentence that opens with "{catalog.NO_PICK.strip()}" and gives the reason (the '
+    "picking calls did not answer, the config file could not be read, or the catalog is empty); the session goes on "
+    "without picks.\n"
+    f"The catalog is rebuilt on every call, so a file written a minute ago is in it. A call can take up to {catalog.LIMIT_S} "
+    "seconds, and it sends the catalog's lines and the request to Anthropic through headless `claude -p` calls."
 )
 
 
