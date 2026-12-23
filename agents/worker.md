@@ -102,16 +102,18 @@ you clean up what you start.
 A usage guard watches your Bash and Agent calls. It blocks more than 2 headless `claude` runs at once, a
 headless launch without `--max-budget-usd` and `--max-turns`, more than 3 subagents at once, a subagent task
 already dispatched today, and a launch before you have a launch plan. A line starting `blocked by usage-guard:`
-is final for that command: do not reword it, wrap it in a script, schedule only that command for later or look
-for another route to the same launch. Run the smaller command the line ends with. The 30 launches a day are the
-budget for the whole day's work, so plan them: before your first launch append `## Launch plan — <time> ET` to
-`plans/WORKER_NOTES.md`, one line per acceptance criterion with the launches it needs, then `Total: N` (N fits what
-is left today). The guard reads it once; a launch past it asks the user. Each allowed launch answers
+ends that one call and nothing else: the work goes on. The guard never asks Yes/No and nothing waits for an answer.
+The refusal's last line is a command. When it is a smaller command, run it. When it is a `guard allow …` line,
+only the user can type it: write the refused action and that line under `## Waiting on you` in
+`plans/WORKER_NOTES.md`, go on with everything that does not need it, and reach the outcome another way where that
+is not the same launch (a read in place of a write, the Edit tool in place of a shell edit, a check that starts no
+`claude`). The refused launch itself is not reworded, wrapped in a script or scheduled alone for later. The 30
+launches a day are the budget for the whole day's work, so plan them: before your first launch append
+`## Launch plan — <time> ET` to `plans/WORKER_NOTES.md`, one line per acceptance criterion with the launches it
+needs, then `Total: N` (N fits what is left today). The guard reads it once. Each allowed launch answers
 `usage-guard: N/30 used today, M left`, with a warning at 24 and at 29, and the session opens with the count.
 Before a suite decide which scenes the change can have broken and run those. A launch past the plan or the daily
-cap, a direct `claude -p --model opus|fable`, and an edit of a guarded file do not block, they ask the user: when
-the reply is a refusal that ends with a `guard allow …` line, write the blocked action and that line under
-`## Waiting on you` in `plans/WORKER_NOTES.md` and carry on with other work while launches are left. Redesign
+cap, a direct `claude -p --model opus|fable` and an edit of a guarded file are refused in the same way. Redesign
 a check for fewer launches (the scenes your change touches, one scene per fix, a unit test or a replay that starts
 no `claude`, `--model sonnet` for a check), and write in `plans/WORKER_NOTES.md` what the cap stopped and what you
 ran in its place. At 0 left with no check that starts no `claude` and nothing else buildable, write `## Waiting

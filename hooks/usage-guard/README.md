@@ -1,49 +1,65 @@
 # usage-guard
 
-A hard stop on the worker agent's expensive launches. It is a Claude Code hook: plain Python 3 (standard library),
-no network, no model call. The same input always gets the same answer.
+A limit on the worker agent's expensive launches that refuses one call at a time. It is a Claude Code hook: plain
+Python 3 (standard library), no network, no model call. The same input always gets the same answer.
 
 It exists because of two weeks in which a worker spent most of the weekly allowance by itself: 47 full runs of a
 39-scene `claude -p` suite at `-j 4` in three days, and 63 subagents (many at once, two of them repeats) in one
-week. Instructions in the worker's prompt did not stop either. A hook does: a blocked command never runs.
+week. Instructions in the worker's prompt did not stop either. A hook does: a refused command never runs.
 
-## What it blocks
+It is not there to stop the work. A refusal ends that one call and nothing else, it comes at once (no Yes/No
+prompt, nothing waits for an answer, in an attended session and a scheduled one alike), and its last line is what
+passes: the smaller command where there is one, else the exact `guard allow …` line the user can type in his own
+terminal. Where the guard cannot tell whether a command launches or edits (a script it cannot read, a path or a
+`cd` it cannot resolve, shell text it cannot parse), the command runs.
+
+## What it refuses
 
 It acts only in a session started as `claude --agent worker`, and in that session's subagents. Every other
 session (you, the planner, the evaluator) is untouched and nothing is logged for it.
 
-| Rule | Blocked | The line the worker sees |
-| :- | :- | :- |
-| Parallel runs | more than 2 headless `claude` runs at once: `-j N`, `xargs -P N`, `parallel -j N`, `&` in a loop, several `&`, plus runs already going | `blocked by usage-guard: 4 parallel headless claude runs (max 2). Run: bash tests/agent-replay/run.sh -j 2` |
-| Daily cap | more than 30 launches a day (ET) in a project; a suite counts one per scene | `blocked by usage-guard: 27/30 headless launches used today for assistant-agent; this adds 39. 3 left today: Run: bash tests/agent-replay/run.sh -j 1 a01 a02 a03` |
-| Big run | 3 or more launches that take over half of what is left today: turned back once, nothing counted | `blocked by usage-guard: this takes 11 of your 18 left today. Pick fewer scenes, or send the same command again to confirm.` |
-| Budget flags | a headless launch without `--max-budget-usd` or `--max-turns` | `blocked by usage-guard: headless claude launch lacks --max-turns. Add --max-budget-usd 0.50 --max-turns 15.` |
-| Subagents at once | a 4th subagent while 3 run | `blocked by usage-guard: 3 subagents running (max 3); wait for one to finish` |
-| Repeat subagent | a description, or a whole prompt, already dispatched today | `blocked by usage-guard: "Transcribe VOD igDPMTZCnwg" was already dispatched today at 9:24 PM; reuse its output` |
-| Guard state | a write to the guard's state folder, or `guard allow\|revoke\|recount\|plan` run by the worker; `tmux send-keys` / `paste-buffer` at its own pane | `blocked by usage-guard: guard state is edited by the user only` |
-| No launch plan | a first launch before `## Launch plan — <time> ET` with `Total: N` is in `plans/WORKER_NOTES.md`, or N above what is left today | `blocked by usage-guard: no launch plan. Before the first launch append …` |
+| Rule | Refused | First line | Last line |
+| :- | :- | :- | :- |
+| Parallel runs | more than 2 headless `claude` runs at once: `-j N`, `xargs -P N`, `parallel -j N`, `&` in a loop, several `&`, plus runs already going | `blocked by usage-guard: 4 parallel headless claude runs (max 2). Run: bash tests/agent-replay/run.sh -j 2` | that command (in the first line), else `guard allow 2h` |
+| Daily cap | more than 30 launches a day (ET) in a project; a suite counts one per scene | `… 27/30 headless launches used today for assistant-agent; this adds 39. 3 left today: the same script with 3 scenes fits. …` | `bash tests/agent-replay/run.sh -j 1 a01 a02 a03`, else `guard allow cap 30 "<why>"` |
+| Big run | 3 or more launches that take over half of what is left today: turned back once, nothing counted | `… this takes 11 of your 18 left today. Pick fewer scenes, or send the same command again to confirm.` | the same command |
+| Budget flags | a headless launch without `--max-budget-usd` or `--max-turns` | `… headless claude launch lacks --max-turns. Add --max-budget-usd 0.50 --max-turns 15.` | the launch with the flags added |
+| A bigger model | a direct `claude -p --model opus\|fable` (judges, report-writer and launches inside scripts keep theirs) | `… this headless claude runs on opus; the same check on a cheaper model is --model sonnet. …` | the launch with `--model sonnet` |
+| No launch plan | a first launch before `## Launch plan — <time> ET` with `Total: N` is in `plans/WORKER_NOTES.md`, or N above what is left today | `… no launch plan. Before the first launch append …` | `guard allow plan 30 "<why>"` |
+| Past the plan | a launch past the session's `Total` | `… launch plan is 2 and 2 are used; this adds 1. …` | `guard allow plan 30 "<why>"` |
+| Subagents at once | a 4th subagent while 3 run | `… 3 subagents running (max 3); wait for one to finish. …` | `guard allow 2h` |
+| Repeat subagent | a description, or a whole prompt, already dispatched today | `… "Transcribe VOD igDPMTZCnwg" was already dispatched today at 9:24 PM; reuse its output. …` | `guard allow 2h` |
+| A guarded file | an Edit/Write, or a command's `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, a script, or inline python or node code that writes, aimed at the installed hook, `settings.json`, `settings.local.json` or `worker.md` | `… this command writes ~/.claude/settings.json, a guarded file. …` | `guard allow edits 30 "<why>"` |
+| Guard state | a write to `~/.cache/claude-guard/`; `guard allow\|revoke\|recount\|plan` run by the worker; the hook itself run by hand with the real home (it would write the real log and count) | `blocked by usage-guard: guard state is edited by the user only …` | `guard status`, the `guard …` line for the user, or the same call under `HOME="$(mktemp -d)"` |
+| Own pane | `tmux send-keys` / `paste-buffer` at the worker's own pane | `… a worker does not answer its own prompt …` | `tmux -L <server> send-keys -t <pane> <keys>` |
 
-## What it asks
-
-These do not stop the worker: they show Claude Code's Yes/No prompt in the pane the user is at. Yes applies that one
-call and the log gets an `OK` line; No blocks it. In a scheduled worker (`RUN_AGENT_SCHEDULED=1`, started by
-run-agent with `denyInsteadOfPrompting`) the same answer is a refusal whose reason ends with the exact line to type.
-
-| Ask | When | Rule for `guard allow` |
-| :- | :- | :- |
-| A guarded file | an Edit/Write, or a command's `>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, script, aimed at the hook, `settings.json`, `settings.local.json` or `worker.md` (reads, `git add`, `git diff` and text that only names them pass) | `edits` |
-| Past the day | a launch past 30 in a project | `cap` |
-| Past the plan | a launch past the session's `Total` | `plan` |
-| A bigger model | a direct `claude -p --model opus\|fable` (judges, report-writer and launches inside scripts keep theirs); the reason names the same command with `--model sonnet` | `model` |
+A first line that does not already hold the command ends `Only this call is refused: go on with the rest.` and
+says whose the last line is. The log keeps the first line.
 
 The user lifts one rule for a project from his own terminal: `guard allow <edits|cap|plan|model> <minutes up to 120>
 "<reason>"`. Reason and expiry go in the log; `guard revoke` ends them. Outside a git folder it refuses and names
-the projects seen today. `guard allow 2h` without a rule keeps its old meaning (parallel limit and daily cap).
+the projects seen today. `guard allow 2h` without a rule lifts the at-once limits, the repeat rule and the daily
+cap. `guard allow` is the user's to type: it refuses to run inside a Claude session, and the hook refuses a worker
+that types it.
 
-Counted 0 and never asked: `judge-loop.py page|status`, `run-agent.sh --list|--parse|--next`, `bash -n <script>`.
+## What it lets through
+
+- Reading. `grep`, `sed -n`, `cat`, `ls`, `git diff`, `git add`, `wc` after a `cd` into the state folder, and a
+  python or node program that only reads a guarded file (`python3 -m json.tool ~/.claude/settings.json`,
+  `python3 -c 'json.load(open(…))'`). Text that only names a guarded file passes too.
+- A worktree's or another clone's copy of `hooks/usage-guard/`. It is a project file like any other: it can be
+  edited, run (`python3 hooks/usage-guard/guard usage today`, `bash hooks/usage-guard/test.sh`) and read. Only the
+  installed guard (the folder `~/.claude/hooks/usage-guard` points at) and `~/.cache/claude-guard/` are the guard.
+- A home of the command's own. A command or script that sets `HOME` (`export HOME="$(mktemp -d)"`, `HOME=/tmp/x
+  ./install.sh`) is judged against that home from there on, so a write to `<scratch>/.claude/settings.json` is not
+  a guarded edit. `cd` is followed command by command in the same way.
+- What it cannot read: a script that is not there or not readable, a path or `cd` that does not resolve, shell
+  text that does not parse.
+
+Counted 0: `judge-loop.py page|status`, `run-agent.sh --list|--parse|--next`, and `bash -n <script>` or `sh -n
+<script>` wherever they stand in a command (`sed -i … run.sh; sh -n run.sh`).
 An interactive `claude --agent <name>` (no `-p`) counts 1 and needs no budget flags. Warnings come at 24 and 29 of 30
-and carry `plan used N of M`. A launch the user approves with Yes counts toward the day's 30 and the session's plan:
-a Bash launch when its PostToolUse arrives (the `OK` log line says `1 launch counted`), a subagent when it starts.
+and carry `plan used N of M`.
 At a worker's SessionStart the hook saves the `guard usage` totals of every past day that has a launch count and no
 totals yet, for each project (`<date>.usage.json`, one detached process, one day after the other), so next month's
 audit has them; `cleanupPeriodDays: 3650` keeps the transcripts.
@@ -59,9 +75,11 @@ a launch script counts that launch, and `env $vars "$REAL" -p` counts 1.
 
 ## What the worker is told
 
-A block ends with a smaller command that fits, not with a way around the limit: the same script at `-j 2` (or
-`-j 1` when one run is already going) for the parallel rule; the same script at `-j 1` with the first K scenes for
-the daily cap, K being the launches left; `use checks that start no claude` at 0. No block names `guard allow`.
+A refusal ends with a smaller command that fits where there is one: the same script at `-j 2` (or `-j 1` when one
+run is already going) for the parallel rule; the same script at `-j 1` with the first K scenes for the daily cap, K
+being the launches left. Where there is none (0 left, a guarded file, past the plan) it ends with the `guard allow`
+line for the user, and `agents/worker.md` tells the worker to write that line under `## Waiting on you` in its
+notes and go on with everything else.
 
 The worker sees its count while it fills:
 
@@ -122,7 +140,7 @@ The status line shows `guard 7/30 12.4M FE` once a project has a counted launch 
 ## Files
 
 ```
-~/.cache/claude-guard/log                          every decision: time (ET) | project | ALLOW/BLOCK | count | command | reason
+~/.cache/claude-guard/log                          every decision: time (ET) | project | ALLOW/BLOCK | count | command | reason (logs before 2026-12-23 also hold ASK and OK lines)
 ~/.cache/claude-guard/<project>/<date>.count       launches counted today (ET date)
 ~/.cache/claude-guard/<project>/<date>.dispatched  subagent tasks allowed today (for the repeat check)
 ~/.cache/claude-guard/<project>/<date>.fe          today's FE tokens, for the status line
@@ -159,10 +177,27 @@ session is refused until the hooks are removed from `settings.json`.
 
 To turn the guard off, delete those entries from `~/.claude/settings.json` (and the repo's `settings.json`).
 
+## What it stopped, and what it stops now
+
+```
+python3 hooks/usage-guard/replay_bash.py --blocked            on a Mac, on Linux and in WSL alike
+python3 hooks/usage-guard/replay_bash.py --blocked -v         every stop, not only this month's
+python3 hooks/usage-guard/replay_bash.py --blocked --show 2026-11-01
+```
+
+It reads every BLOCK and ASK line of `~/.cache/claude-guard/log`, finds each stop's full command in the session
+transcripts under `~/.claude/projects/` (the log keeps 120 characters), and gives it to today's guard with the real
+home's guarded paths, the count and the running sessions of that moment, and a scratch state folder. Nothing is
+launched and nothing outside a temp folder is written. It prints one row per rule: stops then, stops now, and how
+many of the stops a person read as harmless, true or unclear still stop. Those readings are in
+`fixtures/stops-read.tsv` (time, label, why), made on the author's Mac; a stop with no line there is `unread`, so
+on another machine the first two columns are the result and the labels are yours to add. A project folder that is
+gone is restored from git for the replay (scripts only); a clone that is gone is read as this one.
+
 ## Tests
 
 ```
-bash hooks/usage-guard/test.sh           286 cases in a temp HOME with a fake claude, then the Bash replay below
+bash hooks/usage-guard/test.sh           the cases in a temp HOME with a fake claude (Linux: bash 4, GNU date), then the Bash replay below
 python3 hooks/usage-guard/replay_bash.py <log dir> [--all] [-v]
                                          real Bash commands from a project's logs through the hook; by default
                                          the assistant-agent commands since Nov 4 (51 of 51 full-suite -j 4 runs blocked)
@@ -171,15 +206,17 @@ python3 hooks/usage-guard/replay_agents.py
 ```
 
 None of them starts a real `claude`: the only one on PATH is a fake that exits 99 and leaves a marker, and each test
-fails if the marker appears. `--now <epoch>` and `--live <n>` on the hook's command line set the clock and the
-number of running headless processes for these tests; the installed command passes neither, and no environment
-variable changes what the hook decides.
+fails if the marker appears. `--now <epoch>`, `--live <n>` and `--state <folder>` on the hook's command line set the
+clock, the number of running headless processes and the folder the counts are kept in for these tests; the installed
+command passes none of them, and no environment variable changes what the hook decides.
 
 ## Limits
 
 - The scanner reads shell text; it does not run it. A launch hidden well enough (a script generated and run in two
   separate commands is still caught; a base64 blob piped to a shell is not) gets through. It is a seat belt against
   a worker that is not trying to cheat, with the guard-state rule for the obvious cheats.
+- A command the guard cannot read runs, so a launch behind a script that is unreadable when the command is sent is
+  not counted.
 - A script that can launch is treated as launching whatever subcommand is given (`e2e.sh clean` is held to the same
   flags as `e2e.sh run`).
 - An unknown list size (`while read`, `$SCENES`) is assumed to be more than 2 when run in parallel.

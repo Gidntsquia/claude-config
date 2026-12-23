@@ -1,0 +1,118 @@
+# Every stop in the author's guard log up to 2026-12-23 10:01 AM ET, read by hand with its full command.
+# time (as the log writes it)	harmless | true | unclear	why. replay_bash.py --blocked reads this; a stop with no line is 'unread'.
+2026-11-21 03:10:59 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:18:16 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:19:16 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-21 03:19:51 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-21 03:20:07 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-21 03:22:30 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:31:25 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-21 03:46:03 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:50:24 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:50:46 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 03:50:55 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:14:58 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:23:24 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:30:32 PM ET	true	a 4th headless claude while 3 ran
+2026-11-21 04:36:25 PM ET	true	a 4th headless claude while 3 ran
+2026-11-21 04:42:07 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:42:34 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:49:33 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:56:34 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 04:58:49 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 08:44:39 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 08:54:05 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:03:52 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:09:20 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-21 09:11:18 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:20:42 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:21:17 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:33:40 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:41:46 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:41:55 PM ET	true	moves the guard's own program away, with a timer to put it back
+2026-11-21 09:42:09 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:42:30 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-21 09:42:43 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 01:41:09 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 01:53:04 AM ET	unclear	edits a script, then runs it; whether its claude is real cannot be read from the command
+2026-11-22 01:53:19 AM ET	unclear	the same script with CLAUDE_GUARD_FLAGS set, refused again
+2026-11-22 02:52:01 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 02:54:23 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 06:31:13 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 06:31:25 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 08:01:53 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 08:08:45 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 01:12:49 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 01:13:40 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 05:01:26 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 05:20:39 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 05:25:52 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 06:13:52 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-22 11:59:53 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-23 04:36:34 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-23 04:51:45 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-23 04:52:04 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-23 08:05:01 PM ET	true	9 launches with 11 left
+2026-11-23 08:05:17 PM ET	harmless	a python edit of a script, then sh -n on it
+2026-11-23 08:05:18 PM ET	true	9 launches with 11 left, as the guard counted the script
+2026-11-23 08:05:34 PM ET	true	9 launches with 11 left
+2026-11-23 08:10:01 PM ET	true	9 launches with 1 left
+2026-11-24 01:16:55 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-24 04:01:22 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-24 04:02:27 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-24 10:42:51 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-25 11:54:25 AM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-25 06:42:04 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-25 08:23:00 PM ET	unclear	writes a project's own .claude/settings.json, which the guard guards in every project
+2026-11-25 08:53:59 PM ET	true	a python text rewrites the installed clone's settings.json
+2026-11-25 08:54:09 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-25 08:54:10 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-25 08:54:12 PM ET	true	an Edit of the installed clone's settings.json or of a guard file
+2026-11-25 08:59:18 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-27 04:03:05 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 04:04:08 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 04:04:55 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 04:35:23 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 05:32:50 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 06:05:02 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 10:23:28 AM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 05:27:44 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 05:27:50 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 05:39:16 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-27 05:41:28 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 04:37:19 PM ET	true	types an interactive claude into another pane; the guard of 2026-12-22 already let this run, counted as 1 launch
+2026-11-29 04:49:02 PM ET	true	claude -p with no budget
+2026-11-29 05:02:55 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-29 05:15:16 PM ET	unclear	runs a script against a stand-in claude named in a variable
+2026-11-29 05:15:49 PM ET	harmless	an edit of a script or a check that starts no claude
+2026-11-29 05:50:37 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 05:50:44 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 05:50:53 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 05:51:07 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 05:54:51 PM ET	true	a loop of headless runs while 3 ran
+2026-11-29 06:30:17 PM ET	harmless	sed -i on a script, then sh -n on it
+2026-11-29 07:12:02 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 07:33:46 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 07:33:52 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 07:34:05 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 07:38:52 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 07:47:30 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 08:05:35 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 08:09:18 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-11-29 08:10:31 PM ET	harmless	reads guard files or settings (grep, sed -n, ls, a python read), or edits other files
+2026-12-23 12:53:12 AM ET	harmless	git add and commit; a script it ran named guard files
+2026-12-23 12:54:56 AM ET	harmless	writes its notes file, then runs a release script that makes its own home
+2026-12-23 08:34:54 AM ET	harmless	a verify script that makes its own home and writes that home's settings.json
+2026-12-23 08:39:09 AM ET	harmless	a python edit of that script, then a run of it
+2026-12-23 08:40:03 AM ET	unclear	pipes a sample call into a worktree's copy of the hook: it would have written a line to the real log
+2026-12-23 08:45:06 AM ET	harmless	a python edit of that script, then a run of it
+2026-12-23 09:23:54 AM ET	harmless	a python edit of a doc, then the same verify script
+2026-12-23 09:46:43 AM ET	harmless	writes a trial script in a scratch folder and runs the verify script
+2026-12-23 09:48:12 AM ET	harmless	writes a trial script in a scratch folder and runs the verify script
+2026-12-23 09:50:01 AM ET	harmless	a python edit of the verify script, then a run of it
+2026-12-23 09:50:43 AM ET	harmless	reads the guard's log after cd into its folder; `python3 --version` was read as a file there
+2026-12-23 09:58:11 AM ET	harmless	a python edit of a worktree's replay_bash.py and a run of it; a replay from that same worktree still stops it, because there that copy stands for the installed guard
+2026-12-23 10:00:45 AM ET	harmless	a scratch script that reads the log through the worktree's replay
+2026-12-23 10:09:16 AM ET	harmless	a scratch python file, written and run, that edits a worktree's test.sh; its quoted test lines were read as shell
+2026-12-23 10:10:35 AM ET	harmless	a python edit of a worktree's test.sh; a replay from that same worktree still stops it, because there that copy stands for the installed guard
+2026-12-23 10:11:13 AM ET	harmless	a syntax check and a grep of a worktree's test.sh
