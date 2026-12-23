@@ -35,7 +35,9 @@ PICK_DESCRIPTION = (
     "questions the file answers, a tab, its date, a tab, and the commit it was written at (`no commit` when the file "
     f"names none). With fewer than {catalog.WHOLE_UNDER} files the lines are all of them, newest first, whether they fit "
     "the request or not, so you choose by the notes. With more, one model call picks the files that fit the request, "
-    f"best first: {catalog.PICKS} at most, and none when none fits. A last line in brackets gives how many files of the "
+    f"best first: {catalog.PICKS} at most, and none when none fits. A file that a later one replaced is not listed. A note "
+    "that ends `Corrected by: <file>, <what changed>` is of a file with a known error: read the named file with it. A "
+    "last line in brackets gives how many files of the "
     "catalog are listed, the model calls made and the seconds taken.\n"
     f'When no pick can be made the result is one sentence that opens with "{catalog.NO_PICK.strip()}" and gives the '
     "reason (the config file could not be read, the catalog is empty, or the model call did not answer); the session "
