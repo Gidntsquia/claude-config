@@ -5,6 +5,7 @@
 - The planner looks for precedent before it picks an approach: each open question gets its own researcher, the plan names who did it, with what result and on what kind of evidence, or says "no precedent found" and marks the requirement assumed. It asks you about goals, taste and how you will judge the result; a small detail goes to the worker as "(worker's choice)" with the outcome it must serve.
 - The researcher ranks its sources, labels every line with the kind of source, reports disagreements, reopens what a recommendation rests on, and writes its own `plans/research/<slug>.md`; the planner gets the gist and the path.
 - The past-research finder reads its notes with no model call below 100 files (about 0.02 s, where it took three calls, about 31,600 tokens and $0.10) and makes one call from 100 up, which may answer "none". The planner calls it once a session.
+- `scripts/login-check.sh` (WSL and macOS) says in its last line why Claude Code asks to log in again and what fixes it, and adds a line to `~/.claude/login-check.log`; `--fix` moves a leftover refresh lock aside while no `claude` runs. `docs/login.md` ranks the ways to log in less often, with their costs. The weekly-roundup container test uses a `claude setup-token` token in place of a copy of your login, and the assistant's usage reader looks in the Mac's Keychain before the credentials file.
 
 ## v1.4.0 — 2026-12-22
 
