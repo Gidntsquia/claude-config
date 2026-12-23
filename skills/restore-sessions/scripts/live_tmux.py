@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 
 SHELLS = {"bash", "zsh", "sh", "fish", "dash"}
@@ -77,16 +78,23 @@ def write_pane_list(panes, path):
 
 def child_commands(pid):
     """The command lines of the programs a pane's own process started."""
+    if sys.platform == "darwin":  # its ps has no --ppid
+        listing = subprocess.run(["ps", "-axo", "ppid=,args="], check=False, capture_output=True, text=True).stdout
+        found = (line.split(None, 1) for line in listing.splitlines())
+        return "\n".join(fields[1] for fields in found if len(fields) == 2 and fields[0] == pid)
     return subprocess.run(
         ["ps", "-o", "args=", "--ppid", pid], check=False, capture_output=True, text=True
     ).stdout.strip()
 
 
 def own_command(pid):
+    if sys.platform == "darwin":  # it has no /proc
+        command = ["ps", "-o", "args=", "-p", pid]
+        return subprocess.run(command, check=False, capture_output=True, text=True).stdout.strip()
     try:
         with open(f"/proc/{pid}/cmdline", encoding="utf-8", errors="replace") as cmdline:
             return cmdline.read().replace("\0", " ")
-    except OSError:  # the process has ended, or there is no /proc (macOS)
+    except OSError:  # the process has ended
         return ""
 
 

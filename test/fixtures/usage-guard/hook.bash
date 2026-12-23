@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034,SC2154  # RC and OUT are for the suite's cases, T and VERBOSE are the suite's
 # Sourced by the copy of the guard's suite that suite.sh makes: its hook(), answered by hook_driver.py, which that copy
-# starts as the coprocess DRV (macOS's bash 3.2, which checks this file's syntax, has no `coproc`).
+# starts with its stdin on 8 and its stdout on 9 (macOS's bash 3.2 has no `coproc`).
 
 # hook <agent type> <tool> <cwd> <key=value>... [-- <more hook arguments>]: the exit status in RC, what it said in OUT
 hook() {
@@ -21,8 +21,8 @@ hook() {
   done
   printf '%s\0' "$PWD" "$at" "$tool" "$cwd" "${SESSION:-s1}" "${AGENT_ID:-}" "${EVENT:-PreToolUse}" "${LIVE:-0}" \
     "${#fields[@]}" "${fields[@]}" "${extra[@]}" > "$T/req"
-  echo go >&"${DRV[1]}"
-  if IFS= read -r RC <&"${DRV[0]}"; then
+  echo go >&8
+  if IFS= read -r RC <&9; then
     OUT=$(< "$T/rep")
   else
     RC=99

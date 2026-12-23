@@ -1,8 +1,10 @@
 #!/bin/bash
 # Stands in for Firefox: records its arguments, writes prefs.js into its profile (not with $FF_SLOW), exits at once
-# with $FF_DIE, otherwise stays running until it is killed.
+# with $FF_DIE, otherwise stays running until it is killed. Without MOZ_DISABLE_UPDATE_PROCESSING it does what the real
+# one does while an update waits: exits with code 0.
 echo "$*" >> "${FF_LOG:-/dev/null}"
 [ -n "${FF_DIE:-}" ] && exit 1
+[ -n "${MOZ_DISABLE_UPDATE_PROCESSING:-}" ] || exit 0
 prof=""
 while [ $# -gt 0 ]; do
   [ "$1" = -profile ] && prof=$2

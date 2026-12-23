@@ -24,7 +24,7 @@ setup() {
 # one_process <name of its file> <session id> <pane> <status> [key=value]: a Claude that runs: this test's own process
 one_process() {
   local start
-  start=$(awk '{ sub(/.*\) /, ""); print $20 }' "/proc/$$/stat" 2> /dev/null) || start=0
+  start=$(awk '{ sub(/.*\) /, ""); print $20 }' "/proc/$$/stat" 2> /dev/null) || start=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$$")
   printf '{"pid":%d,"procStart":"%s","sessionId":"%s","tmux":"0:@0.%s","status":"%s","name":"%s"}' \
     "$$" "$start" "$2" "$3" "$4" "${5:-}" > "$RS_SESSIONS/$1.json"
 }
@@ -37,11 +37,21 @@ one_process() {
   unset RS_PROJECTS RS_SESSIONS RS_TMUX_L RS_SEED TMUX TMUX_PANE CLAUDE_CODE_AGENT CLAUDE_CODE_SESSION_ID
   mkdir -p "$W/out" "$FAKE_TMUX_DIR/kids" "$FAKE_TMUX_DIR/cap" "$FAKE_TMUX_DIR/on-key"
   PATH="$fx/bin:$PATH"
-  date -d @0 +%s > /dev/null 2>&1 || PATH="$fx/gnu:$PATH" # the scripts are written for GNU date and touch
+  date -d @0 +%s > /dev/null 2>&1 || PATH="$fx/gnu:$PATH" # this test's own touch -d
   run bash "$s/scripts/stop-time.sh" "$stop"
   assert_output "$(printf 'stop\tThu 2026-10-15 04:56:11 EDT')"
   run bash "$s/scripts/stop-time.sh" "2026-10-15 04:56"
   assert_output "$(printf 'stop\tThu 2026-10-15 04:56:59 EDT')"
+  # a Mac: the last start's own shutdown, and that start itself when macOS noted none (a crash)
+  if on_mac; then
+    run env RS_PROJECTS="$W/none" RS_SESSIONS="$W/none" python3 -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from mac_boots import BOOT, SHUTDOWN, read_record, times
+print(times([(BOOT, 5), (SHUTDOWN, 8), (BOOT, 9)]), times([(BOOT, 5), (BOOT, 9)]), times([(BOOT, 9)]), len(read_record()) > 0)
+' "$s/scripts"
+    assert_output "[('stop', 8), ('boot', 9), ('prev', 5)] [('stop', 9), ('boot', 9), ('prev', 5)] [] True"
+  fi
   cp -R "$s/evals/shutdown-2026-10-15" "$W/eval"
   bash "$W/eval/setup.sh"
   bash "$s/scripts/find-sessions.sh" "$stop" "$W/eval" > "$W/cand.tsv"

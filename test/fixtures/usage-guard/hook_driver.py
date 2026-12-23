@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The guard suite's hook calls in one python process: the guard is imported once and its hook() runs per case.
 
-usage: hook_driver.py <guard folder> <request file> <reply file>      (started once by suite.sh as a coprocess)
+usage: hook_driver.py <guard folder> <request file> <reply file>      (started once by suite.sh)
 Per case the suite writes the request file (NUL-separated: working directory, agent type or -, tool, cwd, session,
 agent id, event, live count, number of fields, the `key=value` fields, then extra hook arguments such as
 `--now <epoch>`) and sends one line on stdin. The driver builds the same hook JSON hooks/usage-guard/test.sh

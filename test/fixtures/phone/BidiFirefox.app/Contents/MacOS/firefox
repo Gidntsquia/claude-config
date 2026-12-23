@@ -2,9 +2,11 @@
 """A stand-in Firefox for phone-bidi.py: listens on --remote-debugging-port and answers the BiDi commands the tool sends,
 one connection at a time, one session at a time (a second session.new is an error, as in Firefox).
 BIDI_FF_LOG=<file> gets a line per event: `start <pid>`, `session`, `tab <id>`, `closed <id>`, `end`.
+Without MOZ_DISABLE_UPDATE_PROCESSING it exits with code 0, as the real one does while an update waits.
 A picture is a PNG header saying 780 x twice the clip's height; the page is 100 css px tall."""
 import base64, hashlib, json, os, socket, struct, sys
 
+if not os.environ.get('MOZ_DISABLE_UPDATE_PROCESSING'): sys.exit(0)
 port = next(int(a.split('=', 1)[1]) for a in sys.argv if a.startswith('--remote-debugging-port='))
 LOG = os.environ.get('BIDI_FF_LOG')
 

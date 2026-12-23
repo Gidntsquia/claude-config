@@ -200,6 +200,9 @@ out=$(CLAUDECODE=1 HOME="$REAL_HOME" XDG_CACHE_HOME="$T/x" python3 -c "
 import sys; sys.path.insert(0, '$HERE'); import usage_guard as ug, guard_cli
 ug.G = '$T/realhome-guard'; sys.exit(guard_cli.cmd_allow(['2h'], 'assistant-agent'))" 2>&1); rc=$?
 is "guard allow refuses inside a Claude session" "$rc" 1; has "and says who runs it" "$out" "run it in your own terminal"
+# no variable says so: the parent process does, a shell under the name claude (`; true` keeps it a parent)
+named() { (exec -a "$1" bash -c 'python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import guard_cli; print(guard_cli.inside_claude())" "$1"; true' _ "$HERE"); }
+is "a parent process named claude is a Claude session" "$(named claude)" True
 [ ! -e "$T/realhome-guard/assistant-agent/allow" ] && ok "no allow file written by the refused call" || bad "no allow file written by the refused call"
 echo "$(( $(date +%s) - 60 ))" > "$S/assistant-agent/allow"; setcount 0
 bash_as worker 'CLAUDE_GUARD_FLAGS="--max-budget-usd 0.5 --max-turns 15" bash tests/agent-replay/run.sh -j 4'; blocks "expired unlock: -j 4 (R3)" "4 parallel"

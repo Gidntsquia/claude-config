@@ -111,8 +111,9 @@ PREFS
 }
 
 # started_firefox <profile folder> <page>: prints the pid. In a session of its own: it outlives this script and its shell.
+# Without the variable a Firefox that starts while an update waits installs it, under the user's open Firefox too, and exits.
 started_firefox() {
-  python3 -I - "$FF_BIN" -new-instance -profile "$1" -new-window "$2" << 'PY'
+  MOZ_DISABLE_UPDATE_PROCESSING=1 python3 -I - "$FF_BIN" -new-instance -profile "$1" -new-window "$2" << 'PY'
 import subprocess
 import sys
 

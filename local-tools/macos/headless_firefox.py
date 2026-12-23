@@ -28,6 +28,9 @@ PREFERENCES = {
     "remote.active-protocols": "1",
 }
 
+# A Firefox that starts while an update waits installs it, under the user's open Firefox too, and exits with code 0
+ENVIRONMENT = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
+
 
 def free_port():
     with socket.socket() as listener:
@@ -156,6 +159,7 @@ class HeadlessFirefox:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=ENVIRONMENT,
             start_new_session=True,
         )
         self.record = {"pid": process.pid, "port": port, "prof": profile, "app": self.app, "overlay": self.overlay}
