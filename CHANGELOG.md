@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/login-check.sh` (WSL and macOS) says in its last line why Claude Code asks to log in again and what fixes it, and adds a line to `~/.claude/login-check.log`; `--fix` moves a leftover refresh lock aside while no `claude` runs. `docs/login.md` ranks the ways to log in less often, with their costs. The weekly-roundup container test uses a `claude setup-token` token in place of a copy of your login, and the assistant's usage reader looks in the Mac's Keychain before the credentials file.
+
 ## v1.4.0 — 2026-12-22
 
 - Release tools: `scripts/release/check-version.sh [tag]` exits 0 only when `pyproject.toml`, `uv.lock` and the changelog's top released heading name one version (and the tag, when given); `test/run` runs it with the static checks. `scripts/release/update-from.sh <tag>` installs that real release into a scratch home, tags this commit as the next release in a scratch copy of the repo only, updates by `UPDATING.md`'s own commands and prints `--check`'s result, the recorded version and the two changed settings. From v1.3.1 it ends `all checks passed`.

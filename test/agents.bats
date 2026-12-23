@@ -148,6 +148,20 @@ import usage_window
 t = usage_window.oauth_token()
 print("match" if t == os.environ["FAKE"] else "no token" if not t else "another token")' "$P"
   assert_output match
+  # the assistant's server too, with an old credentials file beside the Keychain
+  mkdir -p "$HOME/.claude/skills"
+  ln -s "$REPO/skills/run-agent" "$HOME/.claude/skills/run-agent"
+  echo '{"claudeAiOauth":{"accessToken":"an-old-token"}}' > "$HOME/.claude/.credentials.json"
+  run python3 -c '
+import io, os, sys, urllib.request
+sys.path.insert(0, sys.argv[1])
+import usage_resets
+def look(request, **kw):
+    print("match" if request.get_header("Authorization") == "Bearer " + os.environ["FAKE"] else "another token")
+    return io.BytesIO(b"{}")
+urllib.request.urlopen = look
+usage_resets.usage_resets()' "$REPO/assistant/mcp"
+  assert_output match
   assert_equal "$(kc)" "$before"
 }
 
@@ -190,6 +204,56 @@ usage_window.fetch_reset()' "$P"
   run python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset
   assert_success
   assert_output --partial "$(printf '1792714801\tlive')" # rounded up to a whole second
+
+  # the login check of the same account names one cause and its fix in its last line
+  on_windows && return 0 # it runs on WSL and macOS
+  local lock="$HOME/.claude/.oauth_refresh.lock"
+  login_stand_ins
+  login_check
+  a_line '^no cause found: run again at the next prompt, before logging in$'
+  a_line '^Sign-in ends: *2099-01-19 09:56 PM ET$'
+  mkdir "$lock"
+  touch "$lock/left"
+  login_check
+  a_line '^leftover lock: update, then run with --fix$'
+  echo "   77 pts/3    claude --agent worker a-private-prompt" >> "$W/ps"
+  login_check --fix
+  assert_failure
+  a_line '^  pid 77 on pts/3 \(agent worker\)$'
+  refute_output --partial a-private-prompt
+  assert_file_exist "$lock/left"
+  echo "    1 ??       /sbin/init" > "$W/ps"
+  login_check --fix
+  assert_success
+  assert_file_not_exist "$lock"
+  assert_file_exist "$(echo "$lock".20*/left)"
+  echo 90 > "$W/off"
+  login_check
+  a_line '^wrong clock: '
+  echo 0 > "$W/off"
+  echo "Sign-in ends: 2020-01-20T02:56:00.000Z" > "$W/status"
+  login_check
+  a_line '^login ended on 2020-01-19 09:56 PM ET: log in once, lasts about 28 days$'
+  assert_equal "$(grep -c ' ET | ' "$HOME/.claude/login-check.log")" 6
+  assert_equal "$(grep -c 'sk-ant\|made-up\|private' "$HOME/.claude/login-check.log")" 0
+}
+
+# login_check [--fix]: scripts/login-check.sh in the throwaway home with stand-ins for all it asks
+login_check() { PATH="$W/bin:$PATH" run bash "$REPO/scripts/login-check.sh" "$@"; }
+
+# login_stand_ins: a claude (version and sign-in end from files), a ps, a clock $W/off seconds away, an empty Keychain
+login_stand_ins() {
+  mkdir -p "$W/bin" "$HOME/.claude"
+  printf '#!/bin/sh\ncase "$1" in --version) cat "%s/version" ;; auth) cat "%s/status" ;; esac\n' "$W" "$W" > "$W/bin/claude"
+  printf '#!/bin/sh\ncat "%s/ps"\n' "$W" > "$W/bin/ps"
+  printf '#!/bin/sh\nexec python3 -c "import email.utils, time; print(\\"Date: \\" + email.utils.formatdate(time.time() - $(cat "%s/off"), usegmt=True))"\n' "$W" > "$W/bin/curl"
+  printf '#!/bin/sh\nexit 44\n' > "$W/bin/security"
+  chmod +x "$W/bin/"*
+  echo "2.1.353 (Claude Code)" > "$W/version"
+  echo "Sign-in ends: 2099-01-20T02:56:00.000Z" > "$W/status"
+  echo "    1 ??       /sbin/init" > "$W/ps"
+  echo 0 > "$W/off"
+  echo '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-made-up"}}' > "$HOME/.claude/.credentials.json"
 }
 
 # why: branch helper-mcp/server.py:mcp.tool

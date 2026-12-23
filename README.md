@@ -78,6 +78,7 @@ More details in the
 - [Updating](https://github.com/Gidntsquia/claude-config/wiki/Updating) — what an update does with your edits
 - [Context Trimming](https://github.com/Gidntsquia/claude-config/wiki/Context-Trimming) — settings that shrink every session's context
 - [Release 1.3 Details](https://github.com/Gidntsquia/claude-config/wiki/Release-1.3-Details) — the full 1.3 change list
+- [Fewer login prompts](docs/login.md) — why Claude Code asks to log in again, and every way to stop it
 - [AI Tells](docs/ai-tells.md) — writing habits that read as AI
 - [Agent style](docs/agent-style.md) — how the agent files are written
 - [Report style](docs/report-style.md) — how a run's report and the evaluator's questions are worded
