@@ -15,7 +15,6 @@ source "$REPO/install/links.sh"
 source "$REPO/install/settings.sh"
 source "$REPO/install/terminal.sh"
 source "$REPO/install/check.sh"
-source "$REPO/install/preview.sh"
 
 usage() {
   cat << 'EOF'
@@ -34,9 +33,6 @@ usage: ./install.sh [flags]          (no flags: reuse the choices saved in ~/.cl
                                      replace: yours is deleted (no copy kept) and the repo's is linked.
                                      Per name: planner=keep,worker=replace
   --check                            print one PASS/FAIL line per installed item; exit 1 on any FAIL
-  --dry-run                          print what an install with these flags would link and write; nothing is changed
-  --uninstall                        remove the links into this clone again; your own files, settings.json and the
-                                     saved choices stay
   --help                             this text
 Exit codes: 0 ok, 1 error or a FAIL in --check, 2 bad flag.
 EOF
@@ -55,7 +51,7 @@ bad_usage() {
 
 # read_flags <argument>...: set the choices the flags name; the others stay empty
 read_flags() {
-  PROJECTS="" TERMINAL="" DEFAULT_PROFILE="" STATUSLINE="" SETTINGS="" CLASH="" CHECK="" DRY_RUN="" UNINSTALL=""
+  PROJECTS="" TERMINAL="" DEFAULT_PROFILE="" STATUSLINE="" SETTINGS="" CLASH="" CHECK=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --projects | --statusline | --settings | --agent-clash)
@@ -69,8 +65,6 @@ read_flags() {
       --default-profile) DEFAULT_PROFILE=true ;;
       --no-default-profile) DEFAULT_PROFILE=false ;;
       --check) CHECK=1 ;;
-      --dry-run) DRY_RUN=1 ;;
-      --uninstall) UNINSTALL=1 ;;
       -h | --help)
         usage
         exit 0
@@ -238,14 +232,6 @@ main() {
   read_unedited_copies
   if [ -n "$CHECK" ]; then
     check_install
-    return
-  fi
-  if [ -n "$DRY_RUN" ]; then
-    dry_run
-    return
-  fi
-  if [ -n "$UNINSTALL" ]; then
-    uninstall
     return
   fi
   need_tmux

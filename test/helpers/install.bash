@@ -96,9 +96,6 @@ main_story() {
 
 fresh_install() {
   # shellcheck disable=SC2088  # install.sh opens the ~ itself
-  step dry-run inst --dry-run --projects '~/files' "${FLAGS[@]}"
-  step dry-run-left ls -A "$C"
-  # shellcheck disable=SC2088  # install.sh opens the ~ itself
   step fresh inst --projects '~/files' "${FLAGS[@]}" --agent-clash replace
   step check inst --check
   step clone-status git -C "$K" status --porcelain
@@ -147,9 +144,6 @@ check_leftovers() {
   printf 'kept from my old machine: %s\n' "/Us""ers/someone/notes" > "$K/my-kept-notes.md"
   quiet_claude
   step check-leftovers inst --check
-  step uninstall inst --uninstall
-  step uninstall-left find "$C" "$HOME/.local/bin" -maxdepth 2 -type l -lname '*claude-config*'
-  step reinstall inst # the tests read this home afterwards: the links go back
 }
 
 # used_home_story: a second home, told it is Windows, where nothing can be linked and the user has files of their own.

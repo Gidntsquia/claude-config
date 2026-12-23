@@ -22,19 +22,6 @@ setup() {
   assert_equal "${output##*$'\n'}" "all checks passed"
   saw clone-status
   assert_output ""
-  # --dry-run before that install named the links and left ~/.claude empty; --uninstall at the end takes them out
-  saw dry-run
-  assert_success
-  a_line '^  would link .*home/\.claude/skills/run-agent -> .*/skills/run-agent$'
-  a_line 'nothing was changed$'
-  saw dry-run-left
-  assert_output ""
-  saw uninstall
-  assert_success
-  a_line '^  removed .*home/\.claude/skills/run-agent$'
-  saw uninstall-left
-  assert_output ""
-  [ -f "$C/settings.json" ] || fail "uninstall took settings.json"
 }
 
 # why: bug 5 (escape:5) a Keychain Not Found dialog that came from a throwaway home

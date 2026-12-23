@@ -7,7 +7,7 @@ to this repo.
 
 | Part | Folder or file | New work goes |
 |---|---|---|
-| Installer | `install.sh` (the flags, the choices, the order of the steps) over `install/` (`platform.sh`, `links.sh`, `settings.sh`, `terminal.sh`, `check.sh`, `preview.sh` for `--dry-run` and `--uninstall`, `config.py` for `claude-config.json`), `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install/links.sh` and a `--check` line in `install/check.sh` |
+| Installer | `install.sh` (the flags, the choices, the order of the steps) over `install/` (`platform.sh`, `links.sh`, `settings.sh`, `terminal.sh`, `check.sh`, `config.py` for `claude-config.json`), `scripts/merge-settings.py`, `bin/resolve-kept-edits.py`; guides `INSTALL.md`, `UPDATING.md` | a new installed item: a link in `install/links.sh` and a `--check` line in `install/check.sh` |
 | Installed global config | `CLAUDE.md`, `settings.json`, `statusline.sh` | `settings.json` is edited by the user, never by a Claude session |
 | Agents | `agents/` (hand-off rules `agents/USAGE.txt`) | one `agents/<name>.md` per agent |
 | Report writer | `agents/report-writer/`, `agents/evals/report-writer/` | a build step: the module of its job beside `build.py`; a check: the file of its subject in `checks/`, listed in `check.py` |
