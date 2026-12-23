@@ -2,7 +2,7 @@
 # usage: scripts/release/rehearsal.sh [out dir]      (default out dir: ./rehearsal-out, which git ignores)
 # The dress rehearsal of an update on a machine that has been lived in (the start state is in install-dirty.bash). In
 # the image docker-image.sh builds it types README's update sentence into `claude -p` and lets Claude do the rest;
-# nothing is fixed by hand. Afterwards it checks that everything of his is there and the install is whole.
+# nothing is fixed by hand. Afterwards it checks that everything of the user's is there and the install is whole.
 # It runs on this Mac, in Docker (Colima: `brew install colima docker && colima start`), and nowhere on GitHub.
 #   REHEARSAL_FROM=v1.2.1|v1.3.0-beta.5         update only from that release (default: both, one after the other)
 #   REHEARSAL_BUDGET_USD, REHEARSAL_MAX_TURNS   caps for each claude run (default 5 and 80)
@@ -87,7 +87,7 @@ latest_release_tag() {
   git ls-remote --tags --refs "$1" 'v*' | sed 's|.*/||' | grep -v -e '-' | sort -V | tail -1
 }
 
-# make_origin <bare repository>: where his clone looks for the release: the commit under test on main, and as the
+# make_origin <bare repository>: where the user's clone looks for the release: the commit under test on main, and as the
 # latest release tag, whichever that is. Sets RELEASE_TAG.
 # UPDATING.md steps 2 and 3 look at both, and at the path, which holds Gidntsquia/claude-config.
 make_origin() {
@@ -98,7 +98,7 @@ make_origin() {
     git -C "$1" tag -f "$RELEASE_TAG" "$TARGET" > /dev/null
 }
 
-# build_start: his home, his clone and its origin. Every later step needs them, so a step that fails ends it.
+# build_start: the user's home, clone and its origin. Every later step needs them, so a step that fails ends it.
 build_start() {
   local real_home="$1" origin="$HOME/remotes/Gidntsquia/claude-config.git"
   set_up_home "$HOME" "$real_home" || return 1
@@ -120,17 +120,17 @@ print_start_state() {
   origin="$(git -C "$CLONE" remote get-url origin)"
   echo "start: claude-config $START installed with its own install.sh ($(git -C "$CLONE" describe --tags)), Claude Code $(claude --version), $(uname -sm)"
   echo "origin: $origin   (latest release tag there: $(latest_release_tag "$origin"))"
-  echo "his own commits on main (the release has neither):"
+  echo "own commits on main (the release has neither):"
   git -C "$CLONE" log --format='  %h %s' "$TARGET..HEAD"
-  echo "his side branch: my-experiments at $(git -C "$CLONE" log -1 --format='%h %s' my-experiments)"
-  echo "his edits before the update, git status --porcelain in the clone:"
+  echo "own side branch: my-experiments at $(git -C "$CLONE" log -1 --format='%h %s' my-experiments)"
+  echo "own edits before the update, git status --porcelain in the clone:"
   git -C "$CLONE" status --porcelain | sed 's/^/  /'
   echo "git diff --stat:"
   git -C "$CLONE" diff --stat | sed 's/^/  /'
-  echo "his own folder in place of a link: ~/.claude/skills/review-skill ($(one_line "$(ls "$skill")"))"
-  echo "his ~/.claude, lived in:"
+  echo "own folder in place of a link: ~/.claude/skills/review-skill ($(one_line "$(ls "$skill")"))"
+  echo "the user's ~/.claude, lived in:"
   (cd "$HOME/.claude" && find projects history.jsonl plugins -type f | LC_ALL=C sort | sed 's/^/  /')
-  echo "his own settings file, not a link: $HIS_SETTINGS"
+  echo "own settings file, not a link: $OWN_SETTINGS"
 }
 
 # update_with_claude <sentence>: sets CLAUDE_STATUS and CLAUDE_SECONDS
@@ -149,7 +149,7 @@ check_rehearsal() {
   expect "rehearsal: the clone has the tag $RELEASE_TAG and it is the release under test" \
     test "$(git -C "$CLONE" rev-parse "$RELEASE_TAG^{commit}" 2>&1)" = "$TARGET"
   check_after_update
-  # UPDATING.md's 1.2.1 -> 1.3 step: the run-agent MCP server starts with uv, and installing it is Claude's step, not his
+  # UPDATING.md's 1.2.1 -> 1.3 step: the run-agent MCP server starts with uv, and installing it is Claude's step, not the user's
   expect "rehearsal: uv is installed after the update" env PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH" uv --version
 }
 

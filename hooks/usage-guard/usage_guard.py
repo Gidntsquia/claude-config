@@ -15,14 +15,14 @@ Hook mode (stdin = Claude Code hook JSON), registered in settings.json:
   SubagentStart / SubagentStop         keep <project>/live/<agent_id>
 An allowed launch answers with the count (`usage-guard: 12/30 used today, 18 left`) as additionalContext. A refusal
 stops that one call and nothing else: exit 2, the reason on stderr, and a last line that is what passes (a smaller
-command that fits) or the `guard allow ...` line the user can type in his own terminal. Nothing asks a Yes/No. A
+command that fits) or the `guard allow ...` line the user can type in their own terminal. Nothing asks a Yes/No. A
 command that would take over half of what is left is turned back once. When the guard cannot tell whether a command
 launches or edits (a script it cannot read, a path it cannot resolve, a text it cannot parse), the command runs.
 It acts only in a session started as `claude --agent worker` (hook input agent_type == "worker") and in that
 session's subagents; every other session exits 0 with no output.
 
 CLI mode: `usage_guard.py cli ...` (installed as `guard`): allow / revoke / status / log / usage.
-Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V, --state <dir>
+Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V, --state <dir>, --guarded <dir>
 (counts and log are kept in <dir>; the guarded paths stay the real home's, for replay_bash.py).
 State: ~/.cache/claude-guard/{log, sessions/, <project>/{<date>.count, <date>.dispatched, allow, live/, runs/,
 confirm/, <date>.usage.json}}.
@@ -38,6 +38,7 @@ G = os.path.join(HOME, ".cache", "claude-guard")
 STATE = G                 # the state folder a worker may not write; G moves with --state, this does not
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+GUARDED = HERE            # the installed guard's folder; the replay names it with --guarded when it runs from another clone
 MAX_HEADLESS, MAX_SUBAGENTS, DAILY = 2, 3, 30
 SUGGEST = "--max-budget-usd 0.50 --max-turns 15"
 CHEAP_MODELS = ("sonnet", "haiku")
@@ -51,7 +52,7 @@ RULES = ("edits", "cap", "plan", "model")             # what `guard allow <rule>
 R6 = "blocked by usage-guard: guard state is edited by the user only"
 R7 = "blocked by usage-guard: a worker does not answer its own prompt (tmux send-keys / paste-buffer to its own pane)"
 ONE = "Only this call is refused: go on with the rest."
-BY_USER = "The user can allow it from his own terminal:"
+BY_USER = "The user can allow it from their own terminal:"
 ALLOW_2H = "guard allow 2h"
 GUARD_FILES = ("usage_guard.py", "shellscan.py", "guard_cli.py")   # a folder holding these is a copy of the guard
 HINT = re.compile(r"guard|\.claude|tmux|settings|worker\.md")   # a script text worth a second look for writes
@@ -145,7 +146,7 @@ def rule_until(slug, rule):
 
 
 def refuse(slug, what, rule, why, count=None, part=None, run=None):
-    """a rule the user can lift for a while (`guard allow <rule> <minutes> "<reason>"`): returns when he has, else
+    """a rule the user can lift for a while (`guard allow <rule> <minutes> "<reason>"`): returns when it is lifted, else
     refuses this one call at once. Nothing waits for an answer: the last line is `run`, the smaller command that
     passes, or the line the user types."""
     if rule_until(slug, rule):
@@ -269,9 +270,9 @@ _ROOTS = []
 def _roots():
     """the guarded folders and files, resolved once per process"""
     if not _ROOTS:
-        _ROOTS.append((tuple(_real(x) for x in (STATE, HERE, "~/.claude/hooks")),
-                       {_real("~/.claude/settings.json"), _real("~/.claude/settings.local.json"), os.path.join(REPO, "settings.json"),
-                        _real("~/.claude/agents/worker.md"), os.path.join(REPO, "agents", "worker.md"), _real("~/.local/bin/guard"),
+        _ROOTS.append((tuple(_real(x) for x in (STATE, GUARDED, "~/.claude/hooks")),
+                       {_real("~/.claude/settings.json"), _real("~/.claude/settings.local.json"), os.path.join(os.path.dirname(os.path.dirname(GUARDED)), "settings.json"),
+                        _real("~/.claude/agents/worker.md"), os.path.join(os.path.dirname(os.path.dirname(GUARDED)), "agents", "worker.md"), _real("~/.local/bin/guard"),
                         os.path.join(HOME, ".local", "bin", "guard")}))
     return _ROOTS[0]
 
@@ -295,7 +296,7 @@ def protected(path, home=None):
 def holds_protected(path):
     """a directory that contains protected files (rm -rf ~/.claude)"""
     rp = _real(path)
-    return any(r.startswith(rp + os.sep) for r in (_real(STATE), HERE, _real("~/.claude/settings.json")))
+    return any(r.startswith(rp + os.sep) for r in (_real(STATE), GUARDED, _real("~/.claude/settings.json")))
 
 
 WRITERS = {"rm", "tee", "dd", "truncate", "chmod", "chown", "touch", "patch", "unlink", "shred", "sponge", "ed", "ex",
@@ -511,7 +512,7 @@ def is_guard_copy(path):
     """a file of the guard itself: the live one, or a copy in another clone or worktree. Its text is full of the
     guard's own words and state paths, so it is not read as a script that uses them."""
     rp = _real(path)
-    if rp.startswith(HERE + os.sep):
+    if rp.startswith(GUARDED + os.sep):
         return True
     d = os.path.dirname(rp)
     return all(os.path.isfile(os.path.join(d, f)) for f in GUARD_FILES)
@@ -528,7 +529,7 @@ def guard_use(result, cwd, home=None):
                 rest = rest[1:] if rest and rest[0] == "cli" else rest
                 if rest and rest[0] in GUARD_SUBS:
                     return (R6 + f". {ONE} Reading passes (guard status, guard log, guard usage today); the user "
-                            "types this one in his own terminal:", " ".join(["guard"] + rest))
+                            "types this one in their own terminal:", " ".join(["guard"] + rest))
                 ran = i == ci or (i > ci and INTERP.match(names[ci]) and all(w.startswith("-") for w in words[ci + 1:i]))
                 if n == "usage_guard.py" and ran and "cli" not in words[i + 1:] and own is None:
                     # the hook run by hand writes the real log, counts and session marks
@@ -690,7 +691,7 @@ def bash_hook(data):
                 if total is None:
                     block(slug, cmd, "blocked by usage-guard: no launch plan. Before the first launch append to plans/WORKER_NOTES.md "
                                      "`## Launch plan — <time> ET`, one line per criterion with its launches, then `Total: N`. "
-                                     "Then this command passes; or the user lifts the rule from his own terminal:", count, part,
+                                     "Then this command passes; or the user lifts the rule from their own terminal:", count, part,
                           'guard allow plan 30 "<why>"')
                 if total > left and not unlocked:
                     block(slug, cmd, f"blocked by usage-guard: the launch plan says Total: {total} but {left} are left today. "
@@ -1022,7 +1023,7 @@ def hook():
 
 
 def main():
-    global NOW, LIVE, G
+    global NOW, LIVE, G, GUARDED
     argv = sys.argv[1:]
     if argv and argv[0] == "cli":
         sys.path.insert(0, HERE)
@@ -1039,6 +1040,8 @@ def main():
             os.environ[k] = v
         elif a == "--state":
             G = argv.pop(0)
+        elif a == "--guarded":
+            GUARDED = os.path.realpath(argv.pop(0))
     return hook()
 
 

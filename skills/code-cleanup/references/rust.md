@@ -42,6 +42,6 @@ such as a hash of each drawn frame at a fixed seed.
 
 ## Only a reader finds
 
-`s.parse().unwrap_or_default()` on what the user typed, which hides his typing mistake; `.ok()` that drops an error; a trait with one
+`s.parse().unwrap_or_default()` on what the user typed, which hides their typing mistake; `.ok()` that drops an error; a trait with one
 implementation and no test double; a `_ => return` arm after every variant is matched; an environment variable read for a debug view
 nobody opens.

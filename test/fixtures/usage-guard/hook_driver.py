@@ -50,6 +50,7 @@ def one(args):
     os.chdir(pwd)
     ug.NOW, ug.LIVE = None, int(live)
     env = {}
+    guarded = ug.GUARDED
     while extra:
         a = extra.pop(0)
         if a == "--now":
@@ -58,6 +59,9 @@ def one(args):
             k, _, v = extra.pop(0).partition("=")
             env[k] = os.environ.get(k)
             os.environ[k] = v
+        elif a == "--guarded":
+            ug.GUARDED = os.path.realpath(extra.pop(0))
+            del ug._ROOTS[:]
     said = io.StringIO()
     keep = sys.stdin, sys.stdout, sys.stderr
     sys.stdin, sys.stdout, sys.stderr = io.StringIO(hook_json(at, tool, cwd, session, aid, event, fields)), said, said
@@ -73,6 +77,9 @@ def one(args):
         rc = 1
     finally:
         sys.stdin, sys.stdout, sys.stderr = keep
+        if guarded != ug.GUARDED:
+            ug.GUARDED = guarded
+            del ug._ROOTS[:]
         for k, v in env.items():
             if v is None:
                 os.environ.pop(k, None)

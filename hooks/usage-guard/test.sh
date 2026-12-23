@@ -192,6 +192,10 @@ for c in "python3 hooks/usage-guard/guard usage today" "grep -n 'guard allow' ho
          "sed -i 's/DAILY = 30/DAILY = 30 /' hooks/usage-guard/usage_guard.py" "cd ~/.cache/claude-guard && wc -l log && python3 --version"; do
   bash_as worker "$c"; allows "a worktree's copy of the guard is a project file, and a read of the state is a read: $c"
 done
+# why: bug 2026-12-23, a replay run from a worktree took that worktree's copy for the installed guard (2 harmless edits shown as stopped)
+mkdir -p "$T/installed/hooks/usage-guard"
+hook worker Edit "$P" "file_path=$HERE/README.md" -- --guarded "$T/installed/hooks/usage-guard"; allows "--guarded: the copy the replay runs from is a project file"
+hook worker Edit "$P" "file_path=$T/installed/hooks/usage-guard/usage_guard.py" -- --guarded "$T/installed/hooks/usage-guard"; blocks "--guarded: the folder it names is guard state" "guard"
 bash_as worker 'echo "{}" | python3 hooks/usage-guard/usage_guard.py'; blocks "R6: the hook run by hand would write the real log" "run by hand"
 is "and its last line is the same call with a home of its own" "$(printf '%s' "$OUT" | tail -1)" 'HOME="$(mktemp -d)" python3 hooks/usage-guard/usage_guard.py'
 bash_as worker 'echo "{}" | HOME="$(mktemp -d)" python3 hooks/usage-guard/usage_guard.py'; allows "which passes"
