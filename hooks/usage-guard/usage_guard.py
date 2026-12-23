@@ -22,7 +22,7 @@ It acts only in a session started as `claude --agent worker` (hook input agent_t
 session's subagents; every other session exits 0 with no output.
 
 CLI mode: `usage_guard.py cli ...` (installed as `guard`): allow / revoke / status / log / usage.
-Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V, --state <dir>
+Test-only arguments (the settings.json command passes none): --now <epoch>, --live <n>, --env K=V, --state <dir>, --guarded <dir>
 (counts and log are kept in <dir>; the guarded paths stay the real home's, for replay_bash.py).
 State: ~/.cache/claude-guard/{log, sessions/, <project>/{<date>.count, <date>.dispatched, allow, live/, runs/,
 confirm/, <date>.usage.json}}.
@@ -38,6 +38,7 @@ G = os.path.join(HOME, ".cache", "claude-guard")
 STATE = G                 # the state folder a worker may not write; G moves with --state, this does not
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+GUARDED = HERE            # the installed guard's folder; the replay names it with --guarded when it runs from another clone
 MAX_HEADLESS, MAX_SUBAGENTS, DAILY = 2, 3, 30
 SUGGEST = "--max-budget-usd 0.50 --max-turns 15"
 CHEAP_MODELS = ("sonnet", "haiku")
@@ -269,9 +270,9 @@ _ROOTS = []
 def _roots():
     """the guarded folders and files, resolved once per process"""
     if not _ROOTS:
-        _ROOTS.append((tuple(_real(x) for x in (STATE, HERE, "~/.claude/hooks")),
-                       {_real("~/.claude/settings.json"), _real("~/.claude/settings.local.json"), os.path.join(REPO, "settings.json"),
-                        _real("~/.claude/agents/worker.md"), os.path.join(REPO, "agents", "worker.md"), _real("~/.local/bin/guard"),
+        _ROOTS.append((tuple(_real(x) for x in (STATE, GUARDED, "~/.claude/hooks")),
+                       {_real("~/.claude/settings.json"), _real("~/.claude/settings.local.json"), os.path.join(os.path.dirname(os.path.dirname(GUARDED)), "settings.json"),
+                        _real("~/.claude/agents/worker.md"), os.path.join(os.path.dirname(os.path.dirname(GUARDED)), "agents", "worker.md"), _real("~/.local/bin/guard"),
                         os.path.join(HOME, ".local", "bin", "guard")}))
     return _ROOTS[0]
 
@@ -295,7 +296,7 @@ def protected(path, home=None):
 def holds_protected(path):
     """a directory that contains protected files (rm -rf ~/.claude)"""
     rp = _real(path)
-    return any(r.startswith(rp + os.sep) for r in (_real(STATE), HERE, _real("~/.claude/settings.json")))
+    return any(r.startswith(rp + os.sep) for r in (_real(STATE), GUARDED, _real("~/.claude/settings.json")))
 
 
 WRITERS = {"rm", "tee", "dd", "truncate", "chmod", "chown", "touch", "patch", "unlink", "shred", "sponge", "ed", "ex",
@@ -511,7 +512,7 @@ def is_guard_copy(path):
     """a file of the guard itself: the live one, or a copy in another clone or worktree. Its text is full of the
     guard's own words and state paths, so it is not read as a script that uses them."""
     rp = _real(path)
-    if rp.startswith(HERE + os.sep):
+    if rp.startswith(GUARDED + os.sep):
         return True
     d = os.path.dirname(rp)
     return all(os.path.isfile(os.path.join(d, f)) for f in GUARD_FILES)
@@ -1022,7 +1023,7 @@ def hook():
 
 
 def main():
-    global NOW, LIVE, G
+    global NOW, LIVE, G, GUARDED
     argv = sys.argv[1:]
     if argv and argv[0] == "cli":
         sys.path.insert(0, HERE)
@@ -1039,6 +1040,8 @@ def main():
             os.environ[k] = v
         elif a == "--state":
             G = argv.pop(0)
+        elif a == "--guarded":
+            GUARDED = os.path.realpath(argv.pop(0))
     return hook()
 
 
