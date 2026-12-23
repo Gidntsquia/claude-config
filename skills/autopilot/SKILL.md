@@ -1,7 +1,6 @@
 ---
 name: autopilot
 description: The script under the unattended workflow (director, orchestrator, builders, checkers, judge). Use when the user asks how an unattended run is doing, wants its report again, or wants its worktrees removed.
-disable-model-invocation: true
 ---
 
 # autopilot
