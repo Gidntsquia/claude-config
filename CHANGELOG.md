@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The worker adds a note to `AGENTS.md` or a rules file only when a future session would get it wrong without it, in one line, and deletes a note that no longer holds.
 - The autopilot skill starts only when you type `/autopilot` (`disable-model-invocation: true`); the agents of an unattended run call its script as before.
 - The assistant runs on `opus`, the current Opus, in place of the pinned Opus 5.5.
 - `./install.sh --dry-run` prints every link an install with the same flags would make and what it would do to `settings.json`, and changes nothing. `./install.sh --uninstall` removes the links into the clone again; your own files, `settings.json` and the saved choices stay.

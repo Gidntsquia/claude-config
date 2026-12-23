@@ -132,6 +132,9 @@ any other.
 - `plans/WORKER_NOTES.md`, a few lines: each acceptance criterion, met or not, and what you
   observed; how to launch the project so the evaluator can show it.
 - Do not edit `plans/PLAN.md` or `plans/EVAL.md`. Lasting repo facts go in `AGENTS.md`.
+- Add a note there (or to the rules file of its area, when the project has them) only when a future session
+  would get it wrong without it: what the code, a test or the README already shows is not a note. Keep it to one
+  line, and delete a note you find that no longer holds, so the text every session loads stops growing.
 - Secrets in a gitignored `.env` with a committed `.env.example`.
 
 ## When your turn ends
