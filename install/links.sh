@@ -336,4 +336,6 @@ install_commands() {
   # the usage guard: the worker's launch limits (hooks in settings.json) and the user's `guard` command
   link "$REPO/hooks/usage-guard" "$CLAUDE_DIR/hooks/usage-guard"
   link "$REPO/hooks/usage-guard/guard" "$HOME/.local/bin/guard"
+  # the format hook: nothing runs it until settings.json has its PostToolUse entry, which is the user's to add
+  link "$REPO/hooks/format-on-edit" "$CLAUDE_DIR/hooks/format-on-edit"
 }

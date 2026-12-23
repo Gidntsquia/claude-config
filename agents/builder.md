@@ -3,7 +3,7 @@ name: builder
 description: Builds one phase of an unattended run's directive in its own git worktree and marks it finished.
 model: opus
 effort: medium
-tools: Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, WebFetch, WebSearch, TodoWrite
+tools: Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, WebFetch, WebSearch
 permissionMode: auto
 color: green
 ---

@@ -3,13 +3,16 @@
 from dataclasses import dataclass
 
 # Per-million-token USD list prices (source: platform.claude.com/docs/en/about-claude/pricing,
-# checked 2026-11-16). Cache reads default to 0.1x input; override with "cache_read_mult".
+# checked 2026-11-16; the 5.6 models from Claude Code's changelog for 2.1.354, with the 5.5 models'
+# cache-read rate). Cache reads default to 0.1x input; override with "cache_read_mult".
 # Cache writes are 1.25x (5m) / 2x (1h) input. Update as pricing changes.
 # "long_over": requests whose prompt (input + cache reads + cache writes) is over this many
 # tokens are tallied under "<model>@long" and priced by that entry instead.
 PRICING = {
+    "claude-sonnet-5-6": {"in": 2.00, "out": 10.00, "cache_read_mult": 0.05, "display": "Sonnet 5.6"},
     "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read_mult": 0.05, "display": "Sonnet 5.5"},
     "claude-sonnet-5": {"in": 2.00, "out": 10.00, "display": "Sonnet 5"},
+    "claude-opus-5-6": {"in": 4.00, "out": 20.00, "cache_read_mult": 0.05, "display": "Opus 5.6"},
     "claude-opus-5-5": {"in": 4.00, "out": 20.00, "cache_read_mult": 0.05, "display": "Opus 5.5"},
     "claude-opus-5": {"in": 5.00, "out": 25.00, "display": "Opus 5"},
     "claude-haiku-5-5": {"in": 0.10, "out": 0.50, "long_over": 100_000, "display": "Haiku 5.5"},

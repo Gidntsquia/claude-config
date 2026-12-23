@@ -250,6 +250,14 @@ The plan outside `## Ask` is 900 words by default and a requirement 40 by defaul
 
 </example>
 
+## Self-check
+
+Reread the written plan once, top to bottom, before the hand-off, and fix in the file what you find; one pass, inline, with no subagent and no second round, because a gap found here costs one edit and a gap the worker finds costs a build:
+
+- a requirement with no acceptance line, or an acceptance line that names no requirement;
+- a placeholder (`<...>`, "TBD", "as needed") where a value, a path or a name belongs;
+- a name (a file, a field, a part) used two ways, or two names for one thing.
+
 ## Hand-off
 
 Reply with one line naming the file, then the two lines the `mcp__run-agent__next` tool returns (agent `worker`, prompt `.`), as returned: a sentence, then the `/run-agent` line. When that tool is not listed yet, run its Bash fallback as a standalone command:

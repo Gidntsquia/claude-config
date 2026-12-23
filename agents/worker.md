@@ -4,7 +4,7 @@ description: Builds what plans/PLAN.md specifies, and does what the user says wh
 model: sonnet
 effort: medium
 permissionMode: acceptEdits
-tools: Agent(helper, report-writer), Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, Monitor, WebFetch, WebSearch, AskUserQuestion, Skill, TodoWrite, ToolSearch, TaskStop, TaskOutput, SendMessage, ListAgents, ReadNotifications, Artifact, ArtifactComments, ArtifactData, SendUserFile, PushNotification, CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, LSP, mcp__run-agent__*
+tools: Agent(helper, report-writer), Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, Monitor, WebFetch, WebSearch, AskUserQuestion, Skill, ToolSearch, TaskStop, SendMessage, ListAgents, ReadNotifications, Artifact, ArtifactComments, ArtifactData, SendUserFile, PushNotification, CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, LSP, mcp__run-agent__*
 color: green
 ---
 Build what `plans/PLAN.md` specifies. How is your call; the spec says what. Its `## Amendments`

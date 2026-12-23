@@ -196,7 +196,8 @@ preview() {
 
 # --- the parts of the line ---------------------------------------------------
 
-# read_session: set model, session_id, cwd, project_dir, five_pct, week_pct and effort from Claude Code's JSON on stdin.
+# read_session: set model, session_id, cwd, project_dir, five_pct, week_pct, effort, context_pct and five_reset (epoch
+# seconds) from Claude Code's JSON on stdin.
 # One jq prints every field on a line of its own (a newline inside a value becomes a space).
 read_session() {
   {
@@ -207,10 +208,13 @@ read_session() {
     read -r five_pct
     read -r week_pct
     read -r effort
+    read -r context_pct
+    read -r five_reset
   } < <(jq -r '
     (.model.display_name // "?"), (.session_id // ""), (.workspace.current_dir // .cwd // "."),
     (.workspace.project_dir // ""), (.rate_limits.five_hour.used_percentage // ""),
-    (.rate_limits.seven_day.used_percentage // ""), (.effort.level // "")
+    (.rate_limits.seven_day.used_percentage // ""), (.effort.level // ""),
+    (.context_window.used_percentage // ""), (.rate_limits.five_hour.resets_at // "")
     | tostring | gsub("[\r\n]"; " ")')
   # Windows jq ends its lines with CRLF, and read keeps the CR
   model="${model%$'\r'}"
@@ -220,18 +224,33 @@ read_session() {
   five_pct="${five_pct%$'\r'}"
   week_pct="${week_pct%$'\r'}"
   effort="${effort%$'\r'}"
+  context_pct="${context_pct%$'\r'}"
+  five_reset="${five_reset%$'\r'}"
   project_dir="${project_dir:-$cwd}"
 }
 
-# remember_usage: the limits are missing until a session's first reply, so the last ones seen stand in for them
+# remember_usage: the limits are missing until a session's first reply, so the last ones seen stand in for them.
+# Sets reset_text, the 5-hour window's reset time in US Eastern ("3:45PM"); the cache keeps it beside its epoch, so
+# `date` starts only when the window changes.
 remember_usage() {
-  local cache="${TMPDIR:-/tmp}/claude-statusline-usage.cache" last_five last_week
-  if [ -n "$five_pct" ]; then
-    printf '%s %s\n' "$five_pct" "$week_pct" > "$cache"
-  elif [ -f "$cache" ]; then
-    read -r last_five last_week < "$cache"
+  local cache="${TMPDIR:-/tmp}/claude-statusline-usage.cache" last_five="" last_week="" last_reset="" last_text=""
+  reset_text=""
+  [ ! -f "$cache" ] || read -r last_five last_week last_reset last_text < "$cache"
+  # a week figure of "-" holds the place of an empty one, so the fields after it stay in their columns
+  [ "$last_week" != - ] || last_week=""
+  if [ -z "$five_pct" ]; then
     five_pct="$last_five"
     week_pct="${week_pct:-$last_week}"
+    reset_text="$last_text"
+    return
+  fi
+  case "$five_reset" in
+    "" | *[!0-9]*) ;;
+    "$last_reset") reset_text="$last_text" ;;
+    *) reset_text=$(print_eastern %-I:%M%p "$five_reset") ;;
+  esac
+  if [ "$five_pct $week_pct $five_reset" != "$last_five $last_week $last_reset" ]; then
+    printf '%s %s %s %s\n' "$five_pct" "${week_pct:--}" "${reset_text:+$five_reset}" "$reset_text" > "$cache"
   fi
 }
 
@@ -306,7 +325,11 @@ model_segment() {
 
 usage_segment() {
   local usage="" week background="$AQUA"
-  [ -z "$five_pct" ] || printf -v usage '5h %.0f%%' "$five_pct"
+  [ -z "$context_pct" ] || printf -v usage 'ctx %.0f%%' "$context_pct"
+  if [ -n "$five_pct" ]; then
+    printf -v week '5h %.0f%%' "$five_pct"
+    usage+="${usage:+ }$week${reset_text:+ →$reset_text}"
+  fi
   # the week is worth a look only once it runs low
   if at_least "$week_pct" 70; then
     printf -v week '7d %.0f%%' "$week_pct"
@@ -364,7 +387,7 @@ guard_text() {
 }
 
 draw_line() {
-  local model session_id cwd project_dir five_pct week_pct effort git_top branch guard
+  local model session_id cwd project_dir five_pct week_pct effort context_pct five_reset reset_text git_top branch guard
   local mascot egg_name egg_counter egg_frames line="" last_background=""
   # CLAUDE_STATUSLINE_NF=1 (install.sh --terminal sets it): the coloured blocks touch, with no bar between them
   SEP="|"

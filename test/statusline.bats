@@ -57,6 +57,12 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   refute_output --partial "7d"
   line "$(limits 12 70)"
   assert_output --partial "| 5h 12% 7d 70% |"
+  # context % and the 5-hour reset in US Eastern: 4102444800 is 2100-01-01 00:00 UTC, 7:00 PM the evening before
+  line '"context_window":{"used_percentage":41.6},"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":4102444800}}'
+  assert_output --partial "| ctx 42% 5h 12% →7:00PM |"
+  # before the next session's first reply the remembered reset time still shows
+  line
+  assert_output --partial "| 5h 12% →7:00PM |"
 }
 
 # bats test_tags=feature:statusline

@@ -37,8 +37,11 @@ EOF
 
 # bats test_tags=feature:usage-guard
 @test "hooks: settings.json hooks only the events the tests below cover" {
+  # the format hook's PostToolUse entry is the user's to paste (plans/settings-lines.md): one more once it is there
+  local post=1
+  ! hooks | grep -q 'format-on-edit/format.sh' || post=2
   assert_equal "$(hooks | cut -f1 | sort | uniq -c | awk '{print $2 "=" $1}' | tr '\n' ' ')" \
-    "PostToolUse=1 PreToolUse=3 SessionStart=1 SubagentStart=1 SubagentStop=1 UserPromptExpansion=1 "
+    "PostToolUse=$post PreToolUse=3 SessionStart=1 SubagentStart=1 SubagentStop=1 UserPromptExpansion=1 "
 }
 
 # bats test_tags=feature:usage-guard
@@ -69,4 +72,22 @@ EOF
     }
   done
   BATS_TEST_TMPDIR="$top"
+  # the format hook (hooks/format-on-edit), a PostToolUse hook too: with no formatter it leaves the file alone, with
+  # one it hands it a Python or shell file and never a file of the guard
+  local bin="$top/bin" none="$top/none" f
+  mkdir -p "$bin" "$none" "$top/hooks/usage-guard"
+  for f in ruff shfmt; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/formatted"\n' "$f" "$top" > "$bin/$f"
+    chmod +x "$bin/$f"
+  done
+  for f in a.py b.sh hooks/usage-guard/c.py d.txt; do
+    echo 'x  =  1' > "$top/$f"
+    printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$top/$f" |
+      PATH="$none" "$BASH" "$REPO/hooks/format-on-edit/format.sh"
+    assert_equal "$(cat "$top/$f")" 'x  =  1'
+    printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$top/$f" |
+      PATH="$bin" "$BASH" "$REPO/hooks/format-on-edit/format.sh"
+  done
+  assert_equal "$(sed "s|$top/||" "$top/formatted")" "ruff format --quiet --force-exclude -- a.py
+shfmt -w -i 2 -ci -sr -- b.sh"
 }

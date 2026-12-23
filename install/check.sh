@@ -225,6 +225,7 @@ check_run_agent() {
     fail "run-agent shell command missing (rerun install.sh)"
   fi
   check_guard
+  check_format_hook
   if [ "$SETTINGS" = keep ]; then
     skip "usage-guard hooks, /run-agent hook and run-agent allow rules (settings.json kept; copy them from $REPO/settings.json to use them)"
   else
@@ -369,6 +370,14 @@ check_guard() {
     pass "usage-guard (~/.claude/hooks/usage-guard, ~/.local/bin/guard)"
   else
     fail "usage-guard links missing (rerun install.sh)"
+  fi
+}
+
+check_format_hook() {
+  if in_clone "$CLAUDE_DIR/hooks/format-on-edit" "$REPO/hooks/format-on-edit"; then
+    pass "format hook (~/.claude/hooks/format-on-edit)"
+  else
+    fail "format hook link missing (rerun install.sh)"
   fi
 }
 
