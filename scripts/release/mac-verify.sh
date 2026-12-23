@@ -3,7 +3,7 @@
 #        scripts/release/mac-verify.sh --window   opens the evaluator's own Firefox window for 20 s, to look at
 # Run it in Terminal on a Mac after ./install.sh. One PASS or FAIL line per feature of claude-config, with what was seen under
 # a FAIL; the same goes to /Users/Shared/cc-verify/result.txt (CC_VERIFY_OUT=<file> puts it elsewhere). Exits 0 when no
-# line is a FAIL. It reads this account's install and works in a scratch folder, with a job store, a tmux server and a
+# line is a FAIL. A check that needs Claude's login prints NOT CHECKED in an account that is not logged in. It reads this account's install and works in a scratch folder, with a job store, a tmux server and a
 # usage-guard state of its own. One real Claude session (haiku, one short question) is started, to see that a scheduled
 # run starts; that needs the login.
 set -u
@@ -21,9 +21,11 @@ export TMPDIR="$W/tmp"
 mkdir -p "$TMPDIR" "$W/project"
 passed=0
 failed=0
+unchecked=0
 
 # shellcheck disable=SC2329  # the trap calls it
 clean_up() {
+  RUN_AGENT_HOME="$JOBS" "$RUN_AGENT" --cancel 1 > /dev/null 2>&1 # stopped early: the run is not due yet
   tmux -S "$W/tmux" kill-server 2> /dev/null
   rm -rf "${W:?}"
 }
@@ -41,6 +43,16 @@ check() {
     failed=$((failed + 1))
     say "FAIL $1"
     say "$(printf '%s\n' "$seen" | tail -15 | sed 's/^/       /')"
+  fi
+}
+
+# check_logged_in: a check for an account that is logged in to Claude; without a login nothing was seen, so it is no PASS
+check_logged_in() {
+  if [ "$logged_in" = 1 ]; then
+    check "$@"
+  else
+    unchecked=$((unchecked + 1))
+    say "NOT CHECKED $1 (this account is not logged in to Claude)"
   fi
 }
 
@@ -137,9 +149,11 @@ sys.exit(bool(wrong))
 PY
 }
 
+# in the account's own home, also when HOME is a scratch one: the guard lets a test home past its "inside Claude" refusal
 guard_cases() {
-  local seen
-  seen="$(env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" TMPDIR="$TMPDIR" LANG=C.UTF-8 \
+  local seen home
+  home="$(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')"
+  seen="$(env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TMPDIR="$TMPDIR" LANG=C.UTF-8 \
     /bin/bash "$REPO/test/fixtures/usage-guard/suite.sh" --cases 2>&1)"
   has "$seen" " passed, 0 failed"
 }
@@ -328,6 +342,8 @@ if [ "${1:-}" = --window ]; then
   exit
 fi
 
+logged_in=0
+[ "$(claude auth status 2> /dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin)["loggedIn"])' 2> /dev/null)" != True ] || logged_in=1
 mkdir -p "$(dirname "$OUT")" && : > "$OUT" || exit 2
 say "claude-config $(sed -n 's/^version *= *"\(.*\)"/\1/p' "$REPO/pyproject.toml") at $(git -C "$REPO" rev-parse --short HEAD), account $(id -un), macOS $(sw_vers -productVersion), $(TZ=EST5EDT date '+%Y-%m-%d %I:%M %p') ET"
 (schedule_run) > "$W/schedule.err" 2>&1
@@ -350,8 +366,8 @@ check "phone pictures: a long page is cut at its end, a short one at its content
 check "status line: project, model and both usage windows are drawn" status_line
 check "evaluator's window: a Firefox of its own opens and closes, the others stay" own_window
 check "run-agent: the scheduled run started at its time" run_started
-check "run-agent: the started session answered its question" run_answered
-check "guard usage: the tokens of that session are counted" guard_totals
-say "$passed passed, $failed failed"
+check_logged_in "run-agent: the started session answered its question" run_answered
+check_logged_in "guard usage: the tokens of that session are counted" guard_totals
+say "$passed passed, $failed failed$([ "$unchecked" = 0 ] || echo ", $unchecked not checked")"
 echo "written to $OUT"
 [ "$failed" -eq 0 ]

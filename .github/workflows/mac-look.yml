@@ -1,0 +1,71 @@
+# Temporary: a new Mac account installs the branch by INSTALL.md's commands, and its screen is photographed.
+name: mac-look
+on:
+  push:
+    branches: [mac-verify]
+    paths: [.github/workflows/mac-look.yml]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      GITHUB_TOKEN: ''
+    steps:
+      - name: INSTALL.md steps 1, 2, 5 and 6
+        run: |
+          mkdir -p ~/look
+          curl -fsSL https://claude.ai/install.sh | bash
+          xcode-select -p
+          ls ~/.local/bin/uv || curl -LsSf https://astral.sh/uv/install.sh | sh
+          ls /opt/homebrew/bin/tmux || /opt/homebrew/bin/brew install tmux
+          ls -d /Applications/Firefox.app || /opt/homebrew/bin/brew install --cask firefox
+          ls -d /Applications/iTerm.app || /opt/homebrew/bin/brew install --cask iterm2
+          git clone --branch mac-verify https://github.com/Gidntsquia/claude-config ~/.claude-config
+          cd ~/.claude-config
+          export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          ./install.sh --projects ~/files --terminal --default-profile --statusline squid --settings merge 2>&1 | tee ~/look/install.txt
+          font="$(grep -A1 'Install the Nerd Font or the prompt' ~/look/install.txt | tail -1)"
+          case "$font" in *nerd-fonts*) bash -c "$font" ;; esac
+          ./install.sh --check 2>&1 | tee ~/look/check.txt
+      - name: iTerm2, opened as the tour says
+        if: always()
+        run: |
+          xattr -dr com.apple.quarantine /Applications/iTerm.app || true
+          screencapture -x ~/look/0-desktop.png
+          open -a iTerm
+          sleep 25
+          screencapture -x ~/look/1-iterm.png
+          /opt/homebrew/bin/tmux list-panes -a -F '#{pane_width}x#{pane_height} at #{pane_left},#{pane_top} #{pane_current_path}' 2>&1 | tee ~/look/panes.txt
+      - name: The evaluator's window beside the user's Firefox
+        if: always()
+        run: |
+          xattr -dr com.apple.quarantine /Applications/Firefox.app || true
+          echo '<title>The user page</title><h1>The user has this page open</h1>' > ~/look/user.html
+          open -a Firefox ~/look/user.html
+          sleep 20
+          screencapture -x ~/look/2-user-firefox.png
+          pgrep -x firefox | tee ~/look/firefox-before.txt
+          ~/.claude-config/scripts/release/mac-verify.sh --window > ~/look/window.txt 2>&1 &
+          sleep 14
+          screencapture -x ~/look/3-both-firefox.png
+          wait $! && echo "window: exit 0" >> ~/look/window.txt || echo "window: failed" >> ~/look/window.txt
+          sleep 3
+          screencapture -x ~/look/4-after.png
+          pgrep -x firefox | tee ~/look/firefox-after.txt
+          cat ~/look/window.txt
+      - name: The check command
+        if: always()
+        run: |
+          ~/.claude-config/scripts/release/mac-verify.sh
+          screencapture -x ~/look/5-end.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: |
+            ~/look
+            /Users/Shared/cc-verify

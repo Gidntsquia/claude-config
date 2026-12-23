@@ -32,6 +32,8 @@ Clone into `~/.claude-config` unless the user named another folder in their mess
 git clone https://github.com/Gidntsquia/claude-config ~/.claude-config
 ```
 
+If the address in the message names a branch (`.../tree/<branch>`), add `--branch <branch>` to that command.
+
 If the folder already holds a clone of this repo, run `git -C ~/.claude-config pull --ff-only` instead. Call the folder `$REPO`; every command below runs in it.
 
 ## 3. Look at the machine
