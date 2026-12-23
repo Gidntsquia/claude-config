@@ -1,12 +1,12 @@
 ---
 name: review-skill
-description: Six-pass audit of a skill (SKILL.md): correctness (does it achieve its stated goal), edge cases, error handling, best practices, token usage efficiency, and concision. Use when asked to review, audit, or harden a SKILL.md before trusting it to run unattended. Not for hooks, cron scripts, other tooling, or a git diff — use /code-review for the latter.
+description: Six-pass audit of a skill (SKILL.md): correctness (does it achieve its stated goal), edge cases, error handling, best practices, token usage efficiency, and concision. Use when asked to review, audit, or harden a SKILL.md before trusting it to run unattended. Not for hooks, cron scripts or other tooling. Asked about a git diff of a skill, it reads the diff itself.
 argument-hint: <skill name or path to SKILL.md>
 ---
 
 # Review — six-pass audit for self-authored skills
 
-Scope: skills only — say so if asked about hooks, cron scripts, config, or app code; point git-diff requests to `/code-review`.
+Scope: skills only — say so if asked about hooks, cron scripts, config, or app code; asked to review a git diff, read the diff yourself (`git diff` with the range or paths given) and run the passes on each SKILL.md it changes, flagging changed lines first; a diff that touches no SKILL.md is out of scope.
 
 Resolve `$ARGUMENTS` to a SKILL.md path before reading anything: if empty, ask which skill; if it contains a `/`, treat it as a path — use it directly if it ends in `SKILL.md`, else look for `SKILL.md` inside it as a directory; if neither exists, say so and ask for the right one. Otherwise treat it as a name — including plugin-qualified (`plugin:skill`) or directory-scoped (`path:skill`) forms — and resolve it by globbing for `SKILL.md` under `~/.claude/skills/`, any `.claude/skills/` directory at any depth in the project, and (for `plugin:skill`) that plugin's skills directory, matching on containing-directory name or frontmatter `name:`; the skill listing already in context can confirm a name is valid but carries no path, so it never substitutes for globbing. Infer silently on one match; ask only on zero or multiple matches, including when the relevant plugin directory can't be found. Read the file in full, surfacing any read failure instead of retrying silently; if it has no frontmatter or opening paragraph, flag that under Pass 4 and skip Pass 1's goal-trace. Then run these six passes in order:
 

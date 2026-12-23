@@ -274,6 +274,20 @@ spec = importlib.util.spec_from_file_location("helper_server", sys.argv[1])
 s = importlib.util.module_from_spec(spec); spec.loader.exec_module(s)
 print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
   assert_output --partial "False []"
+  # the wiki's quotes: a line that is in the agent file passes, and the real wiki is checked where it is cloned
+  cp "$REPO/helper-mcp/check-wiki-quotes" "$c/helper-mcp/"
+  printf '## The worker (`agents/worker.md`)\n> I am the worker\n' >> "$c/wiki/Workflow.md"
+  run python3 "$c/helper-mcp/check-wiki-quotes"
+  assert_success
+  assert_output --partial "1/1 quoted lines found verbatim"
+  printf '> a line the worker file lacks\n' >> "$c/wiki/Workflow.md"
+  run python3 "$c/helper-mcp/check-wiki-quotes"
+  assert_failure
+  assert_output --partial "MISSING [worker] a line the worker file lacks"
+  if [ -f "$REPO/wiki/Workflow.md" ]; then
+    run python3 "$REPO/helper-mcp/check-wiki-quotes"
+    assert_success
+  fi
 }
 
 # why: branch assistant/hooks/guard.py:main

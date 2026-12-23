@@ -85,7 +85,7 @@ The worker sees its count while it fills:
 
 - at session start: `usage-guard: 19/30 launches already used today for <project>, 11 left` (at 0 too);
 - on every allowed launch, Bash or Agent: `usage-guard: 12/30 used today, 18 left`;
-- on the launch that reaches 20, and again at 25: `usage-guard: 20/30 used, 10 left today: plan the remaining
+- on the launch that reaches 24, and again at 29: `usage-guard: 24/30 used, 6 left today: plan the remaining
   checks to fit`;
 - a command of 3 or more launches that would take over half of what is left is refused once and counts nothing;
   the identical command sent again within 10 minutes runs.

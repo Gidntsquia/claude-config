@@ -40,20 +40,27 @@ and only a pass or the time limit ends the loop. Its files are in plans/loop/; p
 
 The unattended workflow (separate from the plan loop; its files are in plans/auto/<run-id>/, not plans/PLAN.md):
 
-claude --agent director    # the one session that asks: menus until every criterion is a command or a screen
-                           # capture, each check run once, 3 builders unless you name 1-5; refuses a dirty tree;
-                           # then starts the orchestrator in the same pane     → DIRECTIVE.md, criteria.json
-orchestrator "<run-id>"    # asks nothing. Starts the builders, restarts one that is silent for 15 minutes or
-                           # ended without finishing, runs checkers and the judge, merges, shows the report.
-                           # At the usage limit it schedules itself `after window`; a relaunch continues from
-                           # state.json. By hand: claude --agent orchestrator "<run-id>"
-builder                    # headless, one per git worktree (branch auto/<run-id>/b<k>); runs the checks itself
-checker                    # headless, fresh per build: the checks in a clean checkout, then reads the diff
-judge                      # headless, fresh: compares the passing builds in pairs   → JUDGE.md
-    # Failing builds are out; one passer is kept without a judge; none passing, or checks failing on main after
-    # the merge (which is then undone), starts another round with each checker's findings. No time, round or
-    # cost cap. Refused actions and points nobody settled: ASSUMED.md. The report is 780x1688 pictures bannered
-    # "RUN <id> - k of n": verdict, each criterion's evidence, why kept, Assumed, Not done, rounds and run time.
+claude --agent director    # the one session that asks: menus until the directive is split into phases, every
+                           # criterion is a command or a screen capture, each check has run once and the caps are
+                           # set (3 builders unless you name 1-5, $6 a session, 3 rounds a phase); refuses a dirty
+                           # tree; then starts the orchestrator in the same pane     → DIRECTIVE.md, criteria.json
+orchestrator "<run-id>"    # asks nothing. Phase by phase: starts the builders, restarts one that is silent for 15
+                           # minutes or ended without finishing, runs checkers and the judge, shows the report and
+                           # hands the pane to the evaluator. It merges nothing. At the usage limit it schedules
+                           # itself `after window`; a relaunch continues from state.json.
+                           # By hand: claude --agent orchestrator "<run-id>"
+direction-setter           # headless, one per phase: gives every builder a different direction
+builder                    # headless, one per git worktree (branch auto/<run-id>/b<k>), a new session per phase;
+                           # runs the checks itself
+checker                    # headless, fresh per build, on another model: the checks in a clean checkout, then
+                           # reads the diff
+judge                      # headless, fresh: compares the clean builds in pairs   → JUDGE.md
+    # A build is clean when every check passes and no finding is open. One clean build is kept without a judge;
+    # with none, another round of the same phase starts from the round's best build with each checker's findings.
+    # Caps, set at the start: dollars a headless session and rounds a phase; at the round cap the run ends
+    # `capped`, unmerged. The kept build stays on branch auto/<run-id>/kept, and the merge happens only on your
+    # yes to the evaluator. Refused actions and points nobody settled: ASSUMED.md. The run ends with a gallery of
+    # the app's real outputs and a report of at most 16 phone screens, each opening with its Answer.
     # Script: ~/.claude/skills/autopilot/scripts/autopilot.sh (status | report | cleanup).
 
 Two side agents for study data (not part of the plan loop):
