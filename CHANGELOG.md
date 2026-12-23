@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The autopilot skill starts only when you type `/autopilot` (`disable-model-invocation: true`); the agents of an unattended run call its script as before.
 - The assistant runs on `opus`, the current Opus, in place of the pinned Opus 5.5.
 - `./install.sh --dry-run` prints every link an install with the same flags would make and what it would do to `settings.json`, and changes nothing. `./install.sh --uninstall` removes the links into the clone again; your own files, `settings.json` and the saved choices stay.
 - Catch-up after a comparison with other published configs and Anthropic's guidance (Claude Code 2.1.357). The status line shows the context window's use and when the 5-hour window resets, in US Eastern (`ctx 42% 5h 12% →7:00PM`). The weekly roundup prices Opus 5.6 at $4/$20 and Sonnet 5.6 at $2/$10 per million tokens (Opus 5.6 was counted at half). The worker and builder no longer list the removed `TaskOutput` and `TodoWrite` tools. The planner rereads its written plan once before the hand-off (a requirement with no acceptance line, a placeholder, a name used two ways). New `hooks/format-on-edit/format.sh` formats an edited Python file with ruff and a shell file with shfmt; `./install.sh` links it and it runs only once `settings.json` has its `PostToolUse` entry, which is the user's to add. `AGENTS.md` went from 21 KB to 3 KB: the facts of one area are now in `.claude/rules/<area>.md` and load when a file of that area is read.
