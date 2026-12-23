@@ -6,7 +6,7 @@
 
 usage() {
   cat << 'HELP'
-usage: phone-shot.sh <out-base> <kind> <source> [...]     a picture of one item at phone size; no window is opened
+usage: phone-shot.sh [--desktop] <out-base> <kind> <source> [...]     a picture of one item at phone size; no window is opened
   url  <url>                      a web page or a running app
   html <file.html>
   md   <file.md>                  rendered; pictures it links by relative path show
@@ -22,6 +22,7 @@ Writes <out-base>.png, or <out-base>-p1.png, -p2.png ... when the page is taller
 prints "png <path> WxH" for each. <out-base>.cuts.json: the page's height and where a picture of it may end.
 What cannot be made is one line: "not screens: <why>", "not a card: <why>", "not a set: <why>",
 "phone-shot.sh: no picture: <reason>"; exit 1.
+--desktop: one picture <out-base>.png of the top of the page in a window of 1680x640 (21:8), no cuts.json.
 HELP
 }
 
@@ -180,7 +181,7 @@ shoot_with_firefox() {
   # Its own profile and no hand-over to a Firefox that is open: of two fallbacks at once on the default profile, one would
   # wait for ever.
   ${limit[@]+"${limit[@]}"} "$firefox" --headless --no-remote --profile "$profile" --screenshot "$target" \
-    --window-size=390,844 "$url" > "$tmp/firefox.log" 2>&1 || echo "phone-shot.sh: firefox ended with exit code $?" >&2
+    --window-size="${PHONE_WINDOW/x/,}" "$url" > "$tmp/firefox.log" 2>&1 || echo "phone-shot.sh: firefox ended with exit code $?" >&2
   if [ ! -s "$out" ]; then
     tail -n 3 "$tmp/firefox.log" >&2
     echo "phone-shot.sh: firefox fallback produced no file"
@@ -229,6 +230,12 @@ remove_scratch() {
   echo "phone-shot.sh: could not remove $windows_profile" >&2
 }
 
+# the window the page is drawn in, for every browser: phone-shot.mjs and phone-bidi.py read it too
+export PHONE_WINDOW=390x844
+if [ "${1:-}" = --desktop ]; then
+  PHONE_WINDOW=1680x640
+  shift
+fi
 if [ -z "${1:-}" ] || [ -z "${2:-}" ] || [ -z "${3:-}" ]; then
   usage
   exit 2
