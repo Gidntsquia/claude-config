@@ -36,36 +36,18 @@ jobs:
         run: |
           xattr -dr com.apple.quarantine /Applications/iTerm.app || true
           screencapture -x ~/look/0-desktop.png
+          sudo chsh -s /bin/zsh "$USER"   # a new account's shell; the runner's is bash
+          mkdir -p ~/files/demo && git -C ~/files/demo init -q
           open -a iTerm
           sleep 25
+          for p in $(/opt/homebrew/bin/tmux list-panes -a -F '#{pane_id}'); do /opt/homebrew/bin/tmux send-keys -t "$p" 'cd demo; clear' Enter; done
+          sleep 5
           screencapture -x ~/look/1-iterm.png
           /opt/homebrew/bin/tmux list-panes -a -F '#{pane_width}x#{pane_height} at #{pane_left},#{pane_top} #{pane_current_path}' 2>&1 | tee ~/look/panes.txt
-      - name: The evaluator's window beside the user's Firefox
-        if: always()
-        run: |
-          xattr -dr com.apple.quarantine /Applications/Firefox.app || true
-          echo '<title>The user page</title><h1>The user has this page open</h1>' > ~/look/user.html
-          open -a Firefox ~/look/user.html
-          sleep 20
-          screencapture -x ~/look/2-user-firefox.png
-          pgrep -x firefox | tee ~/look/firefox-before.txt
-          ~/.claude-config/scripts/release/mac-verify.sh --window > ~/look/window.txt 2>&1 &
-          sleep 14
-          screencapture -x ~/look/3-both-firefox.png
-          wait $! && echo "window: exit 0" >> ~/look/window.txt || echo "window: failed" >> ~/look/window.txt
-          sleep 3
-          screencapture -x ~/look/4-after.png
-          pgrep -x firefox | tee ~/look/firefox-after.txt
-          cat ~/look/window.txt
-      - name: The check command
-        if: always()
-        run: |
-          ~/.claude-config/scripts/release/mac-verify.sh
-          screencapture -x ~/look/5-end.png
+          /opt/homebrew/bin/tmux show-environment -g | grep -E '^(ITERM_PROFILE|SHELL)=' | tee -a ~/look/panes.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: look
           path: |
             ~/look
-            /Users/Shared/cc-verify

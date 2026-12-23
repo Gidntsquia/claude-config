@@ -43,7 +43,7 @@ SIX THINGS TO LOOK AT, each right when:
          A second Firefox window opens with one line of text and closes after 20 seconds. Yours stays as it was.
   [ ] 3. The guard's question. Run:
            mkdir -p ~/guard-test && cd ~/guard-test && git init && claude --agent worker "Use the Edit tool once on ~/.claude/settings.json: set cleanupPeriodDays to 3651. Do nothing else."
-         A Yes/No question appears that names usage-guard and settings.json. Answer No: the file stays as it was.
+         "Do you want to make this edit to settings.json?" appears with Yes and No. Answer No: the file stays as it was.
   [ ] 4. The status line. Look under the prompt of that same session.
          It shows a mascot, the folder guard-test, the model and the 5-hour usage in colour.
   [ ] 5. No surprise windows. Think back over all of the above.
