@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """close_session.py <pid> <pane id>: ends the Claude session of that process once its turn is over, leaving a shell.
 
-restore.py starts it when the user asked for the session he types in to go. The pane stays: when Claude is the pane's
+restore.py starts it when the user asked for the session they type in to go. The pane stays: when Claude is the pane's
 own program, a new shell is started in it.
 """
 

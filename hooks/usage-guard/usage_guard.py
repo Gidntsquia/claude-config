@@ -15,7 +15,7 @@ Hook mode (stdin = Claude Code hook JSON), registered in settings.json:
   SubagentStart / SubagentStop         keep <project>/live/<agent_id>
 An allowed launch answers with the count (`usage-guard: 12/30 used today, 18 left`) as additionalContext. A refusal
 stops that one call and nothing else: exit 2, the reason on stderr, and a last line that is what passes (a smaller
-command that fits) or the `guard allow ...` line the user can type in his own terminal. Nothing asks a Yes/No. A
+command that fits) or the `guard allow ...` line the user can type in their own terminal. Nothing asks a Yes/No. A
 command that would take over half of what is left is turned back once. When the guard cannot tell whether a command
 launches or edits (a script it cannot read, a path it cannot resolve, a text it cannot parse), the command runs.
 It acts only in a session started as `claude --agent worker` (hook input agent_type == "worker") and in that
@@ -52,7 +52,7 @@ RULES = ("edits", "cap", "plan", "model")             # what `guard allow <rule>
 R6 = "blocked by usage-guard: guard state is edited by the user only"
 R7 = "blocked by usage-guard: a worker does not answer its own prompt (tmux send-keys / paste-buffer to its own pane)"
 ONE = "Only this call is refused: go on with the rest."
-BY_USER = "The user can allow it from his own terminal:"
+BY_USER = "The user can allow it from their own terminal:"
 ALLOW_2H = "guard allow 2h"
 GUARD_FILES = ("usage_guard.py", "shellscan.py", "guard_cli.py")   # a folder holding these is a copy of the guard
 HINT = re.compile(r"guard|\.claude|tmux|settings|worker\.md")   # a script text worth a second look for writes
@@ -146,7 +146,7 @@ def rule_until(slug, rule):
 
 
 def refuse(slug, what, rule, why, count=None, part=None, run=None):
-    """a rule the user can lift for a while (`guard allow <rule> <minutes> "<reason>"`): returns when he has, else
+    """a rule the user can lift for a while (`guard allow <rule> <minutes> "<reason>"`): returns when it is lifted, else
     refuses this one call at once. Nothing waits for an answer: the last line is `run`, the smaller command that
     passes, or the line the user types."""
     if rule_until(slug, rule):
@@ -529,7 +529,7 @@ def guard_use(result, cwd, home=None):
                 rest = rest[1:] if rest and rest[0] == "cli" else rest
                 if rest and rest[0] in GUARD_SUBS:
                     return (R6 + f". {ONE} Reading passes (guard status, guard log, guard usage today); the user "
-                            "types this one in his own terminal:", " ".join(["guard"] + rest))
+                            "types this one in their own terminal:", " ".join(["guard"] + rest))
                 ran = i == ci or (i > ci and INTERP.match(names[ci]) and all(w.startswith("-") for w in words[ci + 1:i]))
                 if n == "usage_guard.py" and ran and "cli" not in words[i + 1:] and own is None:
                     # the hook run by hand writes the real log, counts and session marks
@@ -691,7 +691,7 @@ def bash_hook(data):
                 if total is None:
                     block(slug, cmd, "blocked by usage-guard: no launch plan. Before the first launch append to plans/WORKER_NOTES.md "
                                      "`## Launch plan — <time> ET`, one line per criterion with its launches, then `Total: N`. "
-                                     "Then this command passes; or the user lifts the rule from his own terminal:", count, part,
+                                     "Then this command passes; or the user lifts the rule from their own terminal:", count, part,
                           'guard allow plan 30 "<why>"')
                 if total > left and not unlocked:
                     block(slug, cmd, f"blocked by usage-guard: the launch plan says Total: {total} but {left} are left today. "
