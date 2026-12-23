@@ -15,7 +15,9 @@ The planner reaches the pick through the `pick` tool of server.py, the MCP serve
 The catalog holds every `<project>/plans/research/<file>.md` directly under the projects root (`projects` in
 ~/.claude/claude-config.json) but `README.md`, one line per distinct content: path, tab, first heading, tab, section
 names, tab, note. A file's note is its `Answers: ` line (within its first 10 lines); else the entry for its sha256 in
-the notes store; else its heading and first sentence.
+the notes store; else its heading and first sentence. A file whose first lines hold `Replaced by: <file>` is left out,
+because a later file took its place; one with `Corrected by: <file>, <what changed>` keeps its place and carries that
+line at the end of its note, so the planner sees the correction before it opens the file.
 
 A pick rebuilds the catalog. Under WHOLE_UNDER files it returns every file and asks no model, because the planner reads
 that many notes faster and cheaper than a model call picks from them. From there on one headless `claude -p` run, from
@@ -62,6 +64,9 @@ NOTE_WORDS = 25
 NOTE_FILE_CHARS = 12000
 # the `Answers: ` line sits under the heading, with at most a blank or a date line between
 ANSWERS_WITHIN = 10
+# the `Replaced by: ` and `Corrected by: ` lines sit under the `Answers: ` line; further down the words are the
+# file's own subject (a file about these marks quotes them)
+MARKS_WITHIN = 10
 # the date and commit stand near the top; a date further down belongs to something the file tells about
 STAMP_WITHIN = 10
 # a note made from a file's own first sentence is cut here
@@ -184,6 +189,18 @@ def answers_line(text):
     return ""
 
 
+REPLACED = re.compile(r"^Replaced by:\s+\S")
+CORRECTED = re.compile(r"^(Corrected by:)\s+(\S.*)$")
+
+
+def marks(text):
+    """(replaced, corrections): whether the file's first lines say a later file took its place, and its
+    `Corrected by: ` lines, each on one line"""
+    top = [line.strip() for line in text.splitlines()[:MARKS_WITHIN]]
+    found = [CORRECTED.match(line) for line in top]
+    return any(REPLACED.match(line) for line in top), [f"{m.group(1)} {one_line(m.group(2))}" for m in found if m]
+
+
 MARK = re.compile(r"^(?:[-*•>]\s+|\d+[.)]\s+)")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`\"(])")
 
@@ -196,7 +213,7 @@ def first_sentence(text):
             fenced = not fenced
             continue
         s = one_line(line)
-        prose = s and not fenced and not s.startswith(("#", "|", "<!--", "---"))
+        prose = s and not fenced and not s.startswith(("#", "|", "<!--", "---")) and not CORRECTED.match(s)
         if prose and not (para and MARK.match(s)):
             para.append(MARK.sub("", s))
         elif para:
@@ -246,7 +263,8 @@ def read_notes():
 
 
 def rows(root):
-    """one dict per distinct content, under its shortest path (ties: alphabetical), sorted by path"""
+    """one dict per distinct content that no later file replaced, under its shortest path (ties: alphabetical),
+    sorted by path"""
     best = {}
     for rel in research_files(root):
         try:
@@ -263,6 +281,9 @@ def rows(root):
     out = []
     for h, (rel, data, mtime) in best.items():
         text = data.decode("utf-8", errors="replace")
+        replaced, corrections = marks(text)
+        if replaced:
+            continue
         first, sections = headings(text)
         written = answers_line(text) or stored.get(h, "")
         date, commit = stamp(text, mtime)
@@ -272,7 +293,7 @@ def rows(root):
                 "sha": h,
                 "heading": first,
                 "sections": " | ".join(sections),
-                "note": written or own_words(text, first),
+                "note": " ".join([written or own_words(text, first), *corrections]),
                 "written_note": bool(written),
                 "date": date,
                 "commit": commit,
