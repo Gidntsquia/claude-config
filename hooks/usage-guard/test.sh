@@ -319,6 +319,64 @@ for at in evaluator planner -; do
   [ "$RC" = 0 ] && [ -z "$OUT" ] && ok "agent_type $at: report-writer call untouched" || bad "agent_type $at: report-writer call untouched" "[$RC] $OUT"
 done
 is "non-worker report-writer calls write no log line" "$(loglines)" "$before"
+
+# ---- the worker's plan-checker: kept as it is, on opus, and held to 3 at once like any other ------------------------
+A="$T/checked"; mkdir -p "$A/.git"; AS="$S/checked"
+agent "description=Check the build against the plan" "prompt=Try every criterion of plans/PLAN.md" "subagent_type=plan-checker" "model=opus"
+allows "plan-checker subagent"; note "plan-checker + opus: the launch passes unchanged" "usage-guard: 1/30 used today, 29 left"
+agent "description=Recheck two lines" "prompt=Recheck criteria 2 and 5" "subagent_type=plan-checker"
+has "plan-checker type kept" "$OUT" '"subagent_type": "plan-checker"'; has "plan-checker model set to opus" "$OUT" '"model": "opus"'
+agent "description=Third at once" "prompt=p3" "subagent_type=helper"; allows "a helper beside two checkers"
+agent "description=Fourth at once" "prompt=p4" "subagent_type=plan-checker"; blocks "a fourth subagent at once is still refused, a checker too" "3 subagents running (max 3)"
+rm -f "$AS/live/"*
+
+# ---- real usage: a fresh reading (status line, else the assistant's cache) outranks the count of 30 ------------------
+# reading <5h %> <week %> [<age in seconds>]: the file statusline.sh saves; the 5-hour window resets in 1 h, the week in 3 days
+reading() { local t; t=$(date +%s); echo "$1 $2 $((t + 3600)) $((t + 259200)) $((t - ${3:-0}))" > "$S/usage-reading"; }
+U2="$T/real"; mkdir -p "$U2/.git"; A="$U2"; AS="$S/real"; mkdir -p "$AS"; echo 30 > "$AS/$DAY.count"
+agent "description=No reading" "prompt=n0" "subagent_type=helper" "model=haiku"; refuses "no reading and no usage.json: the 31st launch is refused as before" "30/30 launches used today for real; this adds 1" "guard allow cap 30 "
+reading 25 40
+agent "description=Reading 25" "prompt=n1" "subagent_type=helper" "model=haiku"; allows "reading 25%: the 31st launch passes"
+note "reading 25%: the answer gives the percentages, not a count of 30" "usage-guard: 5h 25%, week 40% (status line, 0 min ago); 31 launches today, the 30-a-day rule is off"
+is "it is still counted" "$(count_a)" 31
+P0="$P"; P="$U2"; mkdir -p "$S/real/plan"
+SESSION=rd1 bash_as worker 'claude -p "hi" --max-budget-usd 0.5 --max-turns 10'; allows "reading 25%: a headless launch past 30 passes too"
+has "and says the rule is off" "$OUT" "32 launches today, the 30-a-day rule is off"
+SESSION=rd1 LIVE=2 bash_as worker 'claude -p "hi" --max-budget-usd 0.5 --max-turns 10'; blocks "reading 25%: 2 headless at once still holds" "3 parallel headless claude runs (max 2)"
+reading 80 40
+agent "description=Reading 80" "prompt=n2" "subagent_type=helper" "model=haiku"; allows "reading 80%: allowed"
+has "reading 80%: with a warning" "$OUT" "Warning: 80% of the 5-hour window (resets "
+has "the warning names the level that refuses" "$OUT" "new launches are refused from 95%"
+reading 79 89
+agent "description=Reading 79 89" "prompt=n3" "subagent_type=helper" "model=haiku"; [[ "$OUT" != *Warning* ]] && ok "79% and 89%: no warning" || bad "79% and 89%: no warning" "$OUT"
+rm -f "$AS/live/"*; reading 10 90
+agent "description=Reading week 90" "prompt=n4" "subagent_type=helper" "model=haiku"; has "week at 90%: a warning for the week" "$OUT" "Warning: 90% of the weekly window (resets "
+rm -f "$AS/live/"*
+reading 95 40; before=$(count_a)
+agent "description=Reading 95" "prompt=n5" "subagent_type=helper"; refuses "reading 95%: a new Agent launch is refused" "95% of the 5-hour usage window is used" "guard allow usage 30 "
+[[ "$OUT" =~ It\ resets\ at\ ([A-Z][a-z]{2}\ [A-Z][a-z]{2}\ [0-9]{1,2},\ )?[0-9]{1,2}:[0-9]{2}\ [AP]M\ ET ]] && ok "the refusal gives the reset time in ET" || bad "the refusal gives the reset time in ET" "$OUT"
+SESSION=rd1 bash_as worker 'claude -p "hi" --max-budget-usd 0.5 --max-turns 10'; refuses "reading 95%: a headless launch is refused" "95% of the 5-hour usage window is used" "guard allow usage 30 "
+is "refused launches count nothing" "$(count_a)" "$before"
+bash_as worker 'ls'; allows "reading 95%: a command that launches nothing runs"
+reading 10 97
+agent "description=Reading week 97" "prompt=n6" "subagent_type=plan-checker"; refuses "week at 97%: refused, the checker too" "97% of the weekly usage window is used" "guard allow usage 30 "
+SESSION=other-rd AT=evaluator agent "description=x" "prompt=y" "subagent_type=helper"; [ "$RC" = 0 ] && [ -z "$OUT" ] && ok "reading 97%: another agent's session is untouched" || bad "reading 97%: another agent's session is untouched" "[$RC] $OUT"
+(cd "$U2" && "$GUARD" allow usage 5 "test" >/dev/null)
+agent "description=Lifted" "prompt=n7" "subagent_type=helper" "model=haiku"; allows "guard allow usage lifts the refusal"
+rm -f "$AS/allow-usage" "$AS/live/"*
+reading 25 40 700
+agent "description=Old reading" "prompt=n8" "subagent_type=helper"; refuses "a reading 11 minutes old: the count of 30 decides again" "launches used today for real; this adds 1" "guard allow cap 30 "
+mkdir -p "$HOME/.cache/assistant-agent"
+usage_json() { python3 -c 'import json,sys,time; json.dump({"saved": time.time() - float(sys.argv[3]), "data": {"five_hour": {"utilization": float(sys.argv[1]), "resets_at": "2100-01-01T00:00:00+00:00"}, "seven_day": {"utilization": float(sys.argv[2]), "resets_at": "2100-01-03T00:00:00+00:00"}}}, open(sys.argv[4], "w"))' "$1" "$2" "${3:-0}" "$HOME/.cache/assistant-agent/usage.json"; }
+usage_json 25 40
+agent "description=Assistant reading" "prompt=n9" "subagent_type=helper" "model=haiku"; allows "old status line reading, fresh usage.json at 25%: passes"
+has "and names where the reading is from" "$OUT" "5h 25%, week 40% (assistant, 0 min ago)"
+usage_json 96 40
+agent "description=Assistant 96" "prompt=n10" "subagent_type=helper"; refuses "usage.json at 96%: refused" "96% of the 5-hour usage window is used (assistant reading" "guard allow usage 30 "
+usage_json 25 40 700
+agent "description=Both old" "prompt=n11" "subagent_type=helper"; refuses "both readings old: the 31st launch is refused as before" "this adds 1" "guard allow cap 30 "
+echo "garbage" > "$S/usage-reading"; agent "description=Unreadable" "prompt=n12" "subagent_type=helper"; refuses "an unreadable reading is no reading" "this adds 1" "guard allow cap 30 "
+rm -f "$S/usage-reading" "$HOME/.cache/assistant-agent/usage.json" "$AS/live/"*; P="$P0"
 A="$T/spire"; AS="$S/spire"
 
 # ==== round 2 (plan of 15 Nov) =======================================================================================

@@ -10,8 +10,8 @@ its own relaunch.
 
 claude --agent planner     # "I want X." Answers a few questions.      → plans/PLAN.md (a spec)
 claude --agent worker      # builds the spec; does what you tell it     → plans/WORKER_NOTES.md
-claude --agent evaluator "."      # runs checks once, shows cards, asks what next → plans/EVAL.md
-claude --agent evaluator "phone"  # same, but on your phone: each card comes as a picture in the chat
+claude --agent evaluator "."        # runs checks once, shows cards as pictures in the chat (phone mode, the default), asks what next → plans/EVAL.md
+claude --agent evaluator "desktop"  # same, at the desk: the cards also open as one page beside your terminal
 claude --agent worker      # fixes what EVAL.md lists                   (repeat)
 claude --agent planner     # only when EVAL.md says replan (big changes)
 

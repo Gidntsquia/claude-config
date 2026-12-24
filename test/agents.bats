@@ -23,7 +23,7 @@ field() {
 # why: branch agents/*.md:the files, scripts, options, tools and agents they send a session to
 @test "smoke agent-prompts: every file, script, run-agent option, MCP tool and agent an agent names exists" {
   local a p s have tilde=$'\176' md=() n=0 bad=""
-  for a in planner worker evaluator researcher report-checker report-writer helper; do
+  for a in planner worker evaluator researcher plan-checker report-checker report-writer helper; do
     md+=("$REPO/agents/$a.md")
     [ "$(field "$REPO/agents/$a.md" name)" = "$a" ] && [ -n "$(field "$REPO/agents/$a.md" description)" ] || bad="$bad frontmatter:$a"
   done

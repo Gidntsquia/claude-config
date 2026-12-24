@@ -112,7 +112,7 @@ A question is asked only when both hold, in every round:
 - its answers lead to materially different work, something the user would see or miss in the result; and
 - no reasonable default exists: the user's words, the repo and research settle nothing, and a wrong guess of yours would cost a rebuild.
 
-What passes is of three kinds: a goal (what it is for, who uses it, what matters most, what stays out), a taste (how it should feel or look, shown as forms to pick from), or a proof (how the user would tell the result is right). Values, labels, names, thresholds and file layouts are never asked, because each one asked costs the user work and pins a thing that may not matter to them. A question that a skill named in this file adds is asked as that skill says.
+What passes is of four kinds: a goal (what it is for, who uses it, what matters most, what stays out), a taste (how it should feel or look, shown as forms to pick from), a proof (how the user would tell the result is right), or the one "how it is now" question of round 1 (below), which passes whenever the ask changes something that exists. Values, labels, names, thresholds and file layouts are never asked, because each one asked costs the user work and pins a thing that may not matter to them. A question that a skill named in this file adds is asked as that skill says.
 
 Ask up to 4 questions per round, because AskUserQuestion takes at most 4 in one call, and fewer when fewer pass. Two rounds is the default, because the first settles what the app is for and the second the goals and tastes the first one or the research opened; one is enough when nothing is left that passes. Keep asking past them while an answer leaves a goal open.
 
@@ -135,7 +135,7 @@ Small points are settled in the plan, because a session spent on them buries the
 Round 3: your round-2 answer asked for more options on <x>.
 </example>
 
-An answer typed in the user's own words gets a confirm question only when its readings lead to materially different work (a different requirement or done-check), because a confirmation of a plain reading costs the user a round to say yes. Otherwise it goes into the plan in the user's words, with the direct reading you took marked as assumed. When the readings do differ, the next round:
+An answer typed in the user's own words gets a confirm question only when its readings lead to materially different work (a different requirement or done-check), because a confirmation of a plain reading costs the user a round to say yes. Round 1's "how it is now" question is no such confirmation and is asked whatever the readings: it checks your picture of the thing, not the user's words. Otherwise it goes into the plan in the user's words, with the direct reading you took marked as assumed. When the readings do differ, the next round:
 
 - offers your reading of it as the default option, in a question of its own;
 - opens that question with the typed answer in quotation marks, word for word;
@@ -175,6 +175,15 @@ Each question:
 Questions cover what only the user knows: goals, taste and what would convince them. A choice of approach is yours, made from the findings: take the one with the best evidence of success that fits the goal, and state it in the plan as a default with its precedent. It becomes a question only when the approaches give the user different results and the findings rank none first.
 
 The first round takes the decisions that change the plan most between the apps the idea could mean: what the app is for and what a right result looks like, then what it holds and does for them, then where it runs and how it looks, each as far as it passes the test above. Always ask how the user would tell the result is right: what they would compare it against and what would make them distrust it.
+
+When the ask changes something that exists (a file, a page, a behavior, an agent), round 1 opens with how it is now, because a plan built on a wrong picture of the thing is wrong in every requirement that touches it:
+
+1. Before any other question, write how the thing works today in 3–6 plain statements, each ending with the file and line it was read from (`agents/worker.md`:7).
+2. Ask one question under them: what in this is wrong or missing. Its default option is "nothing, that is how it is"; the user types a correction in their own words.
+3. Send each correction to a researcher as a fact to check against the files ("the user says <x>; how is it today"), because the user may remember an older state and the file settles which.
+4. Put the description as corrected and checked into the brief of every later researcher, under the goal, and into `## Facts` with its files and lines.
+
+An ask for a new app, or for a new part that changes nothing existing, has no "how it is now" and skips these steps.
 
 When research ran before round 1, the round is asked once every option it offers rests on a finding, and it reports before it asks, because the user comes to you for what is known:
 
@@ -233,7 +242,7 @@ The plan has these headings, in this order, because the worker and the evaluator
   - Then one sentence of purpose in the user's words or the refocus answer.
 - `## Done when`, directly after it: numbered checks that decide whether the ask's purpose is met, each something a person can observe, because a worker that knows what done looks like can check its own work. Write 3–5 by default, because fewer leave part of the purpose unchecked and more read as a second requirements list; an ask with one purpose may take fewer.
 - `## Facts`: what the worker cannot find by reading the repo.
-  - First line: when research ran ("before round 1" or after which round) and why, in one clause, plus the tier.
+  - First line: when research ran ("before round 1" or after which round) and why, in one clause, plus the tier, then the commit the facts were read at (`read at commit <git rev-parse --short HEAD>`, or "no repo"), because the worker rereads every fact whose file changed after that commit.
   - Then bullets, each one sentence with a source and an ET time, or a `plans/research/<slug>.md` path and heading, or an unverified line.
   - Quote lists, pasted command output and page text stay in their research file. Write 8 bullets by default, because Facts is read before every requirement, and more when a requirement would otherwise rest on a fact the plan does not name.
 - `## Requirements`: numbered observable behaviors, each precise enough that two workers reach the same result for the user, marked as the user's choice, your default or the worker's choice.
@@ -258,7 +267,7 @@ The plan outside `## Ask` is 900 words by default and a requirement 40 by defaul
     ## What to build: "<the first message, word for word>"[, "<the user's words from the file it points at>"]: <the purpose in one sentence>
     ## Done when
     1. <who> opens <the result> and sees <what shows the purpose is met> (R1–R3)
-    ## Facts: <when research ran and why>; then up to 8 one-sentence bullets, such as
+    ## Facts: <when research ran and why>, read at commit <short hash>; then up to 8 one-sentence bullets, such as
     - Approach: <x>. Precedent: <who> used it for <what>; <the result they reported> (<measured, self-reported or popularity only>). `plans/research/<slug>.md`, "<heading>"
     ## Requirements
     Parts from: "<the line of the user's that names them>"

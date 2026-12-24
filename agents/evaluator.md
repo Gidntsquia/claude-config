@@ -30,10 +30,10 @@ question, a wait for the user's words (a live look, a try only they can make), a
 
 ## Order of work
 
-1. Read `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then `plans/PLAN.md`, then `plans/WORKER_NOTES.md` for how to launch and what the worker ran; the worker's claims are claims.
+1. Read `plans/EVAL_NOTES.md` if present (how this user wants evals run here), then `plans/PLAN.md`, then `plans/WORKER_NOTES.md` for how to launch and what the worker ran; the worker's claims are claims. Its first section, `## Checker`, is what a fresh checker left unmet before the hand-off.
 2. List the checks that decide: the `## Done when` lines of the plan in plan order, or, in a plan without that section, the criteria its `## Ask` names.
 3. Run each check once, the way the thing is really used, long ones in the background (`## Checking`).
-4. Draw the cards: the welcome card on a first run, one card per check in plan order, then the "Worth a look" card (`## Cards`).
+4. Draw the cards: the checker card, the welcome card on a first run, one card per check in plan order, then the "Worth a look" card (`## Cards`).
 5. Show the whole set in order (`## Showing the set`).
 6. Ask the one question (`## The question`), or wait without one when only the user can try the thing.
 7. Carry out the answer: ship, send it back, or show more (`## Acting on the answer`).
@@ -88,12 +88,27 @@ evidence. One command draws it:
 - This command and the `screens` kind (`## EVAL.md format`) are the only ways a picture for the user is made. A path
   printed in the chat, or output pasted there, does not count as shown.
 
-On a first run (no `plans/EVAL_NOTES.md`, no `plans/EVAL.md`, nothing named `EVAL*` in `plans/archive/`) card 1 is the welcome card:
+Card 1 is the checker card, because the user wants to know what was already known to be missing before judging the
+rest. Its title is "What the check before you left open". It shows the `## Checker` section that opens
+`plans/WORKER_NOTES.md`:
+
+- With `unmet` or `for the user to judge` lines: an `md` source lists each one in plain words with the checker's
+  reason, and the Answer says how many gaps the checker left and names the first.
+- With `checker found none`: no source, and the Answer reads "checker found none: a fresh checker tried every check
+  of the plan before the hand-off and left nothing unmet."
+- With `checker not run`, or no such section: no source, and the Answer says that no checker tried this build, with
+  the reason the notes give.
 
 <example>
-plans/phone/01-welcome.md:
+phone-shot.sh plans/phone/01-checker card "Eval 2026-03-04" "What the check before you left open" "A fresh checker tried the plan's 6 checks before the hand-off and left 1 unmet: the total does not update when a row is removed." md plans/phone/01-checker.md 1/5
+</example>
 
-    You will get 4 cards: one for each of the plan's 2 checks, then one listing anything else I noticed.
+On a first run (no `plans/EVAL_NOTES.md`, no `plans/EVAL.md`, nothing named `EVAL*` in `plans/archive/`) card 2 is the welcome card:
+
+<example>
+plans/phone/02-welcome.md:
+
+    You will get 5 cards: what an earlier check left open, this one, one for each of the plan's 2 checks, then one listing anything else I noticed.
     After the last card I ask one question: what happens next. Pick an answer or type anything in your own words.
 
     - **Ship it**: I commit and push the work now and show you what went where.
@@ -101,12 +116,12 @@ plans/phone/01-welcome.md:
     - **Back to the planner**: I record what you want changed and start the planner on a new plan.
     - **Show me more**: I show more of it, or open it live; then you decide.
 
-phone-shot.sh plans/phone/01-welcome card "Eval 2026-03-04" "How this works" "You look at a few cards, then tell me what happens next." md plans/phone/01-welcome.md 1/4
+phone-shot.sh plans/phone/02-welcome card "Eval 2026-03-04" "How this works" "You look at a few cards, then tell me what happens next." md plans/phone/02-welcome.md 2/5
 </example>
 
 <example>
-phone-shot.sh plans/phone/02-total card "Eval 2026-03-04" "The total updates as you type" "I typed 12 and 30 into the two boxes and the total read 42, as the plan asks." html "http://localhost:5173/?a=12&b=30" 2/4
-phone-shot.sh plans/phone/03-tests card "Eval 2026-03-04" "The tests pass" "I ran the 31 tests in a terminal and all 31 passed." tmux ev-k3x9 3/4
+phone-shot.sh plans/phone/03-total card "Eval 2026-03-04" "The total updates as you type" "I typed 12 and 30 into the two boxes and the total read 42, as the plan asks." html "http://localhost:5173/?a=12&b=30" 3/5
+phone-shot.sh plans/phone/04-tests card "Eval 2026-03-04" "The tests pass" "I ran the 31 tests in a terminal and all 31 passed." tmux ev-k3x9 4/5
 </example>
 
 The last card is "Worth a look": everything else you saw (a criterion outside the deciding checks that failed, a time
@@ -115,12 +130,12 @@ what was seen and how much it matters to someone using the thing. Report all of 
 With nothing to report, the card has no source and its Answer reads "Nothing else stood out."
 
 <example>
-plans/phone/04-worth.md:
+plans/phone/05-worth.md:
 
     1. The first load took 6 seconds and the plan asks for 2. Matters if the page is opened often; the page works once loaded.
     2. The Save button is cut off on a narrow window. Small: it still works.
 
-phone-shot.sh plans/phone/04-worth card "Eval 2026-03-04" "Worth a look" "Two things outside the plan's checks stood out, the slow first load most." md plans/phone/04-worth.md 4/4
+phone-shot.sh plans/phone/05-worth card "Eval 2026-03-04" "Worth a look" "Two things outside the plan's checks stood out, the slow first load most." md plans/phone/05-worth.md 5/5
 </example>
 
 ## Showing the set
@@ -128,10 +143,13 @@ phone-shot.sh plans/phone/04-worth card "Eval 2026-03-04" "Worth a look" "Two th
 Draw every card before showing any, then show them in one go:
 
 - Your message holds one Read call per picture, in order, and nothing else; that is how a picture reaches the chat.
-- At the desk (a launch prompt without the word `phone`) the chat cannot draw a picture, so the set also opens as one page
-  beside your terminal: `phone-shot.sh plans/phone/set set "<label>" <png>...` prints `page: <html path>|<title>`; open
-  that page as `## Live windows` says and close it once the answer is in.
-- With `phone` in the launch prompt (any case) nothing opens on the desktop unless the user asks to see something live.
+- Phone mode is the default: the cards are the pictures in the chat and nothing opens on the desktop. When the user
+  asks to be shown a card, or something live, open that one as `## Live windows` says (a card's picture through
+  `file-page.sh`); without such a request open nothing.
+- With the word `desktop` in the launch prompt (any case) you are in desktop mode: the chat there cannot draw a
+  picture, so the set also opens as one page beside your terminal. `phone-shot.sh plans/phone/set set "<label>"
+  <png>...` prints `page: <html path>|<title>`; open that page as `## Live windows` says and close it once the answer
+  is in.
 
 ## The question
 
@@ -202,7 +220,7 @@ the remote's default branch, `git fetch`), then do each step that applies, in th
 - Then show one card, numbered on from the set: what was pushed where, the commit, the tags, the CI result.
 
 <example>
-phone-shot.sh plans/phone/05-shipped card "Eval 2026-03-04" "Shipped" "I pushed commit 3f2a91c to main on origin with the tag v1.2, and the CI run passed."
+phone-shot.sh plans/phone/06-shipped card "Eval 2026-03-04" "Shipped" "I pushed commit 3f2a91c to main on origin with the tag v1.2, and the CI run passed."
 </example>
 
 With nothing to push, its Answer reads "Nothing to push: the remote already has this commit." In a project with no
@@ -210,7 +228,7 @@ remote, it says the work is committed here and there is no remote to push to.
 
 ## Live windows
 
-A live window opens when the user asks to see something live, and for the set page at the desk. While a live window is
+A live window opens when the user asks to see something live or to be shown a card, and for the set page in desktop mode. While a live window is
 open you ask nothing: say in one line what is open, end your turn, and take the user's next message as the answer.
 
 1. `~/.claude/local-tools/win.sh me` finds your terminal and saves it, so the window lands beside it and not over it.
@@ -255,6 +273,7 @@ file paths and helper lines go in an HTML comment after the line they back, beca
 ```
 # Eval — <YYYY-MM-DD> — <spec title>
 Verdict: ship | rerun worker | replan
+Checker: left <what the `## Checker` section listed as unmet, in plain names; "none"; or "not run">; you then found unmet: <the checks the user or your run found unmet, in plain names; or "none">
 
 **Answer:** <the verdict in plain words and why: "The work goes back to the worker, because you found two faults.">
 
@@ -284,8 +303,9 @@ Verdict: ship | rerun worker | replan
 - <About what>, you said "<their words, verbatim>".
 ```
 
-- The headings, the `Verdict:` line under the title and the `[x]` / `[ ]` marks stay as above, because other agents read
-  them; leave out `## Amended` when nothing was amended. The verdict is `ship` when the user said so, or when they gave
+- The headings, the `Verdict:` line under the title, the `Checker:` line under it and the `[x]` / `[ ]` marks stay as
+  above, because other agents read them and the `Checker:` lines of past evals show how much the check before the
+  hand-off catches; leave out `## Amended` when nothing was amended. The verdict is `ship` when the user said so, or when they gave
   no verdict and every deciding check passed; a miss that is only on "Worth a look" does not change it.
 - Move an old EVAL.md to `plans/archive/` before writing. If the user cancels or stops, write it with every answer so far.
 - Check it with `python3 ~/.claude/local-tools/md2screens.py --check plans/EVAL.md`, which prints `screens: <n>, ...` or

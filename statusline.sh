@@ -196,8 +196,8 @@ preview() {
 
 # --- the parts of the line ---------------------------------------------------
 
-# read_session: set model, session_id, cwd, project_dir, five_pct, week_pct, effort, context_pct and five_reset (epoch
-# seconds) from Claude Code's JSON on stdin.
+# read_session: set model, session_id, cwd, project_dir, five_pct, week_pct, effort, context_pct, five_reset and
+# week_reset (epoch seconds) from Claude Code's JSON on stdin.
 # One jq prints every field on a line of its own (a newline inside a value becomes a space).
 read_session() {
   {
@@ -210,11 +210,13 @@ read_session() {
     read -r effort
     read -r context_pct
     read -r five_reset
+    read -r week_reset
   } < <(jq -r '
     (.model.display_name // "?"), (.session_id // ""), (.workspace.current_dir // .cwd // "."),
     (.workspace.project_dir // ""), (.rate_limits.five_hour.used_percentage // ""),
     (.rate_limits.seven_day.used_percentage // ""), (.effort.level // ""),
-    (.context_window.used_percentage // ""), (.rate_limits.five_hour.resets_at // "")
+    (.context_window.used_percentage // ""), (.rate_limits.five_hour.resets_at // ""),
+    (.rate_limits.seven_day.resets_at // "")
     | tostring | gsub("[\r\n]"; " ")')
   # Windows jq ends its lines with CRLF, and read keeps the CR
   model="${model%$'\r'}"
@@ -226,7 +228,20 @@ read_session() {
   effort="${effort%$'\r'}"
   context_pct="${context_pct%$'\r'}"
   five_reset="${five_reset%$'\r'}"
+  week_reset="${week_reset%$'\r'}"
   project_dir="${project_dir:-$cwd}"
+}
+
+# save_reading: both percentages, both reset times and the time of saving, on every update that brings the limits,
+# for the usage guard (hooks/usage-guard: `usage_reading`). The folder is the guard's state, which a worker cannot
+# write. One line: `<5h %> <week %> <5h reset> <week reset> <saved>`, epoch seconds, `-` for a figure not given.
+save_reading() {
+  local dir="$HOME/.cache/claude-guard" now=""
+  # bash 4.2 and later print the time themselves; Apple's bash 3.2 starts `date`
+  printf -v now '%(%s)T' -1 2> /dev/null || now=""
+  case "$now" in "" | *[!0-9]*) now=$(date +%s) ;; esac
+  [ -d "$dir" ] || mkdir -p "$dir" 2> /dev/null || return 0
+  printf '%s %s %s %s %s\n' "$five_pct" "${week_pct:--}" "${five_reset:--}" "${week_reset:--}" "$now" > "$dir/usage-reading" 2> /dev/null || :
 }
 
 # remember_usage: the limits are missing until a session's first reply, so the last ones seen stand in for them.
@@ -244,6 +259,7 @@ remember_usage() {
     reset_text="$last_text"
     return
   fi
+  save_reading
   case "$five_reset" in
     "" | *[!0-9]*) ;;
     "$last_reset") reset_text="$last_text" ;;

@@ -8,11 +8,15 @@ Hook mode (stdin = Claude Code hook JSON), registered in settings.json:
                             opus/fable `claude -p`, and a command that writes guard state or a guarded file
   PreToolUse Agent          refuses a 4th running subagent, a task already dispatched today, the 31st launch of the
                             day; rewrites subagent_type to `helper` and drops an expensive `model`
-                            (report-writer is the exception: kept, on opus)
+                            (report-writer and plan-checker are the exceptions: kept, on opus)
   PreToolUse Edit|Write|NotebookEdit   refuses edits of guard state, the hook, settings.json and worker.md
   PostToolUse Bash|Monitor  raises the count when a command started more headless sessions than were counted
   SessionStart              tells a worker how many of today's launches are already used
   SubagentStart / SubagentStop         keep <project>/live/<agent_id>
+The account's real usage outranks the count of 30: with a reading under 10 minutes old (the status line's
+~/.cache/claude-guard/usage-reading, else the assistant's ~/.cache/assistant-agent/usage.json; the guard itself makes
+no network call) the 30-a-day rule is off, a launch at 80% of the 5-hour window or 90% of the week carries a warning,
+and at 95% of either a new Agent or headless launch is refused with the percentage, the window and its reset time.
 An allowed launch answers with the count (`usage-guard: 12/30 used today, 18 left`) as additionalContext. A refusal
 stops that one call and nothing else: exit 2, the reason on stderr, and a last line that is what passes (a smaller
 command that fits) or the `guard allow ...` line the user can type in their own terminal. Nothing asks a Yes/No. A
@@ -42,13 +46,17 @@ GUARDED = HERE            # the installed guard's folder; the replay names it wi
 MAX_HEADLESS, MAX_SUBAGENTS, DAILY = 2, 3, 30
 SUGGEST = "--max-budget-usd 0.50 --max-turns 15"
 CHEAP_MODELS = ("sonnet", "haiku")
-KEEP = {"report-writer": "opus"}   # subagent types a worker may start as they are, with the model each runs on
+# subagent types a worker may start as they are, with the model each runs on
+KEEP = {"report-writer": "opus", "plan-checker": "opus"}
+READING_MAX = 600         # seconds a usage reading stays fresh
+WARN_AT = (("5-hour", 80), ("weekly", 90))   # percent of each window at which an allowed launch carries a warning
+STOP_AT = 95              # percent of either window at which a new launch is refused
 STALE_LIVE, STALE_PENDING = 2 * 3600, 90
 MARKS = (29, 24)          # counts at which the worker is told how much is left (80% and 95% of the day)
 BIG, CONFIRM = 3, 600     # a command of BIG+ launches taking over half the slots left runs only when sent twice in CONFIRM s
 NO_CLAUDE = "use checks that start no claude"
 GUARD_SUBS = ("allow", "revoke", "recount", "plan")   # the user's commands: a worker never runs them
-RULES = ("edits", "cap", "plan", "model")             # what `guard allow <rule> <minutes> "<reason>"` lifts
+RULES = ("edits", "cap", "plan", "model", "usage")    # what `guard allow <rule> <minutes> "<reason>"` lifts
 R6 = "blocked by usage-guard: guard state is edited by the user only"
 R7 = "blocked by usage-guard: a worker does not answer its own prompt (tmux send-keys / paste-buffer to its own pane)"
 ONE = "Only this call is refused: go on with the rest."
@@ -154,6 +162,88 @@ def refuse(slug, what, rule, why, count=None, part=None, run=None):
     if run:
         block(slug, what, f"blocked by usage-guard: {why}. {ONE} This passes:", count, part, run)
     block(slug, what, f"blocked by usage-guard: {why}. {ONE} {BY_USER}", count, part, f'guard allow {rule} 30 "<why>"')
+
+
+def _pct(x):
+    x = float(x)
+    if not 0 <= x <= 1000:
+        raise ValueError(x)
+    return x
+
+
+def _epoch(x):
+    """a reset time as epoch seconds: a number, an ISO time, or None"""
+    if x in (None, "", "-"):
+        return None
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        pass
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(x).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def usage_reading():
+    """the account's real usage, when a reading under READING_MAX seconds old is on disk: {"5-hour": (percent, reset
+    epoch or None), "weekly": (...), "age": seconds, "from": "status line" | "assistant"}; else None. First the file
+    statusline.sh saves on every update (`<5h %> <week %> <5h reset> <week reset> <saved>`, `-` for a missing one),
+    then the assistant's cache of the usage endpoint. Nothing is fetched here."""
+    t = now()
+    try:
+        with open(os.path.join(G, "usage-reading"), encoding="utf-8") as f:
+            five, week, r5, r7, saved = f.read().split()[:5]
+        age = t - float(saved)
+        if -60 <= age < READING_MAX:
+            return {"5-hour": (_pct(five), _epoch(r5)), "weekly": (_pct(0 if week == "-" else week), _epoch(r7)),
+                    "age": max(age, 0), "from": "status line"}
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(os.path.join(HOME, ".cache", "assistant-agent", "usage.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        age = t - float(d["saved"])
+        five, week = d["data"]["five_hour"], d["data"].get("seven_day") or {}
+        if -60 <= age < READING_MAX:
+            return {"5-hour": (_pct(five["utilization"]), _epoch(five.get("resets_at"))),
+                    "weekly": (_pct(week.get("utilization") or 0), _epoch(week.get("resets_at"))),
+                    "age": max(age, 0), "from": "assistant"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def reset_text(ts):
+    """a window's reset time in ET: `7:00 PM ET`, with the day when it is not today"""
+    if ts is None:
+        return "a time the reading does not give"
+    day = "" if et(ts).date() == et().date() else et(ts).strftime("%a %b %-d, ")
+    return f"{day}{clock(ts)} ET"
+
+
+def reading_text(rd):
+    return f"5h {rd['5-hour'][0]:.0f}%, week {rd['weekly'][0]:.0f}% ({rd['from']}, {int(rd['age'] // 60)} min ago)"
+
+
+def usage_stop(slug, what, rd, count, part=None):
+    """with a fresh reading at STOP_AT or over: refuse this launch (the user's `guard allow usage` lifts it)"""
+    for window in ("5-hour", "weekly"):
+        pct, reset = rd[window]
+        if pct >= STOP_AT:
+            refuse(slug, what, "usage", f"{pct:.0f}% of the {window} usage window is used ({rd['from']} reading, "
+                   f"{int(rd['age'] // 60)} min old); no new launch from {STOP_AT}%. It resets at {reset_text(reset)}: do the "
+                   f"work in this session and {NO_CLAUDE} until then", count, part)
+
+
+def usage_note(rd, after):
+    """what an allowed launch answers when a fresh reading stands in for the count of 30"""
+    note = f"usage-guard: {reading_text(rd)}; {after} launch{'es' if after != 1 else ''} today, the 30-a-day rule is off"
+    near = [f"{rd[w][0]:.0f}% of the {w} window (resets {reset_text(rd[w][1])})" for w, at in WARN_AT if rd[w][0] >= at]
+    if near:
+        note += f". Warning: {' and '.join(near)} is used; new launches are refused from {STOP_AT}%, so start only what the plan needs"
+    return note
 
 
 def plan_path(slug, session):
@@ -647,7 +737,11 @@ def bash_hook(data):
         count = read_count(slug)
         live = live_headless()
         total = r.conc + live
-        left = max(DAILY - count, 0)
+        rd = usage_reading()
+        # with a fresh reading the real percentages decide and the count of 30 does not
+        left = max(DAILY - count, 0) if rd is None else max(DAILY, r.total * 2 + 1)
+        if rd is not None and not unlocked:
+            usage_stop(slug, cmd, rd, count, part)
         if total > MAX_HEADLESS and not unlocked:
             extra = f" ({live} already running)" if live else ""
             room = MAX_HEADLESS - live
@@ -658,7 +752,7 @@ def bash_hook(data):
                 tip = f"Run: {fit}" if fit else f"Start at most {room} at a time: one launch per command, or -P {room} / -j {room}."
             block(slug, cmd, f"blocked by usage-guard: {total} parallel headless claude runs (max {MAX_HEADLESS}){extra}. {tip}"
                              + ("" if fit else f" {BY_USER}"), count, part, None if fit else ALLOW_2H)
-        if count + r.total > DAILY and not unlocked:
+        if rd is None and count + r.total > DAILY and not unlocked:
             fit = smaller(r, 1, left) if left else None
             tip = ("book a worker for 12:05 AM (mcp__run-agent__run, at 12:05am) if nothing else is buildable; otherwise " + NO_CLAUDE
                    ) if not left else (f"the same script with {left} scene{'s' if left != 1 else ''} fits" if fit else f"start at most {left} more, one at a time")
@@ -727,7 +821,7 @@ def bash_hook(data):
             os.makedirs(rdir, exist_ok=True)
             with open(os.path.join(rdir, tid), "w") as f:
                 json.dump({"t": now(), "n": r.total, "cmd": part or cmd[:200]}, f)
-    say(count_note(before, count, plan_state(slug, sess)))
+    say(count_note(before, count, plan_state(slug, sess)) if rd is None else usage_note(rd, count))
     return 0
 
 
@@ -829,8 +923,10 @@ def session_start(data):
     slug = slug_of(data.get("cwd") or os.getcwd())
     count = read_count(slug)
     save_past_days()
+    rd = usage_reading()
+    real = "" if rd is None else f"; {reading_text(rd)}: while a reading is fresh the 30-a-day rule is off"
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
-          f"usage-guard: {count}/{DAILY} launches already used today for {slug}, {max(DAILY - count, 0)} left"}}))
+          f"usage-guard: {count}/{DAILY} launches already used today for {slug}, {max(DAILY - count, 0)} left{real}"}}))
     return 0
 
 
@@ -874,7 +970,10 @@ def agent_hook(data):
     with Lock(slug):
         unlocked = allow_until(slug)
         count = read_count(slug)
+        rd = usage_reading()
         if not unlocked:
+            if rd is not None:
+                usage_stop(slug, what, rd, count)
             n = live_agents(slug, session)
             if n >= MAX_SUBAGENTS:
                 block(slug, what, f"blocked by usage-guard: {n} subagents running (max {MAX_SUBAGENTS}); wait for one to finish. "
@@ -891,7 +990,7 @@ def agent_hook(data):
                 if (nd and row.get("desc") == nd) or (np_ and row.get("prompt") == np_ and row.get("full") == nf):
                     block(slug, what, f"blocked by usage-guard: \"{row.get('shown') or desc}\" was already dispatched today at "
                                       f"{clock(row.get('t'))}; reuse its output. {ONE} {BY_USER}", count, run=ALLOW_2H)
-            if count + 1 > DAILY:
+            if rd is None and count + 1 > DAILY:
                 refuse(slug, what, "cap", f"{count}/{DAILY} launches used today for {slug}; this adds 1. 0 left today: do the work "
                                           f"in this session and {NO_CLAUDE}, or book a worker for 12:05 AM", count)
         before, count = count, add_count(slug, 1)
@@ -929,7 +1028,7 @@ def agent_hook(data):
         if unlocked:
             notes.append(f"unlocked until {clock(unlocked)}")
         log(slug, "ALLOW", count, what, "; ".join(notes) or "subagent launch")
-    say(count_note(before, count, plan_state(slug, session)), {"permissionDecision": "allow", "permissionDecisionReason": "usage-guard: " + "; ".join(notes),
+    say(count_note(before, count, plan_state(slug, session)) if rd is None else usage_note(rd, count), {"permissionDecision": "allow", "permissionDecisionReason": "usage-guard: " + "; ".join(notes),
                                     "updatedInput": ti} if changed else None)
     return 0
 

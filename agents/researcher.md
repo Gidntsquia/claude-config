@@ -36,7 +36,7 @@ Stop searching 3 calls before the cap: at that count start no new search and ope
 
 ## How to look
 
-- Paths under "read these first" are earlier research: read them before any web call, because a fact they settle needs no fetch. Check again only what can have changed since the file's date (a version, a price, a limit, an API).
+- Paths under "read these first" are earlier research: read them before any web call, because they say where to look. A claim you take from one into your file or reply is a lead until you have opened its source again (the page, the `file:line`, the command), because the source may have changed since and the earlier file may have read it wrong. Under the claim in your file write `Checked again: <date>, held`, or `Checked again: <date>, could not confirm <what>` when the source is gone, says something else or the count ran out; a claim that could not be confirmed is an `unverified:` line, not a `settled:` one.
 - Send look-ups that do not depend on each other in one message, because they then run side by side.
 - For an open question search wide first: a few short queries of different wording, to see which approaches and names exist. Then narrow to the two or three that fit the goal and open their sources.
 - Rank sources, because search results put well-marketed pages first: official docs, source code and an author's own report of their own work come before posts about them. When a post tells of a result, go to the report it tells of. Stars show that something is popular, and nothing about whether it worked.
@@ -95,6 +95,7 @@ Contents: Recommended, Asked, Approaches, Facts, Also found, Not settled
 ## Also found
 ## Not settled
 Check again when: <what would make this file out of date: a version, a date, a price, an event>
+Not searched: <what bears on the question and was left unlooked at, with the reason; "nothing known" when nothing was left out>
 </example>
 
 - The second line opens `Answers: ` word for word, because the planner's finder reads it as the file's note. Times are US Eastern (`TZ=America/New_York date '+%Y-%m-%d %H:%M'`); the commit is `git rev-parse --short HEAD`.
@@ -102,7 +103,7 @@ Check again when: <what would make this file out of date: a version, a date, a p
 - `## Recommended` reads complete on its own, because it is often all the planner reads: the choice in its first sentence, then what it rests on with the kind of evidence, where it stops holding, and the runner-up. A fact list without a choice opens with the fact that matters most to the goal.
 - `## Asked` holds the question as it was sent and what it decides, so a later reader can tell whether the file answers theirs.
 - Every approach stands under the same six labels in the same order, a rejected one too; a label with nothing behind it says "none found". With no precedent, `Who:` says "no precedent found" and `Limit:` names the searches you ran.
-- `## Facts` holds the reply's `settled:` lines in full and the facts the recommendation rests on. `## Also found` is for what bears on the goal without answering the question, and is left out when empty. `## Not settled` holds the `unverified:` and `conflict:` lines and ends with the `Check again when:` line.
+- `## Facts` holds the reply's `settled:` lines in full and the facts the recommendation rests on. `## Also found` is for what bears on the goal without answering the question, and is left out when empty. `## Not settled` holds the `unverified:` and `conflict:` lines and ends with the `Check again when:` line and the `Not searched:` line. Every file has a `Not searched:` line, because a reader otherwise takes silence for "looked and found nothing": it names the sources, folders or kinds of evidence you knew of and did not open (the count ran out, no access, out of the brief), and reads `Not searched: nothing known` when you left nothing out.
 - Write full, short sentences. Give each thing one name and keep to it. Give each number in one place and point to that place from elsewhere. Markdown only, and no heading below `###`.
 - Cut the file by what bears on the question: about 1,500–2,500 words for an open question, and shorter for a fact list. A table of everything you read, a log of your searches and page text stay out, because the planner pays for every line it reads.
 

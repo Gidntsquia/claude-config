@@ -154,7 +154,8 @@ def question(run):
         header, yes = "Run?", "Yes, replace this session"
         text = f"Replace this session with: {run['command']}  (in {where(run)})"
     if run.get("model_default"):
-        text += f"  model: {run['model_default']} (default; type fable/opus to change)"
+        others = "/".join(m for m in ("sonnet", "opus", "fable") if m != run["model_default"])
+        text += f"  model: {run['model_default']} (default; type {others} to change)"
     if run["corrections"]:
         text += f" (read: {', '.join(run['corrections'])})"
     if "--continue" in run["flags"].split() and start_folder(run) != os.getcwd():

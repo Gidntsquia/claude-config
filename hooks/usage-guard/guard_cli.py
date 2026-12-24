@@ -2,7 +2,7 @@
 
   guard status                     today's count, unlock, live runs for the project of the current directory
   guard allow <2h|45m|until 9pm>   lift the parallel limit and the daily cap for this project until then
-  guard allow <edits|cap|plan|model> <minutes up to 120> "<reason>"   lift one rule for this project; reason is logged
+  guard allow <edits|cap|plan|model|usage> <minutes up to 120> "<reason>"   lift one rule for this project; reason is logged
   guard revoke                     end the unlock now
   guard log [n]                    last n decisions (default 20)
   guard usage [today|week|YYYY-MM-DD] [project]   FE tokens and API-$ by main session / subagents / headless
@@ -93,7 +93,7 @@ def project_hint():
 
 
 def cmd_allow_rule(args, slug):
-    """guard allow <edits|cap|plan|model> <minutes up to 120> "<reason>": one rule, one project, a time box, logged"""
+    """guard allow <edits|cap|plan|model|usage> <minutes up to 120> "<reason>": one rule, one project, a time box, logged"""
     rule = args[0]
     if not sandbox() and inside_claude():
         print("guard allow is for the user: run it in your own terminal, not from a Claude session", file=sys.stderr)

@@ -63,6 +63,21 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   # before the next session's first reply the remembered reset time still shows
   line
   assert_output --partial "| 5h 12% →7:00PM |"
+  # why: branch statusline.sh:save_reading
+  # every update that brings the limits saves them for the usage guard: both percentages, both reset times and
+  # the time of saving; an update without limits (the `line` above) leaves the file as it was
+  local saved before now
+  before=$(date +%s)
+  line '"rate_limits":{"five_hour":{"used_percentage":12.5,"resets_at":4102444800},"seven_day":{"used_percentage":71,"resets_at":4102876800}}'
+  now=$(date +%s)
+  read -r five week five_reset week_reset saved < "$HOME/.cache/claude-guard/usage-reading"
+  assert_equal "$five $week $five_reset $week_reset" "12.5 71 4102444800 4102876800"
+  [ "$saved" -ge "$before" ] && [ "$saved" -le "$now" ]
+  line
+  assert_equal "$(cat "$HOME/.cache/claude-guard/usage-reading")" "12.5 71 4102444800 4102876800 $saved"
+  line "$(limits 40 5)"
+  read -r five week five_reset week_reset saved < "$HOME/.cache/claude-guard/usage-reading"
+  assert_equal "$five $week $five_reset $week_reset" "40 5 - -"
 }
 
 # bats test_tags=feature:statusline

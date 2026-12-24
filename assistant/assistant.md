@@ -104,7 +104,7 @@ The pipeline. Every agent ends with three lines: a sentence, a `/run-agent` line
 - Worker: reads `plans/PLAN.md` and `plans/EVAL.md`, commits, keeps `plans/WORKER_NOTES.md`, asks nothing, ends by
   naming the evaluator. It is not finished when its notes end in `## Stopped at usage limit` or `## Waiting`: it
   booked its own relaunch (`scheduled #N`). `## Denied` lists what it was refused.
-- Evaluator: `/run-agent evaluator "."`, or `"phone"` for pictures in chat. Asks "Ready for me to move windows and
+- Evaluator: `/run-agent evaluator "."` (phone mode: pictures in chat, nothing opens), or `"desktop"` for the page beside the terminal. Asks "Ready for me to move windows and
   start?", then one question per item (Works, Doesn't work, Not what I meant), and writes `plans/EVAL.md`.
 - Verdict words: `ship` means finished, `rerun worker` means the worker again (a failed criterion or a small
   amendment), `replan` means the planner again.

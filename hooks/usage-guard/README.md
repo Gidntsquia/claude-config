@@ -22,6 +22,7 @@ session (you, the planner, the evaluator) is untouched and nothing is logged for
 | :- | :- | :- | :- |
 | Parallel runs | more than 2 headless `claude` runs at once: `-j N`, `xargs -P N`, `parallel -j N`, `&` in a loop, several `&`, plus runs already going | `blocked by usage-guard: 4 parallel headless claude runs (max 2). Run: bash tests/agent-replay/run.sh -j 2` | that command (in the first line), else `guard allow 2h` |
 | Daily cap | more than 30 launches a day (ET) in a project; a suite counts one per scene | `… 27/30 headless launches used today for assistant-agent; this adds 39. 3 left today: the same script with 3 scenes fits. …` | `bash tests/agent-replay/run.sh -j 1 a01 a02 a03`, else `guard allow cap 30 "<why>"` |
+| Real usage | with a usage reading under 10 minutes old: any new subagent or headless launch at 95% of the 5-hour window or of the week | `… 95% of the 5-hour usage window is used (status line reading, 2 min old); no new launch from 95%. It resets at 7:00 PM ET: …` | `guard allow usage 30 "<why>"` |
 | Big run | 3 or more launches that take over half of what is left today: turned back once, nothing counted | `… this takes 11 of your 18 left today. Pick fewer scenes, or send the same command again to confirm.` | the same command |
 | Budget flags | a headless launch without `--max-budget-usd` or `--max-turns` | `… headless claude launch lacks --max-turns. Add --max-budget-usd 0.50 --max-turns 15.` | the launch with the flags added |
 | A bigger model | a direct `claude -p --model opus\|fable` (judges, report-writer and launches inside scripts keep theirs) | `… this headless claude runs on opus; the same check on a cheaper model is --model sonnet. …` | the launch with `--model sonnet` |
@@ -36,7 +37,26 @@ session (you, the planner, the evaluator) is untouched and nothing is logged for
 A first line that does not already hold the command ends `Only this call is refused: go on with the rest.` and
 says whose the last line is. The log keeps the first line.
 
-The user lifts one rule for a project from their own terminal: `guard allow <edits|cap|plan|model> <minutes up to 120>
+## The real usage figures
+
+The count of 30 is a stand-in for what the account has really used, so a reading of the real figures outranks it.
+`statusline.sh` saves both percentages (5-hour window and week), both reset times and the time of saving to
+`~/.cache/claude-guard/usage-reading` each time Claude Code hands it the limits. The folder is guard state, so a
+worker cannot write the file. The guard reads it; it fetches nothing itself.
+
+- A reading under 10 minutes old: the daily cap, the big-run rule and the check of the launch plan against what
+  is left today are off. An allowed launch answers `usage-guard: 5h 25%, week 40% (status line, 2 min ago); 31
+  launches today, the 30-a-day rule is off`. At 80% of the 5-hour window or 90% of the week the answer carries a
+  warning with the reset time. At 95% of either, a new subagent or headless launch is refused.
+- No such reading (a `claude -p` run draws no status line, and a long tool call can outlast 10 minutes): the
+  assistant's `~/.cache/assistant-agent/usage.json` is used the same way when it is under 10 minutes old.
+- Neither: the rule of 30 launches a day, as before.
+
+The at-once limits (2 headless, 3 subagents), the repeat rule, the budget flags, the model rule and the launch
+plan hold in every case. `python3 hooks/usage-guard/replay_bash.py --blocked --reading 25` replays every past
+stop with a reading of 25% and prints how many of the stops read as harmless and as true remain.
+
+The user lifts one rule for a project from their own terminal: `guard allow <edits|cap|plan|model|usage> <minutes up to 120>
 "<reason>"`. Reason and expiry go in the log; `guard revoke` ends them. Outside a git folder it refuses and names
 the projects seen today. `guard allow 2h` without a rule lifts the at-once limits, the repeat rule and the daily
 cap. `guard allow` is the user's to type: it refuses to run inside a Claude session, and the hook refuses a worker

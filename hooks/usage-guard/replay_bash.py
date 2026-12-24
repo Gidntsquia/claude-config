@@ -3,12 +3,14 @@
 what it would have allowed and blocked. Nothing is launched: PATH holding only a fake `claude` that exits 99 and
 leaves a marker (the replay fails if it is ever run), the clock set to each command's own timestamp.
 
-  replay_bash.py --blocked [<guard log>] [--since YYYY-MM-DD] [--show YYYY-MM-DD] [-v]
+  replay_bash.py --blocked [<guard log>] [--since YYYY-MM-DD] [--show YYYY-MM-DD] [--reading <percent>] [-v]
                             every BLOCK and ASK line of the guard's log (default ~/.cache/claude-guard/log) through
                             today's hook: the full command and folder from ~/.claude/projects, the real home's guarded
                             paths, counts and log in a scratch folder. Prints per rule how many stopped then and stop
                             now, split by what a person who read them called them (fixtures/stops-read.tsv), then one
-                            row per stop since --show (default: this month; -v: all)
+                            row per stop since --show (default: this month; -v: all). --reading 25: each stop is
+                            replayed with a fresh usage reading of 25% (both windows) on file, and a last line
+                            says how many of the harmless and of the true stops remain
   replay_bash.py <claude project log dir> [--all] [-v]
 Default: the commands that mention agent-replay's run.sh, scene.sh or drive.py (the Nov 5-7 assistant-agent runs).
 --all: every Bash/Monitor command in the logs (the false-block check); -v prints one row per command.
@@ -217,10 +219,11 @@ def from_git(folder, when, scratch, text=""):
 SEED = ("import json,os,sys;a=sys.argv[1:];sys.path.insert(0,a[0]);import usage_guard as u;u.G=a[1];u.NOW=float(a[4]);"
         "s=u.slug_of(a[2]);d=u.pdir(s);os.makedirs(os.path.join(d,'plan'),exist_ok=True);"
         "open(os.path.join(d,u.today()+'.count'),'w').write(a[3]+'\\n');"
-        "json.dump({'total':1000,'used':0},open(u.plan_path(s,'replay'),'w'))")
+        "json.dump({'total':1000,'used':0},open(u.plan_path(s,'replay'),'w'));"
+        "len(a)>5 and open(os.path.join(a[1],'usage-reading'),'w').write('%s %s %d %d %d\\n'%(a[5],a[5],u.NOW+3600,u.NOW+259200,u.NOW))")
 
 
-def replay_blocked(logfile, since, show, verbose):
+def replay_blocked(logfile, since, show, verbose, reading=None):
     """every stop of the guard's log through today's hook, with the full command of the transcripts and the real
     home's guarded paths; counts and log go to a scratch folder. A table per rule, then the stops since `show`."""
     home = os.path.expanduser("~")
@@ -271,7 +274,7 @@ def replay_blocked(logfile, since, show, verbose):
                 "cwd": cwd, "tool_input": ti, "tool_use_id": "t"}
         live = re.search(r"\((\d+) already running\)", reason)
         t0 = datetime.now()
-        subprocess.run([sys.executable, "-c", SEED, HERE, state, cwd, str(used), str(when)], env=env, capture_output=True)
+        subprocess.run([sys.executable, "-c", SEED, HERE, state, cwd, str(used), str(when)] + ([str(reading)] if reading is not None else []), env=env, capture_output=True)
         p = subprocess.run([sys.executable, os.path.join(HERE, "usage_guard.py"), "--now", str(when), "--live",
                             live.group(1) if live else "0", "--state", state, "--guarded", guarded],
                            input=json.dumps(data), capture_output=True, text=True, env=env, encoding="utf-8")
@@ -314,6 +317,9 @@ def replay_blocked(logfile, since, show, verbose):
           + "".join(f" {str(total.get((k, 'then'), 0)) + ' > ' + str(total.get((k, 'stops'), 0)):>18}" for k in kinds))
     print("\nthen>now: how many stopped then > how many of those today's guard still stops. harmless, true and unclear are\n"
           "from hooks/usage-guard/fixtures/stops-read.tsv (a person read each stop); unread: no line for that stop there.")
+    if reading is not None:
+        print(f"\nwith a usage reading of {reading}%: {total.get(('harmless', 'stops'), 0)} of {total.get(('harmless', 'then'), 0)} harmless stops "
+              f"and {total.get(('true', 'stops'), 0)} of {total.get(('true', 'then'), 0)} true stops remain")
     if lines:
         print(f"\n{'when (ET)':22}  {'project':14} {'rule':18} {'read as':8} {'now':6} {'':18} command")
         print("\n".join(lines))
@@ -334,7 +340,8 @@ def main():
             return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
         return replay_blocked(named or os.path.join(os.path.expanduser("~"), ".cache", "claude-guard", "log"),
-                              opt("--since", "0000"), opt("--show", datetime.now(ET).strftime("%Y-%m-01")), "-v" in sys.argv)
+                              opt("--since", "0000"), opt("--show", datetime.now(ET).strftime("%Y-%m-01")), "-v" in sys.argv,
+                              opt("--reading", None))
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     every, verbose = "--all" in sys.argv, "-v" in sys.argv
     rows = commands(args[0])

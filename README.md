@@ -36,8 +36,8 @@ Other commands, run from a project root:
 ```
 claude --agent planner            # Turns what you ask for into plans/PLAN.md
 claude --agent worker             # Builds what PLAN.md specifies
-claude --agent evaluator "."      # Shows the result as cards, asks what happens next, ships on your word
-claude --agent evaluator "phone"  # The same from your phone: the cards arrive as pictures in the chat
+claude --agent evaluator "."        # Shows the result as cards (pictures in the chat: phone mode, the default), asks what happens next, ships on your word
+claude --agent evaluator "desktop"  # The same at the desk: the cards also open as one page beside your terminal
 claude --agent helper             # Guides a beginner through the planner, worker and evaluator
 claude --agent director           # Unattended: asks until the criteria are checkable, then builds and checks alone; you approve the merge
 ```
@@ -50,8 +50,9 @@ To update, tell Claude: "update my claude-config to the latest release, followin
 - The worker builds the spec and follows what you tell it over what the plan says. At the usage limit it writes down what's done and hands off to a fresh worker.
 - The evaluator shows what was built as cards, then asks one question: ship it, back to the worker, back to the planner, or show more. Whatever you type is the verdict. On "ship" it commits and pushes in that session. Small changes you ask for are added to the spec, and big ones are sent back to the planner.
 - Every agent ends with the `/run-agent` line that starts the next one in the same tmux pane. Add a time like `in 2h` or `after window` to schedule the run.
-- With `evaluator "phone"` each card arrives as a picture in the chat, so you can check the work away from the desktop.
-- usage-guard stops a worker before it starts more than 2 headless `claude` runs or 3 subagents at once. A launch past 30 a day in a project, or past the worker's own launch plan, is refused with the `guard allow` line you can run. A refusal ends that one call: the worker goes on with the rest, and nothing asks Yes/No.
+- The evaluator runs in phone mode by default: each card arrives as a picture in the chat, so you can check the work away from the desktop, and nothing opens there unless you ask to be shown a card. `evaluator "desktop"` also opens the cards as one page beside your terminal.
+- Before a worker hands off, a fresh read-only checker (`plan-checker`) tries every check of the plan against the build; the worker fixes what it finds, has those lines checked once more, and opens its notes with what is still unmet. The evaluator's first card shows that.
+- usage-guard stops a worker before it starts more than 2 headless `claude` runs or 3 subagents at once. A launch past 30 a day in a project, or past the worker's own launch plan, is refused with the `guard allow` line you can run. While the status line's reading of your real usage is under 10 minutes old, the percentages replace the 30 a day: a warning from 80% of the 5-hour window or 90% of the week, and no new launch from 95% of either. A refusal ends that one call: the worker goes on with the rest, and nothing asks Yes/No.
 - The director starts an unattended run. It asks through menus until every success criterion is a command or a screen capture, splits the work into phases and asks for two caps (dollars a session, rounds a phase). An orchestrator then runs 3 builders in parallel git worktrees, one phase at a time, each by a direction of its own that one session writes at the start of the phase: a fresh checker on another model tests each build from a clean checkout, its findings go back to the builders until a build is clean, a judge keeps one, and every builder starts the next phase from it. When you come back the evaluator is waiting in the pane: it opens a gallery of the app's real outputs and a report of at most 16 phone screens about the app, each opening with its answer in one sentence, with the directions tried in each phase and the run's cost and time, and merges the kept build into main only when you say yes.
 - The helper asks where you are in the workflow, then helps one step at a time. It answers only from the agent files, the wiki and the Claude Code docs.
 - The assistant runs your tmux sessions from one chat. It reports where each project is, starts agents in free panes and schedules runs.
