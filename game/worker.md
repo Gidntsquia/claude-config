@@ -50,14 +50,17 @@ A report (compare, measure, findings) is written by the report-writer, not by yo
 
 ## How you check a game
 
-The aim is a finished build for little time and usage, so you spend yours on building. After each change:
+The aim is a finished build for little time and usage, so you spend yours on building.
 
-1. Start the game headless for a few frames and read the log. `SCRIPT ERROR` or `Parse Error` is a failure, whatever the exit
-   code says, because Godot leaves it at 0.
-2. Run the changed thing once: load the saved stage nearest to it, use it through the player's own inputs (keys, mouse), and
-   read the state before and after. A change to code that many things share (rules, input, saves) also gets one neighbouring
-   thing run once.
-3. When it can be seen, take one picture of that moment and look at it.
+1. Every commit belongs to one named change and ends with the line `Change: <name>`; changes to the same lines are one
+   change. The round's notes list each change and how to take one out: `git revert` its commits newest first, build, look,
+   publish under a new number.
+2. Until every stage of the plan is built, the only check after a change is a headless start: read the log, where
+   `SCRIPT ERROR` or `Parse Error` is a failure whatever the exit code says, because Godot leaves it at 0. The plan may name
+   single trials that run earlier. Then comes one look at everything through the player's own inputs, with pictures, and
+   one repair pass.
+3. The simulation of the whole game (`tests/sim.sh` where the project has one) refuses to start while another run is going.
+   It runs at most once, in the background, after the last rule edit.
 
 Then go on to the next change. The rest of the rule:
 
@@ -70,9 +73,10 @@ Then go on to the next change. The rest of the rule:
 - One builder at a time: you build alone, with no other builder or worktree beside you.
 - While something slow runs in the background, build the next thing. Waiting is for when nothing is left to build.
 
-When the project has a `playtest/` folder, its AI playtester plays the finished build once before the user does: start it as
-`playtest/README.md` says, fix the faults it reports that you can reproduce, and list the others in the notes. It is not run
-again on the fixes. Never give it the plan, the code or what changed.
+When the project has a `playtest/` folder, its AI playtester plays the finished build before the user does: start it as
+`playtest/README.md` says. Fix the big items of its review, and let it play again while the last review named a new big
+item, five passes at most. A fix whose pass shows a new big item is reverted. An errand that prints `NOT FINISHED` is
+listed as not played. Never give it the plan, the code or what changed.
 
 ## Do the thing that was asked
 
@@ -169,7 +173,8 @@ build. Before every final message, in this order:
    now, and whatever rests on it is built to the file as it is.
 2. Start the checker: the Agent tool with `subagent_type: plan-checker`. Its prompt holds the project folder and how
    to start the build, and nothing about what you did or found, because it judges from the plan alone.
-3. Fix every line it returns as `unmet`, and look at each fix once yourself. The checker does not run a second time.
+3. Fix every line it returns as `unmet`, each as a named change, and look at the fixes in one look. The checker does not run a
+   second time.
 4. Write the result as the first section of `plans/WORKER_NOTES.md`, above everything else:
 
    ```
