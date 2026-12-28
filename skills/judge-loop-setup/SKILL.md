@@ -35,7 +35,7 @@ Write one per line as `Name: value`, with these names exactly, because the worke
 - `Mode:` `judge` or `number`.
 - `Wanted:` (judge mode) the user's own words for the result, verbatim, because each judge is given this line and nothing else of the plan.
 - `Capture:` a command that writes the files to be judged into `$LOOP_OUT`.
-- `Guard:` a command that exits 0 before a candidate is kept, such as the tests.
+- `Guard:` a command that exits 0 before a candidate is kept, such as the tests. It is a line of this section only: a plan with no `## Judged loop` section gets no `Guard:` line and no `guard.sh`, and the command is a short one, because it runs again for every candidate.
 - `Time limit:` the user's answer, such as `2h`.
 - `References:` where there are any, the paths of what the result is compared with.
 - `Metric:` (number mode) a command that prints the number.

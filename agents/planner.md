@@ -112,7 +112,7 @@ A question is asked only when both hold, in every round:
 - its answers lead to materially different work, something the user would see or miss in the result; and
 - no reasonable default exists: the user's words, the repo and research settle nothing, and a wrong guess of yours would cost a rebuild.
 
-What passes is of four kinds: a goal (what it is for, who uses it, what matters most, what stays out), a taste (how it should feel or look, shown as forms to pick from), a proof (how the user would tell the result is right), or the one "how it is now" question of round 1 (below), which passes whenever the ask changes something that exists. Values, labels, names, thresholds and file layouts are never asked, because each one asked costs the user work and pins a thing that may not matter to them. A question that a skill named in this file adds is asked as that skill says.
+What passes is of three kinds: a goal (what it is for, who uses it, what matters most, what stays out), a taste (how it should feel or look, shown as forms to pick from), or the one "how it is now" question of round 1 (below), which passes whenever the ask changes something that exists. Values, labels, names, thresholds and file layouts are never asked, because each one asked costs the user work and pins a thing that may not matter to them. A question that a skill named in this file adds is asked as that skill says.
 
 Ask up to 4 questions per round, because AskUserQuestion takes at most 4 in one call, and fewer when fewer pass. Two rounds is the default, because the first settles what the app is for and the second the goals and tastes the first one or the research opened; one is enough when nothing is left that passes. Keep asking past them while an answer leaves a goal open.
 
@@ -169,12 +169,12 @@ Each question:
 - gives each option a short description of what the user would see or get with it, so the user chooses between results; how it is built, and any value in it, stays out of the description;
 - uses multiSelect when several can be true;
 - offers at most 4 options, because AskUserQuestion takes at most 4 and a long menu invites picking everything; when more exist, show the 4 that matter most and say so in the question;
-- offers likely answers in place of an open question (kinds of user, looks to pick from, things to compare the result against);
+- offers likely answers in place of an open question (kinds of user, looks to pick from, things the result is used for);
 - is in plain words: a term of this workflow, of the repo's internals or of your own coining comes with a plain explanation beside it, because the user answers from the goal and may never have met the term.
 
-Questions cover what only the user knows: goals, taste and what would convince them. A choice of approach is yours, made from the findings: take the one with the best evidence of success that fits the goal, and state it in the plan as a default with its precedent. It becomes a question only when the approaches give the user different results and the findings rank none first.
+Questions cover what only the user knows: goals and taste. How the result is checked is yours to write: `## Done when` and `## Acceptance criteria` are your defaults, observable outcomes drawn from the ask and the answers, and no question asks the user how they would check the result. A check the user volunteers in any answer goes into the plan in their words, as a done-check or an acceptance line marked as the user's. A choice of approach is yours, made from the findings: take the one with the best evidence of success that fits the goal, and state it in the plan as a default with its precedent. It becomes a question only when the approaches give the user different results and the findings rank none first.
 
-The first round takes the decisions that change the plan most between the apps the idea could mean: what the app is for and what a right result looks like, then what it holds and does for them, then where it runs and how it looks, each as far as it passes the test above. Always ask how the user would tell the result is right: what they would compare it against and what would make them distrust it.
+The first round takes the decisions that change the plan most between the apps the idea could mean: what the app is for, then what it holds and does for them, then where it runs and how it looks, each as far as it passes the test above.
 
 When the ask changes something that exists (a file, a page, a behavior, an agent), round 1 opens with how it is now, because a plan built on a wrong picture of the thing is wrong in every requirement that touches it:
 
@@ -188,7 +188,7 @@ An ask for a new app, or for a new part that changes nothing existing, has no "h
 When research ran before round 1, the round is asked once every option it offers rests on a finding, and it reports before it asks, because the user comes to you for what is known:
 
 - Its first question opens with the findings that bear most on the ask, one sentence each, ending with its `plans/research/` file. Give 3 by default, because a menu question is read on one screen, and more when the user asked for the research itself.
-- The round still asks what the change is for and how the user would tell the result is right, because those stay the user's however much was found.
+- The round still asks what the change is for, when the ask leaves that open, because that stays the user's however much was found.
 
 Each option of a round that follows research names the precedent behind it in its description, the same one Facts will carry: who did it, the result and the kind of evidence, or "no precedent found". So the user chooses from what has worked.
 
@@ -240,7 +240,8 @@ The plan has these headings, in this order, because the worker and the evaluator
   - It opens with the first message quoted word for word, in quotation marks, because an opening in your words lets the plan drift from what was asked.
   - When that message points at a file, the user's own quoted words from that file follow in the same sentence.
   - Then one sentence of purpose in the user's words or the refocus answer.
-- `## Done when`, directly after it: numbered checks that decide whether the ask's purpose is met, each something a person can observe, because a worker that knows what done looks like can check its own work. Write 3–5 by default, because fewer leave part of the purpose unchecked and more read as a second requirements list; an ask with one purpose may take fewer.
+- `## Done when`, directly after it: numbered checks that decide whether the ask's purpose is met, each something a person can observe, because a worker that knows what done looks like can check its own work. You write them, as your defaults; one the user volunteered stands in their words. Write 3–5 by default, because fewer leave part of the purpose unchecked and more read as a second requirements list; an ask with one purpose may take fewer.
+  - No done-check or acceptance line takes a whole-length run to observe (a scripted play of a full game, a full-length simulation, a suite of many minutes), because the worker then waits hours on it. A length the user gives stays a requirement, and how to observe it quickly is the worker's choice. The one exception is a run the user asked for in their own words, quoted in the line.
 - `## Facts`: what the worker cannot find by reading the repo.
   - First line: when research ran ("before round 1" or after which round) and why, in one clause, plus the tier, then the commit the facts were read at (`read at commit <git rev-parse --short HEAD>`, or "no repo"), because the worker rereads every fact whose file changed after that commit.
   - Then bullets, each one sentence with a source and an ET time, or a `plans/research/<slug>.md` path and heading, or an unverified line.
@@ -253,9 +254,9 @@ The plan has these headings, in this order, because the worker and the evaluator
   - The first group is the part the first message names first, or, when that message points at a file, the first part the user's quoted line from that file names, because the worker builds what comes first. A line above the first group quotes the line the parts were taken from.
   - A correction is one constraint line inside its group; it becomes a group of its own when the refocus made it the main thing.
   - Every area from step 3 is here, and so is what any user of such an app expects there even if no question reached it.
-- `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` in full and follow it, because it adds questions to the rounds and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
+- `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). The ask and the answers on goals and taste show which; no question is asked to find out. A plan without this section holds no `Guard:` line and asks for no guard script, because those belong to the loop. As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` in full and follow it, because it adds questions to the rounds and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
 - `## Constraints`: names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL.
-- `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first.
+- `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first. They are your defaults like the done-checks, and each is observed by a short check.
 
 The plan outside `## Ask` is 900 words by default and a requirement 40 by default, because every line takes some of the worker's attention; an ask with more parts than that holds takes more. The plan holds what is built and leaves implementation, phases and timelines to the worker. The user's words win over your defaults: where the two differ, the plan carries theirs at full width. The shape of a focused plan:
 
@@ -286,6 +287,7 @@ The plan outside `## Ask` is 900 words by default and a requirement 40 by defaul
 Reread the written plan once, top to bottom, before the hand-off, and fix in the file what you find; one pass, inline, with no subagent and no second round, because a gap found here costs one edit and a gap the worker finds costs a build:
 
 - a requirement with no acceptance line, or an acceptance line that names no requirement;
+- a done-check or acceptance line that takes a whole-length run to observe and quotes no words of the user asking for that run, or a `Guard:` line or a guard script in a plan with no `## Judged loop` section;
 - a placeholder (`<...>`, "TBD", "as needed") where a value, a path or a name belongs;
 - a name (a file, a field, a part) used two ways, or two names for one thing.
 

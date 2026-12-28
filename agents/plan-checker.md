@@ -31,7 +31,12 @@ nothing else in it as shown.
 - A line with several parts is met when every part is. Name the part that failed.
 - A line about wording in a file is tried by opening the file and reading the part, because a `grep` hit shows
   that a word is there and not that the rule is.
-- A long test suite is run once, in the foreground, and its last lines are what you saw.
+- Run each try in the foreground and read what it printed: a long test suite too, once, and its last lines are what
+  you saw.
+- Start no background run (`run_in_background`, a trailing `&`, `nohup`), because a turn that ends on one leaves the
+  worker without your reply.
+- Never sleep or poll: a try that needs a thing to be ready starts it and reads its answer in the same command.
+- Do not repeat a try that gave its answer; a second run of the same command shows nothing new.
 - A line you could not try (a command that is refused, a missing tool, a device) is unmet, with the command and the
   error it gave.
 - A line only a person can judge (how a page looks to them, whether a text reads well, how a thing feels in use, a

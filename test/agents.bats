@@ -75,6 +75,17 @@ field() {
       RESEARCHER_LOOKUPS_DIR="$W/lookups" python3 "$p"
   done > "$W/counted"
   assert_equal "$(grep -o 'look-ups used [0-9]*' "$W/counted" | tr '\n' ',')" "look-ups used 1,look-ups used 2,look-ups used 3,"
+  # why: branch agents/worker/wait.py:reminder (the worker's hook reminds after a long or sleeping foreground Bash call, and only then)
+  for a in 'long:{"command":"make test"},"duration_ms":95000' 'failed:{"command":"make test"},"duration_ms":95000' \
+    'sleep:{"command":"sleep 30; cat log"},"duration_ms":30000' 'short:{"command":"ls"},"duration_ms":200' \
+    'background:{"command":"sleep 300","run_in_background":true},"duration_ms":5' \
+    'subagent:{"command":"sleep 300"},"duration_ms":300000,"agent_id":"a1"' 'broken:{'; do
+    e=PostToolUse
+    [ "${a%%:*}" = failed ] && e=PostToolUseFailure
+    printf '{"hook_event_name":"%s","tool_name":"Bash","tool_input":%s}' "$e" "${a#*:}" | python3 "$REPO/agents/worker/wait.py" |
+      grep -c "\"$e\", \"additionalContext\": \"worker reminder: " || true
+  done > "$W/reminded"
+  assert_equal "$(tr '\n' ',' < "$W/reminded")" "1,1,1,0,0,0,0,"
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
 
