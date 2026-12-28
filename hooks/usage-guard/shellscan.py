@@ -23,6 +23,18 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 PYTHONS = re.compile(r"^(python[\d.]*|pypy[\d.]*|node|bun|deno)$")
 VAR = re.compile(r"\$\{?(\w+)(?:\[[@*]\])?\}?")
 DATA_CMDS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "cat"}   # their arguments are text, never a command
+RUN_AGENT = os.path.join("skills", "run-agent", "scripts", "run-agent.sh")
+
+
+def is_run_agent(path):
+    """the installed run-agent.sh, or this clone's: the script that starts, books, hands off, lists and cancels the
+    next agent. A call of it is the chain itself and counts as no launch, whatever its options and wherever it stands
+    in a command; a file of that name anywhere else is a script like any other."""
+    if os.path.basename(path) != "run-agent.sh":
+        return False
+    clone = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    real = os.path.realpath(path)
+    return any(real == os.path.realpath(os.path.join(root, RUN_AGENT)) for root in (clone, os.path.expanduser("~/.claude")))
 STARTER = r"(?:system|[pP]open|run|call|check_output|check_call|spawn\w*|exec\w*)"
 
 
@@ -517,6 +529,8 @@ class Scan:
         """launches a script file would make, with the caller's -j N and scene arguments applied"""
         if depth > MAX_DEPTH or self.files >= MAX_FILES:
             return []
+        if path not in self.written and is_run_agent(path):
+            return []          # run-agent chaining: the next agent is started, booked or handed to, never counted
         text = self._head(path)
         if text is None:
             return []

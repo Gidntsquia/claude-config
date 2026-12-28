@@ -76,7 +76,10 @@ that types it.
 - What it cannot read: a script that is not there or not readable, a path or `cd` that does not resolve, shell
   text that does not parse.
 
-Counted 0: `judge-loop.py page|status`, `run-agent.sh --list|--parse|--next`, and `bash -n <script>` or `sh -n
+Counted 0: every call of the installed `run-agent.sh` (a start, a booked run, `--handoff`, `--jobs`, `--cancel`,
+`--dry-run`, `--list`, `--parse`, `--next`) wherever it stands in a command (after `cd … &&`, in a pipe, with a
+heredoc), so the 95% stop, the 2-at-once rule and the launch plan never refuse the chain to the next agent; a
+`claude -p` in the same command is still counted and refused. Also `judge-loop.py page|status`, and `bash -n <script>` or `sh -n
 <script>` wherever they stand in a command (`sed -i … run.sh; sh -n run.sh`).
 An interactive `claude --agent <name>` (no `-p`) counts 1 and needs no budget flags. Warnings come at 24 and 29 of 30
 and carry `plan used N of M`.

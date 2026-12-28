@@ -660,6 +660,34 @@ EVENT=SessionStart hook worker Bash "$P"; sleep 1
 is "B2: and only once" "$(ls -l --time-style=+%s "$S/assistant-agent/$YD.usage.started" | awk '{print $6}')" "$before"
 setcount 0
 
+# ---- run-agent chaining: a call of run-agent.sh is no launch, whatever its options and wherever it stands ----------
+# why: bug 2026-12-24 to 12-28, 10 worker hand-offs at 99% were refused by the 95% rule and the next worker came up to 4 h 33 min late
+RA="$HOME/.claude/skills/run-agent/scripts"; mkdir -p "$RA"; ln -sf "$HERE/../../skills/run-agent/scripts/run-agent.sh" "$RA/run-agent.sh"
+P0="$P"; P="$T/chain"; mkdir -p "$P/.git"          # a project with no launch plan in its notes
+RAS='~/.claude/skills/run-agent/scripts/run-agent.sh'; HO="$RAS --handoff worker \".\" -- --model opus --effort medium"
+L1='claude -p "hi" --max-budget-usd 0.5 --max-turns 10'
+reading 99 40; before=$(loglines)
+NOPLAN=1 SESSION=ra1 bash_as worker "$HO"; allows "run-agent: a worker's hand-off at a 99% reading passes, with no launch plan"
+is "run-agent: and says nothing" "$OUT" ""
+NOPLAN=1 SESSION=ra1 LIVE=2 bash_as worker "$HO"; allows "run-agent: the hand-off passes with 2 headless runs live"
+for o in '--jobs' '--cancel 3' '--dry-run worker "."' 'evaluator "."' 'worker "." --at 1798520700 -- --model opus'; do
+  NOPLAN=1 SESSION=ra1 bash_as worker "$RAS $o"; allows "run-agent: run-agent.sh $o passes at 99%"
+done
+NOPLAN=1 SESSION=ra1 bash_as worker "cd $P && $HO"; allows "run-agent: the hand-off after cd && passes"
+NOPLAN=1 SESSION=ra1 bash_as worker "printf 'Done: a\nNext: b\n' | $HO 2>&1 | tail -5"; allows "run-agent: the hand-off in a pipe passes"
+NOPLAN=1 SESSION=ra1 bash_as worker "$(printf 'cd %s && %s <<EOF\nDone: a\nIn progress: none\nNext: b\nEOF' "$P" "$HO")"; allows "run-agent: the hand-off with a heredoc passes"
+NOPLAN=1 SESSION=ra1 bash_as worker "$(printf 'cat <<EOF | bash %s --handoff worker "."\nDone: claude -p ran\nEOF' "$RAS")"; allows "run-agent: the hand-off fed by cat <<EOF passes"
+is "run-agent: none of them is counted" "$(count chain)" 0; is "run-agent: or logged" "$(loglines)" "$before"
+NOPLAN=1 SESSION=ra1 bash_as worker "$L1"; refuses "run-agent: a claude -p at 99% is still refused" "99% of the 5-hour usage window is used" "guard allow usage 30 "
+NOPLAN=1 SESSION=ra1 bash_as worker "$L1; $HO"; refuses "run-agent: and so is one in the same command as a hand-off" "99% of the 5-hour usage window is used" "guard allow usage 30 "
+NOPLAN=1 SESSION=ra1 bash_as worker "$(printf 'cd %s && %s <<EOF\nDone: a\nEOF\n%s' "$P" "$HO" "$L1")"; refuses "run-agent: or after one with a heredoc" "99% of the 5-hour usage window is used"
+printf '#!/bin/sh\nclaude -p hi --max-budget-usd 0.5 --max-turns 5\n' > "$P/run-agent.sh"
+NOPLAN=1 SESSION=ra1 bash_as worker 'bash run-agent.sh --handoff worker "."'; refuses "run-agent: a file of that name elsewhere is a script like any other" "99% of the 5-hour usage window is used"
+reading 25 40
+NOPLAN=1 SESSION=ra2 bash_as worker "$L1"; blocks "run-agent: at 25% a claude -p with no launch plan is still refused" "no launch plan"
+NOPLAN=1 SESSION=ra2 LIVE=2 bash_as worker "$HO"; allows "run-agent: at 25% the hand-off passes with 2 live and no plan"
+rm -f "$S/usage-reading" "$P/run-agent.sh"; P="$P0"
+
 # ---- R1 / R10 / R13 -------------------------------------------------------------------------------------------------
 [ ! -e "$T/claude-called" ] && ok "the fake claude was never run" || bad "the fake claude was never run" "$(cat "$T/claude-called")"
 grep -nE '^\s*(import|from)\s+(urllib|http|socket|requests|ssl)\b' "$HERE/usage_guard.py" "$HERE/shellscan.py" >/dev/null && bad "hook imports no network module" || ok "hook imports no network module"

@@ -76,6 +76,7 @@ field() {
   done > "$W/counted"
   assert_equal "$(grep -o 'look-ups used [0-9]*' "$W/counted" | tr '\n' ',')" "look-ups used 1,look-ups used 2,look-ups used 3,"
   # why: branch agents/worker/wait.py:reminder (the worker's hook reminds after a long or sleeping foreground Bash call, and only then)
+  grep -q 'worker/wait\.py' "$REPO/agents/worker.md" || fail "agents/worker.md names no wait hook"
   for a in 'long:{"command":"make test"},"duration_ms":95000' 'failed:{"command":"make test"},"duration_ms":95000' \
     'sleep:{"command":"sleep 30; cat log"},"duration_ms":30000' 'short:{"command":"ls"},"duration_ms":200' \
     'background:{"command":"sleep 300","run_in_background":true},"duration_ms":5' \

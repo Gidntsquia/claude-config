@@ -22,6 +22,9 @@ stops that one call and nothing else: exit 2, the reason on stderr, and a last l
 command that fits) or the `guard allow ...` line the user can type in their own terminal. Nothing asks a Yes/No. A
 command that would take over half of what is left is turned back once. When the guard cannot tell whether a command
 launches or edits (a script it cannot read, a path it cannot resolve, a text it cannot parse), the command runs.
+A call of run-agent.sh (start, book, hand off, list, cancel, dry run) is the chain to the next agent: it counts as no
+launch and no rule refuses it, wherever it stands in a command (shellscan.is_run_agent); a `claude` launch beside it
+in the same command is counted and refused as ever.
 It acts only in a session started as `claude --agent worker` (hook input agent_type == "worker") and in that
 session's subagents; every other session exits 0 with no output.
 
