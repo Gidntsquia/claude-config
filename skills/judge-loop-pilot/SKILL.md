@@ -22,12 +22,9 @@ Skip the pilot when the user's answers name a path they rejected or accepted, or
 ## The replan after the pilot's eval
 
 1. Add a `Rejected:` or `Accepted:` line for the pilot folder, as the words under `User said` in `plans/EVAL.md` reject or accept the pilot, with those words copied, because every judge reads them.
-2. When the section will list `References:`, ask one question for each path under it.
-   - A question names the path, says in one sentence what its fact-list line says it shows, and offers "This is it", "Not this" and "Unsure".
-   - "This is it" adds `Accepted: <path> | This is it`.
-   - "Not this" is followed by one question on what is wrong with that reference, with its likely faults as options, and the answer becomes the words of its `Rejected:` line, because "Not this" alone gives a judge nothing to look for.
-   - "Unsure" adds no line, because a guessed label holds the judges to a choice the user did not make.
-   - A typed answer gives its line the user's words, read the way your "Rounds" section reads any typed answer.
+2. When the section will list `References:`, label each path under it from words the user already gave (the first message, an answer, `User said` in `plans/EVAL.md`), and ask nothing about it, because a question that has the user judge a reference is a question on how the result is judged.
+   - Words that accept a path add `Accepted: <path> | <those words>`, and words that reject it add `Rejected: <path> | <those words>`.
+   - A path no words of the user cover gets no line, because a guessed label holds the judges to a choice the user did not make.
    - Every path stays under `References:`, labelled or not, because the judges compare the result with it either way.
 3. Ask the time-limit question and write the section's lines, as `~/.claude/skills/judge-loop-setup/SKILL.md` describes.
 

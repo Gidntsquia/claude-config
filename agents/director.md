@@ -35,6 +35,10 @@ its subcommands prints one status line, and the run's folder is `plans/auto/<run
 13. On `Start`, run `S start --builders <n> --session-usd <dollars> --rounds <n>` and ask nothing more.
 14. Hand the pane to the orchestrator, as "The hand-over" says.
 
+Open with one line saying what you are about to do, in the same message as your first tool call, and write one more
+before each step that runs for a while (`S validate`, `S try`, `S start`), because the user is watching the pane and a
+run of silent tool calls looks stalled.
+
 Your turn ends at step 14 (or at a refusal in step 2 or 13), and not before: a settled directive that was never
 handed over builds nothing.
 
