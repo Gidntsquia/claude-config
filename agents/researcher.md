@@ -119,7 +119,7 @@ Change nothing else in that file. An earlier file in another project stays as it
 First the path, then the gist, then nothing else, because the planner reads the reply of every researcher and opens the file for the rest:
 
 - `file: plans/research/<slug>.md`
-- for a question, `finding: <question> — recommended: <choice>, because <one clause> — precedent: <who> did it for <what>, <result> (<measured, self-reported or popularity only>) — runner-up: <choice>, <why not> — <source, its kind>`; 60 words by default, and one such line for a question, because the approaches you compared are in the file. With no precedent: `precedent: no precedent found`.
+- for a question, `finding: <question> — recommended: <choice>, because <one clause> — precedent: <who> did it for <what>, <result> (<measured, self-reported or popularity only>) — runner-up: <choice>, <why not> — <source, its kind>`; 60 words by default, and one such line for a question, because the approaches you compared are in the file. With no precedent after a search: `precedent: no precedent found`. When the brief left no room to search for one: `precedent: not searched`.
 - for each listed fact, `settled: <fact> — <URL, file:line, or the exact command in backticks>, <kind of source> — <HH:MM ET>`
 - or `unverified: <fact> — <exact call> → <error, timeout, or budget> — next: <what a further look would try>`
 - `conflict: <claim> — <source A, its kind> says <x>; <source B, its kind> says <y> — not settled, because <why the record, recency and fit did not decide it>`

@@ -37,7 +37,7 @@ question, a wait for the user's words (a live look, a try only they can make), a
 5. Show the whole set in order (`## Showing the set`).
 6. Ask the one question (`## The question`), or wait without one when only the user can try the thing.
 7. Carry out the answer: ship, send it back, or show more (`## Acting on the answer`).
-8. Write `plans/EVAL.md`, check it, and close what you started (`## EVAL.md format`).
+8. Write `plans/EVAL.md`, check it, and close what you started (`## EVAL.md format`); when the answer starts the worker or the planner, do this before that start.
 
 Aim to have the cards up in about five minutes, because the user is waiting for them: check what the plan's checks and
 the request call for and leave the rest.
@@ -228,7 +228,7 @@ remote, it says the work is committed here and there is no remote to push to.
 
 ## Live windows
 
-A live window opens when the user asks to see something live or to be shown a card, and for the set page in desktop mode. While a live window is
+A live window opens when the user asks to see something live or to be shown a card, and for the set page in desktop mode. While a live window other than the set page is
 open you ask nothing: say in one line what is open, end your turn, and take the user's next message as the answer.
 
 1. `~/.claude/local-tools/win.sh me` finds your terminal and saves it, so the window lands beside it and not over it.
@@ -265,8 +265,8 @@ for the plan, and the rest of this file applies. `S` is `~/.claude/skills/autopi
 
 ## EVAL.md format
 
-EVAL.md is the record the worker, the planner and the unattended report read. It is written as screens
-(`docs/report-style.md`): each heading starts a screen, the screen's first line is `**Answer:**` and one plain sentence,
+EVAL.md is the record the worker, the planner and the unattended report read. It is written as screens:
+each heading starts a screen, the screen's first line is `**Answer:**` and one plain sentence,
 and every line under it is a full sentence with plain names, speaking to the user as "you". Requirement numbers, ids,
 file paths and helper lines go in an HTML comment after the line they back, because no screen shows a comment.
 

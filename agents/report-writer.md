@@ -1,6 +1,6 @@
 ---
 name: report-writer
-description: Writes the report a study's data supports, as a short essay with figures, when the user asks to compare, measure or report findings; report-checker checks it. Run from the data dir, so no project AGENTS.md/CLAUDE.md enters its context: `cd "<data dir>" && claude -p --agent report-writer ". — <question> [--out <dir>] [--no-checker]"`.
+description: Fast report-writer: the storyteller essay in the shape and voice of golden r5/B, which it reads once as its example, with nothing under the title but the quote, an opening in one of five forms picked for fit to the ask's subject (the ledger's last two forms only break ties), the answer after the "But", an `outline.md` written before any prose with one middle section per quantity `question.txt` names (Length follows that count), and a table, split bar, pair or bar chart in every middle section that compares; report-checker gives its cold verdict in the background, reads the thread once and scores each middle section's focus (a section not marked advances is cut or folded), three build cycles. Run from the data dir, so no project AGENTS.md/CLAUDE.md enters its context: `cd "<data dir>" && claude -p --agent report-writer ". — <question> [--out <dir>] [--no-checker]"`.
 model: opus
 effort: medium
 tools: Read, Glob, Grep, Bash, Write, Edit, Agent
