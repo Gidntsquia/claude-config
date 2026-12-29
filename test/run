@@ -52,17 +52,35 @@ stop_beside() { [ -z "$beside" ] || kill $beside 2> /dev/null; }
 
 # ---- the lane beside the bats files ----
 
-# the test files that need no bats, then pytest, in one python; pytest comes from uv where python3 has none
+# the lane's test files that need no bats, then the pytest files. The python that runs pytest starts at once and waits
+# for the others to end (drive.py), so its start and its imports cost the run nothing; it comes from uv where python3
+# has no pytest
 run_driven() {
-  local status=0
-  [ -s "$work/driven" ] || [ -s "$work/pytest" ] || return 0
+  local driving=""
   export TEST_STORIES="$work/story" TEST_WORDS="$words"
-  BASH="$BASH" python3 test/runner/drive.py "$work" > "$work/drive.log" 2>&1 || status=$?
+  if [ -s "$work/driven" ]; then
+    {
+      BASH="$BASH" python3 test/runner/drive.py "$work" driven || echo "FAIL test/runner/drive.py ended with status $?"
+      : > "$work/driven.end"
+    } > "$work/drive.log" 2>&1 &
+    driving=$!
+  else
+    : > "$work/driven.end"
+  fi
+  if [ -s "$work/pytest" ]; then
+    run_pytest > "$work/pytest.log" 2>&1
+  fi
+  [ -z "$driving" ] || wait "$driving"
+}
+
+run_pytest() {
+  local status=0
+  python3 test/runner/drive.py "$work" pytest || status=$?
   if [ "$status" -eq 3 ]; then # no pytest in python3, and nothing ran yet
     status=0
-    DRIVE_PATH="$PATH" BASH="$BASH" uv run --quiet --group dev python test/runner/drive.py "$work" > "$work/drive.log" 2>&1 || status=$?
+    uv run --quiet --group dev python test/runner/drive.py "$work" pytest || status=$?
   fi
-  [ "$status" -eq 0 ] || echo "FAIL test/runner/drive.py ended with status $status" >> "$work/drive.log"
+  [ "$status" -eq 0 ] || echo "FAIL test/runner/drive.py ended with status $status"
 }
 
 # a plain run hands the checks the changed files only; the two empty files are their start and end, for the limits

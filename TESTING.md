@@ -50,8 +50,9 @@ The test files run in two streams, one file at a time in each. The one: some fil
 `test/tmux.bats` begins first of all, because its panes sleep until a usage window of some seconds ends, and the other
 files fill that time.
 
-drive.py runs up to four tests of one file side by side, and shellcheck gets its files in four parts: on a Mac with other
-work a step gets only its share of a core, so steps that wait for each other are what made a run slow. A test therefore
+drive.py runs up to six tests of one file side by side, those first that took longest in the last run, and shellcheck gets
+its files in 18 parts: on a Mac with other work a step gets only its share of a core, so steps that wait for each other
+are what made a run slow. The python that runs pytest starts with the lane and waits for its turn. A test therefore
 leaves nothing another test of its file reads. What several of them need is made in `setup_file`, or by `once <file>
 <command>` (`test/helpers/common.bash`), and calls of one test that do not depend on each other run with `&` and `step`.
 

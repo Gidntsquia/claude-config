@@ -54,17 +54,9 @@ claude --agent worker"
 # why: branch skills/run-agent/scripts/run-agent.sh:handoff
 @test "a handoff keeps plans/ out of the commit even when git does not ignore it" {
   ra_setup hand
-  mkdir "$T/handoff"
+  python3 "$FIX/wait_for_line.py" 60 "$STORY/step.handoff.rc" '^[0-9]' || fail "no handoff: $(cat "$STORY/hand_off.log")"
   cd "$T/handoff"
-  git init -q
-  echo a > a.txt
-  git add a.txt
-  git commit -q -m source
-  echo more >> a.txt
-  read -r TMUX TMUX_PANE < "$T/hand"
-  export TMUX TMUX_PANE
-  printf 'Done: x\nIn progress: y\nNext: z\n' > "$T/stdin"
-  run ra --handoff worker "." -- --model haiku < "$T/stdin"
+  saw handoff
   assert_success
   a_line '^Commit: [0-9a-f]+ WIP: stopped at usage limit — y$'
   a_line '^Relaunch: .* ET \(job #1\)$'

@@ -91,7 +91,7 @@ logged() {
 # story_panes, what test/tmux.bats reads, begun (its folder is in the file `top`): sessions t and u schedule a run each for the end of a window that ends in some seconds, u after t. Then the
 # API moves on to the next window's reset (18000 s later): the runner must not ask, wait or skip. t's run may start until
 # 60 s after its time, u's until 6 h after. Session late schedules a run two hours in the past.
-# Session hand is the pane test 3 hands off from.
+# Session hand is the pane a run is handed off from: that goes on beside the story (hand_off), for test 3 to read.
 story_panes() {
   on_windows && return 0
   local now R usage load="" seconds=9 pane=(bash --norc --noprofile)
@@ -125,4 +125,21 @@ story_panes() {
     > "$T/hand" 2> "$T/tmux.err" || return 1
   printf '%s\n' "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 21600)) -- --model fable" \
     "read -r moved < '$T/moved.json'; printf '%s\n' \"\$moved\" > '$usage'; echo moved > '$T/moved-on'" > "$T/second"
+  hand_off > "$BATS_FILE_TMPDIR/hand_off.log" 2>&1 &
+}
+
+# hand_off: --handoff from the pane of session hand, in a project whose git does not ignore plans/ (`saw handoff`)
+hand_off() {
+  ra_setup hand
+  mkdir "$T/handoff" && cd "$T/handoff" || return 1
+  git init -q
+  echo a > a.txt
+  git add a.txt
+  git commit -q -m source
+  echo more >> a.txt
+  read -r TMUX TMUX_PANE < "$T/hand"
+  export TMUX TMUX_PANE
+  printf 'Done: x\nIn progress: y\nNext: z\n' > "$T/stdin"
+  from_stdin() { ra --handoff worker "." -- --model haiku < "$T/stdin"; }
+  step handoff from_stdin
 }

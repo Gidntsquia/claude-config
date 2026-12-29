@@ -121,42 +121,36 @@ differing() {
   done
 }
 
-# side_by_side <file>...: shellcheck over the files, in four processes at most (half the cores of an eight-core Mac): it
-# uses one core, and over the changed files of a branch it was the longest single step of a run (5 s). Each file goes to
-# the process with the fewest bytes so far; what they said is printed in turn, and a process that found something is 1.
-side_by_side() {
-  local file size i least found=0 said bytes=(0 0 0 0) pids=() group=('' '' '' '') IFS=$' \t\n'
-  if [ $# -lt 4 ]; then
-    "${tool[@]}" --severity=warning "$@"
-    return
-  fi
-  said="$(exec mktemp -d "${TMPDIR:-/tmp}/shellcheck.XXXXXX")" || return 1
+# in_parts <file>...: shellcheck over the files, in PARTS processes. It uses one core, and with other programs running a
+# process gets only its share of one: over the changed files of a branch (4 s of processor time) one process took 19 s
+# where four took 4. Each file goes to the part with the fewest bytes so far; what they said is printed in turn, and it
+# is 1 when a part found something.
+PARTS=18
+in_parts() {
+  local file size i least parts=$PARTS found=0 bytes=() pids=() group=() IFS=$' \t\n'
+  [ $# -ge "$parts" ] || parts=$#
+  for ((i = 0; i < parts; i++)); do bytes[i]=0 group[i]=""; done
   while read -r size file; do
     [ "$file" != total ] || continue
     least=0
-    for i in 1 2 3; do [ "${bytes[i]}" -ge "${bytes[least]}" ] || least=$i; done
+    for ((i = 1; i < parts; i++)); do [ "${bytes[i]}" -ge "${bytes[least]}" ] || least=$i; done
     bytes[least]=$((bytes[least] + size))
     group[least]="${group[least]}$file"$'\n'
   done < <(wc -c "$@" | sort -rn)
-  for i in 0 1 2 3; do
+  for ((i = 0; i < parts; i++)); do
     # shellcheck disable=SC2086  # one file a line, split here
-    (IFS=$'\n' && set -f && exec "${tool[@]}" --severity=warning ${group[i]}) > "$said/$i" 2>&1 &
+    (IFS=$'\n' && set -f && exec "${tool[@]}" --severity=warning ${group[i]}) > "$said/part-$i" 2>&1 &
     pids+=($!)
   done
-  for i in 0 1 2 3; do
+  for ((i = 0; i < parts; i++)); do
     wait "${pids[i]}" || found=1
-    [ ! -s "$said/$i" ] || cat "$said/$i"
+    [ ! -s "$said/part-$i" ] || cat "$said/part-$i"
   done
-  rm -rf "${said:?}"
   return "$found"
 }
 
 check_shell() {
-  local file ours=() changed=()
-  for file in ${shell[@]+"${shell[@]}"}; do
-    # the user's to change, so nothing here asks for another layout of them
-    case "$file" in hooks/usage-guard/* | test/quick/* | test/machine/*) ;; *) ours+=("$file") ;; esac
-  done
+  local changed=()
   if [ ${#ours[@]} -eq 0 ]; then # a plain run that changed no shell file; bash 3.2 calls an empty array unbound
     echo "shellcheck: 0 shell files"
     return 0
@@ -170,9 +164,12 @@ check_shell() {
     echo "shellcheck: ${#changed[@]} of ${#ours[@]} shell files, those that differ from origin/main:${changed[*]:+ ${changed[*]}}"
   fi
   if [ ${#changed[@]} -gt 0 ] && linter shellcheck shellcheck-py==0.12.0.1; then
-    side_by_side "${changed[@]}" || fail shellcheck
+    in_parts "${changed[@]}" || fail shellcheck
   fi
-  if linter shfmt shfmt-py==4.3.0; then
+}
+
+check_layout() {
+  if [ ${#ours[@]} -gt 0 ] && linter shfmt shfmt-py==4.3.0; then
     "${tool[@]}" -d -i 2 -ci -sr "${ours[@]}" || fail shfmt
   fi
 }
@@ -188,13 +185,28 @@ check_version() {
   [ -z "$relevant" ] || bash scripts/release/check-version.sh > /dev/null || FAILED=1
 }
 
+# the checks go side by side, each a shell of its own that ends 1 when it found something; what they said is printed in
+# the order of their names here
 main() {
-  local tool=() files shell new
+  local tool=() ours=() files shell new said file check checks="version syntax python shell layout" pids=()
   load_files
-  check_version
-  check_syntax
-  check_python
-  check_shell
+  for file in ${shell[@]+"${shell[@]}"}; do
+    # the user's to change, so nothing here asks for another layout of them
+    case "$file" in hooks/usage-guard/* | test/quick/* | test/machine/*) ;; *) ours+=("$file") ;; esac
+  done
+  said="$(exec mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || exit 2
+  for check in $checks; do
+    {
+      "check_$check"
+      exit "$FAILED"
+    } > "$said/$check" 2>&1 &
+    pids+=($!)
+  done
+  for check in "${pids[@]}"; do wait "$check" || FAILED=1; done
+  for check in $checks; do
+    while IFS= read -r file; do printf '%s\n' "$file"; done < "$said/$check"
+  done
+  rm -rf "${said:?}"
   [ "$FAILED" = 0 ] || [ ! -f "$NOTED" ] || rm -f "$NOTED"
 }
 

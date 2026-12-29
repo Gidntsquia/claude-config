@@ -1,16 +1,16 @@
-"""drive.py <folder> [<list>]   the test files that need no bats, and pytest, in this one process.
+"""drive.py <folder> <list>   the test files that need no bats, or the pytest files, one after the other in this process.
 
-<list> is `driven`, the files of test/run's lane, or `driven-first`: the files it runs beside the lane, before those
-that need bats, and without pytest.
+<list> is `driven`, the files of test/run's lane, `driven-first`, the files it runs beside the lane before those that
+need bats, or `pytest`.
 <folder>/<list> names the .bats files (one a line, in the order they run) and <folder>/tests the tests of them this
 run starts (count.py wrote both). Each file is handed to test/runner/harness.bash once: one bash for the file, one
-subshell a test, AT_ONCE of them side by side. bats itself took 170 to 390 ms a test before the test did anything.
+subshell a test, AT_ONCE of them side by side, those first that took longest in the last run
+(test/results/last-times.tsv). bats itself took 170 to 390 ms a test before the test did anything.
 Writes <folder>/<list>.out (the lines bats would print: `ok <n> <name> in <ms>ms`, `not ok ...` with the test's output
-under it, `# skip <why>`) and <folder>/<list>.stamped (the same with the moment each came, for times.py). Then the
-files of <folder>/pytest, with their output in <folder>/pytest.out, their status in pytest.status and each test's ms in
-pytest.times.
-Where this python has no pytest it exits 3 before any test, and test/run starts it again under `uv run`.
-DRIVE_PATH is the PATH the tests get, when this process itself runs under `uv run` for pytest.
+under it, `# skip <why>`) and <folder>/<list>.stamped (the same with the moment each came, for times.py).
+`pytest`: loads pytest, waits until <folder>/driven.end says the lane's other files are over, and runs the files of
+<folder>/pytest, with their output in <folder>/pytest.out, their status in pytest.status and each test's ms in
+pytest.times. Where this python has no pytest it exits 3 before any test, and test/run starts it under `uv run`.
 """
 
 import contextlib
@@ -29,7 +29,8 @@ TEST_LINE = re.compile(r"^@test +([\"'])(.*)\1 *\{")
 NO_PYTEST = 3
 # How many tests of one file run side by side: most of a test is waiting for a small program, and on a Mac with other
 # work each gets only its share of a core. The files still run one after the other, so the machine stays usable.
-AT_ONCE = 4
+AT_ONCE = 6
+LAST_TIMES = Path("test/results/last-times.tsv")
 
 
 def lines_of(path: Path) -> list[str]:
@@ -79,6 +80,16 @@ def said_in(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
 
+def last_ms() -> dict[str, int]:
+    """What each test took in the last run that had it."""
+    took = {}
+    for line in lines_of(LAST_TIMES):
+        ms, _, rest = line.partition("\t")
+        if ms.isdigit():
+            took[rest.split("\t")[-1]] = int(ms)
+    return took
+
+
 def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
     folder = top / file.stem
     (folder / "file").mkdir(parents=True)
@@ -124,11 +135,17 @@ class Durations:
         self.path.write_text("".join(f"{line}\n" for line in self.took), encoding="utf-8")
 
 
-def run_pytest(folder: Path, files: list[str]) -> None:
+def run_pytest(folder: Path) -> None:
+    if not importlib.util.find_spec("pytest"):
+        sys.exit(NO_PYTEST)  # before any test ran: test/run starts this again under `uv run`
     import pytest  # only a run with pytest files has it
 
+    while not (folder / "driven.end").exists():
+        if not folder.exists():
+            sys.exit("the run was stopped")
+        time.sleep(0.02)
     words = os.environ.get("TEST_WORDS", "")
-    options = ["-q", "-p", "no:cacheprovider", *(["-k", words] if words else []), *files]
+    options = ["-q", "-p", "no:cacheprovider", *(["-k", words] if words else []), *lines_of(folder / "pytest")]
     out = (folder / "pytest.out").open("w", encoding="utf-8")
     with out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         status = pytest.main(options, plugins=[Durations(folder / "pytest.times")])
@@ -136,15 +153,11 @@ def run_pytest(folder: Path, files: list[str]) -> None:
 
 
 def main() -> None:
-    folder = Path(sys.argv[1])
-    listed = sys.argv[2] if len(sys.argv) > 2 else "driven"
-    env = dict(os.environ)
-    if env.get("DRIVE_PATH"):  # under `uv run`: the tests get the PATH and python test/run was started with
-        env["PATH"] = env.pop("DRIVE_PATH")
-        env.pop("VIRTUAL_ENV", None)
-    files = lines_of(folder / "pytest") if listed == "driven" else []
-    if files and not importlib.util.find_spec("pytest"):
-        sys.exit(NO_PYTEST)  # before any test ran: test/run starts this again under `uv run`
+    folder, listed = Path(sys.argv[1]), sys.argv[2]
+    if listed == "pytest":
+        run_pytest(folder)
+        return
+    took = last_ms()
     chosen = {}  # file: the names of its tests this run starts
     for line in lines_of(folder / "tests"):
         name, _, _, test = line.split("\t", 3)
@@ -153,11 +166,10 @@ def main() -> None:
     (top / "run").mkdir(parents=True)
     out = Out(folder, listed)
     for name in lines_of(folder / listed):
-        drive(Path(name), chosen.get(name, []), top, out, env)
+        longest_first = sorted(chosen.get(name, []), key=lambda test: -took.get(test, 0))
+        drive(Path(name), longest_first, top, out, dict(os.environ))
     out.close()
     shutil.rmtree(top, ignore_errors=True)
-    if files:
-        run_pytest(folder, files)
 
 
 if __name__ == "__main__":

@@ -219,7 +219,7 @@ def report(folder: Path, results: Path, part: str, words: str) -> int:
     checks = lines_of(folder / "checks")
     bats = lines_of(folder / "bats.out")
     driven = lines_of(folder / "driven.out") + lines_of(folder / "driven-first.out")
-    drive_log = lines_of(folder / "first.log") + lines_of(folder / "drive.log")
+    drive_log = [line for log in ("first", "drive", "pytest") for line in lines_of(folder / f"{log}.log")]
     out += checks + shown(driven, part) + drive_log
     tests = [line for line in bats + driven if line.startswith(("ok ", "not ok "))]
     not_ok = [line for line in tests if line.startswith("not ok ")]
