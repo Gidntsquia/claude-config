@@ -68,79 +68,10 @@ field() {
     case ",$(field "$p" tools | tr -d ' ')," in *,Agent,* | *,Agent\(*) ;; *) bad="$bad no-Agent-tool:${p##*/}" ;; esac
   done
   assert_equal "$bad" ""
-  # why: branch agents/researcher/lookups.py:main (the count hook researcher.md names counts a failed call, not a Write)
-  p="$REPO/agents/$(grep -m1 -oE 'researcher/[a-z]+\.py' "$REPO/agents/researcher.md")"
-  for a in PostToolUse:Bash PostToolUseFailure:Bash PostToolUse:Write PostToolUse:Read; do
-    printf '{"hook_event_name":"%s","tool_name":"%s","session_id":"s","agent_id":"a"}' "${a%:*}" "${a#*:}" |
-      RESEARCHER_LOOKUPS_DIR="$W/lookups" python3 "$p"
-  done > "$W/counted"
-  assert_equal "$(grep -o 'look-ups used [0-9]*' "$W/counted" | tr '\n' ',')" "look-ups used 1,look-ups used 2,look-ups used 3,"
-  # why: branch agents/worker/wait.py:reminder (the worker's hook reminds after a long or sleeping foreground Bash call, and only then)
-  grep -q 'worker/wait\.py' "$REPO/agents/worker.md" || fail "agents/worker.md names no wait hook"
-  export WORKER_ALLOWANCE_DIR="$W/allowance"
-  mkdir -p "$W/proj/plans"
-  hook() { # hook <event> <rest of the JSON after tool_input's opening>: what wait.py prints for this made-up call
-    printf '{"hook_event_name":"%s","tool_name":"Bash","session_id":"s","cwd":"%s","tool_input":%s}' "$1" "$W/proj" "$2" |
-      python3 "$REPO/agents/worker/wait.py"
-  }
-  for a in 'long:{"command":"make test"},"duration_ms":95000' 'failed:{"command":"make test"},"duration_ms":95000' \
-    'sleep:{"command":"sleep 30; cat log"},"duration_ms":30000' 'short:{"command":"ls"},"duration_ms":200' \
-    'background:{"command":"sleep 300","run_in_background":true},"duration_ms":5' \
-    'subagent:{"command":"sleep 300"},"duration_ms":300000,"agent_id":"a1"' 'broken:{'; do
-    e=PostToolUse
-    [ "${a%%:*}" = failed ] && e=PostToolUseFailure
-    hook "$e" "${a#*:}" | grep -c "\"$e\", \"additionalContext\": \".*worker reminder: " || true
-  done > "$W/reminded"
-  assert_equal "$(tr '\n' ',' < "$W/reminded")" "1,1,1,0,0,0,0,"
-  # why: branch agents/worker/wait.py:Round.count (the clock after a long command, in the foreground and behind)
-  printf 'x\n[exited with code 0]\n' > "$W/behind.out"
-  python3 -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() + 150,) * 2)' "$W/behind.out"
-  hook PostToolUse '{"command":"./sim.sh","run_in_background":true},"duration_ms":5,"tool_response":{"backgroundTaskId":"b1","backgroundOutputPath":"'"$W/behind.out"'"}' > "$W/clock"
-  hook PostToolUse '{"command":"ls"},"duration_ms":200' >> "$W/clock"
-  fhas "$W/clock" 'the background run `\./sim\.sh` took 1[45][0-9] s; this round.s long commands have used 3[34][0-9] s of the 3600 s check allowance, 32[56][0-9] s left'
-  # why: branch agents/worker/wait.py:Round.refusal (a spent allowance refuses a command that was long before, with the clock's figures)
-  hook PreToolUse '{"command":"make test"}' > "$W/allowed"
-  [ ! -s "$W/allowed" ] || fail "refused under the allowance of 3,600 s: $(< "$W/allowed")"
-  echo 'Check allowance: 5 min' > "$W/proj/plans/PLAN.md"
-  used="$(grep -o 'have used [0-9]* s' "$W/clock")"
-  run hook PreToolUse '{"command":"echo x > f; make test 2>&1 | tail"}'
-  assert_output --partial '"permissionDecision": "deny"'
-  assert_output --partial "nothing in this command ran"
-  assert_output --partial "$used of the 300 s check allowance, 0 s left"
-  # why: bug EVAL 2026-12-29 (a long script with new arguments started at a spent allowance; then the guard stopped quick work)
-  echo 'Check allowance: 60 min' > "$W/proj/plans/PLAN.md"
-  # one call of 100 s: a written file, an edit, a build and a slow run; then the slow run by itself
-  a='cat > a.sh <<EOF\n#!/bin/bash\n./step.sh\nEOF\npython3 - <<EOF\nx = 1\nEOF\n./build.sh; N=9 ./play.sh one 90 out/one --before r1'
-  hook PostToolUse '{"command":"'"$a"'"},"duration_ms":100000' > /dev/null
-  hook PostToolUse '{"command":"N=9 ./play.sh one 90 out/one --before r1"},"duration_ms":100000' > /dev/null
-  echo 'Check allowance: 5 min' > "$W/proj/plans/PLAN.md"
-  while IFS= read -r e; do
-    [ -z "$(hook PreToolUse '{"command":"'"$e"'"}')" ] || fail "quick work was refused at a spent allowance: $e"
-  done << 'CALLS'
-cat > b.sh <<EOF\n#!/bin/bash\n./step.sh\n./play.sh one 90 out/one\nEOF
-python3 - <<EOF\nx = 1\nEOF
-./build.sh
-./step.sh
-./play.sh --help
-./play.sh one 10 out/one
-N=1 ./play.sh one 90 out/one
-CALLS
-  for e in "$a" './play.sh two 90 out/two' 'out=\"$(N=9 ./play.sh two 90 out/two | tail)\"'; do
-    hook PreToolUse '{"command":"'"$e"'"}' | grep -q '"deny"' || fail "a slow run started at a spent allowance: $e"
-  done
-  hook PreToolUse '{"command":"./play.sh two 90 out/two"}' | grep -q 'play\.sh. took up to 100 s with other arguments' || fail "the refusal does not say why"
-  echo 'User-asked run: make test' >> "$W/proj/plans/PLAN.md"
-  for a in 'make other' 'sleep 120' 'git fetch' 'make test'; do
-    hook PreToolUse '{"command":"'"$a"'"}'
-    hook PostToolUse '{"command":"'"$a"'"},"duration_ms":120000' | grep -o 'check allowance: that command took 120 s' || true
-  done > "$W/passed"
-  assert_equal "$(< "$W/passed")" "check allowance: that command took 120 s" # make other: new, so it ran and was counted
-  assert_equal "$(grep -o '"outcome": "[a-z ]*"' "$W/allowance/s.log" | sort | uniq -c | tr -s ' \n' ' ')" \
-    ' 6 "outcome": "counted" 3 "outcome": "not counted" 5 "outcome": "refused" '
-  printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"<task-notification>done"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
-  hook PreToolUse '{"command":"make other"}' | grep -q '"deny"' || fail "a task notification gave a new allowance"
-  printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"go on"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
-  [ -z "$(hook PreToolUse '{"command":"make other"}')" ] || fail "a typed prompt started no new round"
+  # the hooks the worker and the researcher files name answer their made-up calls: one python for all of them, and
+  # each case's `# why:` line is in the file
+  run python3 "$FIX/agent-hooks/cases.py" "$REPO/agents/worker/wait.py" "$REPO/agents" "$W"
+  assert_output "ok 44 calls"
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
 
@@ -182,16 +113,23 @@ print(new == repo, json.dumps(out["permissions"]["deny"]))' "$W/new-user.json" "
 # ---- the usage API: the real `security`, TLS stack and API, with a made-up login in a throwaway home ----------------
 usage_setup() {
   P="$REPO/skills/run-agent/scripts"
-  FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
   unset RUN_AGENT_USAGE_FILE RUN_AGENT_NOW RUN_AGENT_NO_RETRY
-  export FAKE RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_CRED_FILE="$TEST_HOME/credentials.json"
   if on_mac; then
-    make_keychain
+    # one keychain for the file, in a home the tests that read it share: making it is six starts of `security`
+    temp_home "$BATS_FILE_TMPDIR/keychain-home"
+    if [ ! -f "$TEST_HOME/token" ]; then
+      FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
+      make_keychain
+      echo "$FAKE" > "$TEST_HOME/token"
+    fi
+    read -r FAKE < "$TEST_HOME/token"
   else
-    printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$RUN_AGENT_CRED_FILE"
+    FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
+    printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$TEST_HOME/credentials.json"
   fi
+  export FAKE RUN_AGENT_HOME="$BATS_TEST_TMPDIR/run-agent" RUN_AGENT_CRED_FILE="$TEST_HOME/credentials.json"
 }
-# A keychain of the test's own, inside the throwaway home, holding the made-up login.
+# A keychain of the tests' own, inside that home, holding the made-up login.
 make_keychain() {
   local kc="$TEST_HOME/Library/Keychains/login.keychain-db" pw="scratch-$$"
   mkdir -p "$TEST_HOME/Library/Keychains"
@@ -312,16 +250,13 @@ usage_window.fetch_reset()' "$P"
 }
 
 # login_check [--fix]: scripts/login-check.sh in the throwaway home with stand-ins for all it asks
-login_check() { PATH="$W/bin:$PATH" run bash "$REPO/scripts/login-check.sh" "$@"; }
+login_check() { PATH="$FIX/stand-ins/login:$PATH" run bash "$REPO/scripts/login-check.sh" "$@"; }
 
-# login_stand_ins: a claude (version and sign-in end from files), a ps, a clock $W/off seconds away, an empty Keychain
+# login_stand_ins: what the stand-ins of test/fixtures/stand-ins/login answer from: a claude (version and sign-in
+# end), a ps, a clock $W/off seconds away; their security is an empty Keychain
 login_stand_ins() {
-  mkdir -p "$W/bin" "$HOME/.claude"
-  printf '#!/bin/sh\ncase "$1" in --version) cat "%s/version" ;; auth) cat "%s/status" ;; esac\n' "$W" "$W" > "$W/bin/claude"
-  printf '#!/bin/sh\ncat "%s/ps"\n' "$W" > "$W/bin/ps"
-  printf '#!/bin/sh\nexec python3 -c "import email.utils, time; print(\\"Date: \\" + email.utils.formatdate(time.time() - $(cat "%s/off"), usegmt=True))"\n' "$W" > "$W/bin/curl"
-  printf '#!/bin/sh\nexit 44\n' > "$W/bin/security"
-  chmod +x "$W/bin/"*
+  mkdir -p "$HOME/.claude"
+  export LOGIN_ANSWERS="$W"
   echo "2.1.353 (Claude Code)" > "$W/version"
   echo "Sign-in ends: 2099-01-20T02:56:00.000Z" > "$W/status"
   echo "    1 ??       /sbin/init" > "$W/ps"
@@ -334,16 +269,14 @@ login_stand_ins() {
 # in its note (planner-mcp/catalog.py:marks)
 finder_checks() {
   local r="$TEST_HOME/files/app/plans/research" i
-  mkdir -p "$r" "$TEST_HOME/.claude" "$W/bin"
+  mkdir -p "$r" "$TEST_HOME/.claude"
   printf '{"projects": "%s"}\n' "$TEST_HOME/files" > "$TEST_HOME/.claude/claude-config.json"
   printf '# Login\n\nAnswers: how long a login lasts\nCorrected by: login-2.md, it lasts 30 days\nResearched 2026-12-20 9:00 PM ET at commit abc1234\n' > "$r/login.md"
   printf '# Login, first try\nAnswers: how long a login lasts\nReplaced by: login.md\n' > "$r/gone.md"
   printf '# Old tests\n\n| a | table |\n\nThe suite is slow. It has 700 tests.\n' > "$r/old.md"
   printf '# Index\n' > "$r/README.md"
-  printf '#!/bin/sh\ncat > /dev/null\necho call >> "%s/calls"\nprintf %s\n' "$W" \
-    "'{\"result\": \"none\"}'" > "$W/bin/claude"
-  chmod +x "$W/bin/claude"
-  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
+  export CLAUDE_CALLS="$W/calls"
+  PATH="$FIX/stand-ins/none:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
   assert_success
   a_line "files/app/plans/research/login\.md$(printf '\t')how long a login lasts Corrected by: login-2\.md, it lasts 30 days$(printf '\t')2026-12-20$(printf '\t')abc1234"
   a_line "old\.md$(printf '\t')Old tests: The suite is slow\.$(printf '\t')20"
@@ -351,7 +284,7 @@ finder_checks() {
   refute_output --partial "gone.md"
   assert_file_not_exist "$W/calls"
   for i in $(seq 98); do echo "# File $i" > "$r/f$i.md"; done
-  PATH="$W/bin:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
+  PATH="$FIX/stand-ins/none:$PATH" run python3 "$REPO/planner-mcp/catalog.py" pick "the login"
   assert_success
   assert_output --partial "(0 of 100 files, model calls: 1,"
   assert_equal "$(grep -c call "$W/calls")" 1

@@ -2,23 +2,26 @@
 # statusline.sh: the line Claude Code draws, from the JSON it pipes in.
 
 load helpers/common
+shopt -s extglob # line() takes the colour codes out with a pattern
 
 setup() {
   temp_home
   export TMPDIR="$BATS_TEST_TMPDIR/tmp"
-  mkdir -p "$TMPDIR"
   P="$BATS_TEST_TMPDIR/my-project"
-  mkdir -p "$P"
+  mkdir -p "$TMPDIR" "$P"
   unset CLAUDE_STATUSLINE_THEME CLAUDE_STATUSLINE_NF
 }
 
-# line [extra JSON members]: draw the bar for project $P, colour codes removed.
+# line [extra JSON members]: draw the bar for project $P, colour codes removed. The one program it starts is the
+# status line: its text is read back and cleaned by bash itself.
 line() {
   local json
   json="{\"workspace\":{\"current_dir\":\"$P\",\"project_dir\":\"$P\"},\"model\":{\"display_name\":\"${MODEL:-Sonnet 5}\"}${1:+,$1}}"
-  printf '%s' "$json" | bash "$REPO/statusline.sh" > "$TMPDIR/raw"
-  RAW="$(cat "$TMPDIR/raw")"
-  output="$(sed $'s/\033\\[[0-9;]*m//g' "$TMPDIR/raw")"
+  bash "$REPO/statusline.sh" <<< "$json" > "$TMPDIR/raw"
+  IFS= read -r -d '' RAW < "$TMPDIR/raw" || true
+  RAW="${RAW%$'\n'}"
+  # shellcheck disable=SC2034  # the assertions read it
+  output="${RAW//$'\033'\[*([0-9;])m/}"
 }
 
 limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day":{"used_percentage":%s}}' "$1" "$2"; }
@@ -142,24 +145,18 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
 
 # bats test_tags=feature:statusline
 @test "statusline: one drawing starts jq once and no awk or tr, so the line is quick" {
-  local bin="$BATS_TEST_TMPDIR/bin" p
-  mkdir -p "$bin"
-  for p in jq awk tr; do
-    printf '#!/bin/sh\necho %s >>"%s/calls"\nexec "%s" "$@"\n' "$p" "$BATS_TEST_TMPDIR" "$(command -v "$p")" > "$bin/$p"
-    chmod +x "$bin/$p"
-  done
-  PATH="$bin:$PATH" CLAUDE_STATUSLINE_THEME=Plane line "$(limits 95 91),\"effort\":{\"level\":\"low\"}"
+  # jq, awk and tr that note their start (test/fixtures/stand-ins/counted) stand before the real ones
+  export COUNTED_CALLS="$BATS_TEST_TMPDIR/calls" COUNTED_PATH="$PATH"
+  PATH="$FIX/stand-ins/counted:$PATH" CLAUDE_STATUSLINE_THEME=Plane line "$(limits 95 91),\"effort\":{\"level\":\"low\"}"
   assert_output --partial "| 5h 95% 7d 91% |"
   assert_equal "$(sort "$BATS_TEST_TMPDIR/calls" | uniq -c | tr -s ' ')" " 1 jq"
 }
 
 # bats test_tags=feature:statusline
 @test "statusline: a jq that ends its lines with CRLF, as on Windows, draws the same line" {
-  local bin="$BATS_TEST_TMPDIR/bin"
-  mkdir -p "$bin"
-  printf '#!/bin/sh\n"%s" "$@" | sed "s/\\$/\\r/"\n' "$(command -v jq)" > "$bin/jq"
-  chmod +x "$bin/jq"
-  PATH="$bin:$PATH" line "$(limits 12 75),\"effort\":{\"level\":\"high\"}"
+  REAL_JQ="$(command -v jq)"
+  export REAL_JQ
+  PATH="$FIX/stand-ins/crlf:$PATH" line "$(limits 12 75),\"effort\":{\"level\":\"high\"}"
   assert_output --partial "my-project | Sonnet ◑ | 5h 12% 7d 75% |"
   case "$RAW" in *$'\r'*) return 1 ;; esac
 }

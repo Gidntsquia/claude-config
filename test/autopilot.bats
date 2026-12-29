@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats: CI only, and it drives a real tmux
 # The unattended workflow's script, driven by story_autopilot (helpers/autopilot.bash): one run through two phases to
 # the merge, and one that fails and stops at its round limit.
 load helpers/common

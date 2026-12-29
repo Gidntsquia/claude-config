@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats in CI: a container and a real WSL, as CI has run them; elsewhere its tests skip
 # What only a real system shows: a fresh Ubuntu container, and WSL itself. Each skips where its system is absent.
 load helpers/common
 

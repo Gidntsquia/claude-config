@@ -1,0 +1,5 @@
+#!/bin/sh
+# claude for test/agents.bats: a model that names no file, and notes in $CLAUDE_CALLS that it was asked
+cat > /dev/null
+echo call >> "$CLAUDE_CALLS"
+printf '{"result": "none"}'

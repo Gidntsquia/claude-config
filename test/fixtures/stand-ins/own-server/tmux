@@ -1,0 +1,8 @@
+#!/bin/sh
+# tmux for test/tools.bats: the real tmux ($REAL_TMUX) on a server of the test's own ($TQ/s), detached because a test
+# has no terminal
+if [ "$1" = new-session ]; then
+  shift
+  set -- new-session -d -x 200 -y 50 "$@"
+fi
+exec "$REAL_TMUX" -S "$TQ/s" -f /dev/null "$@"

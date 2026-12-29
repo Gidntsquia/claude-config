@@ -1,40 +1,70 @@
 # Testing
 
 ```
-test/run                     # every test; the output is saved in test/results/last-run.log
+test/run                     # the tests test/map.txt gives for the files you changed, and how many it left out
+test/run --all               # every test; the output is saved in test/results/last-run.log
 test/run --test "<words>"    # only the tests whose name holds the words, while fixing one thing
-test/run --rerun             # run even when these files passed earlier today
+test/run --all --rerun       # run even when these files passed earlier today
 CI=true test/run             # the tests tagged `slow` too, and shellcheck over every file, as CI runs it
 ```
 
-It ends with these lines (a run on this MacBook, 8 cores, 2026-12-29, while other work kept it busy):
+`test/run --all` is the run before a hand-off. It ends with these lines (this MacBook, 2026-12-29, on battery):
 
 ```
-slowest: 2486 ms  smoke agent-prompts: every file, script, ... names exists, and the wait hook counts and refuses
-slowest: 2127 ms  macOS: making the Claude profile iTerm2's default remembers which profile was your default
-slowest: 2095 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
-slowest: 1790 ms  macOS: parse.py reads the login token from the Keychain through the real security
-slowest: 1760 ms  a handoff keeps plans/ out of the commit even when git does not ignore it
-beside the tests: setup_file of test/runner.bats 9.0 s, the static checks 6.0 s, setup_file of test/judge-loop.bats 3.3 s
-PASS 55 tests                                              or FAIL 1 of 55, with `failed: <name>` lines right above
-time: 46.0 s; load 6.46 per core, AC power, Low Power Mode off: busy
-tests: 71 of 71; added 1, deleted 2, ceiling same          against origin/main
+slowest: 4585 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
+slowest: 2427 ms  statusline: the 5 hour usage always shows, the weekly figure only from 70 percent
+slowest: 2100 ms  a handoff keeps plans/ out of the commit even when git does not ignore it
+slowest: 1920 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
+slowest: 1582 ms  scheduling prints one line, writes the job and --jobs lists it
+beside the tests: the static checks 4.8 s, setup_file of test/tools.bats 1.0 s, setup_file of test/run-agent.bats 0.2 s
+PASS 53 tests
+time: 22.4 s; load 0.41 per core, battery power, Low Power Mode on: busy; 3591 processes
+tests: 69 of 69; added 4, deleted 7, ceiling same
 ```
 
-A plain `test/run` on files that passed earlier the same day runs nothing: it prints that pass again and
-`replayed from <time> ET`. The files are the tracked and untracked ones, with the merge-base with `origin/main`. A
-`FAIL`, a `--test` run and a CI run are never replayed.
+## A plain run: what the change touches
+
+A plain `test/run` asks git which files differ from the last full pass (from `origin/main` when none is saved) and
+starts the tests `test/map.txt` gives for them. It names each test it ran (`ran: <ms> ms  <name>`), the static checks
+read only the changed files, and its last line is `ran <n> of <m> local tests; --all runs the rest`. With no file
+changed since a pass of the same day it prints that pass again and `replayed from <time> ET`, as `test/run --all` does
+on unchanged files. A `FAIL`, a `--test` run and a CI run are never replayed, and only an `--all` run is kept in
+`test/results/last-run.log`.
+
+`test/map.txt` holds a line a path, folder or pattern, then the test files a change under it runs
+(`<file>:<words>` for some of a file's tests, `all`, or `-` for none). A path under no line runs every local test, and
+a changed test file runs itself. A line that names a missing file, and a test file that stands in no line, fail the
+run by name: a new script or test file gets its line in the same change.
+
+## How the files run
+
+`test/runner/drive.py` runs every `.bats` file that has no `# stays bats: <why>` line: one python for all of them and
+pytest, one bash a file, one subshell a test, with `load`, `run`, `skip`, `setup`, `teardown` and the `BATS_*` folders
+as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The files that type into
+a real tmux (`test/run-agent.bats`, `test/tools.bats`) and the CI-only ones stay on bats, and so does every file on
+Windows; `TEST_DRIVER=bats test/run --all` runs them all with bats. The bats files run one after the other, then the
+static checks; beside them goes one lane with the long scenarios, then drive.py.
 
 ## Seconds
 
-`test/limits.txt` holds the seconds a part may take: a test 12, a test tagged `slow` 60, a `setup_file` 30, a step of
-the lane beside the tests 120. A part over its limit fails the run by name when the machine is quiet, and is a `WARN`
-line when it is busy: a load per core of 0.5 or more when the run starts, battery power or Low Power Mode. `CI=true`
-is never busy.
+`test/limits.txt` holds two kinds of seconds. The maximums: a test 12, a test tagged `slow` 60, a `setup_file` 30, a
+step of the lane beside the tests 120. A part over its maximum fails the run by name when the machine is quiet, and is
+a `WARN` line when it is busy: a load per core of 0.5 or more when the run starts, battery power or Low Power Mode.
+`CI=true` is never busy.
+
+The aims: `aim_test 1` and `aim_run 10`, where a test and a whole `--all` run are expected to sit. No run fails on an
+aim and `test/run` prints nothing about them. Every run saves each test's ms (and for the files drive.py ran the
+processes each started) with the machine's state in `test/results/last-times.tsv`, and in a worker session the
+worker's hook (`agents/worker/wait.py`) reads that file after the run and names the tests over `aim_test`, slowest
+first, and the run over `aim_run`. The worker makes a named test cheaper when its change touched it.
+
+The `time:` line gives the processes the machine started during the run beside the seconds. Seconds move by a third
+with the load; the count moves by a few percent, as long as nothing else on the machine is starting programs, so it
+is the number to compare two versions of the suite by.
 
 A test that needs more than 12 s carries `# bats test_tags=slow` above it (a whole file: `# bats file_tags=slow`), and
 a scenario only such tests read is started with `slow_story`. A run of yours leaves those out and says how many; CI
-runs them. `test/limits.txt` also holds the most tests that may be `slow`. A run fails when that number, a limit or
+runs them. `test/limits.txt` also holds the most tests that may be `slow`. A run fails when that number, a maximum, an aim or
 `test/ceiling.txt` is looser than on `origin/main`, or the ceiling higher than at the last commit: only the user raises them.
 
 A line `skipped: <test>: <why>` is a test whose system or tool is not here; CI runs it on Linux, macOS, Windows, WSL
@@ -56,7 +86,9 @@ Say in the commit message why it goes. No other test has to cover what it covere
 
 First look for a test that already makes the call, and add the check there. `test/run` fails a new test without its
 `# why:` line. Tests are in `test/*.bats`, by subject; shared functions and the long scenarios in `test/helpers/`,
-stand-ins in `test/fixtures/`. A test works in a throwaway home (`temp_home`), never in yours.
+stand-ins in `test/fixtures/`. A test that needs a program to stand in for a real one puts a checked-in one from
+`test/fixtures/stand-ins/` on its `PATH`: macOS holds up the first start of a newly written executable. Several
+calls of one Python script go through `test/fixtures/calls.py`, in one process. A test works in a throwaway home (`temp_home`), never in yours.
 
 ## What a pass means
 

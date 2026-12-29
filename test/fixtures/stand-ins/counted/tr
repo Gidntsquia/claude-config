@@ -1,0 +1,6 @@
+#!/bin/sh
+# tr for test/statusline.bats: notes its start in $COUNTED_CALLS, then is the real tr found on $COUNTED_PATH
+echo tr >> "$COUNTED_CALLS"
+PATH="$COUNTED_PATH"
+export PATH
+exec tr "$@"

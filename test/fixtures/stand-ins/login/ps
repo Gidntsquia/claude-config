@@ -1,0 +1,3 @@
+#!/bin/sh
+# ps for test/agents.bats: the processes $LOGIN_ANSWERS/ps lists
+cat "$LOGIN_ANSWERS/ps"

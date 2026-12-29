@@ -1,3 +1,4 @@
+# stays bats: it types into panes of a real tmux
 # skills/run-agent: run-agent.sh, its job store, its runner, --handoff, --step and its MCP server.
 # A private tmux server, a fake claude that records its start, and a fake usage API file.
 load helpers/common
@@ -10,6 +11,7 @@ setup() {
 teardown() { ra_teardown; }
 setup_file() {
   on_windows && return 0
+  ra_file_tree
   (window_runs) > "$BATS_FILE_TMPDIR/window.log" 2>&1 & # waits most of its time, so it waits beside the other tests
   ra_file_server
 }
@@ -18,6 +20,7 @@ teardown_file() {
   T="$(cat "$BATS_FILE_TMPDIR/window.T" 2> /dev/null)"
   unset RA_FILE_SOCK
   ra_teardown
+  ra_file_tree_end
 }
 
 # tool <python expression using the MCP server module as s>: its value, printed (stand-in `mcp` package)
@@ -40,7 +43,7 @@ $(ra --next evaluator .)"
 }
 
 # why: branch skills/run-agent/scripts/confirm.py:step
-@test "a run aimed at a folder that does not exist asks before creating it" {
+@test "a run for a folder that does not exist asks before creating it" {
   ra_clock
   run ra --step "worker $T/new-folder"
   assert_success

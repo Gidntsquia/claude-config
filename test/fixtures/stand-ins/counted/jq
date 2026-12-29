@@ -1,0 +1,6 @@
+#!/bin/sh
+# jq for test/statusline.bats: notes its start in $COUNTED_CALLS, then is the real jq found on $COUNTED_PATH
+echo jq >> "$COUNTED_CALLS"
+PATH="$COUNTED_PATH"
+export PATH
+exec jq "$@"

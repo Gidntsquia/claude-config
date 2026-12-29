@@ -20,6 +20,12 @@ written file or an inline program is no command. The allowance is 3,600 s, or th
 line of `plans/PLAN.md`. A round starts at a prompt the user typed; where Claude Code sends no prompt event, the round is
 the session.
 
+The aims: after a Bash call that left a new `test/results/last-times.tsv` in the project (test/run writes it at the
+end of every run), it names each test that took longer than `aim_test` of the project's `test/limits.txt`, slowest
+first, AIM_MOST at most and then how many more, with the test's seconds, the aim and the machine's state; then the
+run itself when a full run took longer than `aim_run`. test/run prints no such line: the aim is where a test is
+expected to sit, and only the maximums beside it fail a run. With nothing over an aim it adds no line.
+
 Neither counted nor refused: a command holding the text of a `User-asked run: <command>` line of `plans/PLAN.md`, a
 call that only sleeps or polls, and installs, downloads, deploys, `git` and `gh`. A subagent's call (it carries
 `agent_id`) is left alone: the plan checker and the helpers have their own rules.
@@ -68,6 +74,14 @@ GO_ON = (
     "Start a run like this once, with run_in_background, and go on building something that touches neither the files "
     "under test nor what the run uses. With nothing left to build, end the turn and go on at the completion notice; "
     "read the result before the hand-off."
+)
+TIMES = Path("test") / "results" / "last-times.tsv"
+AIMS = Path("test") / "limits.txt"
+AIM_MOST = 5  # the tests over their aim that are named; the rest are a count
+AIM_WHY = (
+    "An aim is where a test is expected to sit; the maximum beside it in test/limits.txt is a fault. Before the "
+    "hand-off, make a named test cheaper when your change touched it or the code it runs, and name the others in "
+    "your notes."
 )
 NEXT_STEP = (
     "Get the same answer by the shortest form of the check. A check you cannot make is reported as "
@@ -418,6 +432,49 @@ def figures(used, most):
     return f"this round's long commands have used {used:.0f} s of the {most:.0f} s check allowance, {max(most - used, 0):.0f} s left"
 
 
+def aims(project):
+    """the `aim_test` and `aim_run` seconds of the project's test/limits.txt"""
+    found = {}
+    try:
+        text = (Path(project) / AIMS).read_text(encoding="utf-8")
+    except OSError:
+        return found
+    for line in text.splitlines():
+        words = line.split("#")[0].split()
+        if len(words) == 2 and words[0] in ("aim_test", "aim_run"):
+            with contextlib.suppress(ValueError):
+                found[words[0]] = float(words[1])
+    return found
+
+
+def over_aims(project):
+    """the lines about the test run test/results/last-times.tsv holds: each test over `aim_test`, then the run"""
+    aim = aims(project)
+    rows = (Path(project) / TIMES).read_text(encoding="utf-8").splitlines()
+    if not aim or not rows:
+        return []
+    head = rows[0].lstrip("# ").split("\t") if rows[0].startswith("#") else []
+    state = head[2].split(";")[0] if len(head) > 2 else "machine unknown"
+    slow = []
+    for row in rows:
+        ms, _, _, name = (row.split("\t", 3) + ["", "", ""])[:4]
+        if ms.isdigit() and int(ms) / 1000 > aim.get("aim_test", float("inf")):
+            slow.append((int(ms) / 1000, name))
+    slow.sort(reverse=True)
+    lines = [
+        f"test aim: `{name}` took {seconds:.1f} s, over its aim of {aim['aim_test']:g} s ({state})"
+        for seconds, name in slow[:AIM_MOST]
+    ]
+    if len(slow) > AIM_MOST:
+        lines.append(f"and {len(slow) - AIM_MOST} more")
+    with contextlib.suppress(ValueError, IndexError):
+        if head[3] == "all" and float(head[1]) > aim.get("aim_run", float("inf")):
+            lines.append(
+                f"test aim: the run took {float(head[1]):.1f} s, over its aim of {aim['aim_run']:g} s ({state})"
+            )
+    return [*lines, AIM_WHY] if lines else []
+
+
 def read_json(path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -456,6 +513,22 @@ class Round:
 
     def save(self):
         write_json(self.state_file, self.state)
+
+    def times_written(self):
+        """when the project's last test run wrote its times, or 0"""
+        try:
+            return (Path(self.project) / TIMES).stat().st_mtime
+        except OSError:
+            return 0
+
+    def new_times(self, took):
+        """the aim lines of a test run that ended since the last look; a file from before this session says nothing"""
+        written = self.times_written()
+        seen = self.state.get("times_seen")
+        self.state["times_seen"] = written
+        if seen is None:  # no call of this session started under the hook yet: only a file this call wrote
+            seen = time.time() - took - 1
+        return over_aims(self.project) if written > seen else []
 
     def note(self, seconds, command, what):
         line = {
@@ -615,6 +688,7 @@ def before(data, now):
     why = now.refusal(command)
     if why:
         return why
+    now.state.setdefault("times_seen", now.times_written())
     starts = now.state["starts"]
     starts[str(data.get("tool_use_id") or "")] = time.time()
     for old in sorted(starts, key=starts.get)[:-20]:  # a refused or interrupted call leaves its start behind
@@ -677,6 +751,8 @@ def answer_for(data):
             line = after(data, now)
             if line:
                 lines.append(line)
+            ms = data.get("duration_ms")
+            lines += now.new_times(float(ms) / 1000 if isinstance(ms, (int, float)) else 0.0)
         now.save()
         lock.close()
     except Exception:  # noqa: BLE001, S110 - the allowance failing must not take the reminder with it

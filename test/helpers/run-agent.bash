@@ -1,24 +1,47 @@
 # Shared by the run-agent tests.
 #
 # Each test gets a folder of its own, "$T" (short, under /tmp: a tmux socket path has a length limit), holding
-# the job store, a git repo, sibling folders, fake agents and every tmux socket (TMUX_TMPDIR). The caller's
+# the job store, a git repo, sibling folders, fake agents and every tmux socket (TMUX_TMPDIR). A file whose setup_file
+# calls ra_file_tree makes the folder's tree once and each test copies it; what the tests left behind is looked for
+# once, in ra_file_tree_end. The caller's
 # claude, tmux and run-agent variables are removed, so a test run from inside an agent session behaves like one
 # run from a plain shell, and no tmux command can reach the server of the person running the suite.
 # shellcheck disable=SC2034  # SHOWN, S and others are read by the test files
 RA_SRC="$REPO/skills/run-agent/scripts"
 RA_FIX="$REPO/test/fixtures/run-agent"
 
+# ra_file_tree (in setup_file): the top folder of this file's tests, and in it the tree each test copies
+ra_file_tree() {
+  on_windows && return 0
+  RA_TOP="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
+  RA_TOP="$(cd "$RA_TOP" && pwd -P)" || return 1
+  export RA_TOP
+  ra_tree "$RA_TOP/tree"
+}
+# ra_file_tree_end (in teardown_file): what any test of the file left running ends, and the top folder goes
+ra_file_tree_end() {
+  [ -n "${RA_TOP:-}" ] && [ -d "$RA_TOP" ] || return 0
+  T="$RA_TOP"
+  unset RA_TOP
+  ra_teardown
+}
+
 ra_setup() {
-  local v
+  local v top="${RA_TOP:-}"
   if on_windows; then skip "run-agent needs tmux, which Windows Git Bash lacks"; fi
-  for v in $(compgen -e); do
-    case "$v" in CLAUDE* | TMUX* | ANTHROPIC* | RUN_AGENT_*) unset "$v" ;; esac
-  done
+  # shellcheck disable=SC2086  # the names of the variables, apart
+  unset ${!CLAUDE*} ${!TMUX*} ${!ANTHROPIC*} ${!RUN_AGENT_*}
   temp_home
   # the config every start marks its folder trusted in (trust.py); without one each start says `trust not saved`
   printf '{}\n' > "$TEST_HOME/.claude.json"
-  T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
-  T="$(cd "$T" && pwd -P)" || return 1
+  if [ -n "$top" ]; then
+    T="$top/$BATS_TEST_NUMBER"
+    cp -R "$top/tree" "$T" || return 1
+  else
+    T="$(mktemp -d /tmp/ra.XXXXXX)" || return 1
+    T="$(cd "$T" && pwd -P)" || return 1
+    ra_tree "$T" || return 1
+  fi
   S="$RA_SRC/run-agent.sh"
   SOCK="run-agent-test-$$-$BATS_TEST_NUMBER"
   export RUN_AGENT_TEST=1 RUN_AGENT_TEST_DIR="$T" RUN_AGENT_HOME="$T/home" TMUX_TMPDIR="$T"
@@ -28,11 +51,9 @@ ra_setup() {
   # no __pycache__ in the scripts folder: compiled modules go to one cache of this run (temp_home does so on macOS)
   export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$BATS_RUN_TMPDIR/pycache}"
   git_identity
-  ra_tree "$T" || return 1
   export RUN_AGENT_AGENTS_DIR="$T/agents"
   if on_mac; then
-    # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux.
-    v="$(command -v tmux)" && ln -s "$v" "$T/path/tmux"
+    # What a stock Mac has (test/helpers/stock-mac.sh): /bin/bash 3.2 and the system tools, plus tmux (ra_tree).
     export PATH="$T/path:/usr/bin:/bin:/usr/sbin:/sbin" LANG=en_US.UTF-8
     unset LC_ALL
   else
@@ -43,8 +64,9 @@ ra_setup() {
 
 # ra_tree <folder>: the folders, agents, claude stub and git repo a test works in
 ra_tree() {
-  local T="$1" a
+  local T="$1" a v
   mkdir -p "$T/repo/sub" "$T/sibling" "$T/my project" "$T/bin" "$T/agents" "$T/path"
+  if on_mac && v="$(command -v tmux)"; then ln -s "$v" "$T/path/tmux"; fi
   for a in worker:sonnet planner:fable evaluator:opus helper:opus; do
     printf -- '---\nmodel: %s\n---\n' "${a#*:}" > "$T/agents/${a%:*}.md"
   done
@@ -53,12 +75,15 @@ ra_tree() {
   git -C "$T/repo" init -q
 }
 
-# ra_teardown: what this test started ends, and its folder goes
+# ra_teardown: what this test started ends, and its folder goes. Under a file's top folder (ra_file_tree) only its
+# runners and tmux sessions end here: the look through every process for the rest, and the removal, come once for the
+# file (ra_file_tree_end).
 ra_teardown() {
   [ -n "${T:-}" ] && [ -d "$T" ] || return 0
   cd / || return 1
   ra_kill_runners
   ra_end_tmux
+  [ -z "${RA_TOP:-}" ] || return 0
   ra_kill_the_rest
   rm -rf "$T" 2> /dev/null || rm -rf "$T" # a killed process may have written into it once more
   return 0

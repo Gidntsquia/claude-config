@@ -1,0 +1,7 @@
+#!/bin/bash
+# gh for test/runner.bats: run 7 of o/r is at attempt 1, its jobs are $GH_DIR/jobs, and a rerun is noted in $GH_DIR/calls
+case "$1 $2" in
+  "api repos/o/r/actions/runs/7") echo 1 ;;
+  "api repos/o/r/actions/runs/7/jobs?per_page=100") cat "$GH_DIR/jobs" ;;
+  "run rerun") echo "$*" >> "$GH_DIR/calls" ;;
+esac

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# The judge-loop script in number mode (a command prints the score, no session is started): two rounds run once for the
-# file, read by each test.
+# The judge-loop script in number mode (a command prints the score, no session is started): two rounds, run by the one
+# test that reads them.
 load helpers/common
 
 JL="$REPO/skills/judge-loop/scripts/judge-loop.py"
@@ -17,45 +17,44 @@ plan() { # plan <mode> <capture file> <the mode's own lines>
   printf '# Spec: a scratch thing\n\n## Judged loop\nMode: %s\nWanted: a calm picture of a heron in shallow water\nCapture: `cp %s "$LOOP_OUT/%s"`\n%s\nGuard: `test ! -e broken`\nTime limit: 2h\n' \
     "$1" "$2" "$2" "$3" > plans/PLAN.md
 }
-cand() {
-  echo "$2" > "$FILE"
-  "$JL" cand "$1" "fault $1" "change $1"
-}
 
-setup_file() {
-  ! on_windows || return 0
-  temp_home "$BATS_FILE_TMPDIR/home"
-  project "$BATS_FILE_TMPDIR/number"
-  FILE=n.txt
+setup() { ! on_windows || skip "the loop starts shell commands and headless sessions the Unix way"; }
+
+# why: branch skills/judge-loop/scripts/judged_loop/rounds.py:run_round
+@test "smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target" {
+  local t
+  t="$(printf '\t')"
+  temp_home
+  project "$BATS_TEST_TMPDIR/number"
   plan number n.txt 'Metric: `cat n.txt`
 Direction: lower
 Target: 2'
   echo 10 > n.txt
   git add .
   git commit -qm start
-  step early "$JL" baseline
-  step check "$JL" check
-  step baseline "$JL" baseline
-  # round 1: the lowest candidate breaks the guard, so the round keeps nothing
-  step c1 cand 1 8
-  touch broken
-  step c2 cand 2 1
-  rm -f broken
-  step c3 cand 3 9
-  step round1 "$JL" round
-  git show main:n.txt > "$BATS_FILE_TMPDIR/kept"
-  # round 2: one candidate reaches the target
-  step c1 cand 1 7
-  step c2 cand 2 2
-  step c3 cand 3 12
-  step round2 "$JL" round
-  step status "$JL" status
-  step page "$JL" page
-}
-setup() { ! on_windows || skip "the loop starts shell commands and headless sessions the Unix way"; }
-
-# why: branch skills/judge-loop/scripts/judged_loop/rounds.py:run_round
-@test "smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target" {
+  # the script's 13 calls in one python (test/fixtures/calls.py). A candidate is n.txt holding its score, then `cand`.
+  # Round 1: the lowest candidate breaks the guard, so the round keeps nothing. Round 2: one reaches the target.
+  python3 "$FIX/calls.py" "$JL" "$BATS_FILE_TMPDIR" << STEPS
+early${t}baseline
+check${t}check
+baseline${t}baseline
+\$${t}echo 8 > n.txt
+c1${t}cand${t}1${t}fault 1${t}change 1
+\$${t}echo 1 > n.txt; touch broken
+c2${t}cand${t}2${t}fault 2${t}change 2
+\$${t}rm -f broken; echo 9 > n.txt
+c3${t}cand${t}3${t}fault 3${t}change 3
+round1${t}round
+\$${t}git show main:n.txt > "$BATS_FILE_TMPDIR/kept"; echo 7 > n.txt
+c1${t}cand${t}1${t}fault 1${t}change 1
+\$${t}echo 2 > n.txt
+c2${t}cand${t}2${t}fault 2${t}change 2
+\$${t}echo 12 > n.txt
+c3${t}cand${t}3${t}fault 3${t}change 3
+round2${t}round
+status${t}status
+page${t}page
+STEPS
   saw early
   assert_failure
   assert_output --partial "run check first"
@@ -77,7 +76,7 @@ setup() { ! on_windows || skip "the loop starts shell commands and headless sess
   saw page
   assert_output --partial "page: plans/loop/page.html, 2 round(s)"
   # shellcheck disable=SC2034  # the assertions read it
-  output="$(cut -f1,2,4,5 "$BATS_FILE_TMPDIR/number/plans/loop/results.tsv")"
+  output="$(cut -f1,2,4,5 "$BATS_TEST_TMPDIR/number/plans/loop/results.tsv")"
   a_line "^1	2	1	discard$"
   a_line "^2	2	2	keep$"
 }

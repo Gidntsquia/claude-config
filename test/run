@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# The one test command.   test/run                    every test that is not tagged `slow`; with CI=true those too
+# The one test command.   test/run                    the tests test/map.txt gives for the files changed since the last
+#                                                     full pass (or since origin/main), and how many it left out
+#                         test/run --all              every test that is not tagged `slow`; with CI=true those too
 #                         test/run --test "<words>"   only the tests whose name holds the words
 #                         test/run --rerun            run even when the same files passed earlier today
-# First the ceilings (test/runner/count.py). Then the bats files one after the other, and beside them one lane with the
-# long scenarios some tests read (test/helpers/stories.bash), the static checks (test/runner/checks.sh) and pytest.
-# Then the seconds (test/runner/times.py): a test, a setup_file or a lane step over its limit in test/limits.txt fails
-# the run on a quiet machine and is a WARN line on a busy one.
+# First the ceilings, the map and which tests start (test/runner/count.py). Then the test files that need bats, one
+# after the other and then the static checks (test/runner/checks.sh), and beside them one lane: the long scenarios
+# some tests read (test/helpers/stories.bash), then the other test files and pytest in one python (test/runner/drive.py).
+# Then what came of it (test/runner/times.py report): a test, a setup_file or a lane step over its limit in
+# test/limits.txt fails the run on a quiet machine and is a WARN line on a busy one.
 # The last lines: the five slowest tests; PASS <n> tests | FAIL <failed> of <n>, with the failed names above it;
-# time: <s> s and the machine's state; tests: <n> of <ceiling>; added ...
-# A full run's output is kept in test/results/last-run.log, and a plain run on the files of a pass of the same day
-# prints that pass again (`replayed from <time> ET`). When to add a test, when to delete one: TESTING.md.
+# time: <s> s, the machine's state and the processes started; tests: <n> of <ceiling>; added ...; and for a plain run
+# `ran <n> of <m> local tests; --all runs the rest`.
+# An --all run's output is kept in test/results/last-run.log, and an --all run on the files of a pass of the same day
+# prints that pass again (`replayed from <time> ET`); every run's ms a test are in test/results/last-times.tsv.
+# When to add a test, when to delete one: TESTING.md.
 set -u
 export TZ=UTC LC_ALL=C
 
-# what a tool ran and how much of it failed, added up over bats and pytest
-ran=0
-failed=0
 work=""   # this run's scratch folder
 beside="" # the lane's process id, while it runs
-
-now() { echo "${EPOCHREALTIME:-$(date +%s)}"; }
 
 # without_windows_folders: on WSL each look-up of a missing command in Windows' folders takes 0.1 s
 without_windows_folders() {
@@ -42,195 +42,179 @@ read_lines() {
 clean_up() { rm -rf "${work:?}"; }
 stop_lane() { [ -z "$beside" ] || kill "$beside" 2> /dev/null; }
 
-# timed <name> <command...>: run it and note its seconds for the limits
-timed() {
-  local name="$1" from
-  shift
-  from="$(now)"
-  "$@"
-  awk -v n="$name" -v a="$from" -v b="$(now)" 'BEGIN { printf "%s\t%.1f\n", n, b - a }' >> "$work/lane-times"
-}
-
 # ---- the lane beside the bats files ----
 
-run_pytest() {
-  local lines pytest=(python3 -m pytest)
-  read_lines "$work/pytest"
-  [ ${#lines[@]} -gt 0 ] || return 0
-  python3 -c 'import pytest' 2> /dev/null || pytest=(uv run --quiet --group dev python -m pytest)
-  "${pytest[@]}" -q -p no:cacheprovider ${words:+-k "$words"} "${lines[@]}" > "$work/pytest.out" 2>&1
-  echo $? > "$work/pytest.status"
+# the test files that need no bats, then pytest, in one python; pytest comes from uv where python3 has none
+run_driven() {
+  local status=0
+  [ -s "$work/driven" ] || [ -s "$work/pytest" ] || return 0
+  export TEST_STORIES="$work/story" TEST_WORDS="$words"
+  BASH="$BASH" python3 test/runner/drive.py "$work" > "$work/drive.log" 2>&1 || status=$?
+  if [ "$status" -eq 3 ]; then # no pytest in python3, and nothing ran yet
+    status=0
+    DRIVE_PATH="$PATH" BASH="$BASH" uv run --quiet --group dev python test/runner/drive.py "$work" > "$work/drive.log" 2>&1 || status=$?
+  fi
+  [ "$status" -eq 0 ] || echo "FAIL test/runner/drive.py ended with status $status" >> "$work/drive.log"
 }
 
-static_checks() { bash test/runner/checks.sh > "$work/checks" 2>&1; }
+# a plain run hands the checks the changed files only; the two empty files are their start and end, for the limits
+static_checks() {
+  : > "$work/checks.start"
+  CHECK_ONLY="${TEST_CHANGED:-}" bash test/runner/checks.sh > "$work/checks" 2>&1
+  : > "$work/checks.end"
+}
 
 lane() {
-  local lines name
+  local lines name seconds
   read_lines "$work/stories"
   if [ ${#lines[@]} -gt 0 ]; then
     bash test/helpers/stories.bash "$work/story" "${lines[@]}"
     for name in "${lines[@]}"; do
-      printf 'the %s scenario\t%s\n' "$name" "$(cat "$work/story/$name.seconds" 2> /dev/null || echo 0)" >> "$work/lane-times"
+      seconds=0
+      [ ! -f "$work/story/$name.seconds" ] || read -r seconds < "$work/story/$name.seconds"
+      printf 'the %s scenario\t%s\n' "$name" "$seconds" >> "$work/lane-times"
     done
   fi
-  [ -n "$words" ] || timed "the static checks" static_checks
-  timed pytest run_pytest
+  run_driven
 }
 
 # ---- the bats files ----
 
-# a run of yours shows what failed or was skipped; CI's log shows each test and its time as it ends
+# a run of yours shows what failed or was skipped, and a run of some of the tests names each it ran; CI's log shows
+# each test and its time as it ends (times.py does the same with the tests drive.py ran)
 show() {
   if [ "${CI:-}" = true ]; then
     cat
-  else
+  elif [ -n "$all" ]; then
     sed -E -e '/^(ok [0-9]+ [^#]*|[0-9.]+)$/d' -e 's/^ok [0-9]+ (.*) in [0-9]+ms # skip ?/skipped: \1: /'
+  else
+    sed -E -e '/^[0-9.]+$/d' -e 's/^ok [0-9]+ (.*) in [0-9]+ms # skip ?/skipped: \1: /' \
+      -e 's/^ok [0-9]+ (.*) in ([0-9]+)ms$/ran: \2 ms  \1/'
   fi
 }
 
 run_bats() {
-  local lines status not_ok options=(--tap --timing) bats=test/vendor/bats-core/bin/bats
-  [ -x "$bats" ] || bats=bats
-  [ "${CI:-}" = true ] || options+=(--filter-tags '!slow')
-  [ -z "$words" ] || options+=(--filter "$(sed 's/[][\.*^$()+?{}|]/\\&/g' <<< "$words")")
+  local lines options=(--tap --timing) bats=test/vendor/bats-core/bin/bats
   read_lines "$work/bats"
   [ ${#lines[@]} -gt 0 ] || return 0
+  [ -x "$bats" ] || bats=bats
+  [ "${CI:-}" = true ] || options+=(--filter-tags '!slow')
+  [ ! -f "$work/bats-filter" ] || options+=(--filter "$(< "$work/bats-filter")")
   TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 |
     python3 test/runner/times.py stamp "$work/bats.stamped" | tee "$work/bats.out" | show
-  status=${PIPESTATUS[0]}
-  ran=$(grep -cE '^(not )?ok ' "$work/bats.out")
-  not_ok=$(grep -c '^not ok ' "$work/bats.out")
-  if [ "$not_ok" -eq 0 ] && [ "$status" -ne 0 ]; then
-    echo "FAIL bats ended with status $status"
-    not_ok=1
-  fi
-  failed=$((failed + not_ok))
-}
-
-# ---- what came of it ----
-
-# pytest_count <word>: the number before this word in pytest's last line
-pytest_count() {
-  tail -1 "$work/pytest.out" | sed -nE "s/^(.* )?([0-9]+) $1.*/\2/p"
-}
-
-add_lane() {
-  local passed failures errors not_passed
-  if [ -f "$work/checks" ]; then
-    cat "$work/checks"
-    failed=$((failed + $(grep -c '^FAIL ' "$work/checks")))
-  fi
-  [ -f "$work/pytest.status" ] || return 0
-  passed="$(pytest_count passed)"
-  failures="$(pytest_count failed)"
-  errors="$(pytest_count error)"
-  not_passed=$((${failures:-0} + ${errors:-0}))
-  if [ "$(< "$work/pytest.status")" != 0 ]; then
-    cat "$work/pytest.out"
-    [ "$not_passed" -gt 0 ] || not_passed=1
-  fi
-  ran=$((ran + ${passed:-0} + not_passed))
-  failed=$((failed + not_passed))
-}
-
-# the seconds against test/limits.txt: WARN and FAIL lines, and the five slowest tests in $work/slowest
-judge_seconds() {
-  python3 test/runner/times.py judge "$work" > "$work/judged" 2>&1
-  cat "$work/judged"
-  failed=$((failed + $(grep -c '^FAIL ' "$work/judged")))
-}
-
-# the names of what failed, for the lines right above FAIL
-failed_names() {
-  sed -nE 's/^not ok [0-9]+ (.*) in [0-9]+ms.*$/failed: \1/p; s/^not ok [0-9]+ (.*)$/failed: \1/p' "$work/bats.out" 2> /dev/null
-  cat "$work/count" "$work/checks" "$work/judged" 2> /dev/null | sed -n 's/^FAIL /failed: /p'
+  echo "${PIPESTATUS[0]}" > "$work/bats.status"
 }
 
 run_all() {
-  local start status
-  start="$(now)"
   trap stop_lane EXIT
-  python3 test/runner/times.py machine "$work"
-  python3 test/runner/count.py "$work" "$words" > "$work/count" 2>&1
-  status=$?
-  cat "$work/count"
-  [ "$status" -eq 0 ] || exit 1
-  failed=$(grep -c '^FAIL ' "$work/count")
-
+  : > "$work/start"
+  python3 test/runner/count.py "$work" "$words" || exit 1
   lane &
   beside=$!
   run_bats
+  # after the bats files and not in the lane: the lane is the longer of the two
+  [ -n "$words" ] || static_checks
   wait "$beside"
   beside=""
-  add_lane
-  judge_seconds
+  python3 test/runner/times.py report "$work" test/results "${all:-part}" "$words"
+}
 
-  if [ "$ran" -eq 0 ]; then
-    echo "FAIL no test ran${words:+: no name holds \"$words\"}"
-    failed=$((failed + 1))
-  fi
-  {
-    cat "$work/slowest" 2> /dev/null
-    if [ "$failed" -eq 0 ]; then
-      echo "PASS $ran tests"
-    else
-      failed_names
-      echo "FAIL $failed of $ran"
-    fi
-    awk -v a="$start" -v b="$(now)" -v m="$(sed -n 2p "$work/machine")" 'BEGIN { printf "time: %.1f s; %s\n", b - a, m }'
-    cat "$work/last-line"
-  } | tee "$work/summary"
-  [ "$failed" -eq 0 ]
+# this_tree: the tree of the tracked and untracked files as they are now, without test/results
+this_tree() {
+  local index="$work/index"
+  cp "$(git rev-parse --git-path index)" "$index" 2> /dev/null
+  # the results folder is taken out afterwards: naming it in `git add` is an error where .gitignore holds it
+  (export GIT_INDEX_FILE="$index" && git add -A . > /dev/null 2>&1 &&
+    git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 && git write-tree 2> /dev/null)
 }
 
 # files_key: one line that changes when a tracked or untracked file does, or the merge-base with origin/main
 files_key() {
-  local index="$work/index" tree
-  cp "$(git rev-parse --git-path index)" "$index" 2> /dev/null
-  # the results folder is taken out afterwards: naming it in `git add` is an error where .gitignore holds it
-  tree="$(export GIT_INDEX_FILE="$index" && git add -A . > /dev/null 2>&1 &&
-    git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 && git write-tree 2> /dev/null)" || return 1
-  echo "$tree $(git merge-base HEAD origin/main 2> /dev/null || echo no-base) $(TZ=America/New_York date +%F)"
+  local tree
+  tree="$(this_tree)" || return 1
+  echo "$tree ${TEST_BASE:-no-base} $(TZ=America/New_York date +%F)"
 }
 
 # replay: the saved pass again, when it was made on these files today
 replay() {
-  local saved="$results/last-pass" key
-  [ -f "$saved" ] || return 1
-  key="$(files_key)" && [ "$key" = "$(sed -n 1p "$saved")" ] || return 1
-  sed '1,2d' "$saved"
-  echo "replayed from $(sed -n 2p "$saved") ET: these files passed then, and nothing ran now; test/run --rerun runs them"
+  local saved="$results/last-pass" first at line
+  [ -f "$saved" ] && [ -n "$key" ] || return 1
+  {
+    IFS= read -r first && IFS= read -r at && [ "$key" = "$first" ] || return 1
+    while IFS= read -r line; do
+      printf '%s\n' "$line"
+    done
+  } < "$saved"
+  echo "replayed from $at ET: these files passed then, and nothing ran now; test/run --all --rerun runs them"
+}
+
+# changed_files: the paths that differ from the tree of the last saved full pass, or from origin/main when none is
+# saved, into $work/changed for count.py and the static checks. Without either every test runs.
+changed_files() {
+  local from=""
+  [ ! -f "$results/last-pass" ] || read -r from _ < "$results/last-pass"
+  if [ -z "$from" ] || ! git cat-file -e "$from^{tree}" 2> /dev/null; then
+    from="$TEST_BASE"
+    [ -n "$from" ] || return 0
+  fi
+  git diff --name-only "$from" "${key%% *}" > "$work/changed" 2> /dev/null || return 0
+  export TEST_CHANGED="$work/changed"
+}
+
+usage() {
+  echo 'usage: test/run [--all] [--rerun] | test/run --test "<words>"' >&2
+  exit 2
 }
 
 main() {
-  local status words="" rerun="" results=test/results key=""
-  case "$#:${1:-}" in
-    0:) ;;
-    1:--rerun) rerun=1 ;;
-    2:--test) words="$2" ;;
-    *)
-      echo 'usage: test/run [--rerun | --test "<words>"]' >&2
-      exit 2
-      ;;
-  esac
+  local status words="" rerun="" all="" results=test/results key=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --all) all=all ;;
+      --rerun) rerun=1 ;;
+      --test)
+        [ $# -ge 2 ] && [ -n "$2" ] || usage
+        words="$2"
+        shift
+        ;;
+      *) usage ;;
+    esac
+    shift
+  done
+  [ -z "$words" ] || [ -z "$all$rerun" ] || usage
+  [ "${CI:-}" != true ] || [ -n "$words" ] || all=all
   [ ! -d /mnt/c/Windows ] || without_windows_folders
-  cd "$(dirname "$0")/.." || exit 2
+  case "$0" in */*) cd "${0%/*}/.." || exit 2 ;; *) cd .. || exit 2 ;; esac
   # a template, because macOS mktemp without one passes over TMPDIR
   work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
   trap clean_up EXIT
   [ "${CI:-}" = true ] || export TEST_SLOW=0
+  # where a test's python keeps its compiled modules on macOS (temp_home): one folder for every run, and the run a
+  # test of test/run starts keeps the one it was given
+  export TEST_PYCACHE="${TEST_PYCACHE:-$PWD/test/results/pycache}"
+  # asked once here: count.py, the static checks and the key below all read it (empty: no origin/main)
+  TEST_BASE="$(git merge-base HEAD origin/main 2> /dev/null)" || TEST_BASE=""
+  export TEST_BASE
 
   if [ -n "$words" ]; then
     (run_all)
     exit $?
   fi
   if [ "${CI:-}" != true ]; then
-    [ -n "$rerun" ] || ! replay || exit 0
     key="$(files_key)"
+    [ -n "$all" ] || [ -z "$key" ] || changed_files
+    # nothing to run again: an --all run on the files of today's pass, a plain run with no file changed since it
+    if [ -z "$rerun" ] && { [ -n "$all" ] || [ ! -s "$work/changed" ]; } && replay; then
+      exit 0
+    fi
+  fi
+  if [ -z "$all" ]; then # a plain run is not kept: last-run.log and the replay are a full pass
+    (run_all)
+    exit $?
   fi
   mkdir -p "$results"
   {
-    echo "test/run at $(git rev-parse --short HEAD 2> /dev/null || echo no-commit)$(git diff --quiet HEAD 2> /dev/null || echo ' with changes'), $(TZ=America/New_York date '+%Y-%m-%d %I:%M %p') ET"
+    echo "test/run --all at $(git rev-parse --short HEAD 2> /dev/null || echo no-commit)$(git diff --quiet HEAD 2> /dev/null || echo ' with changes'), $(TZ=America/New_York date '+%Y-%m-%d %I:%M %p') ET"
     (run_all)
   } 2>&1 | tee "$results/last-run.log.part"
   status=${PIPESTATUS[0]}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# awk for test/statusline.bats: notes its start in $COUNTED_CALLS, then is the real awk found on $COUNTED_PATH
+echo awk >> "$COUNTED_CALLS"
+PATH="$COUNTED_PATH"
+export PATH
+exec awk "$@"

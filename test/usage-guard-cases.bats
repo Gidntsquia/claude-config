@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats: CI only: the guard's own suite, as CI has run it
 # Moved here from test/quick/usage-guard.bats: over 5 s there (docs/test-speed.md lists each test).
 # The usage guard's own suite, its cases in one python process (test/fixtures/usage-guard/suite.sh). The file whole,
 # with a process per hook call and its replay of real logs, is test/machine/usage-guard.bats.

@@ -1,13 +1,20 @@
 """count.py <folder> [words]   the files the tests are in, and how many tests there may be: the first step of test/run.
 
-Into <folder> go `bats` and `pytest` (the test files, one a line, in the order they run), `stories` (the scenarios the
-run starts beside them), `tests` (file, slow, reads a scenario, name: the bats tests this run starts) and `last-line`.
+Into <folder> go `bats`, `driven` and `pytest` (the test files, one a line, in the order they run: `driven` are the
+.bats files test/runner/drive.py runs without bats, which is every one without a `# stays bats: <why>` line (`# stays
+bats in CI: <why>` keeps a file on bats only with CI=true), and none on Windows or with TEST_DRIVER=bats), `bats-filter` (the names bats is held to, when not every test runs),
+`stories` (the scenarios the run starts beside them), `tests` (file, slow, reads a scenario, name: the tests of .bats
+files this run starts), `machine` (times.py) and `last-line`.
+With TEST_CHANGED naming a file of changed paths (a plain run), only the tests test/map.txt gives for those paths
+start, and `ran-line` says how many of the local ones that is; a path under no line of the map starts them all.
+A line of test/map.txt that names a missing file, and a test file in no line of it, is a FAIL.
 Prints a FAIL line for each thing wrong; more tests than test/ceiling.txt allows, or more `slow` ones than
 test/limits.txt allows, ends the run (exit 1). With words (test/run --test) no file waits for a scenario: each runs
 its own. A test tagged `slow` (`# bats test_tags=slow` above it, or `# bats file_tags=slow`) and a scenario read by
 `slow_story` run only with CI=true. A ceiling or limit looser than at the merge-base with origin/main is a FAIL.
 """
 
+import fnmatch
 import os
 import re
 import subprocess
@@ -16,9 +23,16 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+import times
+
 TEST_FILES = ["*.bats", "*/test_*.py", ":!test/fixtures"]
 CEILING = Path("test/ceiling.txt")
 LIMITS = Path("test/limits.txt")
+MAP = Path("test/map.txt")
+STAYS_BATS = re.compile(r"^# stays bats( in CI)?: \S", re.M)
+# the order drive.py takes its files in; the others follow by name
+DRIVEN_FIRST = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
+FILTER_SPECIAL = re.compile(r"[][\\.*^$()+?{}|]")
 ONLY_USER = "only the user raises it"
 TEST_TAGS = re.compile(r" *# bats test_tags=(.*)")
 FILE_TAGS = re.compile(r"^# bats file_tags=(.*)", re.M)
@@ -40,6 +54,67 @@ class Test(NamedTuple):
 
 def tagged_slow(tags: str) -> bool:
     return "slow" in [tag.strip() for tag in tags.split(",")]
+
+
+KEPT = {}  # `<commit>:<path>`: that file's text then, or None
+
+
+def keep(specs: list[str]) -> None:
+    """Reads these files of earlier commits in one start of git, for `then`."""
+    run = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        check=False,
+        capture_output=True,
+        input="".join(f"{spec}\n" for spec in specs).encode(),
+    )
+    rest = run.stdout
+    for spec in specs:
+        head, _, rest = rest.partition(b"\n")
+        words = head.split()
+        if len(words) == 3 and words[1] == b"blob":
+            size = int(words[2])
+            KEPT[spec] = rest[:size].decode("utf-8", "replace")
+            rest = rest[size + 1 :]
+        else:
+            KEPT[spec] = None
+
+
+def then(commit: str, path: Path) -> Optional[str]:
+    """The file as that commit has it, or None."""
+    spec = f"{commit}:{path.as_posix()}"
+    if spec not in KEPT:
+        keep([spec])
+    return KEPT[spec]
+
+
+class Both:
+    """What this prints goes to the terminal and to <folder>/count, which the end of the run reads."""
+
+    def __init__(self, path: Path) -> None:
+        self.file = path.open("w", encoding="utf-8", newline="\n")
+        self.out = sys.stdout
+
+    def write(self, text: str) -> int:
+        self.file.write(text)
+        self.file.flush()
+        return self.out.write(text)
+
+    def flush(self) -> None:
+        self.out.flush()
+
+
+def stop(why: str) -> None:
+    print(why)
+    sys.exit(1)
+
+
+def is_test_file(name: str) -> bool:
+    """*.bats anywhere and test_*.py in a folder, but no fixture."""
+    if name.startswith("test/fixtures/"):
+        return False
+    return name.endswith(".bats") or (
+        "/" in name and name.rsplit("/", 1)[1].startswith("test_") and name.endswith(".py")
+    )
 
 
 def git(*words: str) -> Optional[str]:
@@ -86,15 +161,86 @@ def looser(base: Optional[str], now: int) -> list[str]:
     found = []
     # the last commit too: fewer tests lower the ceiling there before origin/main has it
     for commit, where in ((base, "on origin/main"), ("HEAD", "at the last commit")):
-        before = git("show", f"{commit}:{CEILING.as_posix()}")
+        before = then(commit, CEILING)
         if before and now > int(before):
             found.append(f"{CEILING.as_posix()} is {now}, and {int(before)} {where}")
             break
     limits = numbers(LIMITS.read_text(encoding="utf-8")) if LIMITS.exists() else {}
-    for name, was in numbers(git("show", f"{base}:{LIMITS.as_posix()}")).items():
-        if limits.get(name, float("inf")) > was:
-            found.append(f"{LIMITS.as_posix()}: {name} is {limits.get(name, 'gone')}, and {was:g} on origin/main")
+    there = numbers(then(base, LIMITS))
+    # a number origin/main does not have yet (the aims, until they are pushed) is held to the last commit's
+    last = {name: was for name, was in numbers(then("HEAD", LIMITS)).items() if name not in there}
+    for numbers_then, where in ((there, "on origin/main"), (last, "at the last commit")):
+        for name, was in numbers_then.items():
+            if limits.get(name, float("inf")) > was:
+                found.append(f"{LIMITS.as_posix()}: {name} is {limits.get(name, 'gone')}, and {was:g} {where}")
     return found
+
+
+class Rule(NamedTuple):
+    number: int
+    pattern: str
+    targets: list[str]
+
+    def holds(self, path: str) -> bool:
+        if self.pattern.endswith("/"):
+            return path.startswith(self.pattern)
+        if any(sign in self.pattern for sign in "*?["):
+            return fnmatch.fnmatchcase(path, self.pattern)
+        return path == self.pattern
+
+
+def rules_of(text: str) -> list[Rule]:
+    """The lines of test/map.txt: a path, a folder (ends in /) or a pattern, then what a change under it runs."""
+    rules = []
+    for number, line in enumerate(text.splitlines(), 1):
+        words = line.split("#")[0].split()
+        if words:
+            rules.append(Rule(number, words[0], words[1:]))
+    return rules
+
+
+def map_faults(rules: list[Rule], test_files: list[str], every_file: list[str]) -> list[str]:
+    """What is wrong in test/map.txt, a line each."""
+    found = []
+    in_a_line = set()
+    for rule in rules:
+        where = f"{MAP.as_posix()} line {rule.number} ({rule.pattern})"
+        if not rule.targets:
+            found.append(f"{where}: names no test file, `all` or `-`")
+        for target in rule.targets:
+            file = target.split(":")[0]
+            in_a_line.add(file)
+            if file not in ("all", "-") and not Path(file).is_file():
+                found.append(f"{where}: no such test file: {file}")
+        if not any(rule.holds(path) for path in every_file):
+            found.append(f"{where}: no file is under it")
+    found += [f"{MAP.as_posix()}: {file} stands in no line" for file in test_files if file not in in_a_line]
+    return found
+
+
+def touched(rules: list[Rule], changed: list[str], test_files: list[str]) -> Optional[dict]:
+    """Per test file the words one of its tests must hold (an empty set: every test), or None: run them all."""
+    chosen: dict[str, set] = {}
+    for path in changed:
+        targets = [target for rule in rules if rule.holds(path) for target in rule.targets]
+        if path in test_files:
+            targets.append(path)
+        if not targets or "all" in targets:
+            return None
+        for target in targets:
+            file, _, words = target.partition(":")
+            if file == "-":
+                continue
+            if not words or chosen.get(file) == set():
+                chosen[file] = set()
+            else:
+                chosen.setdefault(file, set()).add(words)
+    return chosen
+
+
+def by_drive_order(name: str) -> tuple:
+    stem = Path(name).stem
+    return (DRIVEN_FIRST.index(stem) if stem in DRIVEN_FIRST else len(DRIVEN_FIRST), name)
 
 
 def names_at(commit: str) -> Counter:
@@ -107,9 +253,7 @@ def ceiling_for(count: int) -> int:
     """The most tests there may be; fewer tests lower it, only the user raises it."""
     ceiling = int(CEILING.read_text(encoding="utf-8")) if CEILING.exists() else 0
     if count > ceiling:
-        sys.exit(
-            f"FAIL tests {count} over ceiling {ceiling}: delete a test or ask the user to raise {CEILING.as_posix()}"
-        )
+        stop(f"FAIL tests {count} over ceiling {ceiling}: delete a test or ask the user to raise {CEILING.as_posix()}")
     if count < ceiling:
         CEILING.write_text(f"{count}\n", encoding="utf-8")
         print(f"ceiling lowered to {count}")
@@ -117,7 +261,7 @@ def ceiling_for(count: int) -> int:
 
 
 def ceiling_change(ceiling: int, base: Optional[str]) -> str:
-    before = git("show", f"{base}:{CEILING.as_posix()}") if base else None
+    before = then(base, CEILING) if base else None
     return f"raised from {before.strip()}" if before and ceiling > int(before) else "same"
 
 
@@ -130,16 +274,19 @@ def main() -> None:
         stream.reconfigure(encoding="utf-8", newline="\n")
     folder = Path(sys.argv[1])
     words = "".join(sys.argv[2:])
+    sys.stdout = Both(folder / "count")
+    times.machine(folder)
 
-    listed = git("ls-files", "--cached", "--others", "--exclude-standard", "--", *TEST_FILES) or ""
-    texts = {name: Path(name).read_text(encoding="utf-8") for name in listed.splitlines() if Path(name).is_file()}
+    every_file = (git("ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()
+    listed = [name for name in every_file if is_test_file(name)]
+    texts = {name: Path(name).read_text(encoding="utf-8") for name in listed if Path(name).is_file()}
     tests = [test for text in texts.values() for test in tests_in(text)]
     written = int(CEILING.read_text(encoding="utf-8")) if CEILING.exists() else 0  # before fewer tests lower it
     ceiling = ceiling_for(len(tests))
     limits = numbers(LIMITS.read_text(encoding="utf-8")) if LIMITS.exists() else {}
     slow = sum(test.slow for test in tests)
     if slow > limits.get("slow_tests", float("inf")):
-        sys.exit(
+        stop(
             f"FAIL slow tests {slow} over ceiling {limits['slow_tests']:g}: make one short or delete one; "
             f"{ONLY_USER} ({LIMITS.as_posix()})"
         )
@@ -149,7 +296,12 @@ def main() -> None:
             f"lower it to {slow}; {ONLY_USER}"
         )
 
-    base = (git("merge-base", "HEAD", "origin/main") or "").strip()
+    # test/run asked git for the merge-base already (TEST_BASE, empty without an origin/main)
+    base = os.environ.get("TEST_BASE")
+    if base is None:
+        base = (git("merge-base", "HEAD", "origin/main") or "").strip()
+    if base:
+        keep([f"{commit}:{path.as_posix()}" for commit in (base, "HEAD") for path in (CEILING, LIMITS)])
     now = Counter(test.name for test in tests)
     before = names_at(base) if base else Counter()
     added = now - before
@@ -161,25 +313,58 @@ def main() -> None:
         for line in looser(base, written):
             print(f"FAIL {line}: {ONLY_USER}")
 
+    rules = rules_of(MAP.read_text(encoding="utf-8")) if MAP.exists() else []
+    changed_file = os.environ.get("TEST_CHANGED", "")
+    for line in map_faults(rules, list(texts), every_file) if MAP.exists() else []:
+        print(f"FAIL {line}")
+    plain = bool(changed_file and not words and MAP.exists())
+    part = None  # a plain run: what the map gives for the changed paths, or None for every test
+    if plain:
+        part = touched(rules, Path(changed_file).read_text(encoding="utf-8").splitlines(), list(texts))
+
+    def named(name: str, test: Test) -> bool:
+        if part is not None:
+            return name in part and (not part[name] or any(word in test.name for word in part[name]))
+        return words in test.name
+
     everything = os.environ.get("CI") == "true"
     reads = {name: story for name, text in texts.items() if (story := READS_STORY.search(text))}
-    named = {name: [test for test in tests_in(text) if words in test.name] for name, text in texts.items()}
-    starts = {name: [test for test in found if everything or not test.slow] for name, found in named.items()}
-    left_out = sum(len(named[name]) - len(starts[name]) for name in named)
-    if left_out:
+    local = {name: [test for test in tests_in(text) if everything or not test.slow] for name, text in texts.items()}
+    starts = {name: [test for test in found if named(name, test)] for name, found in local.items()}
+    left_out = sum(1 for name, text in texts.items() for test in tests_in(text) if test.slow and named(name, test))
+    if left_out and not everything:
         print(f"skipped: {left_out} slow tests: CI runs them, and so does CI=true test/run")
     chosen = [name for name, found in starts.items() if found]
     stories = {}
     if not words:
         stories = {name: story[2] for name, story in reads.items() if name in chosen and (everything or not story[1])}
-    bats = sorted((name for name in chosen if name.endswith(".bats")), key=lambda name: name in stories)
+    no_driver = sys.platform == "win32" or os.environ.get("TEST_DRIVER") == "bats"
+
+    def stays_bats(name: str) -> bool:
+        stays = STAYS_BATS.search(texts[name])
+        return no_driver or bool(stays and (everything or not stays[1]))
+
+    with_bats = [name for name in chosen if name.endswith(".bats") and stays_bats(name)]
+    bats = sorted(with_bats, key=lambda name: name in stories)
+    driven = sorted((name for name in chosen if name.endswith(".bats") and name not in with_bats), key=by_drive_order)
     write_lines(folder / "bats", bats)
+    write_lines(folder / "driven", driven)
+    if words or part is not None:
+        names = [FILTER_SPECIAL.sub(lambda sign: "\\" + sign[0], test.name) for name in bats for test in starts[name]]
+        write_lines(folder / "bats-filter", [f"^({'|'.join(names)})$"])
     write_lines(folder / "stories", list(stories.values()))
     write_lines(
         folder / "tests",
-        [f"{name}\t{int(test.slow)}\t{int(name in reads)}\t{test.name}" for name in bats for test in starts[name]],
+        [
+            f"{name}\t{int(test.slow)}\t{int(name in reads)}\t{test.name}"
+            for name in bats + driven
+            for test in starts[name]
+        ],
     )
     write_lines(folder / "pytest", [name for name in chosen if name.endswith(".py")])
+    if plain:
+        ran, of = (sum(len(found) for found in group.values()) for group in (starts, local))
+        write_lines(folder / "ran-line", [f"ran {ran} of {of} local tests; --all runs the rest"])
     last_line = (
         f"tests: {len(tests)} of {ceiling}; added {sum(added.values())}, deleted {sum((before - now).values())}, "
         f"ceiling {ceiling_change(ceiling, base)}"

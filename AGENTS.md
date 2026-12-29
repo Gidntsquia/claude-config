@@ -4,7 +4,7 @@ What every session here needs. The facts of one area are in `.claude/rules/<area
 that area's `paths` is read or edited; read the file yourself before work that touches an area without opening it.
 
 - `~/.claude` files are symlinks into this clone, made by `./install.sh`. `./install.sh --check` prints a PASS or FAIL line per link.
-- `test/run` is the one test command, locally and in CI; `test/run --test "<words>"` runs the tests whose name holds the words. `test/ceiling.txt` is the user's to raise.
+- `test/run` is the one test command, locally and in CI: `test/run --all` runs every local test (the one run before a hand-off), a plain `test/run` only what `test/map.txt` gives for the changed files, `test/run --test "<words>"` the tests whose name holds the words. `test/ceiling.txt` and every number in `test/limits.txt` (the maximums and the aims) are the user's to raise.
 - `settings.json` is the user's to edit: a worker session's write to it is refused. Lines for it go to the user to paste.
 - No file that installs into `~/.claude` names the author's own repos or projects; the smoke test `installed-text` checks it.
 - `wiki/` is its own git repo (the GitHub wiki). After changing a line of `agents/*.md` that the wiki quotes, run `helper-mcp/stamp-wiki` and `helper-mcp/check-wiki-quotes`, and commit inside `wiki/`.

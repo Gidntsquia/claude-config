@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats in CI: a real iTerm2, as CI has run it; on your machine every test of it but one skips
 # iTerm2 on a real Mac. The first test needs a Mac without iTerm2, the others install it, so they stay in
 # this order in this file. All change the account they run in, so they run on a CI runner only.
 #

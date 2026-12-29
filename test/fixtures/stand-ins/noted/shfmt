@@ -1,0 +1,3 @@
+#!/bin/sh
+# shfmt for test/hooks-missing.bats: notes its arguments in $NOTED_CALLS and formats nothing
+echo "shfmt $*" >> "$NOTED_CALLS"

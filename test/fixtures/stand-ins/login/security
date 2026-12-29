@@ -1,0 +1,3 @@
+#!/bin/sh
+# security for test/agents.bats: a Keychain that holds no login
+exit 44

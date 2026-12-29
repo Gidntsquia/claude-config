@@ -5,3 +5,7 @@ slow 60          # a test tagged `slow`: CI runs it, a run of yours does not
 setup_file 30    # a file's setup_file
 lane 120         # a step of the lane (a scenario, the static checks, pytest), and a setup_file that runs a scenario
 slow_tests 16    # the most tests that may carry the `slow` tag
+# Where a part is expected to sit, in seconds: no run fails on these. A worker's hook (agents/worker/wait.py) names
+# the tests over them after a run; test/run itself prints nothing about them. Only the user raises a number here too.
+aim_test 1       # a test
+aim_run 10       # a whole `test/run --all`

@@ -1,0 +1,3 @@
+#!/bin/sh
+# jq for test/statusline.bats: the real jq ($REAL_JQ) with CRLF line ends, as on Windows
+"$REAL_JQ" "$@" | sed "s/\$/\r/"

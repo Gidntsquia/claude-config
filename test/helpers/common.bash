@@ -89,12 +89,16 @@ slow_story() { [ "${TEST_SLOW:-1}" = 0 ] || story "$1"; }
 # temp_home: a home under $BATS_TEST_TMPDIR, exported as HOME and TEST_HOME. No test reads or changes the home of the
 # person running the suite; REAL_HOME names it.
 temp_home() {
-  local h="${1:-${BATS_TEST_TMPDIR:?temp_home: no test folder in setup_file, name one}/home}"
+  local h="${1:-${BATS_TEST_TMPDIR:?temp_home: no test folder in setup_file, name one}/home}" from="$PWD"
   mkdir -p "$h"
-  TEST_HOME="$(cd "$h" && pwd -P)"
+  cd -P "$h" || return 1 # the folder without links in its path, and no subshell to ask for it
+  TEST_HOME="$PWD"
+  cd "$from" || return 1
   export TEST_HOME HOME="$TEST_HOME"
-  # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home
-  if on_mac; then export PYTHONPYCACHEPREFIX="$BATS_RUN_TMPDIR/pycache"; fi
+  # macOS: python3 keeps its compiled modules under $HOME/Library/Caches and would compile them again in every home.
+  # test/run names one folder that stays (TEST_PYCACHE): a new one a run had every script, and uv's look at the
+  # interpreter, compile the standard library again in each run (3 s of the first uvx alone).
+  if on_mac; then export PYTHONPYCACHEPREFIX="${TEST_PYCACHE:-$BATS_RUN_TMPDIR/pycache}"; fi
 }
 on_windows() { case "${OSTYPE:-}" in msys* | mingw* | cygwin*) return 0 ;; *) return 1 ;; esac; }
 on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }

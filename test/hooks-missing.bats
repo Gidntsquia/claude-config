@@ -74,12 +74,9 @@ EOF
   BATS_TEST_TMPDIR="$top"
   # the format hook (hooks/format-on-edit), a PostToolUse hook too: with no formatter it leaves the file alone, with
   # one it hands it a Python or shell file and never a file of the guard
-  local bin="$top/bin" none="$top/none" f
-  mkdir -p "$bin" "$none" "$top/hooks/usage-guard"
-  for f in ruff shfmt; do
-    printf '#!/bin/sh\necho "%s $*" >> "%s/formatted"\n' "$f" "$top" > "$bin/$f"
-    chmod +x "$bin/$f"
-  done
+  local bin="$FIX/stand-ins/noted" none="$top/none" f
+  export NOTED_CALLS="$top/formatted"
+  mkdir -p "$none" "$top/hooks/usage-guard"
   for f in a.py b.sh hooks/usage-guard/c.py d.txt; do
     echo 'x  =  1' > "$top/$f"
     printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$top/$f" |

@@ -1,0 +1,88 @@
+# What a plain `test/run` starts for a changed file (test/runner/count.py). A line: a path, a folder (ends in /) or a
+# pattern with *, then the test files a change under it runs. `<file>:<words>` is that file's tests whose name holds the
+# words, `all` is every local test and `-` is none (the static checks still read the file).
+# A path under several lines runs what all of them give; a path under no line runs every local test; a changed test
+# file runs itself. test/run fails on a line that names a missing file and on a test file that stands in no line.
+
+# ---- the tests' own parts
+test/run                        all
+test/runner/                    all
+test/map.txt                    all
+test/limits.txt                 all
+test/ceiling.txt                all
+test/helpers/common.bash        all
+test/helpers/stories.bash       all
+test/helpers/stock-mac.sh       all
+test/fixtures/stand-ins/        all
+test/helpers/run-agent.bash     test/run-agent.bats
+test/helpers/install.bash       test/install.bats test/iterm2.bats
+test/helpers/autopilot.bash     test/autopilot.bats
+test/fixtures/autopilot/        test/autopilot.bats
+test/fixtures/agent-hooks/     test/agents.bats
+test/fixtures/calls.py          test/judge-loop.bats
+test/fixtures/context-trims/    test/agents.bats
+test/fixtures/defer-artifact/   test/skills.bats
+test/fixtures/evaluator-tools/  test/tools.bats
+test/fixtures/install/          test/install.bats
+test/fixtures/judge-loop/       test/judge-loop.bats
+test/fixtures/mcp-stub/         test/agents.bats test/run-agent.bats
+test/fixtures/mcp-list-tools.py test/agents.bats
+test/fixtures/phone/            test/tools.bats
+test/fixtures/report-writer/    test/skills.bats
+test/fixtures/restore-sessions/ test/skills.bats
+test/fixtures/run-agent/        test/run-agent.bats
+test/fixtures/test-speedup/     test/skills.bats
+test/fixtures/usage-guard/      test/usage-guard-cases.bats
+test/fixtures/wsl-tools/        test/tools.bats
+
+# ---- what installs into ~/.claude: `installed-text` reads all of it
+CLAUDE.md                       test/agents.bats:installed-text
+settings.json                   test/hooks-missing.bats test/usage-guard-cases.bats test/agents.bats:installed-text
+statusline.sh                   test/statusline.bats
+agents/                         test/agents.bats
+agents/report-writer/           test/skills.bats
+agents/evals/report-writer/     test/skills.bats
+skills/                         test/agents.bats:installed-text test/skills.bats:doc-skills
+skills/run-agent/               test/run-agent.bats test/agents.bats
+skills/judge-loop/              test/judge-loop.bats
+skills/autopilot/               test/autopilot.bats test/agents.bats:agent-prompts
+skills/restore-sessions/        test/skills.bats
+skills/test-speedup/            test/skills.bats
+skills/weekly-roundup/          skills/weekly-roundup/tests/test_daychart.py skills/weekly-roundup/tests/test_gather_data.py
+hooks/                          test/hooks-missing.bats test/usage-guard-cases.bats test/agents.bats:installed-text
+bin/                            test/tools.bats test/install.bats test/agents.bats:installed-text
+scripts/                        test/agents.bats
+local-tools/                    test/tools.bats test/agents.bats
+wsl/                            test/tools.bats test/agents.bats:installed-text
+
+# ---- the rest of the repo
+assistant/                      test/agents.bats
+helper-mcp/                     test/agents.bats
+planner-mcp/                    test/agents.bats
+mods/                           test/skills.bats
+install.sh                      test/install.bats test/iterm2.bats test/systems.bats
+install/                        test/install.bats test/iterm2.bats test/systems.bats
+UPDATING.md                     test/install.bats
+iterm2/                         test/iterm2.bats
+terminal/                       test/install.bats
+.github/                        test/runner.bats
+ruff.toml                       test/runner.bats
+
+# ---- no test reads these
+.claude/                        -
+docs/                           -
+examples/                       -
+game/                           -
+AGENTS.md                       -
+ARCHITECTURE.md                 -
+CHANGELOG.md                    -
+INSTALL.md                      -
+LICENSE                         -
+README.md                       -
+TESTING.md                      -
+pyproject.toml                  -
+uv.lock                         -
+.gitattributes                  -
+.git-blame-ignore-revs          -
+.gitignore                      -
+.shellcheckrc                   -

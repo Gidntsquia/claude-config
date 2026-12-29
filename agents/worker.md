@@ -148,6 +148,10 @@ run's result. A hook reminds you after a foreground command that ran long, or th
 (`agents/worker/wait.py`, named in this file's frontmatter). The same hook adds up the seconds of the round's commands
 of 60 s or more, says after each what is used and left of the check allowance (60 minutes, or the plan's
 `Check allowance:` line), and with none left refuses another run like one that took that long before; quick work goes on.
+After a test run that wrote `test/results/last-times.tsv` it names each test that took longer than its aim (the
+`aim_test` line of `test/limits.txt`; the aim is where a test is expected to sit, the maximum is a fault). Make a named
+test cheaper before the hand-off when your change touched that test or the code it runs, and name the others in your
+notes.
 
 ## Be a good guest
 

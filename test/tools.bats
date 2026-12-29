@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats: one test opens a real tmux
 # One real call of every tool in local-tools/, wsl/ and bin/tmux-quad, against stand-ins for Windows, Firefox and tmux.
 load helpers/common
 
@@ -92,12 +93,9 @@ print(s["defaultProfile"], p["{ubuntu-guid}"]["commandline"], "commandline" in p
   local real
   real="$(command -v tmux)"
   TQ="$(mktemp -d "${TMPDIR:-/tmp}/tq.XXXXXX")" # short: a socket path has a length limit
-  mkdir -p "$W/bin"
-  # the real tmux on a server of this test's own, detached because a test has no terminal
-  printf '#!/bin/sh\nif [ "$1" = new-session ]; then shift; set -- new-session -d -x 200 -y 50 "$@"; fi\nexec "%s" -S "%s/s" -f /dev/null "$@"\n' \
-    "$real" "$TQ" > "$W/bin/tmux"
-  chmod +x "$W/bin/tmux"
-  PATH="$W/bin:$PATH" SHELL=/bin/sh without_bats_fds bash "$REPO/bin/tmux-quad" > "$W/quad.log" 2>&1 < /dev/null
+  # the real tmux on a server of this test's own (test/fixtures/stand-ins/own-server), detached
+  export TQ REAL_TMUX="$real"
+  PATH="$FIX/stand-ins/own-server:$PATH" SHELL=/bin/sh without_bats_fds bash "$REPO/bin/tmux-quad" > "$W/quad.log" 2>&1 < /dev/null
   run "$real" -S "$TQ/s" list-panes -a -F pane
   assert_output "$(printf 'pane\npane\npane\npane')"
 }

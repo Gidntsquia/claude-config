@@ -20,9 +20,14 @@ Hand-off rules: `agents/USAGE.txt`.
 
 ## Every change
 
-`test/run` is the full run: it ends `PASS <n> tests` and saves its output in `test/results/last-run.log`. While fixing
-one thing, `test/run --test "<words of the test's name>"` runs only that.
+`test/run --all` is the full run: it ends `PASS <n> tests` and saves its output in `test/results/last-run.log`. Run it
+once, after the last edit and before a hand-off. While building, a plain `test/run` runs only the tests `test/map.txt`
+gives for the files you changed and says how many it left out, and `test/run --test "<words of the test's name>"`
+runs only that.
 
+- `test/limits.txt` holds two kinds of seconds: the maximums, which fail a run, and the aims (`aim_test`, `aim_run`),
+  where a test is expected to sit. `test/run` prints nothing about the aims; the worker's hook names the tests over
+  them after a run. Make such a test cheaper when your change touched it, and say which others were named.
 - Add a test only for a bug that reached a real machine or a branch the change adds, and extend an existing test
   before adding one. The line above a new test says which: `# why: bug <commit or issue>` or
   `# why: branch <file:function>`.

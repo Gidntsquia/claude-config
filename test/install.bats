@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# stays bats: CI only: the install scenario, as CI has run it
 # install.sh, run for real in two scratch homes that are built once (helpers/install.bash); every test reads what the
 # steps of those two stories printed and left. Git Bash spells the temp folder another way than install.sh prints it, so
 # a path is matched from the home on.
