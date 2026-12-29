@@ -11,14 +11,14 @@ CI=true test/run             # the tests tagged `slow` too, and shellcheck over 
 `test/run --all` is the run before a hand-off. It ends with these lines (this MacBook, 2026-12-29, on mains power):
 
 ```
-slowest: 3409 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
-slowest: 1331 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
-slowest: 1233 ms  a handoff keeps plans/ out of the commit even when git does not ignore it
-slowest: 894 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
-slowest: 762 ms  a run for a folder that does not exist asks before creating it
-beside the tests: the static checks 6.4 s, setup_file of test/tmux.bats 0.1 s, setup_file of test/hooks-missing.bats 0.1 s
+slowest: 2248 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
+slowest: 1149 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
+slowest: 1045 ms  a window run fires at its stored time although the API moved on
+slowest: 942 ms  smoke evaluator-tools: the Mac tools open a file and a terminal as pages in a Firefox of their own
+slowest: 908 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
+beside the tests: the static checks 3.4 s, setup_file of test/tmux.bats 0.1 s, setup_file of test/run-agent.bats 0.1 s
 PASS 53 tests
-time: 14.0 s; load 1.68 per core, AC power, Low Power Mode off: busy; 1462 processes
+time: 6.4 s; load 1.39 per core, AC power, Low Power Mode off: busy; 1414 processes
 tests: 69 of 69; added 4, deleted 7, ceiling same
 ```
 
