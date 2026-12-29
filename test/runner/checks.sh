@@ -125,7 +125,7 @@ differing() {
 # process gets only its share of one: over the changed files of a branch (4 s of processor time) one process took 19 s
 # where four took 4. Each file goes to the part with the fewest bytes so far; what they said is printed in turn, and it
 # is 1 when a part found something.
-PARTS=18
+PARTS=12
 in_parts() {
   local file size i least parts=$PARTS found=0 bytes=() pids=() group=() IFS=$' \t\n'
   [ $# -ge "$parts" ] || parts=$#

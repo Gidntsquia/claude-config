@@ -66,7 +66,7 @@ STEPS
   saw round1
   assert_success
   assert_output --partial "candidate 2 scored 1, below the kept best's 10, but the guard failed (exit 1); all discarded"
-  assert_equal "$(cat "$BATS_FILE_TMPDIR/kept")" 10
+  assert_equal "$(< "$BATS_FILE_TMPDIR/kept")" 10
   saw round2
   assert_output --partial "kept candidate 2"
   assert_output --partial "score 2 (was 10); PASS: the target 2 is met"

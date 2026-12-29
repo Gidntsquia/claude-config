@@ -61,6 +61,7 @@ _d_end() {
 _d_one() {
   # shellcheck disable=SC2034  # the tests read them
   BATS_TEST_NUMBER="$1" BATS_TEST_TMPDIR="$_d_folder/$1"
+  : > "$BATS_TEST_TMPDIR.begin"
   trap _d_end EXIT
   trap '_d_failed "$LINENO" "$BASH_COMMAND"' ERR
   set -eE
@@ -76,24 +77,13 @@ if declare -F setup_file > /dev/null; then
   setup_file > "$_d_folder/setup_file.out" 2>&1 < /dev/null
   set +eE
 fi
-# _d_tests <number>...: the tests nobody has begun yet, one after the other. `begin` is written with noclobber, so of
-# the shells that work through the same list only one gets to begin a test.
-_d_tests() {
-  local number
-  for number in "$@"; do
-    set -C
-    { : > "$_d_folder/$number.begin"; } 2> /dev/null || continue
-    set +C
-    (_d_one "$number") > "$_d_folder/$number.out" 2>&1 < /dev/null
-  done
-  set +C
-}
-[ $# -ge "$_d_at_once" ] || _d_at_once=$#
-while [ "$_d_at_once" -gt 1 ]; do
-  _d_tests "$@" &
-  _d_at_once=$((_d_at_once - 1))
+# in groups of <at once>; the longest tests come first, so the tests of a group are about equally long
+_d_started=0
+for _d_number in "$@"; do
+  (_d_one "$_d_number") > "$_d_folder/$_d_number.out" 2>&1 < /dev/null & # in ( ): bash 3.2 runs no EXIT trap for a function with & alone
+  _d_started=$((_d_started + 1))
+  [ $((_d_started % _d_at_once)) -ne 0 ] || wait
 done
-_d_tests "$@"
 wait
 if declare -F teardown_file > /dev/null; then
   teardown_file > "$_d_folder/teardown_file.out" 2>&1 < /dev/null

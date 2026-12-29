@@ -109,7 +109,7 @@ scratch_runs() {
   a_line '^ran 1 of 3 local tests; --all runs the rest$'
   saw unknown # a path under no line of the map starts every test
   assert_success
-  assert_equal "$(cat "$BATS_TEST_TMPDIR/count/ran-line")" "ran 3 of 3 local tests; --all runs the rest"
+  assert_equal "$(< "$BATS_TEST_TMPDIR/count/ran-line")" "ran 3 of 3 local tests; --all runs the rest"
   saw over
   assert_failure 1
   a_line '^FAIL tests 5 over ceiling 3: delete a test or ask the user to raise test/ceiling.txt$'
@@ -132,7 +132,7 @@ scratch_runs() {
   a_line '^failed: sleeper: took'
   a_line '^FAIL 1 of 1$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
-  assert_equal "$(cat "$BATS_TEST_TMPDIR/p-lowered/test/ceiling.txt")" 2
+  assert_equal "$(< "$BATS_TEST_TMPDIR/p-lowered/test/ceiling.txt")" 2
   # why: branch test/run:main (only an --all run is kept: the log still holds the first run, not the runs after it)
   fhas "$BATS_TEST_TMPDIR/p-touched/test/results/last-run.log" '^PASS 3 tests$'
   fhas "$BATS_TEST_TMPDIR/p-new/test/results/last-run.log" '^PASS 3 tests$'
@@ -168,5 +168,5 @@ print("ok")' "$REPO/.github/workflows/install.yml"
   printf '%s\t%s\t%s\n' "test (ubuntu-latest)" success 14 "test (macos-15)" cancelled 0 > "$GH_DIR/jobs"
   run bash "$REPO/.github/scripts/rerun-mac.sh" 7
   assert_output "rerun: run 7 attempt 2, 1 macOS job(s) had no runner"
-  assert_equal "$(cat "$GH_DIR/calls")" "run rerun 7 --failed --repo o/r"
+  assert_equal "$(< "$GH_DIR/calls")" "run rerun 7 --failed --repo o/r"
 }

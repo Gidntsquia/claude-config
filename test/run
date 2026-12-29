@@ -127,7 +127,7 @@ run_bats() {
   [ "${CI:-}" = true ] || options+=(--filter-tags '!slow')
   [ ! -f "$work/bats-filter" ] || options+=(--filter "$(< "$work/bats-filter")")
   TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 |
-    python3 test/runner/times.py stamp "$work/bats.stamped" | tee "$work/bats.out" | show
+    python3 test/runner/times.py stamp "$work/bats.out" "$work/bats.stamped" | show
   echo "${PIPESTATUS[0]}" > "$work/bats.status"
 }
 

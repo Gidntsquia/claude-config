@@ -4,7 +4,8 @@ machine(<folder>)       (count.py calls it) writes <folder>/machine: `busy` or `
                         source and Low Power Mode in one line. Busy is a load per core of 0.5 or more, battery power or
                         Low Power Mode, read before the first test because the suite raises the load. CI=true is never
                         busy; TEST_RUN_BUSY=1 or 0 says which it is, for a test of the limits.
-stamp <file>            passes stdin on and keeps each line with the moment it came, so a setup_file's seconds show
+stamp <out> <file>      passes stdin on and keeps it in <out>, and in <file> each line with the moment it came, so a
+                        setup_file's seconds show
 report <folder> <results> <all|part> [words]
                         the end of a run, in one start of python where bash started some thirty small programs:
                         prints what the lane left (the static checks, the tests drive.py ran, pytest's output when it
@@ -54,8 +55,9 @@ def machine(folder: Path) -> None:
     except (OSError, AttributeError):  # Windows
         parts = ["load unknown"]
     if sys.platform == "darwin":
-        battery = "Battery Power" in said("pmset", "-g", "batt")
-        low = bool(re.search(r"lowpowermode\s+1", said("pmset", "-g")))
+        power = os.environ.get("TEST_POWER")  # a run started by a test: the run around it has asked (drive.py)
+        battery = "battery" in power if power else "Battery Power" in said("pmset", "-g", "batt")
+        low = "Mode on" in power if power else bool(re.search(r"lowpowermode\s+1", said("pmset", "-g")))
         parts += ["battery power" if battery else "AC power", f"Low Power Mode {'on' if low else 'off'}"]
         busy = busy or battery or low
     else:
@@ -70,9 +72,10 @@ def machine(folder: Path) -> None:
     (folder / "machine").write_text(f"{state}\n{', '.join(parts)}: {state}\n", encoding="utf-8")
 
 
-def stamp(kept: Path) -> None:
-    with kept.open("w", encoding="utf-8") as out:
+def stamp(plain: Path, stamped: Path) -> None:
+    with plain.open("w", encoding="utf-8") as kept, stamped.open("w", encoding="utf-8") as out:
         for line in sys.stdin:
+            kept.write(line)
             out.write(f"{time.time():.3f}\t{line}")
             sys.stdout.write(line)
             sys.stdout.flush()
@@ -266,7 +269,7 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", newline="\n")
     if sys.argv[1] == "stamp":
-        stamp(Path(sys.argv[2]))
+        stamp(Path(sys.argv[2]), Path(sys.argv[3]))
     elif sys.argv[1] == "report":
         sys.exit(report(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], "".join(sys.argv[5:])))
     else:

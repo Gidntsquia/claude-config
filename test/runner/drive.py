@@ -29,7 +29,7 @@ TEST_LINE = re.compile(r"^@test +([\"'])(.*)\1 *\{")
 NO_PYTEST = 3
 # How many tests of one file run side by side: most of a test is waiting for a small program, and on a Mac with other
 # work each gets only its share of a core. The files still run one after the other, so the machine stays usable.
-AT_ONCE = 6
+AT_ONCE = 8
 LAST_TIMES = Path("test/results/last-times.tsv")
 
 
@@ -158,6 +158,8 @@ def main() -> None:
         run_pytest(folder)
         return
     took = last_ms()
+    env = dict(os.environ)
+    env["TEST_POWER"] = "".join(lines_of(folder / "machine")[1:]).partition(", ")[2]
     chosen = {}  # file: the names of its tests this run starts
     for line in lines_of(folder / "tests"):
         name, _, _, test = line.split("\t", 3)
@@ -167,7 +169,7 @@ def main() -> None:
     out = Out(folder, listed)
     for name in lines_of(folder / listed):
         longest_first = sorted(chosen.get(name, []), key=lambda test: -took.get(test, 0))
-        drive(Path(name), longest_first, top, out, dict(os.environ))
+        drive(Path(name), longest_first, top, out, env)
     out.close()
     shutil.rmtree(top, ignore_errors=True)
 
