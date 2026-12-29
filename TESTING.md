@@ -8,17 +8,17 @@ test/run --all --rerun       # run even when these files passed earlier today
 CI=true test/run             # the tests tagged `slow` too, and shellcheck over every file, as CI runs it
 ```
 
-`test/run --all` is the run before a hand-off. It ends with these lines (this MacBook, 2026-12-29, on mains power, with six Godot processes, Firefox and Steam running):
+`test/run --all` is the run before a hand-off. It ends with these lines (this MacBook, 2026-12-29, on mains power, with Godot, Firefox and Steam running):
 
 ```
-slowest: 4699 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
-slowest: 2681 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
-slowest: 2288 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
-slowest: 1909 ms  a window run fires at its stored time although the API moved on
-slowest: 1787 ms  macOS: parse.py reads the login token from the Keychain through the real security
-beside the tests: the static checks 8.4 s, the panes scenario 1.0 s, setup_file of test/statusline.bats 0.1 s
+slowest: 2581 ms  a window run fires at its stored time although the API moved on
+slowest: 2309 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
+slowest: 1059 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
+slowest: 1031 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
+slowest: 774 ms  smoke evaluator-tools: the Mac tools open a file and a terminal as pages in a Firefox of their own
+beside the tests: the static checks 2.7 s, setup_file of test/run-agent.bats 0.1 s, setup_file of test/hooks-missing.bats 0.1 s
 PASS 53 tests
-time: 11.0 s; load 18.30 per core, AC power, Low Power Mode off: busy; 1549 processes
+time: 6.5 s; load 1.53 per core, AC power, Low Power Mode off: busy; 1345 processes
 tests: 69 of 69; added 4, deleted 7, ceiling same
 ```
 
@@ -72,7 +72,7 @@ first, and the run over `aim_run`. The worker makes a named test cheaper when it
 shellcheck does not read a file again that passed before and is as it was, together with every shell file it sources
 (`test/runner/unchanged.py`): the list is `~/.cache/claude-config-tests/shellcheck-passed`, shared by every clone here,
 and the run says `shellcheck: <n> of them passed before as they are now, <m> left to read`. A run without that list takes
-about 6 s of processor time more. `CI=true` reads every file, and a file with a finding is read again each time.
+about 7 s of processor time more. `CI=true` reads every file, and a file with a finding is read again each time.
 
 The `time:` line gives the processes the machine started during the run beside the seconds. Seconds move by a third
 with the load; the count moves by a few percent, as long as nothing else on the machine is starting programs, so it
