@@ -2,9 +2,10 @@
 # What only a real system shows: a fresh Ubuntu container, and WSL itself. Each skips where its system is absent.
 load helpers/common
 
-setup_file() { story docker; }
+setup_file() { slow_story docker; } # a container install: CI only
 
 # why: branch install.sh:main
+# bats test_tags=slow
 @test "docker: a fresh ubuntu:24.04 container with nothing but git, python3, tmux and Claude Code installs, and --check passes" {
   command -v docker > /dev/null 2>&1 || skip "no docker"
   saw docker

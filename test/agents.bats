@@ -107,13 +107,28 @@ field() {
   assert_output --partial '"permissionDecision": "deny"'
   assert_output --partial "nothing in this command ran"
   assert_output --partial "$used of the 300 s check allowance, 0 s left"
-  # why: bug EVAL 2026-12-29 (a long script with new arguments started at a spent allowance; its short form stays open)
-  hook PreToolUse '{"command":"./sim.sh --level 2"}' | grep -q 'sim\.sh. took up to 1[45][0-9] s with other arguments' || fail "new arguments got a long script past the allowance"
+  # why: bug EVAL 2026-12-29 (a long script with new arguments started at a spent allowance; then the guard stopped quick work)
   echo 'Check allowance: 60 min' > "$W/proj/plans/PLAN.md"
-  hook PostToolUse '{"command":"./sim.sh --one"},"duration_ms":900' > /dev/null
-  hook PostToolUse '{"command":"./sim.sh --two"},"duration_ms":900' > /dev/null
+  # one call of 100 s: a written file, an edit, a build and a slow run; then the slow run by itself
+  a='cat > a.sh <<EOF\n#!/bin/bash\n./step.sh\nEOF\npython3 - <<EOF\nx = 1\nEOF\n./build.sh; N=9 ./play.sh one 90 out/one --before r1'
+  hook PostToolUse '{"command":"'"$a"'"},"duration_ms":100000' > /dev/null
+  hook PostToolUse '{"command":"N=9 ./play.sh one 90 out/one --before r1"},"duration_ms":100000' > /dev/null
   echo 'Check allowance: 5 min' > "$W/proj/plans/PLAN.md"
-  [ -z "$(hook PreToolUse '{"command":"./sim.sh --three"}')" ] || fail "a script with short forms was refused a new one"
+  while IFS= read -r e; do
+    [ -z "$(hook PreToolUse '{"command":"'"$e"'"}')" ] || fail "quick work was refused at a spent allowance: $e"
+  done << 'CALLS'
+cat > b.sh <<EOF\n#!/bin/bash\n./step.sh\n./play.sh one 90 out/one\nEOF
+python3 - <<EOF\nx = 1\nEOF
+./build.sh
+./step.sh
+./play.sh --help
+./play.sh one 10 out/one
+N=1 ./play.sh one 90 out/one
+CALLS
+  for e in "$a" './play.sh two 90 out/two' 'out=\"$(N=9 ./play.sh two 90 out/two | tail)\"'; do
+    hook PreToolUse '{"command":"'"$e"'"}' | grep -q '"deny"' || fail "a slow run started at a spent allowance: $e"
+  done
+  hook PreToolUse '{"command":"./play.sh two 90 out/two"}' | grep -q 'play\.sh. took up to 100 s with other arguments' || fail "the refusal does not say why"
   echo 'User-asked run: make test' >> "$W/proj/plans/PLAN.md"
   for a in 'make other' 'sleep 120' 'git fetch' 'make test'; do
     hook PreToolUse '{"command":"'"$a"'"}'
@@ -121,7 +136,7 @@ field() {
   done > "$W/passed"
   assert_equal "$(< "$W/passed")" "check allowance: that command took 120 s" # make other: new, so it ran and was counted
   assert_equal "$(grep -o '"outcome": "[a-z ]*"' "$W/allowance/s.log" | sort | uniq -c | tr -s ' \n' ' ')" \
-    ' 4 "outcome": "counted" 3 "outcome": "not counted" 2 "outcome": "refused" '
+    ' 6 "outcome": "counted" 3 "outcome": "not counted" 5 "outcome": "refused" '
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"<task-notification>done"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
   hook PreToolUse '{"command":"make other"}' | grep -q '"deny"' || fail "a task notification gave a new allowance"
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"go on"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
@@ -344,7 +359,7 @@ finder_checks() {
 
 # why: branch helper-mcp/server.py:mcp.tool
 # bats test_tags=slow
-@test "smoke helper: the wiki server lists its five tools, and stamp-wiki writes a stamp it reads as in step" {
+@test "smoke mcp-servers: the wiki server and the assistant list their tools, stamp-wiki writes a stamp it reads as in step, and the assistant's hook blocks typing into a pane" {
   local c="$W/clone"
   mkdir -p "$c/helper-mcp" "$c/wiki" "$c/agents"
   cp "$REPO/helper-mcp/server.py" "$REPO/helper-mcp/stamp-wiki" "$c/helper-mcp/"
@@ -376,11 +391,7 @@ print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
     assert_success
   fi
   finder_checks
-}
-
-# why: branch assistant/hooks/guard.py:main
-# bats test_tags=slow
-@test "smoke assistant: the server lists its seven tools, and its hook blocks typing into a pane but not reading one" {
+  # why: branch assistant/hooks/guard.py:main
   listed assistant
   a_line "^assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send$"
   local hook="$REPO/assistant/hooks/guard.py"

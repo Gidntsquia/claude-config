@@ -2,12 +2,12 @@
 # test/run itself, on a scratch project of three tests, and what CI does with it.
 load helpers/common
 
-# its runs: nothing changed and the same again, over the ceiling, two new tests, a deleted one, a slow test on a quiet
-# and on a busy machine
+# its runs: nothing changed (with a test over its limit, on a busy machine) and the same again, over the ceiling, two new
+# tests, a deleted one (and the test over its limit, on a quiet machine)
 # suite <line...>: the project's one .bats file
 suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
 setup_file() {
-  local one='@test "one" { true; }' two='@test "two" { true; }' new='@test "three is new" { true; }'
+  local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.6; }' new='@test "three is new" { true; }'
   temp_home "$BATS_FILE_TMPDIR/home"
   # the linters come from the real home's uv cache, as in helpers/stories.bash: an empty one downloads them again
   if command -v uv > /dev/null 2>&1; then
@@ -25,26 +25,23 @@ setup_file() {
   # pytest stands in: the real one is started by the run this test is part of
   printf 'print("1 passed in 0.01s")\n' > "$BATS_FILE_TMPDIR/py/pytest.py"
   export PYTHONPATH="$BATS_FILE_TMPDIR/py" CI=
-  suite "$one" "$two"
+  echo 'test 0.5' > test/limits.txt
+  suite "$one" "$sleeper"
   echo 3 > test/ceiling.txt
   git init -q -b main
   git add .
   git commit -qm start
   git update-ref refs/remotes/origin/main HEAD
-  step same test/run
+  TEST_RUN_BUSY=1 step same test/run
   step again test/run
-  suite "$one" "$two" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
+  suite "$one" "$sleeper" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
   step over test/run
   echo 5 > test/ceiling.txt
   step new test/run --test three
-  suite "$one"
+  suite "$sleeper"
   echo 3 > test/ceiling.txt
   echo 'if then' > tool.sh
-  step lowered test/run
-  suite '# why: bug 13 it was slow' '@test "sleeper" { sleep 1.3; }'
-  echo 'test 1' > test/limits.txt
-  CI=true step quiet test/run --test sleeper
-  TEST_RUN_BUSY=1 step busy test/run --test sleeper
+  TEST_RUN_BUSY=0 step lowered test/run
 }
 
 # why: branch test/run:ceiling
@@ -52,7 +49,9 @@ setup_file() {
   saw same
   assert_success
   a_line '^PASS 3 tests$'
-  a_line '^slowest: [0-9]+ ms  (one|two)$'
+  # why: branch test/runner/times.py:judge (a test over its limit warns on a busy machine and fails by name on a quiet one)
+  a_line '^WARN sleeper: took [0-9.]+ s, over its limit of 0.5 s'
+  a_line '^slowest: [0-9]+ ms  (one|sleeper)$'
   a_line '^time: [0-9.]+ s; load .* per core, .* power.*, Low Power Mode .*: (quiet|busy)$'
   a_line '^tests: 3 of 3; added 0, deleted 0, ceiling same$'
   a_line '^shellcheck: 0 of [0-9]+ shell files, those that differ from origin/main:$'
@@ -77,18 +76,11 @@ setup_file() {
   assert_failure 1
   a_line '^ceiling lowered to 2$'
   a_line '^FAIL bash -n tool.sh$'
+  a_line '^FAIL sleeper: took [0-9.]+ s, over its limit of 0.5 s'
+  a_line '^failed: sleeper: took'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
   assert_equal "$(cat "$BATS_FILE_TMPDIR/p/test/ceiling.txt")" 2
-  fhas "$BATS_FILE_TMPDIR/p/test/results/last-run.log" '^FAIL 3 of 2$' # the last full run, not the --test runs after it
-  # why: branch test/runner/times.py:judge (a test over its limit fails by name on a quiet machine and warns on a busy one)
-  saw quiet
-  assert_failure 1
-  a_line '^FAIL sleeper: took 1\.[0-9] s, over its limit of 1 s'
-  a_line '^failed: sleeper: took'
-  saw busy
-  assert_success
-  a_line '^WARN sleeper: took 1\.[0-9] s, over its limit of 1 s'
-  a_line '^PASS 1 tests$'
+  fhas "$BATS_FILE_TMPDIR/p/test/results/last-run.log" '^FAIL 4 of 2$' # the last full run, not the --test runs after it
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release

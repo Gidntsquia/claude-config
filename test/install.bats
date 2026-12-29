@@ -113,7 +113,7 @@ print(s["model"], s["statusLine"]["command"], "Bash(my-deny *)" in deny, len(den
 }
 
 # why: branch install.sh:link
-@test "windows: what cannot be linked is copied, --check accepts the copies and says what is skipped without WSL" {
+@test "windows: what cannot be linked is copied, --check accepts the copies and says what is skipped without WSL, and a rerun refreshes unedited copies only" {
   saw used
   a_line 'this Windows account cannot make symlinks'
   a_line '^Skipped on Windows without WSL: tmux and terminal setup'
@@ -123,10 +123,7 @@ print(s["model"], s["statusLine"]["command"], "Bash(my-deny *)" in deny, len(den
   saw used-check
   assert_success
   a_line '^PASS skill review-skill'
-}
-
-# why: bug windows-stale-copy (escape:windows-stale-copy) a rerun after an update kept the old copies
-@test "windows: a rerun after an update refreshes unedited copies and keeps edited ones" {
+  # why: bug windows-stale-copy (escape:windows-stale-copy) a rerun after an update kept the old copies
   saw used-update
   assert_success
   cmp "$U/.claude/agents/planner.md" "$U/clone/agents/planner.md"

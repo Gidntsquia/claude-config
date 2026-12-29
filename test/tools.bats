@@ -183,7 +183,7 @@ answered() {
   mkdir -p "$W/bin" "$W/report"
   # both picture takers (node, and on a Mac phone-bidi.py beside the tool) are stand-ins that keep the page they get
   ln -s "$FIX/stand-ins/node-keeps-page" "$W/bin/node"
-  if on_mac; then
+  if on_mac; then # read by bash, not started: macOS looks at a newly written executable first
     cap="$W/cap"
     mkdir "$cap"
     cp "$c"/*.sh "$c"/*.py "$cap/"
@@ -203,12 +203,12 @@ Verdict: rerun worker
 - [ ] The note list forgets the last note. <!-- FAIL R2 -->
 MD
   cd "$W"
-  PATH="$W/bin:$PATH" run "$cap/phone-shot.sh" "$W/md" md REPORT.md
+  PATH="$W/bin:$PATH" run bash "$cap/phone-shot.sh" "$W/md" md REPORT.md
   assert_success
   output="$(< "$W/md.html")"
   assert_output --partial '<base href="file://'
   assert_output --partial '<img alt="screen 1" src="report/01.png">'
-  PATH="$W/bin:$PATH" run "$cap/phone-shot.sh" "$W/eval" screens EVAL.md
+  PATH="$W/bin:$PATH" run bash "$cap/phone-shot.sh" "$W/eval" screens EVAL.md
   assert_success
   output="$(< "$W/eval.html")"
   assert_output --partial '<div class="bar">Eval 2026-12-09 - 2 of 2</div><h1>Criteria</h1><p class="ans"><b>Answer:</b> 1 of 2 criteria pass.</p>'

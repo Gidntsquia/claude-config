@@ -53,16 +53,18 @@ check_python() {
 }
 
 # differing <file...>: those of them that differ from the merge-base with origin/main, or are new; all of them with
-# CI=true or without an origin/main
+# CI=true or without an origin/main. git is asked once for all files: once a file took 3 s of a run
 differing() {
-  local base file
+  local base changed
   if [ "${CI:-}" = true ] || ! base="$(git merge-base HEAD origin/main 2> /dev/null)"; then
     printf '%s\n' "$@"
     return
   fi
-  for file in "$@"; do
-    if ! git diff --quiet "$base" -- "$file" 2> /dev/null || [ -z "$(git ls-files -- "$file")" ]; then echo "$file"; fi
-  done
+  changed="$(
+    git diff --name-only "$base"
+    git ls-files --others --exclude-standard
+  )"
+  printf '%s\n' "$@" | grep -Fx -e "$changed"
 }
 
 check_shell() {

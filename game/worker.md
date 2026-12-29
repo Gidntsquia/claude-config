@@ -110,7 +110,7 @@ Then go on to the next change. The rest of the rule:
 - A hook reminds you after a foreground command that ran long, or that slept or polled (`agents/worker/wait.py`, named in
   this file's frontmatter). The same hook adds up the seconds of the round's commands of 60 s or more, says after each
   what is used and left of the check allowance (60 minutes, or the plan's `Check allowance:` line), and with none left
-  refuses a command that took that long before, new arguments or not.
+  refuses another run like one that took that long before; quick work goes on.
 
 The checks are the build, one start of the game per change, one look per wish, the simulation as step 3 allows it and one
 plan-checker run. Nothing else holds back the link: no AI playtester plays the build and no table of keys is run.
