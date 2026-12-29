@@ -187,8 +187,8 @@ teardown_file() {
   tmux_folder="$(dirname "$(command -v tmux)")"
   mkdir -p "$bin" "$TEST_HOME/.local/bin"
   cp "$FIX/install/defaults" "$bin/defaults"
-  for name in starship claude; do printf '#!/bin/sh\n' > "$TEST_HOME/.local/bin/$name"; done
-  chmod +x "$bin/defaults" "$TEST_HOME/.local/bin/"*
+  chmod +x "$bin/defaults"
+  for name in starship claude; do ln -s "$FIX/stand-ins/exit-0" "$TEST_HOME/.local/bin/$name"; done
   echo '# export PATH=$HOME/.local/bin:$PATH' > "$TEST_HOME/.zshrc"
   PATH="$bin:/usr/bin:/bin:/usr/sbin:/sbin"
   [ "$(command -v defaults)" = "$bin/defaults" ] || fail "the stand-in is not first on PATH"

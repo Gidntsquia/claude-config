@@ -20,11 +20,12 @@ Read `~/.claude/skills/judge-loop-pilot/SKILL.md` in full before you write a jud
 
 ## The time limit
 
-Before writing the section, ask the user for the time limit in an AskUserQuestion menu whose options give the expected cost per round, because the loop spends money until it passes or the limit ends it:
+Before writing the section, ask the user for the time limit in an AskUserQuestion menu whose options give the expected cost and minutes per round, because the loop spends both until it passes or the limit ends it:
 
 - A round in judge mode starts 12 judge sessions and has cost about $11; $72 is its ceiling, because the script caps each session at $6.
 - A round in number mode starts none.
 - The worker's own building comes on top in both.
+- The minutes are three runs of `Capture:` or `Metric:`, one of `Guard:`, the judging and the building. Take them from the findings or an earlier run, and say so when they are a guess.
 
 An answer declining the loop means no section.
 
@@ -34,11 +35,11 @@ Write one per line as `Name: value`, with these names exactly, because the worke
 
 - `Mode:` `judge` or `number`.
 - `Wanted:` (judge mode) the user's own words for the result, verbatim, because each judge is given this line and nothing else of the plan.
-- `Capture:` a command that writes the files to be judged into `$LOOP_OUT`.
-- `Guard:` a command that exits 0 before a candidate is kept, such as the tests. It is a line of this section only: a plan with no `## Judged loop` section gets no `Guard:` line and no `guard.sh`, and the command is a short one, because it runs again for every candidate.
+- `Capture:` a command that writes the files to be judged into `$LOOP_OUT`. For a game or a simulation it starts just before the moment to be judged, in place of a whole play, because it runs for every candidate.
+- `Guard:` a command that exits 0 before a candidate is kept, such as one short test. It is a line of this section only: a plan with no `## Judged loop` section gets no `Guard:` line and no `guard.sh`, and the command takes under 60 seconds, because a round waits on it before it keeps a candidate.
 - `Time limit:` the user's answer, such as `2h`.
 - `References:` where there are any, the paths of what the result is compared with.
-- `Metric:` (number mode) a command that prints the number.
+- `Metric:` (number mode) a command that prints the number, on the smallest fixed sample whose repeat runs agree, because it runs for every candidate.
 - `Direction:` (number mode) `lower` or `higher`.
 - `Target:` (number mode) the number that passes.
 

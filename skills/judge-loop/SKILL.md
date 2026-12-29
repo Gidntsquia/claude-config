@@ -18,7 +18,7 @@ Without the section every subcommand exits 2 with `refused: plans/PLAN.md has no
 | `Mode:` | `judge` when fresh judges score the result by looking at it or reading it; `number` when a command prints the score. |
 | `Wanted:` | Judge mode: the user's description of the result, which each judge is given word for word. |
 | `Capture:` | A command, run from the project folder, that writes the files to be judged into the folder `$LOOP_OUT`. Files at the top of that folder are judged as one piece and each subfolder as a piece of its own. Pictures (png, jpg, gif, webp) and text files can be judged. |
-| `Guard:` | A command that must exit 0 on a candidate before it is kept, such as the project's tests. |
+| `Guard:` | A command that must exit 0 on a candidate before it is kept, such as one short test. |
 | `Time limit:` | How long the loop may run from `baseline`, such as `2h` or `90m`. |
 | `References:` | Optional, judge mode: paths, comma separated, of what the result is compared with. |
 | `Rejected:` | Optional, judge mode, any number of lines: `Rejected: <path> | <words>`, a file or folder the user rejected and the user's words about it. |

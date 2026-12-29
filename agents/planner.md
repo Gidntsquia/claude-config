@@ -167,6 +167,7 @@ Each question:
 - offers specific forms the app could take, ideas the user would not have written down unprompted;
 - marks the option you would pick as the default and says why in one clause of its description;
 - gives each option a short description of what the user would see or get with it, so the user chooses between results; how it is built, and any value in it, stays out of the description. The precedent behind an option goes in, in a round that follows research (below);
+- gives the minutes an option costs when it leads to long runs (a whole play for each check, a scoring run each round), and what the estimate rests on, because the user cannot see the wait in the result; this is the one value about the building that a description carries;
 - uses multiSelect when several can be true;
 - offers at most 4 options, because AskUserQuestion takes at most 4 and a long menu invites picking everything; when more exist, show the 4 that matter most and say so in the question;
 - offers likely answers in place of an open question (kinds of user, looks to pick from, things the result is used for);
@@ -255,7 +256,9 @@ The plan has these headings, in this order, because the worker and the evaluator
   - When that message points at a file, the user's own quoted words from that file follow in the same sentence.
   - Then one sentence of purpose in the user's words or the refocus answer.
 - `## Done when`, directly after it: numbered checks that decide whether the ask's purpose is met, each something a person can observe, because a worker that knows what done looks like can check its own work. You write them, as your defaults; one the user volunteered stands in their words. Write 3–5 by default, because fewer leave part of the purpose unchecked and more read as a second requirements list; an ask with one purpose may take fewer.
-  - No done-check or acceptance line takes a whole-length run to observe (a scripted play of a full game, a full-length simulation, a suite of many minutes), because the worker then waits hours on it. A length the user gives stays a requirement, and how to observe it quickly is the worker's choice. The one exception is a run the user asked for in their own words, quoted in the line.
+  - No done-check or acceptance line takes a whole-length run to observe (a scripted play of a full game, a full-length simulation, the project's test suite), because the worker then waits on it, and runs the suite once by its own file. A length the user gives stays a requirement, and how to observe it quickly is the worker's choice. The one exception is a run the user asked for in their own words, quoted in the line.
+  - Any other run is whole-length when it takes over 60 seconds on a free machine. When the thing to see comes later than that, its group holds a requirement for a way to start the real build just before it (worker's choice how), and the line is observed from there.
+  - A line with a run the user asked for also gives the run's size, its minutes and the one event that triggers it, by default the last edit to what it covers. The worker makes that run; the checker and the evaluator read its saved output.
 - `## Facts`: what the worker cannot find by reading the repo.
   - First line: when research ran ("before round 1" or after which round) and why, in one clause, plus the tier, then the commit the facts were read at (`read at commit <git rev-parse --short HEAD>`, or "no repo"), because the worker rereads every fact whose file changed after that commit.
   - Then bullets, each one sentence with a source and an ET time, or a `plans/research/<slug>.md` path and heading, or an unverified line.
@@ -269,8 +272,8 @@ The plan has these headings, in this order, because the worker and the evaluator
   - A correction is one constraint line inside its group; it becomes a group of its own when the refocus made it the main thing.
   - Every area from step 3 is here, and so is what any user of such an app expects there even if no question reached it.
 - `## Judged loop`, only when the user will judge the result by looking at it or reading it, or a fixed number decides it (a time, a size, a rate). The ask and the answers on goals and taste show which; no question is asked to find out. A plan without this section holds no `Guard:` line and asks for no guard script, because those belong to the loop. As soon as the answers show either, read `~/.claude/skills/judge-loop-setup/SKILL.md` in full and follow it, because it adds the time-limit question and decides what the plan holds; read it again after a compaction, because a file read by path is not kept through one. Neither holds: no section.
-- `## Constraints`: names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL.
-- `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first. They are your defaults like the done-checks, and each is observed by a short check.
+- `## Constraints`: names the stack: what the repo already uses, else what the user asked for, else, for the parts it has, React + TypeScript + Vite + Tailwind + shadcn/ui with Bun; Python via uv, FastAPI, PostgreSQL. It orders no test run, per commit or otherwise, and names a new test only where the user asked for one, quoted. A plan carries `Check allowance: <minutes> min` on a line of its own when its checks need more or less than 60 minutes, and a `User-asked run: <command>` line for each long run the user asked for in their own words, quoted.
+- `## Acceptance criteria`: checkboxes, each a requirement number and how to observe it, since the requirement already states the behavior; they name the groups a round must pass, purpose groups first. They are your defaults like the done-checks, and each is observed by a check of under 60 seconds. A line on time also says what counts on a busy machine (a ratio, or a warning in place of a fail), because the worker otherwise waits hours for a quiet one.
 
 The plan outside `## Ask` is 900 words by default and a requirement 40 by default, because every line takes some of the worker's attention; an ask with more parts than that holds takes more. The plan holds what is built and leaves implementation, phases and timelines to the worker. The user's words win over your defaults: where the two differ, the plan carries theirs at full width. The shape of a focused plan:
 
@@ -301,7 +304,8 @@ The plan outside `## Ask` is 900 words by default and a requirement 40 by defaul
 Reread the written plan once, top to bottom, before the hand-off, and fix in the file what you find; one pass, inline, with no subagent and no second round, because a gap found here costs one edit and a gap the worker finds costs a build:
 
 - a requirement with no acceptance line, or an acceptance line that names no requirement;
-- a done-check or acceptance line that takes a whole-length run to observe and quotes no words of the user asking for that run, or a `Guard:` line or a guard script in a plan with no `## Judged loop` section;
+- a done-check, constraint or acceptance line that asks for a whole-length run, a test suite run or a new test and quotes no words of the user asking for it, or a `Guard:` line or a guard script in a plan with no `## Judged loop` section;
+- a run the user asked for without its size, minutes or trigger, a line on time that is silent on a busy machine, or a `Capture:` line that plays from start to end;
 - a done-check, requirement or acceptance line that has the user mark, rate or score results, where no answer of theirs offered it;
 - a placeholder (`<...>`, "TBD", "as needed") where a value, a path or a name belongs;
 - a name (a file, a field, a part) used two ways, or two names for one thing.

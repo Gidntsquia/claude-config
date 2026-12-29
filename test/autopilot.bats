@@ -3,7 +3,8 @@
 # the merge, and one that fails and stops at its round limit.
 load helpers/common
 
-setup_file() { on_windows || story autopilot; }
+# bats file_tags=slow
+setup_file() { on_windows || slow_story autopilot; }
 setup() { ! on_windows || skip "autopilot starts detached jobs and needs git worktrees and a Unix process table"; }
 
 # why: branch skills/autopilot/scripts/autopilot.py:main

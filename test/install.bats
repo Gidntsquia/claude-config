@@ -4,7 +4,8 @@
 # a path is matched from the home on.
 load helpers/common
 
-setup_file() { story install; }
+# bats file_tags=slow
+setup_file() { slow_story install; }
 setup() {
   H="$STORY/home"
   C="$H/.claude"

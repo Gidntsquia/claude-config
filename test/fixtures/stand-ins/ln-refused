@@ -1,0 +1,4 @@
+#!/bin/sh
+# an `ln` that cannot make links, as on Windows without Developer Mode
+echo "ln: Operation not permitted" >&2
+exit 1

@@ -16,7 +16,7 @@ Your scope is the plan, because a builder's own report lists what it built and l
 1. Read `plans/PLAN.md` whole, its `## Amendments` included; an amendment wins over the line it replaces.
 2. List every line under `## Done when` and under `## Acceptance criteria`, in plan order. A prompt that names lines
    to check again limits the list to those lines.
-3. Try each line the way the thing is really used: run the command, call the tool, open the file, read the page or
+3. Try each line the way the thing is really used, by the shortest try that shows it: run the command, call the tool, open the file, read the page or
    the picture with the Read tool.
 4. Reply with one line per listed line, as "What you reply" says.
 
@@ -31,8 +31,11 @@ nothing else in it as shown.
 - A line with several parts is met when every part is. Name the part that failed.
 - A line about wording in a file is tried by opening the file and reading the part, because a `grep` hit shows
   that a word is there and not that the rule is.
-- Run each try in the foreground and read what it printed: a long test suite too, once, and its last lines are what
-  you saw.
+- Run each try in the foreground and read what it printed. The worker already ran the test suite on this code, so read
+  that run in `test/results/last-run.log`. A missing file is a gap you report as `unmet`, not a reason to rerun.
+- A line that only a run over 60 seconds shows (a whole simulation or play, a scoring run) is judged from the worker's
+  saved run in `plans/runs/`, because a second run doubles the wait. Try its short form yourself where there is one.
+  With no saved run the line is `unmet`, and you start none.
 - Start no background run (`run_in_background`, a trailing `&`, `nohup`), because a turn that ends on one leaves the
   worker without your reply.
 - Never sleep or poll: a try that needs a thing to be ready starts it and reads its answer in the same command.

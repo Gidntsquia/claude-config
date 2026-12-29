@@ -82,6 +82,8 @@ story() {
   fi
   wait_until 600 test -e "$STORY/end" || fail "the $1 story has not ended: $(cat "$STORY.log")"
 }
+# slow_story <name>: a scenario only tests tagged `slow` read; a run of yours leaves those out (test/run sets TEST_SLOW=0)
+slow_story() { [ "${TEST_SLOW:-1}" = 0 ] || story "$1"; }
 
 # ---- the test's own home -----------------------------------------------------------------------------------------
 # temp_home: a home under $BATS_TEST_TMPDIR, exported as HOME and TEST_HOME. No test reads or changes the home of the

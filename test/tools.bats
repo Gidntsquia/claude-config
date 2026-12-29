@@ -182,8 +182,7 @@ answered() {
   local c="$REPO/local-tools/common" cap="$REPO/local-tools/common"
   mkdir -p "$W/bin" "$W/report"
   # both picture takers (node, and on a Mac phone-bidi.py beside the tool) are stand-ins that keep the page they get
-  printf '#!/bin/bash\ncp "${3#file://}" "$2.html"\n' > "$W/bin/node"
-  chmod +x "$W/bin/node"
+  ln -s "$FIX/stand-ins/node-keeps-page" "$W/bin/node"
   if on_mac; then
     cap="$W/cap"
     mkdir "$cap"
@@ -219,6 +218,7 @@ MD
 }
 
 # why: branch local-tools/common/phone-shot.sh:html
+# bats test_tags=slow
 @test "smoke phone-pictures: the real browser draws a three-screen page as three phone-wide pictures" {
   ! on_windows || skip "phone-shot.sh takes its pictures with Playwright or the Mac's Firefox, which the Windows runner lacks"
   printf '<!doctype html><meta name="viewport" content="width=device-width"><style>html,body{margin:0}div{height:2300px;background:linear-gradient(#fff,#36c)}</style><div>three</div>' > "$W/three.html"

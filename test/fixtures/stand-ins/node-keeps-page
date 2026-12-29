@@ -1,0 +1,3 @@
+#!/bin/bash
+# a `node` that keeps the page the picture taker hands it
+cp "${3#file://}" "$2.html"

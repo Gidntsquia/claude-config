@@ -1,0 +1,4 @@
+#!/bin/sh
+# a stand-in that answers nothing and succeeds; tests link to it, because macOS holds up the first start of each newly
+# written executable
+exit 0

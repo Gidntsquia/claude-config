@@ -2,7 +2,7 @@
 # The agent files and what they name, the two MCP servers, the settings merge, and the usage API.
 load helpers/common
 
-setup_file() { story servers; }
+setup_file() { slow_story servers; }
 setup() {
   temp_home
   W="$BATS_TEST_TMPDIR"
@@ -21,7 +21,7 @@ field() {
 }
 
 # why: branch agents/*.md:the files, scripts, options, tools and agents they send a session to
-@test "smoke agent-prompts: every file, script, run-agent option, MCP tool and agent an agent names exists" {
+@test "smoke agent-prompts: every file, script, run-agent option, MCP tool and agent an agent names exists, and the wait hook counts and refuses" {
   local a p s have tilde=$'\176' md=() n=0 bad=""
   for a in planner worker evaluator researcher plan-checker report-checker report-writer helper; do
     md+=("$REPO/agents/$a.md")
@@ -77,16 +77,48 @@ field() {
   assert_equal "$(grep -o 'look-ups used [0-9]*' "$W/counted" | tr '\n' ',')" "look-ups used 1,look-ups used 2,look-ups used 3,"
   # why: branch agents/worker/wait.py:reminder (the worker's hook reminds after a long or sleeping foreground Bash call, and only then)
   grep -q 'worker/wait\.py' "$REPO/agents/worker.md" || fail "agents/worker.md names no wait hook"
+  export WORKER_ALLOWANCE_DIR="$W/allowance"
+  mkdir -p "$W/proj/plans"
+  hook() { # hook <event> <rest of the JSON after tool_input's opening>: what wait.py prints for this made-up call
+    printf '{"hook_event_name":"%s","tool_name":"Bash","session_id":"s","cwd":"%s","tool_input":%s}' "$1" "$W/proj" "$2" |
+      python3 "$REPO/agents/worker/wait.py"
+  }
   for a in 'long:{"command":"make test"},"duration_ms":95000' 'failed:{"command":"make test"},"duration_ms":95000' \
     'sleep:{"command":"sleep 30; cat log"},"duration_ms":30000' 'short:{"command":"ls"},"duration_ms":200' \
     'background:{"command":"sleep 300","run_in_background":true},"duration_ms":5' \
     'subagent:{"command":"sleep 300"},"duration_ms":300000,"agent_id":"a1"' 'broken:{'; do
     e=PostToolUse
     [ "${a%%:*}" = failed ] && e=PostToolUseFailure
-    printf '{"hook_event_name":"%s","tool_name":"Bash","tool_input":%s}' "$e" "${a#*:}" | python3 "$REPO/agents/worker/wait.py" |
-      grep -c "\"$e\", \"additionalContext\": \"worker reminder: " || true
+    hook "$e" "${a#*:}" | grep -c "\"$e\", \"additionalContext\": \".*worker reminder: " || true
   done > "$W/reminded"
   assert_equal "$(tr '\n' ',' < "$W/reminded")" "1,1,1,0,0,0,0,"
+  # why: branch agents/worker/wait.py:Round.count (the clock after a long command, in the foreground and behind)
+  printf 'x\n[exited with code 0]\n' > "$W/behind.out"
+  python3 -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() + 150,) * 2)' "$W/behind.out"
+  hook PostToolUse '{"command":"./sim.sh","run_in_background":true},"duration_ms":5,"tool_response":{"backgroundTaskId":"b1","backgroundOutputPath":"'"$W/behind.out"'"}' > "$W/clock"
+  hook PostToolUse '{"command":"ls"},"duration_ms":200' >> "$W/clock"
+  fhas "$W/clock" 'the background run `\./sim\.sh` took 1[45][0-9] s; this round.s long commands have used 3[34][0-9] s of the 3600 s check allowance, 32[56][0-9] s left'
+  # why: branch agents/worker/wait.py:Round.refusal (a spent allowance refuses a command that was long before, with the clock's figures)
+  hook PreToolUse '{"command":"make test"}' > "$W/allowed"
+  [ ! -s "$W/allowed" ] || fail "refused under the allowance of 3,600 s: $(< "$W/allowed")"
+  echo 'Check allowance: 5 min' > "$W/proj/plans/PLAN.md"
+  used="$(grep -o 'have used [0-9]* s' "$W/clock")"
+  run hook PreToolUse '{"command":"echo x > f; make test 2>&1 | tail"}'
+  assert_output --partial '"permissionDecision": "deny"'
+  assert_output --partial "nothing in this command ran"
+  assert_output --partial "$used of the 300 s check allowance, 0 s left"
+  echo 'User-asked run: make test' >> "$W/proj/plans/PLAN.md"
+  for a in 'make other' 'sleep 120' 'git fetch' 'make test'; do
+    hook PreToolUse '{"command":"'"$a"'"}'
+    hook PostToolUse '{"command":"'"$a"'"},"duration_ms":120000' | grep -o 'check allowance: that command took 120 s' || true
+  done > "$W/passed"
+  assert_equal "$(< "$W/passed")" "check allowance: that command took 120 s" # make other: new, so it ran and was counted
+  assert_equal "$(grep -o '"outcome": "[a-z ]*"' "$W/allowance/s.log" | sort | uniq -c | tr -s ' \n' ' ')" \
+    ' 4 "outcome": "counted" 3 "outcome": "not counted" 1 "outcome": "refused" '
+  printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"<task-notification>done"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
+  hook PreToolUse '{"command":"make other"}' | grep -q '"deny"' || fail "a task notification gave a new allowance"
+  printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"go on"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
+  [ -z "$(hook PreToolUse '{"command":"make other"}')" ] || fail "a typed prompt started no new round"
   [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
 
@@ -304,6 +336,7 @@ finder_checks() {
 }
 
 # why: branch helper-mcp/server.py:mcp.tool
+# bats test_tags=slow
 @test "smoke helper: the wiki server lists its five tools, and stamp-wiki writes a stamp it reads as in step" {
   local c="$W/clone"
   mkdir -p "$c/helper-mcp" "$c/wiki" "$c/agents"
@@ -339,6 +372,7 @@ print(s.status()["stale"], s.status()["differing"])' "$c/helper-mcp/server.py"
 }
 
 # why: branch assistant/hooks/guard.py:main
+# bats test_tags=slow
 @test "smoke assistant: the server lists its seven tools, and its hook blocks typing into a pane but not reading one" {
   listed assistant
   a_line "^assistant_jobs assistant_launch assistant_layout assistant_panes assistant_projects assistant_schedule assistant_send$"

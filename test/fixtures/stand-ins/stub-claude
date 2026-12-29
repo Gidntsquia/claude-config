@@ -1,0 +1,4 @@
+#!/bin/sh
+# No test reaches a real claude: this one fails loudly.
+echo "stub claude was run: $*" >&2
+exit 99

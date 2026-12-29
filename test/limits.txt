@@ -1,0 +1,7 @@
+# The seconds one part of a run may take, and how many tests may be tagged `slow`. test/run fails a part over its
+# limit on a quiet machine and warns on a busy one (test/runner/times.py). Only the user raises a number here.
+test 12          # a test without the `slow` tag
+slow 60          # a test tagged `slow`: CI runs it, a run of yours does not
+setup_file 30    # a file's setup_file
+lane 120         # a step of the lane (a scenario, the static checks, pytest), and a setup_file that runs a scenario
+slow_tests 16    # the most tests that may carry the `slow` tag

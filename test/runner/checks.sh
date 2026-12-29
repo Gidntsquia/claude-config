@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The static checks over this repo's files, for test/run: one version everywhere, bash's own parser, ruff, shellcheck
-# and shfmt.
+# and shfmt. shellcheck takes a third of a second a file, so a run of yours gives it the shell files that differ from
+# origin/main, and CI=true gives it all of them.
 # Prints what they found and a FAIL line for each that found something.
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
@@ -51,13 +52,34 @@ check_python() {
   "${tool[@]}" format --quiet --check . || echo "FAIL ruff format: run uvx --from ruff==0.17.8 ruff format"
 }
 
+# differing <file...>: those of them that differ from the merge-base with origin/main, or are new; all of them with
+# CI=true or without an origin/main
+differing() {
+  local base file
+  if [ "${CI:-}" = true ] || ! base="$(git merge-base HEAD origin/main 2> /dev/null)"; then
+    printf '%s\n' "$@"
+    return
+  fi
+  for file in "$@"; do
+    if ! git diff --quiet "$base" -- "$file" 2> /dev/null || [ -z "$(git ls-files -- "$file")" ]; then echo "$file"; fi
+  done
+}
+
 check_shell() {
-  local file files=()
+  local file files=() changed=()
   while IFS= read -r file; do
     files+=("$file")
   done < <(shell_files "${NOT_OURS[@]}")
-  if linter shellcheck shellcheck-py==0.12.0.1; then
-    "${tool[@]}" --severity=warning "${files[@]}" || echo "FAIL shellcheck"
+  while IFS= read -r file; do
+    changed+=("$file")
+  done < <(differing "${files[@]}")
+  if [ ${#changed[@]} -eq ${#files[@]} ]; then
+    echo "shellcheck: all ${#files[@]} shell files"
+  else
+    echo "shellcheck: ${#changed[@]} of ${#files[@]} shell files, those that differ from origin/main:${changed[*]:+ ${changed[*]}}"
+  fi
+  if [ ${#changed[@]} -gt 0 ] && linter shellcheck shellcheck-py==0.12.0.1; then
+    "${tool[@]}" --severity=warning "${changed[@]}" || echo "FAIL shellcheck"
   fi
   if linter shfmt shfmt-py==4.3.0; then
     "${tool[@]}" -d -i 2 -ci -sr "${files[@]}" || echo "FAIL shfmt"

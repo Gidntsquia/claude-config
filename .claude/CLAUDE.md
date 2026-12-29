@@ -20,15 +20,15 @@ Hand-off rules: `agents/USAGE.txt`.
 
 ## Every change
 
-Run `test/run` before a commit; the change is done when it ends `PASS <n> tests`. While fixing one thing,
-`test/run --test "<words of the test's name>"` runs only that.
+`test/run` is the full run: it ends `PASS <n> tests` and saves its output in `test/results/last-run.log`. While fixing
+one thing, `test/run --test "<words of the test's name>"` runs only that.
 
 - Add a test only for a bug that reached a real machine or a branch the change adds, and extend an existing test
   before adding one. The line above a new test says which: `# why: bug <commit or issue>` or
   `# why: branch <file:function>`.
 - Delete a test freely, and say why in the commit.
 - `test/ceiling.txt` is the most tests the suite may have. Only the user raises it.
-- The evaluator reports the last line of `test/run` (`tests: <n> of <c>; added ..., deleted ..., ceiling ...`). A
+- The evaluator reports the last line of `test/results/last-run.log` (`tests: <n> of <c>; added ..., deleted ..., ceiling ...`). A
   ceiling raised without the user asking for it is a fail.
 
 A new part, folder or decision goes into `ARCHITECTURE.md`; add a `CHANGELOG.md` line under `## Unreleased`.

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# The one test command.   test/run                    every test
+# The one test command.   test/run                    every test that is not tagged `slow`; with CI=true those too
 #                         test/run --test "<words>"   only the tests whose name holds the words
-# First the ceiling (test/runner/count.py). Then the bats files one after the other, and beside them one lane with the
+#                         test/run --rerun            run even when the same files passed earlier today
+# First the ceilings (test/runner/count.py). Then the bats files one after the other, and beside them one lane with the
 # long scenarios some tests read (test/helpers/stories.bash), the static checks (test/runner/checks.sh) and pytest.
-# The last three lines: PASS <n> tests | FAIL <failed> of <n>; time: <s> s; tests: <n> of <ceiling>; added ...
-# Nothing fails on seconds. When to add a test, when to delete one: TESTING.md.
+# Then the seconds (test/runner/times.py): a test, a setup_file or a lane step over its limit in test/limits.txt fails
+# the run on a quiet machine and is a WARN line on a busy one.
+# The last lines: the five slowest tests; PASS <n> tests | FAIL <failed> of <n>, with the failed names above it;
+# time: <s> s and the machine's state; tests: <n> of <ceiling>; added ...
+# A full run's output is kept in test/results/last-run.log, and a plain run on the files of a pass of the same day
+# prints that pass again (`replayed from <time> ET`). When to add a test, when to delete one: TESTING.md.
 set -u
 export TZ=UTC LC_ALL=C
 
@@ -34,9 +39,16 @@ read_lines() {
   done < "$1"
 }
 
-clean_up() {
-  [ -z "$beside" ] || kill "$beside" 2> /dev/null
-  rm -rf "${work:?}"
+clean_up() { rm -rf "${work:?}"; }
+stop_lane() { [ -z "$beside" ] || kill "$beside" 2> /dev/null; }
+
+# timed <name> <command...>: run it and note its seconds for the limits
+timed() {
+  local name="$1" from
+  shift
+  from="$(now)"
+  "$@"
+  awk -v n="$name" -v a="$from" -v b="$(now)" 'BEGIN { printf "%s\t%.1f\n", n, b - a }' >> "$work/lane-times"
 }
 
 # ---- the lane beside the bats files ----
@@ -50,46 +62,41 @@ run_pytest() {
   echo $? > "$work/pytest.status"
 }
 
+static_checks() { bash test/runner/checks.sh > "$work/checks" 2>&1; }
+
 lane() {
-  local lines
+  local lines name
   read_lines "$work/stories"
-  [ ${#lines[@]} -eq 0 ] || bash test/helpers/stories.bash "$work/story" "${lines[@]}"
-  [ -n "$words" ] || bash test/runner/checks.sh > "$work/checks" 2>&1
-  run_pytest
+  if [ ${#lines[@]} -gt 0 ]; then
+    bash test/helpers/stories.bash "$work/story" "${lines[@]}"
+    for name in "${lines[@]}"; do
+      printf 'the %s scenario\t%s\n' "$name" "$(cat "$work/story/$name.seconds" 2> /dev/null || echo 0)" >> "$work/lane-times"
+    done
+  fi
+  [ -n "$words" ] || timed "the static checks" static_checks
+  timed pytest run_pytest
 }
 
 # ---- the bats files ----
-
-# The guard's own suite takes over 5 s and tests one folder: on your machine it runs when the branch changes that folder.
-leave_out_guard_suite() {
-  local guard=test/usage-guard-cases.bats base i
-  [ -z "$words" ] && [ "${CI:-}" != true ] || return 0
-  base="$(git merge-base HEAD origin/main 2> /dev/null)" || return 0
-  git diff --quiet "$base" -- hooks/usage-guard || return 0
-  for i in "${!lines[@]}"; do
-    [ "${lines[$i]}" != "$guard" ] || unset "lines[$i]"
-  done
-  echo "skipped: the guard's own suite: hooks/usage-guard/ is as on origin/main; CI runs it"
-}
 
 # a run of yours shows what failed or was skipped; CI's log shows each test and its time as it ends
 show() {
   if [ "${CI:-}" = true ]; then
     cat
   else
-    sed -E -e '/^(ok [0-9]+ [^#]*|[0-9.]+)$/d' -e 's/^ok [0-9]+ (.*) # skip ?/skipped: \1: /'
+    sed -E -e '/^(ok [0-9]+ [^#]*|[0-9.]+)$/d' -e 's/^ok [0-9]+ (.*) in [0-9]+ms # skip ?/skipped: \1: /'
   fi
 }
 
 run_bats() {
-  local lines status not_ok options=(--tap) bats=test/vendor/bats-core/bin/bats
+  local lines status not_ok options=(--tap --timing) bats=test/vendor/bats-core/bin/bats
   [ -x "$bats" ] || bats=bats
-  [ "${CI:-}" != true ] || options+=(--timing)
+  [ "${CI:-}" = true ] || options+=(--filter-tags '!slow')
   [ -z "$words" ] || options+=(--filter "$(sed 's/[][\.*^$()+?{}|]/\\&/g' <<< "$words")")
   read_lines "$work/bats"
   [ ${#lines[@]} -gt 0 ] || return 0
-  leave_out_guard_suite
-  TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 | tee "$work/bats.out" | show
+  TEST_STORIES="$work/story" "$bats" "${options[@]}" "${lines[@]}" 2>&1 |
+    python3 test/runner/times.py stamp "$work/bats.stamped" | tee "$work/bats.out" | show
   status=${PIPESTATUS[0]}
   ran=$(grep -cE '^(not )?ok ' "$work/bats.out")
   not_ok=$(grep -c '^not ok ' "$work/bats.out")
@@ -126,23 +133,24 @@ add_lane() {
   failed=$((failed + not_passed))
 }
 
-main() {
-  local start status words=""
-  start="$(now)"
-  case "$#:${1:-}" in
-    0:) ;;
-    2:--test) words="$2" ;;
-    *)
-      echo 'usage: test/run [--test "<words>"]' >&2
-      exit 2
-      ;;
-  esac
-  [ ! -d /mnt/c/Windows ] || without_windows_folders
-  cd "$(dirname "$0")/.." || exit 2
-  # a template, because macOS mktemp without one passes over TMPDIR
-  work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
-  trap clean_up EXIT
+# the seconds against test/limits.txt: WARN and FAIL lines, and the five slowest tests in $work/slowest
+judge_seconds() {
+  python3 test/runner/times.py judge "$work" > "$work/judged" 2>&1
+  cat "$work/judged"
+  failed=$((failed + $(grep -c '^FAIL ' "$work/judged")))
+}
 
+# the names of what failed, for the lines right above FAIL
+failed_names() {
+  sed -nE 's/^not ok [0-9]+ (.*) in [0-9]+ms.*$/failed: \1/p; s/^not ok [0-9]+ (.*)$/failed: \1/p' "$work/bats.out" 2> /dev/null
+  cat "$work/count" "$work/checks" "$work/judged" 2> /dev/null | sed -n 's/^FAIL /failed: /p'
+}
+
+run_all() {
+  local start status
+  start="$(now)"
+  trap stop_lane EXIT
+  python3 test/runner/times.py machine "$work"
   python3 test/runner/count.py "$work" "$words" > "$work/count" 2>&1
   status=$?
   cat "$work/count"
@@ -155,15 +163,85 @@ main() {
   wait "$beside"
   beside=""
   add_lane
+  judge_seconds
 
   if [ "$ran" -eq 0 ]; then
     echo "FAIL no test ran${words:+: no name holds \"$words\"}"
     failed=$((failed + 1))
   fi
-  if [ "$failed" -eq 0 ]; then echo "PASS $ran tests"; else echo "FAIL $failed of $ran"; fi
-  awk -v a="$start" -v b="$(now)" 'BEGIN { printf "time: %.1f s\n", b - a }'
-  cat "$work/last-line"
+  {
+    cat "$work/slowest" 2> /dev/null
+    if [ "$failed" -eq 0 ]; then
+      echo "PASS $ran tests"
+    else
+      failed_names
+      echo "FAIL $failed of $ran"
+    fi
+    awk -v a="$start" -v b="$(now)" -v m="$(sed -n 2p "$work/machine")" 'BEGIN { printf "time: %.1f s; %s\n", b - a, m }'
+    cat "$work/last-line"
+  } | tee "$work/summary"
   [ "$failed" -eq 0 ]
+}
+
+# files_key: one line that changes when a tracked or untracked file does, or the merge-base with origin/main
+files_key() {
+  local index="$work/index" tree
+  cp "$(git rev-parse --git-path index)" "$index" 2> /dev/null
+  tree="$(GIT_INDEX_FILE="$index" git add -A . ':!test/results' > /dev/null 2>&1 && GIT_INDEX_FILE="$index" git write-tree 2> /dev/null)" || return 1
+  echo "$tree $(git merge-base HEAD origin/main 2> /dev/null || echo no-base) $(TZ=America/New_York date +%F)"
+}
+
+# replay: the saved pass again, when it was made on these files today
+replay() {
+  local saved="$results/last-pass" key
+  [ -f "$saved" ] || return 1
+  key="$(files_key)" && [ "$key" = "$(sed -n 1p "$saved")" ] || return 1
+  sed '1,2d' "$saved"
+  echo "replayed from $(sed -n 2p "$saved") ET: these files passed then, and nothing ran now; test/run --rerun runs them"
+}
+
+main() {
+  local status words="" rerun="" results=test/results key=""
+  case "$#:${1:-}" in
+    0:) ;;
+    1:--rerun) rerun=1 ;;
+    2:--test) words="$2" ;;
+    *)
+      echo 'usage: test/run [--rerun | --test "<words>"]' >&2
+      exit 2
+      ;;
+  esac
+  [ ! -d /mnt/c/Windows ] || without_windows_folders
+  cd "$(dirname "$0")/.." || exit 2
+  # a template, because macOS mktemp without one passes over TMPDIR
+  work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
+  trap clean_up EXIT
+  [ "${CI:-}" = true ] || export TEST_SLOW=0
+
+  if [ -n "$words" ]; then
+    (run_all)
+    exit $?
+  fi
+  if [ "${CI:-}" != true ]; then
+    [ -n "$rerun" ] || ! replay || exit 0
+    key="$(files_key)"
+  fi
+  mkdir -p "$results"
+  {
+    echo "test/run at $(git rev-parse --short HEAD 2> /dev/null || echo no-commit)$(git diff --quiet HEAD 2> /dev/null || echo ' with changes'), $(TZ=America/New_York date '+%Y-%m-%d %I:%M %p') ET"
+    (run_all)
+  } 2>&1 | tee "$results/last-run.log.part"
+  status=${PIPESTATUS[0]}
+  mv "$results/last-run.log.part" "$results/last-run.log"
+  rm -f "$results/last-pass"
+  if [ "$status" -eq 0 ] && [ -n "$key" ] && [ "$key" = "$(files_key)" ]; then # a FAIL, a CI run and a run that changed a file are not replayed
+    {
+      echo "$key"
+      TZ=America/New_York date '+%I:%M %p'
+      cat "$work/summary"
+    } > "$results/last-pass"
+  fi
+  exit "$status"
 }
 
 main "$@"

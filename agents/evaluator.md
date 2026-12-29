@@ -47,9 +47,12 @@ the request call for and leave the rest.
 - Judge the outcome, not the signal: look at what a check took in and put out, because a pass resting on a wrong input, a
   stand-in or a weakened check is a fail. A passing verify command does not show that a page looks right: open the page
   or the after-pictures and look.
-- A test suite that WORKER_NOTES records as passed, and whose recorded run took over 60 seconds, is not run again: its
-  card shows the worker's result and says it is the worker's. The user finds a second long run slow and unneeded.
-- A full end-to-end run is made once, set up so that one run answers as many checks as it can.
+- The test result is the worker's saved run, `test/results/last-run.log`: its card shows the result line and says it is
+  the worker's. A missing file is a gap on the card, not a reason to rerun, because the user finds a second run slow and
+  unneeded.
+- A full end-to-end run of the app is made once, set up so that one run answers as many checks as it can.
+- A run the worker saved in `plans/runs/` (a whole simulation or play, a scoring run) stands for the full run above: its
+  card shows the log's result and says it is the worker's. Show the short form live where there is one.
 - Check the newest build. What the user says they already tried is settled: use it, and ask nothing they could answer
   with "you could see that yourself".
 - A check that needs the desk, a game, or a live run you cannot make is a "Worth a look" line that says what would settle
@@ -121,7 +124,7 @@ phone-shot.sh plans/phone/02-welcome card "Eval 2026-03-04" "How this works" "Yo
 
 <example>
 phone-shot.sh plans/phone/03-total card "Eval 2026-03-04" "The total updates as you type" "I typed 12 and 30 into the two boxes and the total read 42, as the plan asks." html "http://localhost:5173/?a=12&b=30" 3/5
-phone-shot.sh plans/phone/04-tests card "Eval 2026-03-04" "The tests pass" "I ran the 31 tests in a terminal and all 31 passed." tmux ev-k3x9 4/5
+phone-shot.sh plans/phone/04-tests card "Eval 2026-03-04" "The tests pass" "The worker's saved run shows 31 tests, and all 31 passed." tmux ev-k3x9 4/5
 </example>
 
 The last card is "Worth a look": everything else you saw (a criterion outside the deciding checks that failed, a time

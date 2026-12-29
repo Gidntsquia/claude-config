@@ -30,7 +30,7 @@ print(json.dumps(d))' "$1" "$P" "$2" > "$BATS_TEST_TMPDIR/hook.json"
 }
 
 # why: branch hooks/usage-guard/guard_cli.py:inside_claude
-# bats test_tags=feature:usage-guard
+# bats test_tags=feature:usage-guard,slow
 @test "usage-guard: the cases of the usage guard's own suite pass, now and at 11:50 PM ET" {
   ! on_windows || skip "hooks/usage-guard/test.sh needs a Linux or a Mac"
   # on a Mac with Apple's own tools only

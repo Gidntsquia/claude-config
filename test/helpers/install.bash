@@ -25,8 +25,7 @@ real_keychains() { HOME="$REAL_HOME" security list-keychains -d user 2>&1 && HOM
 # --check have used the real one; its `doctor` takes a second of both processors.
 quiet_claude() {
   rm -f "$HOME/.local/bin/claude"
-  printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude"
-  chmod +x "$HOME/.local/bin/claude"
+  ln -s "$FIX/stand-ins/exit-0" "$HOME/.local/bin/claude"
 }
 
 inst() { (cd "$K" && ./install.sh "$@"); }                                        # install.sh of the clone $K
@@ -154,8 +153,7 @@ used_home_story() {
   C="$HOME/.claude"
   K="$HOME/clone"
   git clone -q "$ORIGIN" "$K" || return 1
-  printf '#!/bin/sh\necho "ln: Operation not permitted" >&2\nexit 1\n' > "$HOME/.local/bin/ln"
-  chmod +x "$HOME/.local/bin/ln"
+  ln -s "$FIX/stand-ins/ln-refused" "$HOME/.local/bin/ln"
   quiet_claude
   mkdir -p "$C/skills/run-agent" "$HOME/my-mod"
   echo "my own run-agent" > "$C/skills/run-agent/SKILL.md"

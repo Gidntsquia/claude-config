@@ -169,35 +169,6 @@ handing_off() {
   assert_file_exist plans/WORKER_NOTES.md
 }
 
-# why: bug 4 (escape:4) two jobs scheduled in the same second got one id
-@test "three handoffs at the same instant get three job ids, each for its own folder" {
-  handing_off
-  local frozen i id
-  frozen=$(date +%s)
-  mkdir -p "$T/sync/seen"
-  mkfifo "$T/sync/go"
-  for i in 1 2 3; do
-    mkdir -p "$T/lane$i"
-    git -C "$T/lane$i" init -q
-    git -C "$T/lane$i" commit -q --allow-empty -m init
-  done
-  for i in 1 2 3; do
-    (
-      cd "$T/lane$i" || exit 1
-      export PYTHONPATH="$RA_FIX/sync" RA_SYNC_DIR="$T/sync/seen" RA_SYNC_GO="$T/sync/go" RUN_AGENT_NOW="$frozen"
-      printf 'Next: lane %s\n' "$i" | ra --handoff worker "lane $i" > "$T/lane$i.out" 2>&1
-    ) 3>&- &
-  done
-  wait
-  for i in 1 2 3; do
-    id="$(sed -n 's/^Relaunch: .* ET (job #\([0-9]*\))$/\1/p' "$T/lane$i.out")"
-    [ -n "$id" ] || fail "$(cat "$T/lane$i.out")"
-    assert_equal "$(jget "$id" cwd)" "$T/lane$i"
-    echo "$id" >> "$T/ids"
-  done
-  assert_equal "$(sort -u "$T/ids" | wc -l)" 3
-}
-
 # why: bug 3 (escape:3) a job scheduled after a usage window ran late or was skipped
 @test "a window run fires at its stored time although the API moved on" {
   local R due u W

@@ -49,8 +49,7 @@ ra_tree() {
     printf -- '---\nmodel: %s\n---\n' "${a#*:}" > "$T/agents/${a%:*}.md"
   done
   # No test reaches a real claude: this one fails loudly. A test that needs a fake puts its own in "$T/bin".
-  printf '#!/bin/sh\necho "stub claude was run: $*" >&2\nexit 99\n' > "$T/path/claude"
-  chmod +x "$T/path/claude"
+  ln -s "$FIX/stand-ins/stub-claude" "$T/path/claude" # a link: a newly written executable starts slowly on macOS
   git -C "$T/repo" init -q
 }
 
