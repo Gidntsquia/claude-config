@@ -63,8 +63,8 @@ mods/                           test/skills.bats
 install.sh                      test/install.bats test/iterm2.bats test/systems.bats
 install/                        test/install.bats test/iterm2.bats test/systems.bats
 UPDATING.md                     test/install.bats
-iterm2/                         test/iterm2.bats
-terminal/                       test/install.bats
+iterm2/                         test/iterm2.bats test/agents.bats:installed-text
+terminal/                       test/install.bats test/agents.bats:installed-text
 .github/                        test/runner.bats
 ruff.toml                       test/runner.bats
 

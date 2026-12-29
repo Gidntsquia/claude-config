@@ -157,7 +157,7 @@ changed_files() {
     from="$TEST_BASE"
     [ -n "$from" ] || return 0
   fi
-  git diff --name-only "$from" "${key%% *}" > "$work/changed" 2> /dev/null || return 0
+  git diff --name-only --no-renames "$from" "${key%% *}" > "$work/changed" 2> /dev/null || return 0
   export TEST_CHANGED="$work/changed"
 }
 

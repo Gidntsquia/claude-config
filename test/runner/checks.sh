@@ -96,7 +96,7 @@ differing() {
     return
   fi
   changed="$(
-    git diff --name-only "$base"
+    git diff --name-only --no-renames "$base"
     git ls-files --others --exclude-standard
   )"
   printf '%s\n' "$@" | grep -Fx -e "$changed"
