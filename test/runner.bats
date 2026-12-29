@@ -19,6 +19,7 @@ setup_file() {
   cd "$BATS_FILE_TMPDIR/p" || return 1
   cp -R "$REPO/test/run" "$REPO/test/runner" test/
   cp "$REPO/ruff.toml" .
+  echo /test/results/ > .gitignore # as in this repo: with the folder ignored no pass was saved and nothing replayed
   printf '#!/bin/bash\necho hi\n' > tool.sh
   printf 'def test_py():\n    pass\n' > test/test_x.py
   # pytest stands in: the real one is started by the run this test is part of
