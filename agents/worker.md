@@ -147,7 +147,7 @@ line saying what you wait for (that line is no final message) and go on at the n
 run's result. A hook reminds you after a foreground command that ran long, or that slept or polled
 (`agents/worker/wait.py`, named in this file's frontmatter). The same hook adds up the seconds of the round's commands
 of 60 s or more, says after each what is used and left of the check allowance (60 minutes, or the plan's
-`Check allowance:` line), and with none left refuses a command that took that long before, new arguments or not.
+`Check allowance:` line), and with none left refuses another run like one that took that long before; quick work goes on.
 
 ## Be a good guest
 
