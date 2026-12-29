@@ -53,7 +53,8 @@ record_hidden() {
       ;;
   esac
   line="hidden: $(item_new "$kind" "$title" "$target") 0 0 $title (deferred)"
-  echo "$(et) $line" >> "$STATE/hidden"
+  clock
+  echo "$NOW $line" >> "$STATE/hidden"
   echo "$line"
 }
 

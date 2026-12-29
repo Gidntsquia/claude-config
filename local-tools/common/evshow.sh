@@ -132,22 +132,23 @@ unlock() {
   if command -v flock > /dev/null 2>&1; then exec 9>&-; else rmdir "$STATE/lock.d" 2> /dev/null; fi
 }
 
-# milliseconds from clock time $1 to $2 (HH:MM:SS.mmm), the short way round: 23:59:59 to 00:00:01 is 2000, not -86398000
+# ms_between: sets MS, the milliseconds from clock time $1 to $2 (HH:MM:SS.mmm), the short way round: 23:59:59 to 00:00:01 is 2000, not -86398000
 ms_between() {
   local from to
   from=$(((10#${1:0:2} * 3600 + 10#${1:3:2} * 60 + 10#${1:6:2}) * 1000 + 10#${1:9:3}))
   to=$(((10#${2:0:2} * 3600 + 10#${2:3:2} * 60 + 10#${2:6:2}) * 1000 + 10#${2:9:3}))
-  echo $(((to - from + 129600000) % 86400000 - 43200000))
+  MS=$(((to - from + 129600000) % 86400000 - 43200000))
 }
 
-# seconds between them, to the hundredth: 1.5, 0.07, -2.0
+# secs: sets SECS, the seconds between them, to the hundredth: 1.5, 0.07, -2.0
 secs() {
   local ms sign="" hundredths text
-  ms=$(ms_between "$1" "$2")
+  ms_between "$1" "$2"
+  ms=$MS
   [ "$ms" -ge 0 ] || sign=- ms=$((-ms))
   hundredths=$(((ms + 5) / 10))
   printf -v text '%d.%02d' $((hundredths / 100)) $((hundredths % 100))
-  echo "$sign${text%0}"
+  SECS="$sign${text%0}"
 }
 
 # ---- what runs beside a question ---------------------------------------------------------------------------------------
@@ -201,7 +202,7 @@ pick_gate() {
     return
   }
   while read -r time picture; do
-    if [ -n "$answer" ] && [ "$(ms_between "$time" "$answer")" -gt 0 ]; then
+    if [ -n "$answer" ] && ms_between "$time" "$answer" && [ "$MS" -gt 0 ]; then
       best=$picture
       finished=$time
     fi
@@ -213,7 +214,7 @@ pick_gate() {
   cp "$best" "$STATE/gate.png" 2> /dev/null
   echo "$STATE/gate.png" > "$STATE/gate-capture"
   note="finished BEFORE the question appeared; the question was open for less than one capture period"
-  if [ -n "$question" ] && [ "$(ms_between "$question" "$finished")" -gt 0 ]; then
+  if [ -n "$question" ] && ms_between "$question" "$finished" && [ "$MS" -gt 0 ]; then
     note="taken while the question was open"
   fi
   hist "gate-capture $STATE/gate.png (finished $finished ET, question emitted ${question:-?}, answered $answer: $note)"
@@ -221,11 +222,10 @@ pick_gate() {
 
 # ---- one show ----------------------------------------------------------------------------------------------------------
 
-# the terminal `win.sh me` found, if any
+# terminal: sets TERMINAL, the one `win.sh me` found, if any
 terminal() {
-  local window="${EVSHOW_TERMHWND:-}"
-  if [ -z "$window" ] && [ -f "$STATE/term" ]; then read -r window _ < "$STATE/term"; fi
-  echo "$window"
+  TERMINAL="${EVSHOW_TERMHWND:-}"
+  if [ -z "$TERMINAL" ] && [ -f "$STATE/term" ]; then read -r TERMINAL _ < "$STATE/term"; fi
 }
 
 # after <words>: sets AFTER to what follows them on the first line of SHOW_OUT that opens with them; 1 = no such line
@@ -246,7 +246,8 @@ open_item() {
   local ix iy iw ih tx ty tw th
   read -r ix iy iw ih <<< "$ITEM_PLACE"
   read -r tx ty tw th <<< "$TERM_PLACE"
-  window=$(terminal)
+  terminal
+  window=$TERMINAL
   if [ "$mode" = first ]; then
     SHOW_OUT=$("$WIN" start "$title" "$ix" "$iy" "$iw" "$ih" 5 "$tx" "$ty" "$tw" "$th" "$window" "$picture")
     SHOW_RC=$?
@@ -260,14 +261,16 @@ open_item() {
 # The saved terminal window is gone when its tab moved to another window or the session was resumed elsewhere.
 terminal_found_again() {
   local before
-  before=$(terminal)
+  terminal
+  before=$TERMINAL
   [ -n "$before" ] && [ -z "${EVSHOW_TERMHWND:-}" ] || return 1
   [[ $SHOW_OUT == *"window $before no longer exists"* ]] || return 1
   hist "terminal $before no longer exists; looking for it again: $("$WIN" me 2>&1 | tail -1)"
-  [ "$(terminal)" != "$before" ]
+  terminal
+  [ "$TERMINAL" != "$before" ]
 }
 
-# shown_at <picture> <time the helper ended>: when the item was in place. The picture is taken right after the checks of the
+# shown_at <picture> <time the helper ended>: sets SHOWN_AT, when the item was in place. The picture is taken right after the checks of the
 # show pass, so its file has the time; on a Mac win.sh says it.
 shown_at() {
   local at=""
@@ -277,20 +280,21 @@ shown_at() {
   elif was_shown && [ -f "$1" ]; then
     at=$(TZ="$EASTERN" stat -c %y "$1" | cut -d' ' -f2 | cut -c1-12)
   fi
-  echo "${at:-$2}"
+  SHOWN_AT="${at:-$2}"
 }
 
 was_shown() { after 'shown: '; }
 
 # fire <who> <answer time or "">: runs the armed show once, whoever asks first, and writes its exit code to <state>/done
 fire() {
-  local who=$1 answer=$2 mode title old started ended at picture="" win_picture=""
+  local who=$1 answer=$2 mode title old started ended at picture="" win_picture="" elapsed=""
   lock || return 0
   if [ -e "$STATE/done" ]; then
     unlock
     return 0
   fi
-  et > "$STATE/started" # `wait` waits for a show that has started
+  clock
+  echo "$NOW" > "$STATE/started" # `wait` waits for a show that has started
   load mode mode
   load title title
   load old old
@@ -300,14 +304,21 @@ fire() {
     picture="$WIN_HOME/evshow-shown-$(short_id)-$(date +%s).png"
     win_picture="$WIN_HOME_W\\$(basename "$picture")"
   fi
-  started=$(et)
+  clock
+  started=$NOW
   open_item "$mode" "$title" "$old" "$win_picture"
   if terminal_found_again; then open_item "$mode" "$title" "$old" "$win_picture"; fi
-  ended=$(et)
-  at=$(shown_at "$picture" "$ended")
+  clock
+  ended=$NOW
+  shown_at "$picture" "$ended"
+  at=$SHOWN_AT
+  if [ -n "$answer" ]; then
+    secs "$answer" "$at"
+    elapsed="elapsed $SECS s (answer -> shown)"
+  fi
 
   hist "fired-by $who" "${answer:+answer $answer (transcript timestamp, ET)}" "show-start $started" \
-    "shown-at $at (process done $ended)" "${answer:+elapsed $(secs "$answer" "$at") s (answer -> shown)}" \
+    "shown-at $at (process done $ended)" "$elapsed" \
     "$SHOW_OUT" "rc $SHOW_RC"
   # the window of a failed show is closed; the other items stay
   if [ "$SHOW_RC" -ne 0 ]; then hist "$("$WIN" close-cloaked "$title" 2>&1)"; fi
@@ -341,7 +352,8 @@ arm() {
   echo "$mode" > "$STATE/mode"
   printf '%s' "$title" > "$STATE/title"
   echo "$old" > "$STATE/old"
-  hist "$(et) armed $mode '$title'"
+  clock
+  hist "$NOW armed $mode '$title'"
   start_watcher "$mode"
   if [ "$mode" = first ] && [ "$EVOS" = wsl ]; then
     in_background "$0" gateloop > /dev/null 2>&1
@@ -425,7 +437,8 @@ wait_for_show() {
     slow="Windows is slow to start the helper"
     unfinished="Windows did not run the helper"
   fi
-  called=$(et)
+  clock
+  called=$NOW
   while [ ! -e "$STATE/done" ] && [ $tenths -lt $((seconds * 10)) ]; do
     sleep 0.1
     tenths=$((tenths + 1))

@@ -199,7 +199,7 @@ main() {
   [ ! -d /mnt/c/Windows ] || without_windows_folders
   case "$0" in */*) cd "${0%/*}/.." || exit 2 ;; *) cd .. || exit 2 ;; esac
   # a template, because macOS mktemp without one passes over TMPDIR
-  work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
+  work="$(exec mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
   trap clean_up EXIT
   [ "${CI:-}" = true ] || export TEST_SLOW=0
   # a run started by a test of a plain run (test/runner.bats) finds its own changed files, not the outer run's

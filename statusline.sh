@@ -383,17 +383,18 @@ usage_segment() {
   [ -z "$usage" ] || segment "$background" "$CREAM" "$usage"
 }
 
-# print_eastern <date format> [epoch]: the time now, or at epoch, in US Eastern
+# print_eastern <date format> [epoch]: the time now, or at epoch, in US Eastern. Only as $(print_eastern ...): it
+# becomes the date program.
 print_eastern() {
   # US Eastern spelled out: Git Bash on Windows has no zone files, and there America/New_York silently reads as UTC.
   # The variable is a test's stand-in zone.
   local zone="${STATUSLINE_GUARD_TZ:-EST5EDT,M3.2.0,M11.1.0}"
   if [ -z "${2:-}" ]; then
-    TZ="$zone" date "+$1"
+    TZ="$zone" exec date "+$1"
   else
     # GNU date takes -d @epoch, macOS date takes -r epoch: the system's own first on a Mac
     case "${OSTYPE:-}" in
-      darwin*) TZ="$zone" /bin/date -r "$2" "+$1" && return ;;
+      darwin*) TZ="$zone" exec /bin/date -r "$2" "+$1" ;;
     esac
     TZ="$zone" date -d "@$2" "+$1" 2> /dev/null || TZ="$zone" date -r "$2" "+$1"
   fi
@@ -427,7 +428,7 @@ guard_text() {
   fi
 
   [ -f "$folder/allow" ] && read -r allowed_until < "$folder/allow"
-  if [ "${allowed_until:-0}" -gt "$(date +%s)" ]; then
+  if [ "${allowed_until:-0}" -gt "$(exec date +%s)" ]; then
     guard+=" unlocked→$(print_eastern %H:%M "$allowed_until")"
   fi
 }

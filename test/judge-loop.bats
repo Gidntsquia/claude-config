@@ -10,8 +10,7 @@ project() { # project <folder>: a git project with a plans/ folder; the shell mo
   cd "$1" || return 1
   git init -q -b main
   echo 'plans/' > .gitignore
-  git config user.name test
-  git config user.email test@example.invalid
+  git_identity
 }
 plan() { # plan <mode> <capture file> <the mode's own lines>
   printf '# Spec: a scratch thing\n\n## Judged loop\nMode: %s\nWanted: a calm picture of a heron in shallow water\nCapture: `cp %s "$LOOP_OUT/%s"`\n%s\nGuard: `test ! -e broken`\nTime limit: 2h\n' \

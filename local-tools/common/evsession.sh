@@ -19,16 +19,19 @@ wsl_only() {
   exit 1
 }
 
-# the Eastern clock, HH:MM:SS.mmm
-et() {
-  local now
-  now=$(TZ="$EASTERN" exec date +%T.%N)
-  case "$now" in
+# clock: sets NOW, the Eastern clock, HH:MM:SS.mmm; et prints it
+clock() {
+  NOW=$(TZ="$EASTERN" exec date +%T.%N)
+  case "$NOW" in
     *[!0-9:.]* | *.) # macOS: date knows no %N
-      TZ="$EASTERN" python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])'
+      NOW=$(TZ="$EASTERN" exec python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])')
       ;;
-    *) echo "${now:0:12}" ;;
+    *) NOW="${NOW:0:12}" ;;
   esac
+}
+et() {
+  clock
+  echo "$NOW"
 }
 
 # ancestor_tty: the terminal of the nearest process above this one that has one. A session's shell commands have none of

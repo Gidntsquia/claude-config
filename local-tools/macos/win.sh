@@ -248,7 +248,8 @@ still_shown() {
 say_shown() {
   item_get "$1" mode
   echo "shown: $1 $2 mode=$VALUE"
-  echo "shown-at $(et)"
+  clock
+  echo "shown-at $NOW"
 }
 
 # show_item <title> [<old id to close>]

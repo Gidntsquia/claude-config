@@ -67,6 +67,7 @@ class Out:
         self.stamped = (folder / f"{files}.stamped").open("w", encoding="utf-8", newline="\n")
         self.processes = (folder / f"{files}.processes").open("w", encoding="utf-8", newline="\n")
         self.number = 0
+        self.pids = []  # (a test, or None for a file's own bash; the process id it got), in the order they started
 
     def line(self, text: str) -> None:
         self.plain.write(text + "\n")
@@ -80,6 +81,15 @@ class Out:
         if not passed:
             for line in said.splitlines():
                 self.plain.write(f"# {line}\n")
+
+    def close(self) -> None:
+        """A test started the processes between its own id and the next one of the list."""
+        ends = [pid for _, pid in self.pids[1:]] + [a_pid()]
+        for (name, pid), end in zip(self.pids, ends):
+            if name:
+                self.processes.write(f"{name}\t{(end - pid) % PID_SPAN if PID_SPAN else ''}\n")
+        for file in (self.plain, self.stamped, self.processes):
+            file.close()
 
 
 def copy_of(file: Path, to: Path) -> dict[str, int]:
@@ -114,10 +124,10 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
     by_number = dict(chosen)
     ended = set()
     started = 0
-    pids = []  # (test, the process id its subshell got): what came between two of them, the first test started
     with subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, encoding="utf-8", env=env
     ) as bash:
+        out.pids.append((None, bash.pid))
         loose = []  # what the file printed outside its tests
         for line in bash.stdout:
             words = line.split()
@@ -125,7 +135,7 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
                 loose.append(line)
             elif words[1] == "begin":
                 started = time.time()
-                pids.append((by_number[int(words[2])], child_of(bash.pid) or a_pid()))
+                out.pids.append((by_number[int(words[2])], child_of(bash.pid) or a_pid()))
             elif words[1] == "end":
                 number = int(words[2])
                 ms = round((time.time() - started) * 1000)
@@ -133,9 +143,6 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
                 skip = skip_file.read_text(encoding="utf-8").strip() if skip_file.exists() else None
                 out.test(by_number[number], ms, words[3] == "0", skip, said_in(folder / f"{number}.out"))
                 ended.add(number)
-    ends = [pid for _, pid in pids[1:]] + [a_pid()]
-    for (name, pid), end in zip(pids, ends):
-        out.processes.write(f"{name}\t{(end - pid) % PID_SPAN if PID_SPAN else ''}\n")
     why = "".join(loose) + said_in(folder / "setup_file.out")
     for number, name in chosen:  # setup_file failed, or bash ended early
         if number not in ended:
@@ -187,9 +194,7 @@ def main() -> None:
     out = Out(folder, listed)
     for name in lines_of(folder / listed):
         drive(Path(name), chosen.get(name, []), top, out, env)
-    out.plain.close()
-    out.stamped.close()
-    out.processes.close()
+    out.close()
     shutil.rmtree(top, ignore_errors=True)
     if files:
         run_pytest(folder, files)
