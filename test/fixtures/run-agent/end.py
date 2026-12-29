@@ -27,7 +27,7 @@ def sockets(top: Path) -> list[Path]:
 
 
 def working_in(top: str) -> set[int]:
-    """The sleeps whose working folder is in it."""
+    """The sleeps, shells and pythons whose working folder is in it: a runner, or a pane still scheduling one."""
     found = set()
     if os.path.isdir("/proc/self"):
         for name in filter(str.isdigit, os.listdir("/proc")):
@@ -36,7 +36,7 @@ def working_in(top: str) -> set[int]:
                     found.add(int(name))
         return found
     pid = 0
-    for line in said("lsof", "-a", "-c", "/^sleep$/", "-d", "cwd", "-Fpn").splitlines():
+    for line in said("lsof", "-a", "-c", "/^(sleep|bash|python.*)$/i", "-d", "cwd", "-Fpn").splitlines():
         if line.startswith("p"):
             pid = int(line[1:])
         elif line.startswith("n") and f"{line[1:]}/".startswith(top):
