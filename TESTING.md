@@ -35,7 +35,7 @@ is never busy.
 A test that needs more than 12 s carries `# bats test_tags=slow` above it (a whole file: `# bats file_tags=slow`), and
 a scenario only such tests read is started with `slow_story`. A run of yours leaves those out and says how many; CI
 runs them. `test/limits.txt` also holds the most tests that may be `slow`. A run fails when that number, a limit or
-`test/ceiling.txt` is looser than on `origin/main`: only the user raises them.
+`test/ceiling.txt` is looser than on `origin/main`, or the ceiling higher than at the last commit: only the user raises them.
 
 A line `skipped: <test>: <why>` is a test whose system or tool is not here; CI runs it on Linux, macOS, Windows, WSL
 or with Docker.

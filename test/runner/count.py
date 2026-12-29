@@ -80,13 +80,16 @@ def numbers(text: Optional[str]) -> dict[str, float]:
 
 
 def looser(base: Optional[str], now: int) -> list[str]:
-    """What this tree allows that the merge-base with origin/main does not."""
+    """What this tree allows that the merge-base with origin/main, or for the ceiling the last commit, does not."""
     if not base:
         return []
     found = []
-    before = git("show", f"{base}:{CEILING.as_posix()}")
-    if before and now > int(before):
-        found.append(f"{CEILING.as_posix()} is {now}, and {int(before)} on origin/main")
+    # the last commit too: fewer tests lower the ceiling there before origin/main has it
+    for commit, where in ((base, "on origin/main"), ("HEAD", "at the last commit")):
+        before = git("show", f"{commit}:{CEILING.as_posix()}")
+        if before and now > int(before):
+            found.append(f"{CEILING.as_posix()} is {now}, and {int(before)} {where}")
+            break
     limits = numbers(LIMITS.read_text(encoding="utf-8")) if LIMITS.exists() else {}
     for name, was in numbers(git("show", f"{base}:{LIMITS.as_posix()}")).items():
         if limits.get(name, float("inf")) > was:
