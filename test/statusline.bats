@@ -2,13 +2,12 @@
 # statusline.sh: the line Claude Code draws, from the JSON it pipes in.
 
 load helpers/common
-shopt -s extglob # line() takes the colour codes out with a pattern
 
 setup() {
   temp_home
   export TMPDIR="$BATS_TEST_TMPDIR/tmp"
   P="$BATS_TEST_TMPDIR/my-project"
-  mkdir -p "$TMPDIR" "$P"
+  mkdir "$TMPDIR" "$P"
   unset CLAUDE_STATUSLINE_THEME CLAUDE_STATUSLINE_NF
 }
 
@@ -20,8 +19,16 @@ line() {
   bash "$REPO/statusline.sh" <<< "$json" > "$TMPDIR/raw"
   IFS= read -r -d '' RAW < "$TMPDIR/raw" || true
   RAW="${RAW%$'\n'}"
+  # one colour code after the other: bash 3.2 took 0.15 s a line over an extglob pattern for them
+  local rest="$RAW" code=$'\033['
+  output=""
+  while [[ $rest == *"$code"* ]]; do
+    output+="${rest%%"$code"*}"
+    rest="${rest#*"$code"}"
+    rest="${rest#*m}"
+  done
   # shellcheck disable=SC2034  # the assertions read it
-  output="${RAW//$'\033'\[*([0-9;])m/}"
+  output+="$rest"
 }
 
 limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day":{"used_percentage":%s}}' "$1" "$2"; }
@@ -70,14 +77,14 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   # every update that brings the limits saves them for the usage guard: both percentages, both reset times and
   # the time of saving; an update without limits (the `line` above) leaves the file as it was
   local saved before now
-  before=$(date +%s)
+  before=$(exec date +%s)
   line '"rate_limits":{"five_hour":{"used_percentage":12.5,"resets_at":4102444800},"seven_day":{"used_percentage":71,"resets_at":4102876800}}'
-  now=$(date +%s)
+  now=$(exec date +%s)
   read -r five week five_reset week_reset saved < "$HOME/.cache/claude-guard/usage-reading"
   assert_equal "$five $week $five_reset $week_reset" "12.5 71 4102444800 4102876800"
   [ "$saved" -ge "$before" ] && [ "$saved" -le "$now" ]
   line
-  assert_equal "$(cat "$HOME/.cache/claude-guard/usage-reading")" "12.5 71 4102444800 4102876800 $saved"
+  assert_equal "$(< "$HOME/.cache/claude-guard/usage-reading")" "12.5 71 4102444800 4102876800 $saved"
   line "$(limits 40 5)"
   read -r five week five_reset week_reset saved < "$HOME/.cache/claude-guard/usage-reading"
   assert_equal "$five $week $five_reset $week_reset" "40 5 - -"
@@ -106,9 +113,12 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
 @test "statusline: --preview lists 25 easter eggs for each theme and rejects another name" {
   run bash "$REPO/statusline.sh" --preview
   assert_success
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^squid ')" 25
-  assert_equal "$(printf '%s\n' "$output" | grep -c '^plane ')" 25
-  assert_equal "$(printf '%s\n' "$output" | grep -cE '^(squid|plane) .*: [^ |]')" 50
+  local l squid=0 plane=0 drawn=0
+  for l in "${lines[@]}"; do
+    case "$l" in "squid "*) squid=$((squid + 1)) ;; "plane "*) plane=$((plane + 1)) ;; esac
+    if [[ $l =~ ^(squid|plane)\ .*:\ [^\ \|] ]]; then drawn=$((drawn + 1)); fi
+  done
+  assert_equal "$squid $plane $drawn" "25 25 50"
   # the contented face right after the mascot: bash 3.2 once took its first byte into the variable's name
   assert_output --partial "🦑😌"
   run bash "$REPO/statusline.sh" --preview whale
@@ -123,7 +133,8 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   for c in "s1 1245 10000 🦑 ✈️" "s19 455 575 🐙 🛩️"; do
     read -r id lo hi squid plane <<< "$c"
     echo "case: $id"
-    roll="$(printf '%s' "$id" | cksum | awk '{print $1 % 10000}')"
+    read -r roll _ < <(printf '%s' "$id" | cksum)
+    roll=$((roll % 10000))
     [ "$roll" -ge "$lo" ] && [ "$roll" -lt "$hi" ]
     line "\"session_id\":\"$id\""
     assert_output --partial "$squid my-project"
@@ -149,7 +160,7 @@ limits() { printf '"rate_limits":{"five_hour":{"used_percentage":%s},"seven_day"
   export COUNTED_CALLS="$BATS_TEST_TMPDIR/calls" COUNTED_PATH="$PATH"
   PATH="$FIX/stand-ins/counted:$PATH" CLAUDE_STATUSLINE_THEME=Plane line "$(limits 95 91),\"effort\":{\"level\":\"low\"}"
   assert_output --partial "| 5h 95% 7d 91% |"
-  assert_equal "$(sort "$BATS_TEST_TMPDIR/calls" | uniq -c | tr -s ' ')" " 1 jq"
+  assert_equal "$(< "$BATS_TEST_TMPDIR/calls")" "jq"
 }
 
 # bats test_tags=feature:statusline

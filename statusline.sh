@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code's status line, in the gruvbox dark colours of ~/.config/starship.toml.
-# It draws often, so it starts as few programs as it can: one jq, one cksum and one git.
+# It draws often, so it starts as few programs as it can: one jq and one git. In Apple's bash 3.2 $(program) is two
+# processes, a subshell and the program; $(exec program) is one.
 
 E=$'\033['
 R=$'\033[0m'
@@ -153,11 +154,36 @@ count_drawing() {
   echo "$count"
 }
 
+# the CRC of `cksum` (polynomial 04C11DB7), half a byte at a time
+CRC=(0x00000000 0x04c11db7 0x09823b6e 0x0d4326d9 0x130476dc 0x17c56b6b 0x1a864db2 0x1e475005
+  0x2608edb8 0x22c9f00f 0x2f8ad6d6 0x2b4bcb61 0x350c9b64 0x31cd86d3 0x3c8ea00a 0x384fbdbd)
+
+# crc_byte <byte>: takes one more byte into crc
+crc_byte() {
+  crc=$(((crc << 4 & 0xffffffff) ^ CRC[crc >> 28 ^ $1 >> 4]))
+  crc=$(((crc << 4 & 0xffffffff) ^ CRC[crc >> 28 ^ $1 & 15]))
+}
+
+# checksum <text>: set crc to the number `printf '%s' <text> | cksum` prints first, without the three processes
+checksum() {
+  local LC_ALL=C text="$1" length i byte
+  length=${#text} crc=0
+  for ((i = 0; i < length; i++)); do
+    printf -v byte %d "'${text:i:1}"
+    crc_byte $((byte & 255))
+  done
+  while [ "$length" -gt 0 ]; do
+    crc_byte $((length & 255))
+    length=$((length >> 8))
+  done
+  crc=$((crc ^ 0xffffffff))
+}
+
 # pick_mascot: set mascot for this session
 pick_mascot() {
-  local roll band=0 drawing=1
-  roll=$(printf '%s' "${session_id:-$$-$cwd}" | cksum)
-  roll=$((${roll%% *} % 10000))
+  local crc roll band=0 drawing=1
+  checksum "${session_id:-$$-$cwd}"
+  roll=$((crc % 10000))
   while [ "$roll" -ge "${BAND_HI[$band]}" ]; do
     band=$((band + 1))
   done
@@ -211,7 +237,7 @@ read_session() {
     read -r context_pct
     read -r five_reset
     read -r week_reset
-  } < <(jq -r '
+  } < <(exec jq -r '
     (.model.display_name // "?"), (.session_id // ""), (.workspace.current_dir // .cwd // "."),
     (.workspace.project_dir // ""), (.rate_limits.five_hour.used_percentage // ""),
     (.rate_limits.seven_day.used_percentage // ""), (.effort.level // ""),
@@ -239,7 +265,7 @@ save_reading() {
   local dir="$HOME/.cache/claude-guard" now=""
   # bash 4.2 and later print the time themselves; Apple's bash 3.2 starts `date`
   printf -v now '%(%s)T' -1 2> /dev/null || now=""
-  case "$now" in "" | *[!0-9]*) now=$(date +%s) ;; esac
+  case "$now" in "" | *[!0-9]*) now=$(exec date +%s) ;; esac
   [ -d "$dir" ] || mkdir -p "$dir" 2> /dev/null || return 0
   printf '%s %s %s %s %s\n' "$five_pct" "${week_pct:--}" "${five_reset:--}" "${week_reset:--}" "$now" > "$dir/usage-reading" 2> /dev/null || :
 }
@@ -285,7 +311,7 @@ read_git() {
   {
     read -r git_top
     read -r branch
-  } < <("${ask[@]}" rev-parse --show-toplevel --abbrev-ref=loose HEAD 2> /dev/null)
+  } < <(exec "${ask[@]}" rev-parse --show-toplevel --abbrev-ref=loose HEAD 2> /dev/null)
   # HEAD: a repo without a commit, or no branch checked out
   if [ "$branch" = HEAD ]; then
     branch=$("${ask[@]}" symbolic-ref --short HEAD 2> /dev/null || "${ask[@]}" rev-parse --short HEAD)
@@ -370,25 +396,26 @@ print_eastern() {
   fi
 }
 
-# guard_text: usage-guard's part (hooks/usage-guard), "guard 7/30 12.4M FE", and "unlocked→21:00" while `guard allow`
+# guard_text: set guard, usage-guard's part (hooks/usage-guard), "guard 7/30 12.4M FE", and "unlocked→21:00" while `guard allow`
 # is in force. Empty until the project's first counted launch of the day.
 guard_text() {
   local root="$git_top" name folder today count="" fe="" allowed_until=""
-  if [ -z "$root" ] || [ "$project_dir" != "$cwd" ]; then
-    root=$(git -C "$project_dir" rev-parse --show-toplevel 2> /dev/null) || root="$project_dir"
+  if [ "$project_dir" != "$cwd" ]; then # read_git asked about cwd
+    root=$(exec git -C "$project_dir" rev-parse --show-toplevel 2> /dev/null) || root="$project_dir"
   fi
+  root="${root:-$project_dir}"
   base_of "$root" name
   folder="$HOME/.cache/claude-guard/$name"
   [ -d "$folder" ] || return
   today=$(print_eastern %F)
   [ -f "$folder/$today.count" ] && read -r count < "$folder/$today.count"
   [ "${count:-0}" -gt 0 ] || return
-  printf ' guard %s/30' "$count"
+  guard=" guard $count/30"
 
   [ -f "$folder/$today.fe" ] && read -r fe < "$folder/$today.fe"
   case "$fe" in
     "" | 0.0) ;;
-    *) printf ' %sM FE' "$fe" ;;
+    *) guard+=" ${fe}M FE" ;;
   esac
   # the FE figure comes from a log scan too slow for a status line: it is made again in the background every 2 minutes
   if [ -z "$(find "$folder/$today.fe" -mmin -2 2> /dev/null)" ] && [ -x "$HOME/.claude/hooks/usage-guard/guard" ]; then
@@ -398,7 +425,7 @@ guard_text() {
 
   [ -f "$folder/allow" ] && read -r allowed_until < "$folder/allow"
   if [ "${allowed_until:-0}" -gt "$(date +%s)" ]; then
-    printf ' unlocked→%s' "$(print_eastern %H:%M "$allowed_until")"
+    guard+=" unlocked→$(print_eastern %H:%M "$allowed_until")"
   fi
 }
 
@@ -417,7 +444,8 @@ draw_line() {
   model_segment
   usage_segment
   line+="${E}38;${last_background}m$SEP$R"
-  guard=$(guard_text)
+  guard=""
+  guard_text
   [ -z "$guard" ] || line+="${E}38;${GREY}m$guard$R"
   printf '%s\n' "$line"
 }

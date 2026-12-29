@@ -1,3 +1,4 @@
 #!/bin/sh
 # curl for test/agents.bats: a Date header from a clock that is $LOGIN_ANSWERS/off seconds behind
-exec python3 -c "import email.utils, time; print(\"Date: \" + email.utils.formatdate(time.time() - $(cat "$LOGIN_ANSWERS/off"), usegmt=True))"
+read -r off < "$LOGIN_ANSWERS/off"
+exec python3 -c "import email.utils, time; print(\"Date: \" + email.utils.formatdate(time.time() - $off, usegmt=True))"

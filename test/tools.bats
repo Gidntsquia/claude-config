@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# stays bats: one test opens a real tmux
-# One real call of every tool in local-tools/, wsl/ and bin/tmux-quad, against stand-ins for Windows, Firefox and tmux.
+# One real call of every tool in local-tools/ and wsl/, against stand-ins for Windows, Firefox and tmux (bin/tmux-quad is
+# in test/tmux.bats).
 load helpers/common
 
 setup() {
@@ -8,10 +8,6 @@ setup() {
   W="$BATS_TEST_TMPDIR"
 }
 teardown() {
-  [ -z "${TQ:-}" ] || {
-    tmux -S "$TQ/s" kill-server 2> /dev/null
-    rm -rf "$TQ"
-  }
   [ -z "${STARTED:-}" ] || pkill -9 -f -- "$STARTED" 2> /dev/null || true
 }
 
@@ -84,20 +80,6 @@ tmux kill-session -t =demo-1"
 s = json.load(open(sys.argv[1], encoding="utf-8")); p = {x["guid"]: x for x in s["profiles"]["list"]}
 print(s["defaultProfile"], p["{ubuntu-guid}"]["commandline"], "commandline" in p["{debian-guid}"], p["{impostor-guid}"]["commandline"])' "$wt"
   assert_output --partial "{powershell-guid} wsl.exe -d Ubuntu -- tmux-quad False cmd.exe"
-}
-
-# why: branch bin/tmux-quad:new-session
-@test "smoke terminal-setup: opening the Claude terminal shows four panes" {
-  ! on_windows || skip "Windows Git Bash has no tmux"
-  unset CLAUDE_CONFIG_DIR TMUX TMUX_PANE
-  local real
-  real="$(command -v tmux)"
-  TQ="$(mktemp -d "${TMPDIR:-/tmp}/tq.XXXXXX")" # short: a socket path has a length limit
-  # the real tmux on a server of this test's own (test/fixtures/stand-ins/own-server), detached
-  export TQ REAL_TMUX="$real"
-  PATH="$FIX/stand-ins/own-server:$PATH" SHELL=/bin/sh without_bats_fds bash "$REPO/bin/tmux-quad" > "$W/quad.log" 2>&1 < /dev/null
-  run "$real" -S "$TQ/s" list-panes -a -F pane
-  assert_output "$(printf 'pane\npane\npane\npane')"
 }
 
 # ---- the evaluator's window tools -----------------------------------------------------------------------------

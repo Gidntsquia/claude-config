@@ -12,6 +12,7 @@ DRIVE_PATH is the PATH the tests get, when this process itself runs under `uv ru
 """
 
 import contextlib
+import ctypes
 import importlib.util
 import os
 import re
@@ -41,6 +42,20 @@ def a_pid() -> int:
         os._exit(0)
     os.waitpid(pid, 0)
     return pid
+
+
+def child_of(pid: int) -> int:
+    """The process id of the one child of that process, asked of macOS without starting anything; 0 where it is not
+    told. A fork before and one after each test were a hundred of a run's processes."""
+    if sys.platform != "darwin":
+        return 0
+    try:
+        found = (ctypes.c_int * 16)()
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        count = libproc.proc_listchildpids(pid, found, ctypes.sizeof(found))
+    except (OSError, AttributeError):
+        return 0
+    return max(found[:count]) if 0 < count <= len(found) else 0
 
 
 class Out:
@@ -90,14 +105,15 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
     numbers = copy_of(file, folder / "copy.bash")
     chosen = [(numbers[name], name) for name in names if name in numbers]
     for number, _ in chosen:
-        (folder / str(number)).mkdir()
+        (folder / str(number) / "home").mkdir(parents=True)  # temp_home's: a `mkdir` less a test
     token = f"drive-{os.getpid()}"
     out.line(f"1..{len(chosen)}")
     command = [os.environ.get("BASH") or "bash", str(HERE / "harness.bash"), str(folder / "copy.bash")]
     command += [str(file.resolve()), str(top / "run"), str(folder / "file"), token, *(str(n) for n, _ in chosen)]
     by_number = dict(chosen)
     ended = set()
-    started = pid = 0
+    started = 0
+    pids = []  # (test, the process id its subshell got): what came between two of them, the first test started
     with subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, encoding="utf-8", env=env
     ) as bash:
@@ -107,15 +123,18 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
             if words[:1] != [token]:
                 loose.append(line)
             elif words[1] == "begin":
-                started, pid = time.time(), a_pid()
+                started = time.time()
+                pids.append((by_number[int(words[2])], child_of(bash.pid) or a_pid()))
             elif words[1] == "end":
                 number = int(words[2])
                 ms = round((time.time() - started) * 1000)
                 skip_file = folder / f"{number}.skip"
                 skip = skip_file.read_text(encoding="utf-8").strip() if skip_file.exists() else None
                 out.test(by_number[number], ms, words[3] == "0", skip, said_in(folder / f"{number}.out"))
-                out.processes.write(f"{by_number[number]}\t{(a_pid() - pid - 1) % PID_SPAN if PID_SPAN else ''}\n")
                 ended.add(number)
+    ends = [pid for _, pid in pids[1:]] + [a_pid()]
+    for (name, pid), end in zip(pids, ends):
+        out.processes.write(f"{name}\t{(end - pid) % PID_SPAN if PID_SPAN else ''}\n")
     why = "".join(loose) + said_in(folder / "setup_file.out")
     for number, name in chosen:  # setup_file failed, or bash ended early
         if number not in ended:

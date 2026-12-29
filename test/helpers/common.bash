@@ -6,6 +6,8 @@ until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
 FIX="$REPO/test/fixtures"
 REAL_HOME="${REAL_HOME:-$HOME}" # the home of the person running the suite; temp_home gives a test its own
 export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
+# after a commit git starts `git maintenance` in the background, two processes and more that no test reads
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 # bats notes every command before it runs, to name the line that failed, most of them in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
 if declare -F bats_debug_trap > /dev/null; then
   _trap="$(declare -f bats_debug_trap)"
@@ -90,8 +92,8 @@ slow_story() { [ "${TEST_SLOW:-1}" = 0 ] || story "$1"; }
 # person running the suite; REAL_HOME names it.
 temp_home() {
   local h="${1:-${BATS_TEST_TMPDIR:?temp_home: no test folder in setup_file, name one}/home}" from="$PWD"
-  mkdir -p "$h"
-  cd -P "$h" || return 1 # the folder without links in its path, and no subshell to ask for it
+  [ -d "$h" ] || mkdir -p "$h" # test/runner/drive.py makes a test's folder with its home in it
+  cd -P "$h" || return 1       # the folder without links in its path, and no subshell to ask for it
   TEST_HOME="$PWD"
   cd "$from" || return 1
   export TEST_HOME HOME="$TEST_HOME"
@@ -108,11 +110,16 @@ on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
 # its own pipes close, so an orphan that holds one stalls the suite. Redirect stdout and stderr to a file too, and
 # kill what you started in teardown.
 without_bats_fds() {
+  # test/runner/harness.bash opens no pipe for a test: nothing to close, and no subshell to close it in
+  if [ -n "${_d_token:-}" ]; then
+    "$@"
+    return
+  fi
   (
     for ((_fd = 3; _fd <= 24; _fd++)); do
       eval "exec $_fd>&-" # bash 3.2 takes no variable for the number
     done
-    "$@"
+    if declare -F "$1" > /dev/null; then "$@"; else exec "$@"; fi
   )
 }
 # wait_until <seconds> <command...>: until the command succeeds (0) or the time is over (1)

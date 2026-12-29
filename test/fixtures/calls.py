@@ -48,7 +48,7 @@ def main() -> None:
         if words[0] == "$":
             subprocess.run(words[1], shell=True, check=True)
         elif line.strip():
-            status = call(module, words[1:], folder / f"step.{words[0]}")
+            status = call(module, [word for word in words[1:] if word], folder / f"step.{words[0]}")
             (folder / f"step.{words[0]}.rc").write_text(f"{status}\n", encoding="utf-8")
 
 

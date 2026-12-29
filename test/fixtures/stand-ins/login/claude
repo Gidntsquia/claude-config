@@ -1,3 +1,3 @@
 #!/bin/sh
 # claude for test/agents.bats: its version and the end of the sign-in, from files in $LOGIN_ANSWERS
-case "$1" in --version) cat "$LOGIN_ANSWERS/version" ;; auth) cat "$LOGIN_ANSWERS/status" ;; esac
+case "$1" in --version) exec cat "$LOGIN_ANSWERS/version" ;; auth) exec cat "$LOGIN_ANSWERS/status" ;; esac

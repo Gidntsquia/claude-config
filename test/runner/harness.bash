@@ -24,10 +24,18 @@ skip() {
   exit 0
 }
 
-# run <command...>: its output and exit status in $output, $status and $lines, whatever it exits with
+# run <command...>: its output and exit status in $output, $status and $lines, whatever it exits with. The output goes
+# through a file and a program starts from this shell: a $(...) was one more process a call. A function gets a subshell.
 run() {
-  local _d_status=0 _d_line
-  output="$("$@" 2>&1)" || _d_status=$?
+  local _d_status=0 _d_line _d_said="$BATS_TEST_TMPDIR.said"
+  [ "$1" != without_bats_fds ] || shift # no pipe of bats is open here
+  if declare -F "$1" > /dev/null; then
+    ("$@") > "$_d_said" 2>&1 || _d_status=$?
+  else
+    "$@" > "$_d_said" 2>&1 || _d_status=$?
+  fi
+  IFS= read -r -d '' output < "$_d_said" || true
+  while [[ $output == *$'\n' ]]; do output="${output%$'\n'}"; done
   # shellcheck disable=SC2034  # the tests read them
   status=$_d_status lines=()
   while IFS= read -r _d_line; do
@@ -66,8 +74,12 @@ if declare -F setup_file > /dev/null; then
   set +eE
 fi
 for _d_number in "$@"; do
-  echo "$_d_token begin $_d_number"
-  (_d_one "$_d_number") > "$_d_folder/$_d_number.out" 2>&1 < /dev/null
+  # the test's own subshell says `begin`: drive.py reads its process id then
+  (
+    echo "$_d_token begin $_d_number"
+    exec > "$_d_folder/$_d_number.out" 2>&1 < /dev/null
+    _d_one "$_d_number"
+  )
   echo "$_d_token end $_d_number $?"
 done
 if declare -F teardown_file > /dev/null; then

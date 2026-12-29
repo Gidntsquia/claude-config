@@ -14,65 +14,15 @@ listed() {
   assert_success
 }
 
-# field <file> <key>: the value of a one-line key in the frontmatter that opens the file
-field() {
-  awk -v k="$2" 'NR==1 { if ($0 != "---") exit; next } /^---$/ { exit }
-    index($0, k ": ") == 1 { print substr($0, length(k) + 3) }' "$1"
-}
-
 # why: branch agents/*.md:the files, scripts, options, tools and agents they send a session to
 @test "smoke agent-prompts: every file, script, run-agent option, MCP tool and agent an agent names exists, and the wait hook counts and refuses" {
-  local a p s have tilde=$'\176' md=() n=0 bad=""
-  for a in planner worker evaluator researcher plan-checker report-checker report-writer helper; do
-    md+=("$REPO/agents/$a.md")
-    [ "$(field "$REPO/agents/$a.md" name)" = "$a" ] && [ -n "$(field "$REPO/agents/$a.md" description)" ] || bad="$bad frontmatter:$a"
-  done
-  # claude-config.json is written by the installer; wiki/ is a separate clone
-  for p in $(
-    grep -ohE '\$(CFG|REPO)/[A-Za-z0-9_./-]+' "${md[@]}" | sed -E 's/^\$(CFG|REPO)\///; s/[.]+$//' | grep -vE '^(claude-config\.json$|wiki/)'
-    grep -ohE '`(docs|skills|agents|local-tools|helper-mcp)/[A-Za-z0-9_./-]+\.(md|sh|py|mjs|json|jsonl)' "${md[@]}" | tr -d '`'
-  ); do
-    n=$((n + 1))
-    [ -e "$REPO/$p" ] || bad="$bad $p"
-  done
-  for p in $(grep -ohE "$tilde/\.claude/skills/[A-Za-z0-9_./-]+\.(sh|py|mjs)" "${md[@]}" | sed 's/^.*\.claude\///' | sort -u); do
-    n=$((n + 1))
-    [ -x "$REPO/$p" ] || bad="$bad $p"
-  done
-  for s in $(grep -ohE '[A-Za-z0-9_-]+\.sh' "${md[@]}" | sort -u); do # every script ships for macOS and for WSL
-    n=$((n + 1))
-    p="$REPO/local-tools"
-    [ -x "$REPO/skills/run-agent/scripts/$s" ] || [ -x "$REPO/skills/autopilot/scripts/$s" ] || [ -x "$p/common/$s" ] ||
-      { [ -x "$p/macos/$s" ] && [ -x "$p/wsl/$s" ]; } || bad="$bad $s"
-  done
-  have=" $(sed -n '/^main() {$/,/^}$/p' "$REPO/skills/run-agent/scripts/run-agent.sh" | sed -nE 's/^ *(--[a-z| -]+)\).*/\1/p' | tr '|\n' '  ') "
-  for p in $(grep -ohE 'run-agent\.sh --[a-z-]+' "${md[@]}" | awk '{ print $2 }' | sort -u); do
-    n=$((n + 1))
-    case "$have" in *" $p "*) ;; *) bad="$bad run-agent.sh:$p" ;; esac
-  done
-  have=" $(cd "$REPO" && sed -nE '/^ *@mcp\.tool/{s/.*name="([a-z_]+)".*/\1/p;n;s/^(async )?def ([a-z_]+).*/\2/p;}' \
-    skills/run-agent/mcp/server.py planner-mcp/server.py helper-mcp/server.py | tr '\n' ' ') "
-  for p in $(grep -ohE 'mcp__(run-agent|helper-wiki|research-catalog)__[a-z_]+' "${md[@]}" | sort -u); do
-    n=$((n + 1))
-    case "$have" in *" ${p##*__} "*) ;; *) bad="$bad $p" ;; esac
-  done
-  for a in $({
-    grep -ohE -- '--agent [a-z][a-z-]+' "${md[@]}" | awk '{ print $2 }'
-    sed -n 's/^tools:.*Agent(\([^)]*\)).*/\1/p' "${md[@]}" | tr -d ' ' | tr ',' '\n'
-  } | sort -u); do
-    n=$((n + 1))
-    [ -f "$REPO/agents/$a.md" ] || bad="$bad agent:$a"
-  done
-  for p in $(grep -lE '(Agent tool starts|those Agent calls|with the Agent tool)' "${md[@]}"); do # one told to start agents has the tool for it
-    n=$((n + 1))
-    case ",$(field "$p" tools | tr -d ' ')," in *,Agent,* | *,Agent\(*) ;; *) bad="$bad no-Agent-tool:${p##*/}" ;; esac
-  done
-  assert_equal "$bad" ""
+  run python3 "$FIX/agent-prompts/names.py" "$REPO"
+  assert_success
+  a_line '^ok [0-9]+ names$'
   # the hooks the worker and the researcher files name answer their made-up calls: one python for all of them, and
   # each case's `# why:` line is in the file
   run python3 "$FIX/agent-hooks/cases.py" "$REPO/agents/worker/wait.py" "$REPO/agents" "$W"
   assert_output "ok 44 calls"
-  [ "$n" -ge 40 ] || fail "only $n names found: a pattern above no longer matches"
 }
 
 # why: branch scripts/find-personal-paths.sh:scan
@@ -118,13 +68,13 @@ usage_setup() {
     # one keychain for the file, in a home the tests that read it share: making it is six starts of `security`
     temp_home "$BATS_FILE_TMPDIR/keychain-home"
     if [ ! -f "$TEST_HOME/token" ]; then
-      FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
+      FAKE="sk-ant-oat01-not-a-real-token-$$-$(exec date +%s)"
       make_keychain
       echo "$FAKE" > "$TEST_HOME/token"
     fi
     read -r FAKE < "$TEST_HOME/token"
   else
-    FAKE="sk-ant-oat01-not-a-real-token-$$-$(date +%s)"
+    FAKE="sk-ant-oat01-not-a-real-token-$$-$(exec date +%s)"
     printf '{"claudeAiOauth":{"accessToken":"%s","expiresAt":4102444800000}}\n' "$FAKE" > "$TEST_HOME/credentials.json"
   fi
   export FAKE RUN_AGENT_HOME="$BATS_TEST_TMPDIR/run-agent" RUN_AGENT_CRED_FILE="$TEST_HOME/credentials.json"
@@ -223,34 +173,40 @@ usage_window.fetch_reset()' "$P"
   login_check
   a_line '^no cause found: run again at the next prompt, before logging in$'
   a_line '^Sign-in ends: *2099-01-19 09:56 PM ET$'
-  mkdir "$lock"
-  touch "$lock/left"
-  login_check
+  # five more in one python (test/fixtures/calls.py): a lock left behind, --fix while a claude runs and without one, a
+  # clock 90 s off, a login that is over
+  local t=$'\t'
+  PATH="$FIX/stand-ins/login:$PATH" python3 "$FIX/calls.py" "$REPO/scripts/login_check.py" "$BATS_FILE_TMPDIR" << STEPS
+\$${t}mkdir "$lock"; : > "$lock/left"
+locked${t}
+\$${t}echo "   77 pts/3    claude --agent worker a-private-prompt" >> "$W/ps"
+running${t}--fix
+\$${t}[ -f "$lock/left" ] && echo "    1 ??       /sbin/init" > "$W/ps"
+fixed${t}--fix
+\$${t}[ ! -e "$lock" ] && [ -f "$lock".20*/left ] && echo 90 > "$W/off"
+clock${t}
+\$${t}echo 0 > "$W/off"; echo "Sign-in ends: 2020-01-20T02:56:00.000Z" > "$W/status"
+over${t}
+STEPS
+  saw locked
   a_line '^leftover lock: update, then run with --fix$'
-  echo "   77 pts/3    claude --agent worker a-private-prompt" >> "$W/ps"
-  login_check --fix
+  saw running
   assert_failure
   a_line '^  pid 77 on pts/3 \(agent worker\)$'
   refute_output --partial a-private-prompt
-  assert_file_exist "$lock/left"
-  echo "    1 ??       /sbin/init" > "$W/ps"
-  login_check --fix
+  saw fixed
   assert_success
-  assert_file_not_exist "$lock"
-  assert_file_exist "$(echo "$lock".20*/left)"
-  echo 90 > "$W/off"
-  login_check
+  saw clock
   a_line '^wrong clock: '
-  echo 0 > "$W/off"
-  echo "Sign-in ends: 2020-01-20T02:56:00.000Z" > "$W/status"
-  login_check
+  saw over
   a_line '^login ended on 2020-01-19 09:56 PM ET: log in once, lasts about 28 days$'
-  assert_equal "$(grep -c ' ET | ' "$HOME/.claude/login-check.log")" 6
-  assert_equal "$(grep -c 'sk-ant\|made-up\|private' "$HOME/.claude/login-check.log")" 0
+  output="$(< "$HOME/.claude/login-check.log")"
+  assert_equal "$(exec grep -c ' ET | ' <<< "$output")" 6
+  no_line 'sk-ant|made-up|private'
 }
 
-# login_check [--fix]: scripts/login-check.sh in the throwaway home with stand-ins for all it asks
-login_check() { PATH="$FIX/stand-ins/login:$PATH" run bash "$REPO/scripts/login-check.sh" "$@"; }
+# login_check: scripts/login-check.sh in the throwaway home with stand-ins for all it asks
+login_check() { PATH="$FIX/stand-ins/login:$PATH" run bash "$REPO/scripts/login-check.sh"; }
 
 # login_stand_ins: what the stand-ins of test/fixtures/stand-ins/login answer from: a claude (version and sign-in
 # end), a ps, a clock $W/off seconds away; their security is an empty Keychain

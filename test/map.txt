@@ -14,12 +14,14 @@ test/helpers/common.bash        all
 test/helpers/stories.bash       all
 test/helpers/stock-mac.sh       all
 test/fixtures/stand-ins/        all
-test/helpers/run-agent.bash     test/run-agent.bats
+test/helpers/run-agent.bash     test/run-agent.bats test/tmux.bats
 test/helpers/install.bash       test/install.bats test/iterm2.bats
 test/helpers/autopilot.bash     test/autopilot.bats
 test/fixtures/autopilot/        test/autopilot.bats
 test/fixtures/agent-hooks/     test/agents.bats
-test/fixtures/calls.py          test/judge-loop.bats
+test/fixtures/calls.py          test/judge-loop.bats test/agents.bats
+test/fixtures/wait_for_line.py  test/tmux.bats
+test/fixtures/agent-prompts/    test/agents.bats
 test/fixtures/context-trims/    test/agents.bats
 test/fixtures/defer-artifact/   test/skills.bats
 test/fixtures/evaluator-tools/  test/tools.bats
@@ -30,7 +32,7 @@ test/fixtures/mcp-list-tools.py test/agents.bats
 test/fixtures/phone/            test/tools.bats
 test/fixtures/report-writer/    test/skills.bats
 test/fixtures/restore-sessions/ test/skills.bats
-test/fixtures/run-agent/        test/run-agent.bats
+test/fixtures/run-agent/        test/run-agent.bats test/tmux.bats
 test/fixtures/test-speedup/     test/skills.bats
 test/fixtures/usage-guard/      test/usage-guard-cases.bats
 test/fixtures/wsl-tools/        test/tools.bats
@@ -43,14 +45,14 @@ agents/                         test/agents.bats
 agents/report-writer/           test/skills.bats
 agents/evals/report-writer/     test/skills.bats
 skills/                         test/agents.bats:installed-text test/skills.bats:doc-skills
-skills/run-agent/               test/run-agent.bats test/agents.bats
+skills/run-agent/               test/run-agent.bats test/tmux.bats test/agents.bats
 skills/judge-loop/              test/judge-loop.bats
 skills/autopilot/               test/autopilot.bats test/agents.bats:agent-prompts
 skills/restore-sessions/        test/skills.bats
 skills/test-speedup/            test/skills.bats
 skills/weekly-roundup/          skills/weekly-roundup/tests/test_daychart.py skills/weekly-roundup/tests/test_gather_data.py
 hooks/                          test/hooks-missing.bats test/usage-guard-cases.bats test/agents.bats:installed-text
-bin/                            test/tools.bats test/install.bats test/agents.bats:installed-text
+bin/                            test/tmux.bats test/install.bats test/agents.bats:installed-text
 scripts/                        test/agents.bats
 local-tools/                    test/tools.bats test/agents.bats
 wsl/                            test/tools.bats test/agents.bats:installed-text
