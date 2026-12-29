@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# stays bats: every test here needs a real tmux, and types into its panes
+# stays bats in CI: every test here needs a real tmux and types into its panes, and CI has run them with bats
 # skills/run-agent in a pane: scheduling, the runner, --handoff; and bin/tmux-quad.
 # One private tmux server with a session a scenario, a fake claude that records its start, and a fake usage API file.
 # One call of tmux starts all of them; they run side by side and each test reads its own.

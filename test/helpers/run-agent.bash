@@ -94,13 +94,13 @@ logged() {
 # Session hand is the pane a run is handed off from: that goes on beside the story (hand_off), for test 3 to read.
 story_panes() {
   on_windows && return 0
-  local now R usage load="" seconds=9 pane=(bash --norc --noprofile)
+  local now R usage load="" seconds=8 pane=(bash --norc --noprofile)
   ra_file_tree || return 1
   echo "$RA_TOP" > "$BATS_FILE_TMPDIR/top"
   ra_setup window
   command -v tmux > /dev/null 2>&1 || return 0
-  # both runs have to be scheduled before the window ends: 1.5 s of work on a Mac at a load of 25 (2026-12-29), more on
-  # one with more to do and anywhere else
+  # both runs have to be scheduled before the window ends: 1.5 s of work on a Mac at a load of 25, and 4 to 5 s
+  # at one of 106 to 141 (2026-12-29)
   if on_mac && [ "${CI:-}" != true ]; then load=$(exec sysctl -n vm.loadavg); fi
   case "$load" in "{ "[0-9].* | "{ "[1-3][0-9].*) seconds=6 ;; esac
   now=$(exec date +%s)
@@ -119,8 +119,7 @@ story_panes() {
     new-session -d -s u -c "$T/repo" "${pane[*]}" \; \
     new-session -d -s late -e RUN_AGENT_HOME="$T/home-late" -e RA_OUT="$T/claude-late.out" -c "$T/repo" "${pane[*]}" \; \
     new-session -d -s hand -P -F '#{socket_path},0,0 #{pane_id}' -c "$T/repo" 'exec tail -f /dev/null' \; \
-    send-keys -t =t: "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 60)) -- --model fable > '$T/sched.out' 2>&1; '$S' --jobs > '$T/jobs1.out'" Enter \; \
-    send-keys -t =t: "tmux send-keys -t =u: '. $T/second' Enter" Enter \; \
+    send-keys -t =t: "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 60)) -- --model fable > '$T/sched.out' 2>&1; tmux send-keys -t =u: '. $T/second' Enter; '$S' --jobs > '$T/jobs1.out'" Enter \; \
     send-keys -t =late: "'$S' worker '.' --at $((now - 7200)) --at-text 'in 10m'" Enter \
     > "$T/hand" 2> "$T/tmux.err" || return 1
   printf '%s\n' "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 21600)) -- --model fable" \

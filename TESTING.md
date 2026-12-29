@@ -40,9 +40,9 @@ run by name: a new script or test file gets its line in the same change.
 
 `test/runner/drive.py` runs every `.bats` file that has no `# stays bats: <why>` line: one python for all of them and
 pytest, one bash a file, one subshell a test, with `load`, `run`, `skip`, `setup`, `teardown` and the `BATS_*` folders
-as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The file that types into
-a real tmux (`test/tmux.bats`) and the CI-only ones stay on bats, and so does every file on Windows;
-`TEST_DRIVER=bats test/run --all` runs them all with bats.
+as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The files
+marked `# stays bats in CI: <why>` (the one that types into a real tmux and the CI-only ones) run with bats there, and
+so does every file on Windows; `TEST_DRIVER=bats test/run --all` runs them all with bats.
 
 The test files run in two streams, one file at a time in each. The one: some files through drive.py
 (`DRIVEN_FIRST_STREAM` in `count.py`), then the bats files. The other, the lane: the scenarios of

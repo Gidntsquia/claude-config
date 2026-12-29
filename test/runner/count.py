@@ -30,11 +30,12 @@ CEILING = Path("test/ceiling.txt")
 LIMITS = Path("test/limits.txt")
 MAP = Path("test/map.txt")
 STAYS_BATS = re.compile(r"^# stays bats( in CI)?: \S", re.M)
-# the order drive.py takes its files in; the others follow by name
+# the order drive.py takes its files in; the others follow by name, and the last one waits for a window of some seconds
 DRIVE_ORDER = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
+DRIVE_LAST = "tmux"
 # driven too, but by a second start of drive.py beside the lane, before the files that need bats: the two streams are
-# about equally long that way (2026-12-29), and the panes test/tmux.bats reads have slept their seconds by then
-DRIVEN_FIRST_STREAM = ["judge-loop", "tools", "skills"]
+# about equally long that way (2026-12-29)
+DRIVEN_FIRST_STREAM = ["judge-loop", "tools", "skills", "tmux"]
 # the scenario that begins before the others: its panes sleep while the rest of the run goes on
 FIRST_STORY = "panes"
 FILTER_SPECIAL = re.compile(r"[][\\.*^$()+?{}|]")
@@ -245,7 +246,7 @@ def touched(rules: list[Rule], changed: list[str], test_files: list[str]) -> Opt
 
 def by_drive_order(name: str) -> tuple:
     stem = Path(name).stem
-    return (DRIVE_ORDER.index(stem) if stem in DRIVE_ORDER else len(DRIVE_ORDER), name)
+    return (stem == DRIVE_LAST, DRIVE_ORDER.index(stem) if stem in DRIVE_ORDER else len(DRIVE_ORDER), name)
 
 
 def names_at(commit: str) -> Counter:
