@@ -189,6 +189,8 @@ main() {
   work="$(mktemp -d "${TMPDIR:-/tmp}/test-run.XXXXXX")" || exit 2
   trap clean_up EXIT
   [ "${CI:-}" = true ] || export TEST_SLOW=0
+  # a run started by a test of a plain run (test/runner.bats) finds its own changed files, not the outer run's
+  unset TEST_CHANGED
   # where a test's python keeps its compiled modules on macOS (temp_home): one folder for every run, and the run a
   # test of test/run starts keeps the one it was given
   export TEST_PYCACHE="${TEST_PYCACHE:-$PWD/test/results/pycache}"
