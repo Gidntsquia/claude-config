@@ -12,7 +12,9 @@ The allowance: a long command is a Bash call of LONG_S seconds or more, `duratio
 file's last write minus the start in the background. Each adds its seconds to the round's total, and the worker gets
 one line with that command's seconds, the round's seconds used, the allowance and what is left. With the total at or
 over the allowance, a call that holds a command which took LONG_S or more earlier in this project is denied before it
-starts. The allowance is 3,600 s, or the `Check allowance: <minutes> min` line of `plans/PLAN.md`. A round starts at a
+starts. So is the same script with arguments not seen before, when most of its recorded runs took that long: a run with
+new arguments is the next long command, not a new one. A form of the script that ended sooner stays open, so the short
+form of a check can still run. The allowance is 3,600 s, or the `Check allowance: <minutes> min` line of `plans/PLAN.md`. A round starts at a
 prompt the user typed; where Claude Code sends no prompt event, the round is the session.
 
 Neither counted nor refused: a command holding the text of a `User-asked run: <command>` line of `plans/PLAN.md`, a
@@ -115,6 +117,15 @@ def program(part):
     return part.split(" ", 1)[0].rsplit("/", 1)[-1]
 
 
+def script(part):
+    """what a command runs, whatever its arguments: a file by its path, a program by its name and first plain word"""
+    words = part.split(" ")
+    if "/" in words[0] or "." in words[0]:
+        return words[0]
+    plain = [word for word in words[1:] if not word.startswith("-")]
+    return f"{words[0]} {plain[0]}" if plain else words[0]
+
+
 def is_wait(part):
     return program(part) in WAITERS or bool(WAITS.match(part))
 
@@ -203,9 +214,20 @@ class Round:
         with self.record.open("a", encoding="utf-8") as record:
             record.write(json.dumps(line) + "\n")
 
-    def count(self, seconds, command):
+    def short(self, command):
+        """a form that ended soon, of a script that was long before, is kept: it is the short form a refusal leaves open"""
+        scripts = read_json(self.scripts_file)
+        known = {script(part) for part in scripts}
+        new = [part for part in checks(command) if part not in scripts and script(part) in known]
+        if new and not user_asked(command, self.plan):
+            scripts.update(dict.fromkeys(new, 0))
+            write_json(self.scripts_file, scripts)
+
+    def count(self, seconds, command, ended_well=False):
         """a call that ended after `seconds`: the clock line when it was a long command that counts, else None"""
         if seconds < LONG_S:
+            if ended_well and seconds > 0:
+                self.short(command)
             return None
         found = checks(command)
         if not found or user_asked(command, self.plan):
@@ -247,11 +269,18 @@ class Round:
         scripts = read_json(self.scripts_file)
         for part in checks(command):
             took = float(scripts.get(part) or 0)
+            what = f"`{part[:120]}` took {took:.0f} s"
+            if part not in scripts:  # arguments not seen before: the script's other runs say what to expect
+                runs = [float(seconds or 0) for form, seconds in scripts.items() if script(form) == script(part)]
+                long_runs = [seconds for seconds in runs if seconds >= LONG_S]
+                if len(long_runs) * 2 > len(runs):
+                    took = max(long_runs)
+                    what = f"`{script(part)[:120]}` took up to {took:.0f} s with other arguments"
             if took >= LONG_S:
                 self.note(took, command, "refused")
                 return (
                     f"check allowance: not run, and nothing in this command ran (an edit chained in it included). "
-                    f"`{part[:120]}` took {took:.0f} s earlier in this project, and "
+                    f"{what} earlier in this project, and "
                     f"{figures(self.state['used'], self.most)}. {NEXT_STEP}"
                 )
         return None
@@ -305,7 +334,7 @@ def after(data, now):
         return None
     if asked.get("run_in_background"):
         return None
-    return now.count(took, asked.get("command"))
+    return now.count(took, asked.get("command"), ended_well=data.get("hook_event_name") == "PostToolUse")
 
 
 def prompt(data, now):

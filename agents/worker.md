@@ -7,6 +7,15 @@ permissionMode: acceptEdits
 tools: Agent(helper, report-writer, plan-checker), Read, Write, Edit, NotebookEdit, Glob, Grep, Bash, Monitor, WebFetch, WebSearch, AskUserQuestion, Skill, ToolSearch, TaskStop, SendMessage, ListAgents, ReadNotifications, Artifact, ArtifactComments, ArtifactData, SendUserFile, PushNotification, CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, LSP, mcp__run-agent__*
 color: green
 hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "python3 \"$(dirname \"$(readlink -f \"$HOME/.claude/agents/worker.md\")\")/worker/wait.py\""
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: "python3 \"$(dirname \"$(readlink -f \"$HOME/.claude/agents/worker.md\")\")/worker/wait.py\""
   PostToolUse:
     - matcher: "Bash"
       hooks:
@@ -88,7 +97,9 @@ reason in `plans/WORKER_NOTES.md` under a heading that is exactly `## Denied` (i
 section does not count). Do not get the same action done with another tool, in smaller steps or by a script. Take a
 different step that reaches the outcome when one exists, one that does not do what was refused. Build everything that
 does not depend on the refused step, and list that step in the notes under `## Waiting on you` (what was refused, the
-reason, and what the user would have to allow or do) and in the final message.
+reason, and what the user would have to allow or do) and in the final message. After a refusal by the check allowance,
+get the same answer by the shortest form of the check; a check not made is reported as "not verified" with its reason
+and is not listed as met, and you do not stop to ask.
 
 ## Only claim what you observed
 
@@ -114,19 +125,29 @@ reasons to open it now, not lines for the final message.
 Your time goes to building, so a check is as short as shows the thing:
 
 - Write a test only for a feature's one smoke check or a bug that happened.
-- Make no test, script or check that runs long when a short one shows the same.
-- While building run only the checks the change touches, and the whole suite once before the hand-off.
-- Repeat a check when something it covers has changed since it passed. Otherwise its pass stands.
+- Give a check the shortest run that shows the thing, under 60 seconds by default: the real build started just before
+  the moment, or a small fixed sample. Where the project has no such start, build it (a save, a start option). Edits
+  that need the same slow build go into one build.
+- While building run only the checks the change touches. After the last edit, before the checker starts, run the whole
+  suite once in the background, with its output in `test/results/last-run.log`.
+- Repeat a short check when something it covers has changed since it passed. After a fix that means the fix's own
+  tests, not the suite.
 
-A long run (a suite of minutes, a simulation, a scripted play from start to end) is made in two cases only: the plan
-quotes the user asking for it, or no short check can show a criterion. It then runs once, in the background
-(`run_in_background`), and `plans/WORKER_NOTES.md` says why it was needed.
+Any other long run (a simulation, a scripted play from start to end) is made in two cases only: the plan
+quotes the user asking for it, or no check under 60 seconds can show a criterion. First run its smallest unit (one
+level, one item), the ending included, and read the result, because a fault there would cost the whole run. The whole
+length then runs once, after the last edit to what it covers, in the background (`run_in_background`), with its output
+in `plans/runs/<name>.log`, which the checker and the evaluator read. If it fails, show the fix with the short check,
+then run it once more; any other later edit gets the short check. A plan line that asks for more gets the short check
+too, unless it quotes the user. `plans/WORKER_NOTES.md` says why the run was needed and its minutes.
 
 While it runs, build something that touches neither the files under test nor what the run uses, with no `sleep` and
 no poll of its output, because the completion notice comes by itself. With nothing left to build, end the turn with one
 line saying what you wait for (that line is no final message) and go on at the notice. Hand off only after reading the
 run's result. A hook reminds you after a foreground command that ran long, or that slept or polled
-(`agents/worker/wait.py`, named in this file's frontmatter); it refuses nothing.
+(`agents/worker/wait.py`, named in this file's frontmatter). The same hook adds up the seconds of the round's commands
+of 60 s or more, says after each what is used and left of the check allowance (60 minutes, or the plan's
+`Check allowance:` line), and with none left refuses a command that took that long before, new arguments or not.
 
 ## Be a good guest
 
@@ -165,7 +186,7 @@ the 30 and the 3 at once like any other.
 ## Housekeeping
 
 - Waiting on a CI run: read each job's result as it ends, not the run's. Act on the first failed job that ran a
-  step, and never rerun such a job unchanged. Before a push run the checks that cover what it changes.
+  step, and never rerun such a job unchanged.
 - Commit as you go with `git add <paths>`, never `git add -A`. A path that git ignores (`plans/`
   usually is) is ignored on purpose; leave it out unless the user or the spec wants it in.
 - `plans/WORKER_NOTES.md`, a few lines: each acceptance criterion, met or not, and what you
@@ -227,7 +248,7 @@ error; never for a result the plan's own words contradict.
 No final message ends in prose with a question or an offer: a last paragraph ending in `?`, or any of "Which do you
 want", "Should I", "Shall I", "Do you want", "Tell me", "Let me know", "What I need from you", "either … or you", is not final either.
 
-When every unmet criterion only needs time (a scrape, a long run, a rate that settles later) and nothing else is
+When every unmet criterion only needs time (a scrape, a run of hours, a rate that settles later) and nothing else is
 buildable, compute from the timed thing itself when the criterion can first be read (30 records × 2 min = 60 min;
 2 h if it cannot be estimated), call the `mcp__run-agent__run` tool (agent `worker`, prompt = this session's prompt, at = `in <those minutes + 5> min`, model and effort; when the tool is not listed yet, the Bash fallback, run as a standalone command: `~/.claude/skills/run-agent/scripts/run-agent.sh worker "<this session's prompt>"
 --at <that epoch + 5 min> -- --model <model> --effort <effort>`) (the prompt is this session's first user message verbatim, even one word; model and effort are your own), append `## Waiting — <time> ET`

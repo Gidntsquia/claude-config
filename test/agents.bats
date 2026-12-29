@@ -107,6 +107,13 @@ field() {
   assert_output --partial '"permissionDecision": "deny"'
   assert_output --partial "nothing in this command ran"
   assert_output --partial "$used of the 300 s check allowance, 0 s left"
+  # why: bug EVAL 2026-12-29 (a long script with new arguments started at a spent allowance; its short form stays open)
+  hook PreToolUse '{"command":"./sim.sh --level 2"}' | grep -q 'sim\.sh. took up to 1[45][0-9] s with other arguments' || fail "new arguments got a long script past the allowance"
+  echo 'Check allowance: 60 min' > "$W/proj/plans/PLAN.md"
+  hook PostToolUse '{"command":"./sim.sh --one"},"duration_ms":900' > /dev/null
+  hook PostToolUse '{"command":"./sim.sh --two"},"duration_ms":900' > /dev/null
+  echo 'Check allowance: 5 min' > "$W/proj/plans/PLAN.md"
+  [ -z "$(hook PreToolUse '{"command":"./sim.sh --three"}')" ] || fail "a script with short forms was refused a new one"
   echo 'User-asked run: make test' >> "$W/proj/plans/PLAN.md"
   for a in 'make other' 'sleep 120' 'git fetch' 'make test'; do
     hook PreToolUse '{"command":"'"$a"'"}'
@@ -114,7 +121,7 @@ field() {
   done > "$W/passed"
   assert_equal "$(< "$W/passed")" "check allowance: that command took 120 s" # make other: new, so it ran and was counted
   assert_equal "$(grep -o '"outcome": "[a-z ]*"' "$W/allowance/s.log" | sort | uniq -c | tr -s ' \n' ' ')" \
-    ' 4 "outcome": "counted" 3 "outcome": "not counted" 1 "outcome": "refused" '
+    ' 4 "outcome": "counted" 3 "outcome": "not counted" 2 "outcome": "refused" '
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"<task-notification>done"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"
   hook PreToolUse '{"command":"make other"}' | grep -q '"deny"' || fail "a task notification gave a new allowance"
   printf '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"%s","prompt":"go on"}' "$W/proj" | python3 "$REPO/agents/worker/wait.py"

@@ -175,6 +175,7 @@ teardown_file() {
 }
 
 # why: branch install.sh:--default-profile
+# bats test_tags=slow
 @test "macOS: making the Claude profile iTerm2's default remembers which profile was your default" {
   on_mac || skip "iTerm2 is a Mac app"
   [ -d /Applications/iTerm.app ] || skip "install.sh sets the default profile only where /Applications/iTerm.app exists"
