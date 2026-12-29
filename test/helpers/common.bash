@@ -6,8 +6,10 @@ until [ -f "$REPO/test/run" ] || [ -z "$REPO" ]; do REPO="${REPO%/*}"; done
 FIX="$REPO/test/fixtures"
 REAL_HOME="${REAL_HOME:-$HOME}" # the home of the person running the suite; temp_home gives a test its own
 export REPO FIX REAL_HOME TZ=UTC LC_ALL=C
-# after a commit git starts `git maintenance` in the background, two processes and more that no test reads
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
+# after a commit git starts `git maintenance` in the background, two processes and more that no test reads; and a
+# scratch repository need not wait until each of its objects is on the disk
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
+export GIT_CONFIG_KEY_1=core.fsync GIT_CONFIG_VALUE_1=none
 # bats notes every command before it runs, to name the line that failed, most of them in the helper files. A failure is named by its line in the test file (*.src: bats' copy of it), so only those count.
 if declare -F bats_debug_trap > /dev/null; then
   _trap="$(declare -f bats_debug_trap)"
@@ -112,7 +114,7 @@ on_mac() { case "${OSTYPE:-}" in darwin*) return 0 ;; *) return 1 ;; esac; }
 # kill what you started in teardown.
 without_bats_fds() {
   # test/runner/harness.bash opens no pipe for a test: nothing to close, and no subshell to close it in
-  if [ -n "${_d_token:-}" ]; then
+  if [ -n "${_d_folder:-}" ]; then
     "$@"
     return
   fi
@@ -132,6 +134,18 @@ wait_until() {
     n=$((n + 1))
     if [ "$n" -le 15 ]; then sleep 0.02; else sleep 0.1; fi
   done
+}
+
+# once <file> <command...>: the command runs in the first test that asks, and the others wait until it is over: tests of
+# one file run side by side (test/runner/harness.bash). <file>.made is there when it has worked.
+once() {
+  local file="$1"
+  shift
+  if (set -C && : > "$file") 2> /dev/null; then
+    "$@" && : > "$file.made"
+  else
+    wait_until 30 test -e "$file.made"
+  fi
 }
 
 _repo_files() {

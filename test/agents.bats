@@ -67,11 +67,7 @@ usage_setup() {
   if on_mac; then
     # one keychain for the file, in a home the tests that read it share: making it is six starts of `security`
     temp_home "$BATS_FILE_TMPDIR/keychain-home"
-    if [ ! -f "$TEST_HOME/token" ]; then
-      FAKE="sk-ant-oat01-not-a-real-token-$$-$(exec date +%s)"
-      make_keychain
-      echo "$FAKE" > "$TEST_HOME/token"
-    fi
+    once "$TEST_HOME/keychain" make_keychain
     read -r FAKE < "$TEST_HOME/token"
   else
     FAKE="sk-ant-oat01-not-a-real-token-$$-$(exec date +%s)"
@@ -82,6 +78,7 @@ usage_setup() {
 # A keychain of the tests' own, inside that home, holding the made-up login.
 make_keychain() {
   local kc="$TEST_HOME/Library/Keychains/login.keychain-db" pw="scratch-$$"
+  FAKE="sk-ant-oat01-not-a-real-token-$$-$(exec date +%s)"
   mkdir -p "$TEST_HOME/Library/Keychains"
   security create-keychain -p "$pw" "$kc"
   security unlock-keychain -p "$pw" "$kc" > /dev/null 2>&1 || true # a hosted runner may lock it
@@ -89,7 +86,8 @@ make_keychain() {
   security list-keychains -d user -s "$kc"
   security default-keychain -d user -s "$kc"
   security add-generic-password -s "Claude Code-credentials" -a "test" -A \
-    -w "{\"claudeAiOauth\":{\"accessToken\":\"$FAKE\",\"expiresAt\":4102444800000}}" "$kc"
+    -w "{\"claudeAiOauth\":{\"accessToken\":\"$FAKE\",\"expiresAt\":4102444800000}}" "$kc" || return 1
+  echo "$FAKE" > "$TEST_HOME/token"
 }
 
 # why: bug 5 (escape:5) a Keychain Not Found dialog came from a throwaway home; the login is read from a keychain of its own

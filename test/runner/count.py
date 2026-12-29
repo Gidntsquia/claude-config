@@ -31,9 +31,10 @@ LIMITS = Path("test/limits.txt")
 MAP = Path("test/map.txt")
 STAYS_BATS = re.compile(r"^# stays bats( in CI)?: \S", re.M)
 # the order drive.py takes its files in; the others follow by name
-DRIVEN_FIRST = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
-# driven too, but by a second start of drive.py after the static checks: the lane alone would be the longer stream
-DRIVEN_AFTER_CHECKS = ["tools"]
+DRIVE_ORDER = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
+# driven too, but by a second start of drive.py beside the lane, before the files that need bats: the two streams are
+# about equally long that way (2026-12-29), and the panes test/tmux.bats reads have slept their seconds by then
+DRIVEN_FIRST_STREAM = ["judge-loop", "tools", "skills"]
 # the scenario that begins before the others: its panes sleep while the rest of the run goes on
 FIRST_STORY = "panes"
 FILTER_SPECIAL = re.compile(r"[][\\.*^$()+?{}|]")
@@ -244,7 +245,7 @@ def touched(rules: list[Rule], changed: list[str], test_files: list[str]) -> Opt
 
 def by_drive_order(name: str) -> tuple:
     stem = Path(name).stem
-    return (DRIVEN_FIRST.index(stem) if stem in DRIVEN_FIRST else len(DRIVEN_FIRST), name)
+    return (DRIVE_ORDER.index(stem) if stem in DRIVE_ORDER else len(DRIVE_ORDER), name)
 
 
 def names_at(commit: str) -> Counter:
@@ -352,9 +353,9 @@ def main() -> None:
     bats = sorted(with_bats, key=lambda name: name in stories)
     driven = sorted((name for name in chosen if name.endswith(".bats") and name not in with_bats), key=by_drive_order)
     write_lines(folder / "bats", bats)
-    after_checks = [name for name in driven if Path(name).stem in DRIVEN_AFTER_CHECKS]
-    write_lines(folder / "driven", [name for name in driven if name not in after_checks])
-    write_lines(folder / "driven-after", after_checks)
+    beside_lane = [name for name in driven if Path(name).stem in DRIVEN_FIRST_STREAM]
+    write_lines(folder / "driven", [name for name in driven if name not in beside_lane])
+    write_lines(folder / "driven-first", beside_lane)
     if words or part is not None:
         names = [FILTER_SPECIAL.sub(lambda sign: "\\" + sign[0], test.name) for name in bats for test in starts[name]]
         write_lines(folder / "bats-filter", [f"^({'|'.join(names)})$"])

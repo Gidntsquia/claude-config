@@ -99,9 +99,10 @@ story_panes() {
   echo "$RA_TOP" > "$BATS_FILE_TMPDIR/top"
   ra_setup window
   command -v tmux > /dev/null 2>&1 || return 0
-  # both runs have to be scheduled before the window ends, 2 to 3 s of work on a quiet Mac: more time anywhere else
+  # both runs have to be scheduled before the window ends: 1.5 s of work on a Mac at a load of 25 (2026-12-29), more on
+  # one with more to do and anywhere else
   if on_mac && [ "${CI:-}" != true ]; then load=$(exec sysctl -n vm.loadavg); fi
-  case "$load" in "{ "[0-3].*) seconds=6 ;; esac
+  case "$load" in "{ "[0-9].* | "{ "[1-3][0-9].*) seconds=6 ;; esac
   now=$(exec date +%s)
   R=$((now + seconds))
   echo "$R" > "$T/R"

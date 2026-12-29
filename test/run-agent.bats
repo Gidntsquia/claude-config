@@ -32,19 +32,24 @@ $(ra --next evaluator .)"
   # a frozen clock, 2026-10-22 18:00 ET, and a usage API whose window resets at 8:20 PM ET
   export RUN_AGENT_NOW=1792706400
   printf '{"five_hour":{"utilization":29.0,"resets_at":"2026-10-23T00:20:00.251269+00:00"}}' > "$RUN_AGENT_USAGE_FILE"
-  run ra --step "worker $T/new-folder"
+  # four calls that only answer, side by side
+  step folder ra --step "worker $T/new-folder" &
+  # why: bug 78cfd5a, c304c97, 5a56f7a, 2260ecd: lines the parser misread, and a clock outside US Eastern
+  TZ=UTC step twelve ra --parse "worker at 12" &
+  TZ=UTC step week ra --step "worker this week" &
+  TZ=UTC step no_time ra --parse "worker --at" &
+  wait
+  saw folder
   assert_success
   assert_output --partial 'header "Run?"'
   assert_output --partial 'will be created'
   assert_file_not_exist "$T/new-folder"
-  # why: bug 78cfd5a, c304c97, 5a56f7a, 2260ecd: lines the parser misread, and a clock outside US Eastern
-  export TZ=UTC
-  run ra --parse "worker at 12"
+  saw twelve
   assert_output --partial '"at_shown": "12:00 AM ET (at 12, in 6h 0m)"'
-  run ra --step "worker this week"
+  saw week
   assert_success
   assert_output --partial 'week'
-  run ra --parse "worker --at"
+  saw no_time
   assert_output --partial '"--at"'
 }
 

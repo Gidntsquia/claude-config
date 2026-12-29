@@ -4,10 +4,10 @@ load helpers/common
 
 # suite <line...>: the project's one .bats file
 suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
-# scratch_runs: the project, and its runs one after the other: every test passes (with a test over its limit, on a
-# busy machine) and the same again, one file edited (and broken), over the ceiling, two new tests with a looser aim
-# and a map line for a missing file, a deleted test (and the test over its limit, on a quiet machine). Two of them run
-# the static checks: the first and the edited file's.
+# scratch_runs: the project and its first run: every test passes, with a test over its limit, on a busy machine. Then, side
+# by side and each on a copy of the project as that run left it: the same again; one file edited (and broken); over the
+# ceiling; two new tests with a looser aim and a map line for a missing file; a deleted test (and the test over its limit,
+# on a quiet machine). Two of the runs make the static checks: the first and the edited file's.
 scratch_runs() {
   local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.1; }' new='@test "three is new" { true; }'
   local p="$BATS_TEST_TMPDIR/p" py="$BATS_TEST_TMPDIR/py"
@@ -43,24 +43,37 @@ scratch_runs() {
   git update-ref refs/remotes/origin/main HEAD
   TEST_RUN_BUSY=1 step same bash test/run --all
   cp test/results/last-times.tsv "$BATS_TEST_TMPDIR/times"
-  step again bash test/run --all
-  echo 'if then' > tool.sh
-  step touched bash test/run
-  # a path under no line of the map: count.py alone says what would start
-  : > new.txt
-  printf '%s\n' tool.sh new.txt > "$BATS_TEST_TMPDIR/changed"
-  mkdir "$BATS_TEST_TMPDIR/count"
-  TEST_CHANGED="$BATS_TEST_TMPDIR/changed" step unknown python3 test/runner/count.py "$BATS_TEST_TMPDIR/count"
-  suite "$one" "$sleeper" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }'
-  step over bash test/run
-  echo 5 > test/ceiling.txt
-  echo 'aim_test 2' >> test/limits.txt
-  echo 'tool.sh test/gone.bats' >> test/map.txt
-  step new bash test/run --test three
-  git checkout -q test/limits.txt test/map.txt
-  suite "$sleeper"
-  echo 3 > test/ceiling.txt
-  TEST_RUN_BUSY=0 step lowered bash test/run --test sleeper
+  local copy
+  for copy in touched unknown over new lowered; do cp -R "$p" "$p-$copy" & done
+  wait
+  step again bash test/run --all &
+  (
+    cd "$p-touched" && echo 'if then' > tool.sh
+    step touched bash test/run
+  ) &
+  ( # a path under no line of the map: count.py alone says what would start
+    cd "$p-unknown" && : > new.txt
+    printf '%s\n' tool.sh new.txt > "$BATS_TEST_TMPDIR/changed"
+    mkdir "$BATS_TEST_TMPDIR/count"
+    TEST_CHANGED="$BATS_TEST_TMPDIR/changed" step unknown python3 test/runner/count.py "$BATS_TEST_TMPDIR/count"
+  ) &
+  new=("$one" "$sleeper" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }')
+  (
+    cd "$p-over" && suite "${new[@]}"
+    step over bash test/run
+  ) &
+  (
+    cd "$p-new" && suite "${new[@]}"
+    echo 5 > test/ceiling.txt
+    echo 'aim_test 2' >> test/limits.txt
+    echo 'tool.sh test/gone.bats' >> test/map.txt
+    step new bash test/run --test three
+  ) &
+  (
+    cd "$p-lowered" && suite "$sleeper"
+    TEST_RUN_BUSY=0 step lowered bash test/run --test sleeper
+  ) &
+  wait
 }
 
 # why: branch test/run:ceiling
@@ -119,9 +132,10 @@ scratch_runs() {
   a_line '^failed: sleeper: took'
   a_line '^FAIL 1 of 1$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
-  assert_equal "$(cat "$BATS_TEST_TMPDIR/p/test/ceiling.txt")" 2
+  assert_equal "$(cat "$BATS_TEST_TMPDIR/p-lowered/test/ceiling.txt")" 2
   # why: branch test/run:main (only an --all run is kept: the log still holds the first run, not the runs after it)
-  fhas "$BATS_TEST_TMPDIR/p/test/results/last-run.log" '^PASS 3 tests$'
+  fhas "$BATS_TEST_TMPDIR/p-touched/test/results/last-run.log" '^PASS 3 tests$'
+  fhas "$BATS_TEST_TMPDIR/p-new/test/results/last-run.log" '^PASS 3 tests$'
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release

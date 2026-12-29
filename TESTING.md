@@ -44,10 +44,16 @@ as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test 
 a real tmux (`test/tmux.bats`) and the CI-only ones stay on bats, and so does every file on Windows;
 `TEST_DRIVER=bats test/run --all` runs them all with bats.
 
-A run has two streams, one thing at a time in each. The one: the static checks, then `test/tools.bats` through drive.py,
-then the bats files one after the other. Beside it one lane: the scenarios of `test/helpers/stories.bash`, then drive.py
-with the other files. The scenario of `test/tmux.bats` begins first of all, because its panes sleep until a usage window
-of some seconds ends, and the static checks fill that time.
+The test files run in two streams, one file at a time in each. The one: some files through drive.py
+(`DRIVEN_FIRST_STREAM` in `count.py`), then the bats files. The other, the lane: the scenarios of
+`test/helpers/stories.bash`, then drive.py with the other files. The static checks go beside both. The scenario of
+`test/tmux.bats` begins first of all, because its panes sleep until a usage window of some seconds ends, and the other
+files fill that time.
+
+drive.py runs up to four tests of one file side by side, and shellcheck gets its files in four parts: on a Mac with other
+work a step gets only its share of a core, so steps that wait for each other are what made a run slow. A test therefore
+leaves nothing another test of its file reads. What several of them need is made in `setup_file`, or by `once <file>
+<command>` (`test/helpers/common.bash`), and calls of one test that do not depend on each other run with `&` and `step`.
 
 ## Seconds
 
@@ -57,8 +63,7 @@ a `WARN` line when it is busy: a load per core of 0.5 or more when the run start
 `CI=true` is never busy.
 
 The aims: `aim_test 1` and `aim_run 10`, where a test and a whole `--all` run are expected to sit. No run fails on an
-aim and `test/run` prints nothing about them. Every run saves each test's ms (and for the files drive.py ran the
-processes each started) with the machine's state in `test/results/last-times.tsv`, and in a worker session the
+aim and `test/run` prints nothing about them. Every run saves each test's ms with the machine's state in `test/results/last-times.tsv`, and in a worker session the
 worker's hook (`agents/worker/wait.py`) reads that file after the run and names the tests over `aim_test`, slowest
 first, and the run over `aim_run`. The worker makes a named test cheaper when its change touched it.
 

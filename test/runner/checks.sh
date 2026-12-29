@@ -121,6 +121,36 @@ differing() {
   done
 }
 
+# side_by_side <file>...: shellcheck over the files, in four processes at most (half the cores of an eight-core Mac): it
+# uses one core, and over the changed files of a branch it was the longest single step of a run (5 s). Each file goes to
+# the process with the fewest bytes so far; what they said is printed in turn, and a process that found something is 1.
+side_by_side() {
+  local file size i least found=0 said bytes=(0 0 0 0) pids=() group=('' '' '' '') IFS=$' \t\n'
+  if [ $# -lt 4 ]; then
+    "${tool[@]}" --severity=warning "$@"
+    return
+  fi
+  said="$(exec mktemp -d "${TMPDIR:-/tmp}/shellcheck.XXXXXX")" || return 1
+  while read -r size file; do
+    [ "$file" != total ] || continue
+    least=0
+    for i in 1 2 3; do [ "${bytes[i]}" -ge "${bytes[least]}" ] || least=$i; done
+    bytes[least]=$((bytes[least] + size))
+    group[least]="${group[least]}$file"$'\n'
+  done < <(wc -c "$@" | sort -rn)
+  for i in 0 1 2 3; do
+    # shellcheck disable=SC2086  # one file a line, split here
+    (IFS=$'\n' && set -f && exec "${tool[@]}" --severity=warning ${group[i]}) > "$said/$i" 2>&1 &
+    pids+=($!)
+  done
+  for i in 0 1 2 3; do
+    wait "${pids[i]}" || found=1
+    [ ! -s "$said/$i" ] || cat "$said/$i"
+  done
+  rm -rf "${said:?}"
+  return "$found"
+}
+
 check_shell() {
   local file ours=() changed=()
   for file in ${shell[@]+"${shell[@]}"}; do
@@ -140,7 +170,7 @@ check_shell() {
     echo "shellcheck: ${#changed[@]} of ${#ours[@]} shell files, those that differ from origin/main:${changed[*]:+ ${changed[*]}}"
   fi
   if [ ${#changed[@]} -gt 0 ] && linter shellcheck shellcheck-py==0.12.0.1; then
-    "${tool[@]}" --severity=warning "${changed[@]}" || fail shellcheck
+    side_by_side "${changed[@]}" || fail shellcheck
   fi
   if linter shfmt shfmt-py==4.3.0; then
     "${tool[@]}" -d -i 2 -ci -sr "${ours[@]}" || fail shfmt

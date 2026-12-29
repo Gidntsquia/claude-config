@@ -15,7 +15,7 @@ report <folder> <results> <all|part> [words]
                         the `tests:` and `ran` lines of count.py. Exits 1 when something failed.
                         Writes <folder>/summary (the lines from the slowest tests on, for the replay) and
                         <results>/last-times.tsv: a `#` line (the moment, the run's seconds, the machine's state, all or
-                        part), then a line a test: ms, the processes it started or -, its file, its name.
+                        part), then a line a test: ms, `-`, its file, its name.
                         agents/worker/wait.py reads that file; no line here speaks of the aims.
 """
 
@@ -115,16 +115,12 @@ def judged(folder: Path) -> tuple:
     for line in lines_of(folder / "tests"):
         name, slow, story, test = line.split("\t", 3)
         about.setdefault(test, (name, slow == "1", story == "1"))
-    started = {}  # a driven test's name: the processes it started
-    for line in lines_of(folder / "driven.processes") + lines_of(folder / "driven-after.processes"):
-        name, _, count = line.rpartition("\t")
-        started[name] = count
     over = []  # (what, seconds, limit)
     took = []
     apart = []  # what is no test: each file's setup_file and each lane step, with its seconds
     rows = []
     last = last_file = None
-    stamped = [lines_of(folder / f"{stream}.stamped") for stream in ("bats", "driven", "driven-after")]
+    stamped = [lines_of(folder / f"{stream}.stamped") for stream in ("bats", "driven", "driven-first")]
     for line in itertools.chain(*stamped):
         at, _, text = line.partition("\t")
         test = TEST_LINE.match(text)
@@ -135,7 +131,7 @@ def judged(folder: Path) -> tuple:
         name, seconds = test[1], int(test[2]) / 1000
         file, slow, story = about.get(name, ("", False, False))
         took.append((int(test[2]), name))
-        rows.append(f"{test[2]}\t{started.get(name) or '-'}\t{file}\t{name}")
+        rows.append(f"{test[2]}\t-\t{file}\t{name}")
         allowed = limit["slow" if slow else "test"]
         if seconds > allowed:
             over.append((name, seconds, allowed))
@@ -222,8 +218,8 @@ def report(folder: Path, results: Path, part: str, words: str) -> int:
     count = lines_of(folder / "count")  # count.py printed these itself
     checks = lines_of(folder / "checks")
     bats = lines_of(folder / "bats.out")
-    driven = lines_of(folder / "driven.out") + lines_of(folder / "driven-after.out")
-    drive_log = lines_of(folder / "drive.log")
+    driven = lines_of(folder / "driven.out") + lines_of(folder / "driven-first.out")
+    drive_log = lines_of(folder / "first.log") + lines_of(folder / "drive.log")
     out += checks + shown(driven, part) + drive_log
     tests = [line for line in bats + driven if line.startswith(("ok ", "not ok "))]
     not_ok = [line for line in tests if line.startswith("not ok ")]

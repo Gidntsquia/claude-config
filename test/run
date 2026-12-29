@@ -4,10 +4,10 @@
 #                         test/run --all              every test that is not tagged `slow`; with CI=true those too
 #                         test/run --test "<words>"   only the tests whose name holds the words
 #                         test/run --rerun            run even when the same files passed earlier today
-# First the ceilings, the map and which tests start (test/runner/count.py). Then the static checks
-# (test/runner/checks.sh) and after them, one after the other, the test files that need bats; beside them one lane: the
-# long scenarios some tests read (test/helpers/stories.bash), then the other test files and pytest in one python
-# (test/runner/drive.py). The checks come first because the panes test/tmux.bats reads sleep some seconds meanwhile.
+# First the ceilings, the map and which tests start (test/runner/count.py). Then three things side by side: the static
+# checks (test/runner/checks.sh); the test files that need bats, behind some that do not (test/runner/drive.py); and one
+# lane: the long scenarios some tests read (test/helpers/stories.bash), then the other test files and pytest in one
+# python. In each of the two streams of tests the files run one after the other.
 # Then what came of it (test/runner/times.py report): a test, a setup_file or a lane step over its limit in
 # test/limits.txt fails the run on a quiet machine and is a WARN line on a busy one.
 # The last lines: the five slowest tests; PASS <n> tests | FAIL <failed> of <n>, with the failed names above it;
@@ -20,7 +20,7 @@ set -u
 export TZ=UTC LC_ALL=C
 
 work=""   # this run's scratch folder
-beside="" # the lane's process id, while it runs
+beside="" # the process ids of the lane and the static checks, while they run
 
 # without_windows_folders: on WSL each look-up of a missing command in Windows' folders takes 0.1 s
 without_windows_folders() {
@@ -47,7 +47,8 @@ clean_up() {
   [ ! -d "$panes" ] || python3 test/fixtures/run-agent/end.py "$panes"
   rm -rf "${work:?}"
 }
-stop_lane() { [ -z "$beside" ] || kill "$beside" 2> /dev/null; }
+# shellcheck disable=SC2086  # one word a process id
+stop_beside() { [ -z "$beside" ] || kill $beside 2> /dev/null; }
 
 # ---- the lane beside the bats files ----
 
@@ -113,18 +114,21 @@ run_bats() {
 }
 
 run_all() {
-  trap stop_lane EXIT
+  trap stop_beside EXIT
   : > "$work/start"
   python3 test/runner/count.py "$work" "$words" || exit 1
   lane &
-  beside=$!
-  [ -n "$words" ] || static_checks
-  if [ -s "$work/driven-after" ]; then
-    TEST_STORIES="$work/story" BASH="$BASH" python3 test/runner/drive.py "$work" driven-after >> "$work/checks" 2>&1 ||
-      echo "FAIL test/runner/drive.py ended with status $?" >> "$work/checks"
+  beside="$!"
+  if [ -z "$words" ]; then
+    static_checks &
+    beside="$beside $!"
+  fi
+  if [ -s "$work/driven-first" ]; then
+    TEST_STORIES="$work/story" BASH="$BASH" python3 test/runner/drive.py "$work" driven-first > "$work/first.log" 2>&1 ||
+      echo "FAIL test/runner/drive.py ended with status $?" >> "$work/first.log"
   fi
   run_bats
-  wait "$beside"
+  wait
   beside=""
   python3 test/runner/times.py report "$work" test/results "${all:-part}" "$words"
 }

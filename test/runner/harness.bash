@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# harness.bash <copy> <test file> <run folder> <file folder> <token> <number>...   one test file without bats, for
+# harness.bash <copy> <test file> <run folder> <file folder> <at once> <number>...   one test file without bats, for
 # test/runner/drive.py. <copy> is the test file with each `@test "name" {` line turned into `bats_test_<number>() {`.
 # The file is read once; setup_file runs in this shell, each test in a subshell of it (one process a test), with
 # what bats gives a test: `load`, `run`, `skip`, setup and teardown, the BATS_* folders, and a stop at the first
-# command that fails. Each test's output goes to <file folder>/../<number>.out; this shell's own stdout carries
-# only the lines drive.py times: `<token> begin <number>` and `<token> end <number> <status>`.
-_d_copy="$1" BATS_TEST_FILENAME="$2" BATS_RUN_TMPDIR="$3" BATS_FILE_TMPDIR="$4" _d_token="$5"
+# command that fails. At most <at once> tests of the file run side by side, so a test shares no file with another one
+# (what two of them read is made in setup_file, or behind `once`).
+# In <file folder>/.. a test leaves <number>.begin and <number>.end, whose times are its start and its end; the second
+# holds its exit status, and <number>.out its output.
+_d_copy="$1" BATS_TEST_FILENAME="$2" BATS_RUN_TMPDIR="$3" BATS_FILE_TMPDIR="$4" _d_at_once="$5"
 shift 5
 BATS_TEST_DIRNAME="${BATS_TEST_FILENAME%/*}"
 _d_folder="${BATS_FILE_TMPDIR%/*}"
@@ -52,6 +54,7 @@ _d_end() {
   trap - EXIT ERR
   set +eE
   if declare -F teardown > /dev/null; then teardown; fi
+  echo "$status" > "$BATS_TEST_TMPDIR.end"
   exit "$status"
 }
 
@@ -73,15 +76,25 @@ if declare -F setup_file > /dev/null; then
   setup_file > "$_d_folder/setup_file.out" 2>&1 < /dev/null
   set +eE
 fi
-for _d_number in "$@"; do
-  # the test's own subshell says `begin`: drive.py reads its process id then
-  (
-    echo "$_d_token begin $_d_number"
-    exec > "$_d_folder/$_d_number.out" 2>&1 < /dev/null
-    _d_one "$_d_number"
-  )
-  echo "$_d_token end $_d_number $?"
+# _d_tests <number>...: the tests nobody has begun yet, one after the other. `begin` is written with noclobber, so of
+# the shells that work through the same list only one gets to begin a test.
+_d_tests() {
+  local number
+  for number in "$@"; do
+    set -C
+    { : > "$_d_folder/$number.begin"; } 2> /dev/null || continue
+    set +C
+    (_d_one "$number") > "$_d_folder/$number.out" 2>&1 < /dev/null
+  done
+  set +C
+}
+[ $# -ge "$_d_at_once" ] || _d_at_once=$#
+while [ "$_d_at_once" -gt 1 ]; do
+  _d_tests "$@" &
+  _d_at_once=$((_d_at_once - 1))
 done
+_d_tests "$@"
+wait
 if declare -F teardown_file > /dev/null; then
   teardown_file > "$_d_folder/teardown_file.out" 2>&1 < /dev/null
 fi
