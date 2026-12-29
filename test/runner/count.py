@@ -281,6 +281,7 @@ def main() -> None:
     folder = Path(sys.argv[1])
     words = "".join(sys.argv[2:])
     sys.stdout = Both(folder / "count")
+    (folder / "said").mkdir()  # the static checks' (checks.sh)
     times.machine(folder)
 
     every_file = (git("ls-files", "--cached", "--others", "--exclude-standard") or "").splitlines()

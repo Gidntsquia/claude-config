@@ -4,11 +4,26 @@
 # `## Unreleased`) name the same version, and prints it. With a tag (v1.4.0), that must name it too.
 # The v1.3.1 tag was made with pyproject.toml still at 1.3.0: run this on the release commit before tagging.
 set -u
-cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
+case "${BASH_SOURCE[0]}" in */*) cd "${BASH_SOURCE[0]%/*}/../.." || exit 2 ;; *) cd ../.. || exit 2 ;; esac
 
-pyproject="$(sed -n 's/^version *= *"\(.*\)"/\1/p' pyproject.toml | head -1)"
-lock="$(awk '/^name = "claude-config"$/ { found = 1; next } found && /^version = / { gsub(/version = |"/, ""); print; exit }' uv.lock)"
-changelog="$(sed -n 's/^## v\([^ ]*\).*/\1/p' CHANGELOG.md | head -1)"
+# read by bash itself: every full test run asks, and sed, awk and head were nine programs
+pyproject="" lock="" changelog="" found=""
+while IFS= read -r line; do
+  [[ $line =~ ^version\ *=\ *\"(.*)\" ]] || continue
+  pyproject="${BASH_REMATCH[1]}"
+  break
+done < pyproject.toml
+while IFS= read -r line; do
+  [ "${line%$'\r'}" != 'name = "claude-config"' ] || found=1
+  [ -n "$found" ] && [[ $line =~ ^version\ =\ \"(.*)\" ]] || continue
+  lock="${BASH_REMATCH[1]}"
+  break
+done < uv.lock
+while IFS= read -r line; do
+  [[ $line =~ ^'## v'([^\ ]*) ]] || continue
+  changelog="${BASH_REMATCH[1]%$'\r'}"
+  break
+done < CHANGELOG.md
 
 failed=0
 differs() {

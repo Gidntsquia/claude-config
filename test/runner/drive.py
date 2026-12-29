@@ -8,7 +8,8 @@ subshell a test, AT_ONCE of them side by side, those first that took longest in 
 (test/results/last-times.tsv). bats itself took 170 to 390 ms a test before the test did anything.
 Writes <folder>/<list>.out (the lines bats would print: `ok <n> <name> in <ms>ms`, `not ok ...` with the test's output
 under it, `# skip <why>`) and <folder>/<list>.stamped (the same with the moment each came, for times.py).
-`pytest`: loads pytest, waits until <folder>/driven.end says the lane's other files are over, and runs the files of
+`pytest`: loads pytest, waits until <folder>/driven.end or stream.end says the lane's other files or those beside it are
+over (the pytest files follow the stream that ends first, so two run at a time and never three), and runs the files of
 <folder>/pytest, with their output in <folder>/pytest.out, their status in pytest.status and each test's ms in
 pytest.times. Where this python has no pytest it exits 3 before any test, and test/run starts it under `uv run`.
 """
@@ -140,7 +141,7 @@ def run_pytest(folder: Path) -> None:
         sys.exit(NO_PYTEST)  # before any test ran: test/run starts this again under `uv run`
     import pytest  # only a run with pytest files has it
 
-    while not (folder / "driven.end").exists():
+    while not ((folder / "driven.end").exists() or (folder / "stream.end").exists()):
         if not folder.exists():
             sys.exit("the run was stopped")
         time.sleep(0.02)

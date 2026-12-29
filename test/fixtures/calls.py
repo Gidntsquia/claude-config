@@ -4,6 +4,7 @@ Stdin holds a line a step, its parts apart by tabs:
     <name> <argument>...   the script's `main` with these arguments; what it printed goes to <folder>/step.<name> and its
                            exit status to <folder>/step.<name>.rc, where `saw <name>` (test/helpers/common.bash) reads them
     $ <shell command>      between two calls: a file the next call reads, or a look at what the last one left
+    > <file> <line>...     the same for a file that holds these lines, without a shell; >> adds them to it
 The script is loaded once: a python start a call was most of such a test's seconds.
 """
 
@@ -47,6 +48,9 @@ def main() -> None:
         words = line.split("\t")
         if words[0] == "$":
             subprocess.run(words[1], shell=True, check=True)
+        elif words[0] in (">", ">>"):
+            with open(words[1], "w" if words[0] == ">" else "a", encoding="utf-8", newline="\n") as file:
+                file.write("".join(f"{text}\n" for text in words[2:]))
         elif line.strip():
             status = call(module, [word for word in words[1:] if word], folder / f"step.{words[0]}")
             (folder / f"step.{words[0]}.rc").write_text(f"{status}\n", encoding="utf-8")

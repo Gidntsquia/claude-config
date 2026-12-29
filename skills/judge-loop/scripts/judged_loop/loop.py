@@ -57,6 +57,12 @@ class Loop:
         return self.git("rev-parse", "--short", "HEAD")
 
     def branch(self):
+        """The branch that is checked out: git's own file says so without a start of git, except in a worktree or a
+        subfolder, where the file is elsewhere."""
+        head = os.path.join(self.root, ".git", "HEAD")
+        name = read_text(head).strip() if os.path.isfile(head) else ""
+        if name.startswith("ref: refs/heads/"):
+            return name[len("ref: refs/heads/") :]
         return self.git("rev-parse", "--abbrev-ref", "HEAD")
 
     def run(self, command, **env):

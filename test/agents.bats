@@ -177,13 +177,14 @@ usage_window.fetch_reset()' "$P"
   PATH="$FIX/stand-ins/login:$PATH" python3 "$FIX/calls.py" "$REPO/scripts/login_check.py" "$BATS_FILE_TMPDIR" << STEPS
 \$${t}mkdir "$lock"; : > "$lock/left"
 locked${t}
-\$${t}echo "   77 pts/3    claude --agent worker a-private-prompt" >> "$W/ps"
+>>${t}$W/ps${t}   77 pts/3    claude --agent worker a-private-prompt
 running${t}--fix
 \$${t}[ -f "$lock/left" ] && echo "    1 ??       /sbin/init" > "$W/ps"
 fixed${t}--fix
 \$${t}[ ! -e "$lock" ] && [ -f "$lock".20*/left ] && echo 90 > "$W/off"
 clock${t}
-\$${t}echo 0 > "$W/off"; echo "Sign-in ends: 2020-01-20T02:56:00.000Z" > "$W/status"
+>${t}$W/off${t}0
+>${t}$W/status${t}Sign-in ends: 2020-01-20T02:56:00.000Z
 over${t}
 STEPS
   saw locked

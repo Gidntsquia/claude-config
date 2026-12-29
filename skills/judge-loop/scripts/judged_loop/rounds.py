@@ -1,5 +1,6 @@
 """`cand` and `round`: three candidates built from the kept best, the lowest kept when it beats it."""
 
+import re
 import time
 
 from judged_loop.faults import log_faults, write_faults
@@ -58,10 +59,11 @@ def build_candidate(loop, state, number, fault, change):
     round_number = state["round"]
     branch = f"loop/r{round_number}-c{number}"
     folder = f"round-{round_number}/cand-{number}"
-    commit_on(loop, branch, state["home"], f"Loop round {round_number} candidate {number}: {one_line(change)[:200]}")
+    subject = f"Loop round {round_number} candidate {number}: {one_line(change)[:200]}"
+    said = commit_on(loop, branch, state["home"], subject)
     score = None
     try:
-        sha = loop.head()
+        sha = committed(said) or loop.head()
         error = loop.capture(loop.path(folder, "out"))
         if not error and not loop.judged:
             score, error = loop.metric()
@@ -78,11 +80,17 @@ def build_candidate(loop, state, number, fault, change):
     }
 
 
+def committed(said):
+    """The short commit id in what `git commit` prints first, `[<branch> <id>] <subject>`, or None."""
+    found = re.match(r"\[\S+ ([0-9a-f]{4,40})\] ", said)
+    return found and found[1]
+
+
 def commit_on(loop, branch, home, subject):
     loop.git("checkout", "-q", "-B", branch)
     try:
         loop.git("add", "-A")
-        loop.git("commit", "--allow-empty", "-q", "-m", subject)
+        return loop.git("commit", "--allow-empty", "-m", subject)
     except Stop:
         loop.git("checkout", "-q", home)  # without -f: the work that was not committed comes along
         raise

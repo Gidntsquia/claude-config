@@ -1,7 +1,6 @@
 #!/bin/sh
 # curl for test/agents.bats: a Date header from a clock that is $LOGIN_ANSWERS/off seconds behind
 read -r off < "$LOGIN_ANSWERS/off"
-at=$(($(exec date +%s) - off))
 format='+Date: %a, %d %b %Y %H:%M:%S GMT'
 export LC_ALL=C
-date -u -r "$at" "$format" 2> /dev/null || exec date -u -d "@$at" "$format" # a Mac's date, then GNU's
+date -u -v "-${off}S" "$format" 2> /dev/null || exec date -u -d "$off seconds ago" "$format" # a Mac's date, then GNU's

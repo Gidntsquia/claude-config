@@ -59,10 +59,21 @@ $(ra --next evaluator .)"
   mkdir "$R"
   : > "$R.err"
   at=$(($(exec date +%s) + 600))
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    RUN_AGENT_HOME="$R" python3 "$RA_SRC/jobs.py" write --run-at "$at" --pane "%$i" -- claude --name "lane $i" > "$R.$i" 2>> "$R.err" 3>&- &
-  done
-  wait
+  # twelve processes, all started and loaded before the first one writes: closer together than twelve starts of python
+  RUN_AGENT_HOME="$R" python3 -c '
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import jobs
+gate, go = os.pipe()
+for i in range(1, 13):
+    if os.fork() == 0:
+        os.close(go)
+        os.read(gate, 1)  # until the parent closes its end
+        sys.stdout = open(f"{sys.argv[2]}.{i}", "w", encoding="utf-8")
+        sys.exit(jobs.main(["write", "--run-at", sys.argv[3], "--pane", f"%{i}", "--", "claude", "--name", f"lane {i}"]))
+os.close(go)
+for i in range(12):
+    os.wait()' "$RA_SRC" "$R" "$at" 2> "$R.err"
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     read -r id _ < "$R.$i"
     want+="$id %$i lane $i"$'\n'

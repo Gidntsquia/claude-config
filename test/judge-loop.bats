@@ -37,18 +37,20 @@ Target: 2'
 early${t}baseline
 check${t}check
 baseline${t}baseline
-\$${t}echo 8 > n.txt
+>${t}n.txt${t}8
 c1${t}cand${t}1${t}fault 1${t}change 1
-\$${t}echo 1 > n.txt; touch broken
+>${t}n.txt${t}1
+>${t}broken
 c2${t}cand${t}2${t}fault 2${t}change 2
 \$${t}rm -f broken; echo 9 > n.txt
 c3${t}cand${t}3${t}fault 3${t}change 3
 round1${t}round
-\$${t}git show main:n.txt > "$BATS_FILE_TMPDIR/kept"; echo 7 > n.txt
+\$${t}git show main:n.txt > "$BATS_FILE_TMPDIR/kept"
+>${t}n.txt${t}7
 c1${t}cand${t}1${t}fault 1${t}change 1
-\$${t}echo 2 > n.txt
+>${t}n.txt${t}2
 c2${t}cand${t}2${t}fault 2${t}change 2
-\$${t}echo 12 > n.txt
+>${t}n.txt${t}12
 c3${t}cand${t}3${t}fault 3${t}change 3
 round2${t}round
 status${t}status

@@ -32,7 +32,7 @@ scratch_runs() {
   printf 'def test_py():\n    pass\n' > test/test_x.py
   # pytest stands in: the real one is started by the run this test is part of
   printf 'def main(args, plugins=None):\n    print("1 passed in 0.01s")\n    return 0\n' > "$py/pytest.py"
-  export PYTHONPATH="$py" CI=
+  export PYTHONPATH="$py" TEST_INNER_RUN=1 TMPDIR="$BATS_TEST_TMPDIR" CI=
   printf '%s\n' 'test 0.05' 'aim_test 1' > test/limits.txt
   printf '%s\n' 'tool.sh test/a.bats:one' 'ruff.toml test/test_x.py' '.gitignore -' > test/map.txt
   suite "$one" "$sleeper"
@@ -57,10 +57,21 @@ scratch_runs() {
     mkdir "$BATS_TEST_TMPDIR/count"
     TEST_CHANGED="$BATS_TEST_TMPDIR/changed" step unknown python3 test/runner/count.py "$BATS_TEST_TMPDIR/count"
   ) &
+  ( # three shell files pass, then the one a.sh sources changes
+    mkdir "$BATS_TEST_TMPDIR/passed" && cd "$BATS_TEST_TMPDIR/passed" || exit 1
+    printf '%s\n' a.sh b.sh lib.sh > shell
+    echo '. ./lib.sh' > a.sh
+    echo 'echo lib.sh' > b.sh
+    echo 'x=1' > lib.sh
+    python3 "$REPO/test/runner/unchanged.py" kept v1 keys shell < shell > first
+    mv keys kept
+    echo 'x=2' > lib.sh
+    python3 "$REPO/test/runner/unchanged.py" kept v1 keys shell < shell > second
+  ) &
   new=("$one" "$sleeper" "$new" '# why: bug 12 it broke' '@test "four has a reason" { true; }')
   (
     cd "$p-over" && suite "${new[@]}"
-    step over bash test/run
+    step over bash test/run --test one
   ) &
   (
     cd "$p-new" && suite "${new[@]}"
@@ -88,8 +99,12 @@ scratch_runs() {
   a_line '^slowest: [0-9]+ ms  (one|sleeper)$'
   # why: branch test/runner/times.py:end (the processes a run started stand beside its seconds, and each test's ms are kept)
   a_line '^time: [0-9.]+ s; load .* per core, .* power.*, Low Power Mode .*: (quiet|busy); ([0-9]+ processes|processes unknown)$'
-  assert_equal "$(grep -c "^[0-9].*test/a.bats" "$BATS_TEST_TMPDIR/times")" 2
-  fhas "$BATS_TEST_TMPDIR/times" "^[0-9]*$(printf '\t')[0-9-]*$(printf '\t')test/a.bats$(printf '\t')sleeper\$"
+  local row tab=$'\t' rows=0 sleepers=0
+  while IFS= read -r row; do
+    [[ ! $row =~ ^[0-9].*test/a.bats ]] || rows=$((rows + 1))
+    [[ ! $row =~ ^[0-9]*${tab}[0-9-]*${tab}test/a.bats${tab}sleeper$ ]] || sleepers=$((sleepers + 1))
+  done < "$BATS_TEST_TMPDIR/times"
+  assert_equal "$rows $sleepers" "2 1"
   refute_output --partial aim # the aims are the worker's hook's to speak of (agents/worker/wait.py)
   a_line '^tests: 3 of 3; added 0, deleted 0, ceiling same$'
   a_line '^shellcheck: 0 of [0-9]+ shell files, those that differ from origin/main:$'
@@ -110,6 +125,9 @@ scratch_runs() {
   saw unknown # a path under no line of the map starts every test
   assert_success
   assert_equal "$(< "$BATS_TEST_TMPDIR/count/ran-line")" "ran 3 of 3 local tests; --all runs the rest"
+  # why: branch test/runner/unchanged.py:main (shellcheck reads a file again when it or one it sources has changed)
+  assert_equal "$(< "$BATS_TEST_TMPDIR/passed/first")" $'a.sh\nb.sh\nlib.sh'
+  assert_equal "$(< "$BATS_TEST_TMPDIR/passed/second")" $'a.sh\nlib.sh'
   saw over
   assert_failure 1
   a_line '^FAIL tests 5 over ceiling 3: delete a test or ask the user to raise test/ceiling.txt$'
@@ -134,8 +152,12 @@ scratch_runs() {
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
   assert_equal "$(< "$BATS_TEST_TMPDIR/p-lowered/test/ceiling.txt")" 2
   # why: branch test/run:main (only an --all run is kept: the log still holds the first run, not the runs after it)
-  fhas "$BATS_TEST_TMPDIR/p-touched/test/results/last-run.log" '^PASS 3 tests$'
-  fhas "$BATS_TEST_TMPDIR/p-new/test/results/last-run.log" '^PASS 3 tests$'
+  local copy
+  for copy in touched new; do
+    # shellcheck disable=SC2034  # a_line reads it
+    IFS= read -r -d '' output < "$BATS_TEST_TMPDIR/p-$copy/test/results/last-run.log" || true
+    a_line '^PASS 3 tests$'
+  done
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release

@@ -45,7 +45,8 @@ clean_up() {
   # a run stopped before test/tmux.bats leaves the panes of its scenario open
   [ ! -f "$work/story/panes/top" ] || read -r panes < "$work/story/panes/top"
   [ ! -d "$panes" ] || python3 test/fixtures/run-agent/end.py "$panes"
-  rm -rf "${work:?}"
+  # a run that a test started works inside that test's folder, which goes with the outer run's
+  [ -n "${TEST_INNER_RUN:-}" ] || rm -rf "${work:?}"
 }
 # shellcheck disable=SC2086  # one word a process id
 stop_beside() { [ -z "$beside" ] || kill $beside 2> /dev/null; }
@@ -53,8 +54,8 @@ stop_beside() { [ -z "$beside" ] || kill $beside 2> /dev/null; }
 # ---- the lane beside the bats files ----
 
 # the lane's test files that need no bats, then the pytest files. The python that runs pytest starts at once and waits
-# for the others to end (drive.py), so its start and its imports cost the run nothing; it comes from uv where python3
-# has no pytest
+# until one of the two streams of tests is over (drive.py), so its start and its imports cost the run nothing and there
+# are never more than two; it comes from uv where python3 has no pytest
 run_driven() {
   local driving=""
   export TEST_STORIES="$work/story" TEST_WORDS="$words"
@@ -86,7 +87,7 @@ run_pytest() {
 # a plain run hands the checks the changed files only; the two empty files are their start and end, for the limits
 static_checks() {
   : > "$work/checks.start"
-  CHECK_ONLY="${TEST_CHANGED:-}" bash test/runner/checks.sh > "$work/checks" 2>&1
+  CHECK_FOLDER="$work/said" CHECK_ONLY="${TEST_CHANGED:-}" bash test/runner/checks.sh > "$work/checks" 2>&1
   : > "$work/checks.end"
 }
 
@@ -134,7 +135,7 @@ run_bats() {
 run_all() {
   trap stop_beside EXIT
   : > "$work/start"
-  python3 test/runner/count.py "$work" "$words" || exit 1
+  python3 test/runner/count.py "$work" "$words" || exit 1 # it makes the folder said, for the static checks
   lane &
   beside="$!"
   if [ -z "$words" ]; then
@@ -146,6 +147,7 @@ run_all() {
       echo "FAIL test/runner/drive.py ended with status $?" >> "$work/first.log"
   fi
   run_bats
+  : > "$work/stream.end"
   wait
   beside=""
   python3 test/runner/times.py report "$work" test/results "${all:-part}" "$words"
@@ -156,10 +158,22 @@ this_tree() {
   local index="$work/index" own=.git/index
   [ -f "$own" ] || own="$(exec git rev-parse --git-path index)" # a worktree's
   cp "$own" "$index" 2> /dev/null
-  # the results folder is taken out afterwards: naming it in `git add` is an error where .gitignore holds it
-  GIT_INDEX_FILE="$index" git add -A . > /dev/null 2>&1 &&
-    GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 &&
-    tree="$(GIT_INDEX_FILE="$index" exec git write-tree 2> /dev/null)"
+  GIT_INDEX_FILE="$index" git add -A . > /dev/null 2>&1 || return 1
+  # the results folder is taken out afterwards: naming it in `git add` is an error where .gitignore holds it, and there
+  # is nothing to take out then
+  results_ignored ||
+    GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 || return 1
+  tree="$(GIT_INDEX_FILE="$index" exec git write-tree 2> /dev/null)"
+}
+
+# results_ignored: .gitignore has a line for the results folder
+results_ignored() {
+  local line
+  [ -f .gitignore ] || return 1
+  while IFS= read -r line; do
+    case "$line" in test/results | test/results/ | /test/results | /test/results/) return 0 ;; esac
+  done < .gitignore
+  return 1
 }
 
 # files_key: sets now_key, one line that changes when a tracked or untracked file does, or the merge-base with origin/main
@@ -167,13 +181,13 @@ files_key() {
   local tree=""
   now_key=""
   this_tree || return 1
-  now_key="$tree ${TEST_BASE:-no-base} $(TZ=America/New_York exec date +%F)"
+  now_key="$tree ${TEST_BASE:-no-base} ${started%% *}"
 }
 
 # replay: the saved pass again, when it was made on these files today
 replay() {
   local saved="$results/last-pass" first at line
-  [ -f "$saved" ] && [ -n "$key" ] || return 1
+  [ -s "$saved" ] && [ -n "$key" ] || return 1
   {
     IFS= read -r first && IFS= read -r at && [ "$key" = "$first" ] || return 1
     while IFS= read -r line; do
@@ -202,7 +216,7 @@ usage() {
 }
 
 main() {
-  local status words="" rerun="" all="" results=test/results key="" now_key="" state=""
+  local status words="" rerun="" all="" results=test/results key="" now_key="" state="" started=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --all) all=all ;;
@@ -237,6 +251,7 @@ main() {
     (run_all)
     exit $?
   fi
+  started="$(TZ=America/New_York exec date '+%F %I:%M %p')"
   if [ "${CI:-}" != true ]; then
     files_key
     key="$now_key"
@@ -254,12 +269,12 @@ main() {
   state="$(exec git rev-parse --short HEAD 2> /dev/null)" || state=no-commit
   git diff --quiet HEAD 2> /dev/null || state="$state with changes"
   {
-    echo "test/run --all at $state, $(TZ=America/New_York exec date '+%Y-%m-%d %I:%M %p') ET"
+    echo "test/run --all at $state, $started ET"
     (run_all)
   } 2>&1 | tee "$results/last-run.log.part"
   status=${PIPESTATUS[0]}
   mv "$results/last-run.log.part" "$results/last-run.log"
-  [ ! -f "$results/last-pass" ] || rm -f "$results/last-pass"
+  [ ! -s "$results/last-pass" ] || : > "$results/last-pass"
   if [ "$status" -eq 0 ] && [ -n "$key" ] && files_key && [ "$key" = "$now_key" ]; then # a FAIL, a CI run and a run that changed a file are not replayed
     {
       echo "$key"

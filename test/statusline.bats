@@ -97,15 +97,12 @@ limits() { printf -v LIMITS '"rate_limits":{"five_hour":{"used_percentage":%s},"
 
 # bats test_tags=feature:statusline
 @test "statusline: usage turns red at 90 percent and not before" {
-  limits 89 10
+  limits 89 89 # neither of the two
   line "$LIMITS"
   case "$RAW" in *"48;2;204;36;29"*) return 1 ;; esac
   limits 90 10
   line "$LIMITS"
   case "$RAW" in *"48;2;204;36;29"*) ;; *) return 1 ;; esac
-  limits 10 89
-  line "$LIMITS"
-  case "$RAW" in *"48;2;204;36;29"*) return 1 ;; esac
   limits 10 90
   line "$LIMITS"
   case "$RAW" in *"48;2;204;36;29"*) ;; *) return 1 ;; esac

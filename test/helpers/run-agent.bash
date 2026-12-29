@@ -56,7 +56,12 @@ ra_setup() {
 ra_tree() {
   local T="$1" a v
   mkdir -p "$T/repo/sub" "$T/sibling" "$T/my project" "$T/bin" "$T/agents" "$T/path" "$T/user"
-  if on_mac && v="$(command -v tmux)"; then ln -s "$v" "$T/path/tmux"; fi
+  if on_mac; then
+    if v="$(command -v tmux)"; then ln -s "$v" "$T/path/tmux"; fi
+    # /usr/bin/git and /usr/bin/python3 only look up these two and start them, 10 to 20 ms a start
+    v="$(exec xcode-select -p 2> /dev/null)/usr/bin"
+    [ ! -x "$v/git" ] || [ ! -x "$v/python3" ] || ln -s "$v/git" "$v/python3" "$T/path/"
+  fi
   for a in worker:sonnet planner:fable evaluator:opus helper:opus; do
     printf -- '---\nmodel: %s\n---\n' "${a#*:}" > "$T/agents/${a%:*}.md"
   done
@@ -99,10 +104,10 @@ story_panes() {
   echo "$RA_TOP" > "$BATS_FILE_TMPDIR/top"
   ra_setup window
   command -v tmux > /dev/null 2>&1 || return 0
-  # both runs have to be scheduled before the window ends: 1.5 s of work on a Mac at a load of 25, and 4 to 5 s
-  # at one of 106 to 141 (2026-12-29)
+  # both runs have to be scheduled before the window ends: 1.5 to 3 s of work on a Mac at a load of 25 to 127, and 4 to
+  # 5.3 s at one of 141 to 207 (2026-12-29)
   if on_mac && [ "${CI:-}" != true ]; then load=$(exec sysctl -n vm.loadavg); fi
-  case "$load" in "{ "[0-9].* | "{ "[1-3][0-9].*) seconds=6 ;; esac
+  case "$load" in "{ "[0-9].* | "{ "[1-9][0-9].* | "{ "1[0-2][0-9].*) seconds=6 ;; esac
   now=$(exec date +%s)
   R=$((now + seconds))
   echo "$R" > "$T/R"

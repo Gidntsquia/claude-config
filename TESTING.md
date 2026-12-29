@@ -52,7 +52,8 @@ files fill that time.
 
 drive.py runs up to eight tests of one file side by side, those first that took longest in the last run, and shellcheck gets
 its files in 12 parts: on a Mac with other work a step gets only its share of a core, so steps that wait for each other
-are what made a run slow. The python that runs pytest starts with the lane and waits for its turn. A test therefore
+are what made a run slow. The python that runs pytest starts with the lane and takes its files when one of the two
+streams is over. A test therefore
 leaves nothing another test of its file reads. What several of them need is made in `setup_file`, or by `once <file>
 <command>` (`test/helpers/common.bash`), and calls of one test that do not depend on each other run with `&` and `step`.
 
@@ -67,6 +68,11 @@ The aims: `aim_test 1` and `aim_run 10`, where a test and a whole `--all` run ar
 aim and `test/run` prints nothing about them. Every run saves each test's ms with the machine's state in `test/results/last-times.tsv`, and in a worker session the
 worker's hook (`agents/worker/wait.py`) reads that file after the run and names the tests over `aim_test`, slowest
 first, and the run over `aim_run`. The worker makes a named test cheaper when its change touched it.
+
+shellcheck does not read a file again that passed before and is as it was, together with every shell file it sources
+(`test/runner/unchanged.py`): the list is `~/.cache/claude-config-tests/shellcheck-passed`, shared by every clone here,
+and the run says `shellcheck: <n> of them passed before as they are now, <m> left to read`. A run without that list takes
+about 6 s of processor time more. `CI=true` reads every file, and a file with a finding is read again each time.
 
 The `time:` line gives the processes the machine started during the run beside the seconds. Seconds move by a third
 with the load; the count moves by a few percent, as long as nothing else on the machine is starting programs, so it

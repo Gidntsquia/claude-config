@@ -37,8 +37,11 @@ with_nothing_installed() {
   # the format hook's PostToolUse entry is the user's to paste (plans/settings-lines.md): one more once it is there
   local post=1
   [[ $(< "$BATS_FILE_TMPDIR/hooks") != *format-on-edit/format.sh* ]] || post=2
-  assert_equal "$(exec awk -F'\t' '{ n[$1]++ } END { for (e in n) print e "=" n[e] | "sort | tr \"\\n\" \" \"" }' "$BATS_FILE_TMPDIR/hooks")" \
-    "PostToolUse=$post PreToolUse=3 SessionStart=1 SubagentStart=1 SubagentStop=1 UserPromptExpansion=1 "
+  assert_equal "$(exec python3 -c '
+import collections, sys
+events = collections.Counter(line.split("\t")[0] for line in open(sys.argv[1], encoding="utf-8"))
+print(*(f"{event}={events[event]}" for event in sorted(events)))' "$BATS_FILE_TMPDIR/hooks")" \
+    "PostToolUse=$post PreToolUse=3 SessionStart=1 SubagentStart=1 SubagentStop=1 UserPromptExpansion=1"
 }
 
 # bats test_tags=feature:usage-guard

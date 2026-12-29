@@ -142,9 +142,9 @@ once() {
   local file="$1"
   shift
   if (set -C && : > "$file") 2> /dev/null; then
-    "$@" && : > "$file.made"
+    "$@" && echo made > "$file.made"
   else
-    wait_until 30 test -e "$file.made"
+    python3 "$FIX/wait_for_line.py" 30 "$file.made" # one process, where wait_until starts a sleep a look
   fi
 }
 

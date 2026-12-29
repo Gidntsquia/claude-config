@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The static checks over this repo's files, for test/run: one version everywhere, bash's own parser, ruff, shellcheck
 # and shfmt. shellcheck takes a third of a second a file, so a run of yours gives it the shell files that differ from
-# origin/main, and CI=true gives it all of them.
+# origin/main and did not pass before as they are now (not_passed_yet), and CI=true gives it all of them.
 # With CHECK_ONLY naming a file of paths (a plain test/run: the changed files), every check reads those files only.
 # Prints what they found and a FAIL line for each that found something.
 # git is asked for the files once, and `$(exec ...)` stands where $(...) is a process more: the tests start this too.
@@ -128,6 +128,10 @@ differing() {
 PARTS=12
 in_parts() {
   local file size i least parts=$PARTS found=0 bytes=() pids=() group=() IFS=$' \t\n'
+  if [ $# -eq 1 ]; then
+    "${tool[@]}" --severity=warning "$1"
+    return
+  fi
   [ $# -ge "$parts" ] || parts=$#
   for ((i = 0; i < parts; i++)); do bytes[i]=0 group[i]=""; done
   while read -r size file; do
@@ -149,6 +153,23 @@ in_parts() {
   return "$found"
 }
 
+# not_passed_yet <version>: takes out of `changed` the files shellcheck found nothing in before, when they and the files
+# they name are as they were then (unchanged.py). The list is in the user's cache folder, so every clone here reads it.
+# CI=true reads them all, and so does a shellcheck from PATH, whose version nobody asked.
+PASSED="${XDG_CACHE_HOME:-${HOME:-}/.cache}/claude-config-tests/shellcheck-passed"
+not_passed_yet() {
+  local file left=() count=${#changed[@]}
+  [ "${CI:-}" != true ] && [ "${tool[0]}" != shellcheck ] || return 0
+  [ -d "${PASSED%/*}" ] || mkdir -p "${PASSED%/*}" 2> /dev/null || return 0
+  printf '%s\n' "${shell[@]}" > "$said/shell-files"
+  printf '%s\n' "${changed[@]}" > "$said/asked"
+  python3 test/runner/unchanged.py "$PASSED" "$1" "$said/keys" "$said/shell-files" < "$said/asked" > "$said/left" || return 0
+  while IFS= read -r file; do left+=("${file%$'\r'}"); done < "$said/left"
+  changed=(${left[@]+"${left[@]}"})
+  [ ${#changed[@]} -eq "$count" ] ||
+    echo "shellcheck: $((count - ${#changed[@]})) of them passed before as they are now, ${#changed[@]} left to read"
+}
+
 check_shell() {
   local changed=()
   if [ ${#ours[@]} -eq 0 ]; then # a plain run that changed no shell file; bash 3.2 calls an empty array unbound
@@ -164,7 +185,13 @@ check_shell() {
     echo "shellcheck: ${#changed[@]} of ${#ours[@]} shell files, those that differ from origin/main:${changed[*]:+ ${changed[*]}}"
   fi
   if [ ${#changed[@]} -gt 0 ] && linter shellcheck shellcheck-py==0.12.0.1; then
-    in_parts "${changed[@]}" || fail shellcheck
+    not_passed_yet shellcheck-py==0.12.0.1
+    [ ${#changed[@]} -gt 0 ] || return 0
+    if ! in_parts "${changed[@]}"; then
+      fail shellcheck
+    elif [ -s "$said/keys" ]; then
+      printf '%s\n' "$(< "$said/keys")" >> "$PASSED"
+    fi
   fi
 }
 
@@ -194,7 +221,9 @@ main() {
     # the user's to change, so nothing here asks for another layout of them
     case "$file" in hooks/usage-guard/* | test/quick/* | test/machine/*) ;; *) ours+=("$file") ;; esac
   done
-  said="$(exec mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || exit 2
+  # test/run names a folder of its own, which it removes itself
+  said="${CHECK_FOLDER:-}"
+  [ -n "$said" ] || said="$(exec mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX")" || exit 2
   for check in $checks; do
     {
       "check_$check"
@@ -206,7 +235,7 @@ main() {
   for check in $checks; do
     while IFS= read -r file; do printf '%s\n' "$file"; done < "$said/$check"
   done
-  rm -rf "${said:?}"
+  [ -n "${CHECK_FOLDER:-}" ] || rm -rf "${said:?}"
   [ "$FAILED" = 0 ] || [ ! -f "$NOTED" ] || rm -f "$NOTED"
 }
 
