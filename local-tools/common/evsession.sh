@@ -22,7 +22,7 @@ wsl_only() {
 # the Eastern clock, HH:MM:SS.mmm
 et() {
   local now
-  now=$(TZ="$EASTERN" date +%T.%N)
+  now=$(TZ="$EASTERN" exec date +%T.%N)
   case "$now" in
     *[!0-9:.]* | *.) # macOS: date knows no %N
       TZ="$EASTERN" python3 -I -c 'import datetime; print(datetime.datetime.now().strftime("%H:%M:%S.%f")[:12])'
@@ -57,13 +57,15 @@ ev_transcripts_dir() {
 
 # the transcript of this session: by its id when that is known, else the newest one of this folder
 ev_pick_transcript() {
-  local dir
+  local dir newest
   dir=$(ev_transcripts_dir)
   if [ -z "${EVSHOW_TRANSCRIPTS:-}" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$dir/$CLAUDE_CODE_SESSION_ID.jsonl" ]; then
     echo "$dir/$CLAUDE_CODE_SESSION_ID.jsonl"
     return 0
   fi
-  ls -t "$dir"/*.jsonl 2> /dev/null | head -1
+  # ls, not bash's -nt: that compares whole seconds, and two sessions may write in the same one
+  IFS= read -r newest < <(exec ls -t "$dir"/*.jsonl 2> /dev/null) && echo "$newest"
+  return 0
 }
 
 # the state folder of a plain shell
@@ -81,7 +83,8 @@ ev_state_by_folder() {
   done < <(ls -td "$EVROOT"/*/ 2> /dev/null)
   transcript=$(ev_pick_transcript)
   [ -n "$transcript" ] || return 1
-  echo "$EVROOT/$(basename "$transcript" .jsonl)"
+  transcript="${transcript##*/}"
+  echo "$EVROOT/${transcript%.jsonl}"
 }
 
 # ev_state_dir [create]: prints the session's state folder, which may not exist yet; "create" makes it. No session: exit 1.
@@ -94,6 +97,6 @@ ev_state_dir() {
   else
     state=$(ev_state_by_folder) || return 1
   fi
-  if [ "${1:-}" = create ]; then mkdir -p "$state"; fi
+  if [ "${1:-}" = create ] && [ ! -d "$state" ]; then mkdir -p "$state"; fi
   echo "$state"
 }

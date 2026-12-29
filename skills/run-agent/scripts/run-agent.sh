@@ -4,7 +4,9 @@
 # The new session is named `<agent>: <folder> (<model>)`, after the folder it starts in (startdir.py).
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="${BASH_SOURCE[0]%/*}"
+[ "$HERE" != "${BASH_SOURCE[0]}" ] || HERE=. # started as `bash run-agent.sh` in this folder
+HERE="$(cd "$HERE" && pwd)"
 # shellcheck source=skills/run-agent/scripts/common.sh
 . "$HERE/common.sh"
 # shellcheck source=skills/run-agent/scripts/folders.sh
@@ -144,7 +146,7 @@ check_flags() {
   local word checked=()
   if [ ${#flags[@]} -gt 0 ]; then
     while IFS= read -r -d '' word; do checked+=("$word"); done \
-      < <(python3 "$HERE/parse.py" --check-flags "$agent" "$start" "${flags[@]}")
+      < <(exec python3 "$HERE/parse.py" --check-flags "$agent" "$start" "${flags[@]}")
     if [ ${#checked[@]} -gt 0 ]; then # nothing came back: the check itself failed, and the flags stay as they are
       [ -z "${checked[0]}" ] || ignored="${ignored:+$ignored, }${checked[0]}"
       flags=()
@@ -169,7 +171,7 @@ build_command() {
     previous="$flag"
   done
   model_default=""
-  [ -n "$model" ] || model_default=$(python3 "$HERE/agent_defaults.py" model "$agent" "$start")
+  [ -n "$model" ] || model_default=$(exec python3 "$HERE/agent_defaults.py" model "$agent" "$start")
   [ "$has_name" = 1 ] || flags+=(--name "$agent: $folder (${model:-$model_default})")
 
   cmd=(claude --agent "$agent" ${prompt:+"$prompt"} "${flags[@]}")
@@ -197,7 +199,7 @@ show_command() {
 
 # in_from_now <epoch>: in 3h 12m
 in_from_now() {
-  local minutes=$((($1 - ${RUN_AGENT_NOW:-$(date +%s)} + 30) / 60))
+  local minutes=$((($1 - ${RUN_AGENT_NOW:-$(exec date +%s)} + 30) / 60))
   [ "$minutes" -ge 0 ] || minutes=0
   if [ "$minutes" -ge 60 ]; then
     echo "in $((minutes / 60))h $((minutes % 60))m"
@@ -316,11 +318,11 @@ main() {
     --parse) exec python3 "$HERE/parse.py" "$@" ;;
     --relaunch | --cli | --group) launch "${mode#--}" "$@" ;;
     --step | --next | --hook) exec python3 "$HERE/launch.py" "${mode#--}" "$@" ;;
-    --reset-shown) if reset=$(python3 "$HERE/parse.py" --reset); then fmt "$reset"; fi ;;
+    --reset-shown) if reset=$(python3 "$HERE/parse.py" --reset); then echo "$(fmt "$reset")"; fi ;;
     --open) open_target "$@" ;;
     --jobs)
       fire_waiting
-      job list
+      exec python3 "$HERE/jobs.py" list
       ;;
     --clean) job clean ;;
     --failures) job failures "$@" ;;

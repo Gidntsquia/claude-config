@@ -35,7 +35,7 @@ WIN="${EVSHOW_WIN:-$TOOLS/win.sh}"
 
 if [ -n "${EVSHOW_OS:-}" ]; then
   EVOS=$EVSHOW_OS
-elif [ "$(uname -s)" = Darwin ]; then
+elif [[ ${OSTYPE:-} == darwin* ]]; then
   EVOS=mac
 elif is_wsl; then
   EVOS=wsl
@@ -78,16 +78,42 @@ use_armed_session() {
 }
 
 # state <file>: what the state file holds, nothing when it is not there
-state() { cat "$STATE/$1" 2> /dev/null; }
+state() {
+  local text
+  [ -r "$STATE/$1" ] || return 1
+  IFS= read -r -d '' text < "$STATE/$1" || true # the whole file, read by bash itself: these files are read at every show
+  printf '%s' "$text"
+}
+
+# load <variable> <file>: the same into a variable, empty when there is none
+load() {
+  local text=""
+  if [ -r "$STATE/$2" ]; then IFS= read -r -d '' text < "$STATE/$2" || true; fi
+  printf -v "$1" '%s' "${text%$'\n'}"
+}
+
+# forget <file>...: removes those of the state files that are there
+forget() {
+  local name there=()
+  for name in "$@"; do
+    [ ! -e "$STATE/$name" ] || there+=("${STATE:?}/${name:?}")
+  done
+  [ ${#there[@]} -eq 0 ] || rm -f "${there[@]}"
+}
 
 # the start of the session's id, for the names of its pictures
-short_id() { basename "$STATE" | cut -c1-8; }
+short_id() {
+  local id="${STATE##*/}"
+  echo "${id:0:8}"
+}
 
 # hist <line>...: each line that is not empty, in the history of the run and in the log of this show
 hist() {
   local line
   for line in "$@"; do
-    [ -n "$line" ] && printf '%s\n' "$line" | tee -a "$STATE/history" >> "$STATE/log"
+    [ -n "$line" ] || continue
+    printf '%s\n' "$line" >> "$STATE/history"
+    printf '%s\n' "$line" >> "$STATE/log"
   done
 }
 
@@ -114,7 +140,15 @@ ms_between() {
   echo $(((to - from + 129600000) % 86400000 - 43200000))
 }
 
-secs() { python3 -I -c 'import sys; print(round(int(sys.argv[1]) / 1000, 2))' "$(ms_between "$1" "$2")"; }
+# seconds between them, to the hundredth: 1.5, 0.07, -2.0
+secs() {
+  local ms sign="" hundredths text
+  ms=$(ms_between "$1" "$2")
+  [ "$ms" -ge 0 ] || sign=- ms=$((-ms))
+  hundredths=$(((ms + 5) / 10))
+  printf -v text '%d.%02d' $((hundredths / 100)) $((hundredths % 100))
+  echo "$sign${text%0}"
+}
 
 # ---- what runs beside a question ---------------------------------------------------------------------------------------
 
@@ -127,16 +161,18 @@ in_background() {
 stop() {
   local file="$1" pid
   [ -e "$STATE/$file" ] || return 0
-  pid=$(state "$file")
+  load pid "$file"
   pkill -P "$pid" 2> /dev/null
   kill -- "-$pid" 2> /dev/null
   kill "$pid" 2> /dev/null
-  rm -f "${STATE:?}/${file:?}"
+  forget "$file"
 }
 
 # start_watcher <first|next|last>: follows the transcript until the answer (last: until the question)
 start_watcher() {
-  TZ="$EASTERN" nohup python3 -I "$TOOLS/evshow_watch.py" "$(state transcript)" "$1" "$STATE" >> "$STATE/watch.err" 2>&1 &
+  local transcript
+  load transcript transcript
+  TZ="$EASTERN" nohup python3 -I "$TOOLS/evshow_watch.py" "$transcript" "$1" "$STATE" >> "$STATE/watch.err" 2>&1 &
   echo $! > "$STATE/pid"
 }
 
@@ -186,11 +222,27 @@ pick_gate() {
 # ---- one show ----------------------------------------------------------------------------------------------------------
 
 # the terminal `win.sh me` found, if any
-terminal() { echo "${EVSHOW_TERMHWND:-$(cut -d' ' -f1 "$STATE/term" 2> /dev/null)}"; }
+terminal() {
+  local window="${EVSHOW_TERMHWND:-}"
+  if [ -z "$window" ] && [ -f "$STATE/term" ]; then read -r window _ < "$STATE/term"; fi
+  echo "$window"
+}
+
+# after <words>: sets AFTER to what follows them on the first line of SHOW_OUT that opens with them; 1 = no such line
+after() {
+  local line
+  AFTER=""
+  while IFS= read -r line; do
+    [[ $line == "$1"* ]] || continue
+    AFTER="${line#"$1"}"
+    return
+  done <<< "$SHOW_OUT"
+  return 1
+}
 
 # open_item <first|next> <title> <old id> <path for the picture>: sets SHOW_OUT, win.sh's lines, and SHOW_RC
 open_item() {
-  local mode=$1 title=$2 old=$3 picture=$4 window in_front
+  local mode=$1 title=$2 old=$3 picture=$4 window
   local ix iy iw ih tx ty tw th
   read -r ix iy iw ih <<< "$ITEM_PLACE"
   read -r tx ty tw th <<< "$TERM_PLACE"
@@ -198,8 +250,7 @@ open_item() {
   if [ "$mode" = first ]; then
     SHOW_OUT=$("$WIN" start "$title" "$ix" "$iy" "$iw" "$ih" 5 "$tx" "$ty" "$tw" "$th" "$window" "$picture")
     SHOW_RC=$?
-    in_front=$(printf '%s\n' "$SHOW_OUT" | sed -n 's/^fginfo //p')
-    if [ -n "$in_front" ]; then echo "$in_front" > "$STATE/term"; fi
+    if after 'fginfo ' && [ -n "$AFTER" ]; then echo "$AFTER" > "$STATE/term"; fi
   else # with the terminal's place: one maximized since may lie over the item's
     SHOW_OUT=$("$WIN" next "$old" "$title" "$ix" "$iy" "$iw" "$ih" 5 "$window" "$picture" "$tx" "$ty" "$tw" "$th")
     SHOW_RC=$?
@@ -211,7 +262,7 @@ terminal_found_again() {
   local before
   before=$(terminal)
   [ -n "$before" ] && [ -z "${EVSHOW_TERMHWND:-}" ] || return 1
-  printf '%s\n' "$SHOW_OUT" | grep -q "window $before no longer exists" || return 1
+  [[ $SHOW_OUT == *"window $before no longer exists"* ]] || return 1
   hist "terminal $before no longer exists; looking for it again: $("$WIN" me 2>&1 | tail -1)"
   [ "$(terminal)" != "$before" ]
 }
@@ -221,14 +272,15 @@ terminal_found_again() {
 shown_at() {
   local at=""
   if [ "$EVOS" != wsl ]; then
-    at=$(printf '%s\n' "$SHOW_OUT" | sed -n 's/^shown-at //p' | head -1)
+    after 'shown-at ' || true
+    at=$AFTER
   elif was_shown && [ -f "$1" ]; then
     at=$(TZ="$EASTERN" stat -c %y "$1" | cut -d' ' -f2 | cut -c1-12)
   fi
   echo "${at:-$2}"
 }
 
-was_shown() { printf '%s\n' "$SHOW_OUT" | grep -q '^shown: '; }
+was_shown() { after 'shown: '; }
 
 # fire <who> <answer time or "">: runs the armed show once, whoever asks first, and writes its exit code to <state>/done
 fire() {
@@ -239,9 +291,10 @@ fire() {
     return 0
   fi
   et > "$STATE/started" # `wait` waits for a show that has started
-  mode=$(state mode)
-  title=$(state title)
-  old=$(state old || echo 0)
+  load mode mode
+  load title title
+  load old old
+  : "${old:=0}"
   stop gatepid
   if [ "$EVOS" = wsl ]; then
     picture="$WIN_HOME/evshow-shown-$(short_id)-$(date +%s).png"
@@ -259,7 +312,7 @@ fire() {
   # the window of a failed show is closed; the other items stay
   if [ "$SHOW_RC" -ne 0 ]; then hist "$("$WIN" close-cloaked "$title" 2>&1)"; fi
   if was_shown; then
-    printf '%s\n' "$SHOW_OUT" | sed -n 's/^shown: \([^ ]*\).*/\1/p' > "$STATE/current"
+    echo "${AFTER%% *}" > "$STATE/current"
     echo "$at" > "$STATE/last-shown"
     if [ -f "$picture" ]; then
       cp "$picture" "$STATE/shown.png"
@@ -273,10 +326,10 @@ fire() {
 
 # arm <first|next> <title> <old id>: the files of one show, and the watcher that runs it
 arm() {
-  local mode=$1 title=$2 old=$3 transcript
+  local mode=$1 title=$2 old=$3 transcript pid
   disarm
-  rm -f "${STATE:?}"/{log,done,lock,started,mode,title,old,answer,question-ts,gates}
-  rmdir "${STATE:?}/lock.d" 2> /dev/null
+  forget log "done" lock started mode title old answer question-ts gates
+  [ ! -d "$STATE/lock.d" ] || rmdir "$STATE/lock.d" 2> /dev/null
   if [ "$mode" = first ] || [ ! -s "$STATE/transcript" ]; then
     transcript=$(ev_pick_transcript)
     [ -n "$transcript" ] || {
@@ -296,7 +349,9 @@ arm() {
     in_background "$WIN" zlog 1800 > "$STATE/zlog" 2> /dev/null
     echo $! > "$STATE/zpid"
   fi
-  echo "armed $mode '$title' (watcher pid $(state pid), transcript $(state transcript), state $STATE)"
+  load pid pid
+  load transcript transcript
+  echo "armed $mode '$title' (watcher pid $pid, transcript $transcript, state $STATE)"
 }
 
 disarm() {
@@ -322,10 +377,10 @@ arm_command() {
       }
       stop zpid
       # <state>/term, from `win.sh me`, stays
-      rm -f "${STATE:?}"/{history,queue,idx,current,last-shown,gate.png,shown.png,gate-capture,transcript,zlog}
+      forget history queue idx current last-shown gate.png shown.png gate-capture transcript zlog
       printf '%s\n' "$@" > "$STATE/queue"
       echo 1 > "$STATE/idx"
-      echo "queue: $# item(s) (session $(basename "$STATE"))"
+      echo "queue: $# item(s) (session ${STATE##*/})"
       arm first "$1" 0
       ;;
     next)
@@ -378,7 +433,7 @@ wait_for_show() {
       fire "wait-fallback (watcher did not fire by $called)" "$(state answer)"
     fi
   done
-  echo "wait-called $called (session $(basename "$STATE"))"
+  echo "wait-called $called (session ${STATE##*/})"
   state log
   if [ ! -e "$STATE/done" ] && [ -e "$STATE/started" ]; then
     echo "wait: show started $(state started) is still running after ${seconds}s ($slow); waiting up to ${limit}s in all"
@@ -399,16 +454,21 @@ wait_for_show() {
 }
 
 wait_command() {
-  local current index count title
+  local current index count=0 line title=""
   use_armed_session
   wait_for_show "${1:-8}"
   grep -q '^shown: ' "$STATE/log" || exit "$(state "done")"
-  current=$(state current)
-  index=$(state idx || echo 0)
-  count=$(grep -c '' "$STATE/queue" 2> /dev/null)
+  load current current
+  load index idx
+  : "${index:=0}"
+  if [ -f "$STATE/queue" ]; then
+    while IFS= read -r line; do
+      count=$((count + 1))
+      [ "$count" -ne $((index + 1)) ] || title=$line
+    done < "$STATE/queue"
+  fi
   [ -s "$STATE/term" ] && echo "terminal (saved fginfo): $(state term)"
-  if [ "$index" -gt 0 ] && [ "$index" -lt "${count:-0}" ]; then
-    title=$(sed -n "$((index + 1))p" "$STATE/queue")
+  if [ "$index" -gt 0 ] && [ "$index" -lt "$count" ]; then
     echo $((index + 1)) > "$STATE/idx"
     arm next "$title" "$current"
     echo "item $index of $count shown ($ID_WORD $current); next item $((index + 1)) armed: on the answer it closes $current" \
@@ -416,7 +476,7 @@ wait_command() {
   else
     # only to log how soon the last item's question came
     if [ -s "$STATE/transcript" ]; then start_watcher last; fi
-    echo "item $index of ${count:-0} shown ($ID_WORD $current); LAST item: ask its question NOW; after its answer run:" \
+    echo "item $index of $count shown ($ID_WORD $current); LAST item: ask its question NOW; after its answer run:" \
       "evshow.sh end"
   fi
 }
@@ -425,11 +485,11 @@ end_command() {
   local current window left top width height maximized
   use_armed_session
   disarm
-  current=$(state current)
+  load current current
   if [ -n "$current" ]; then
     "$WIN" untop "$current"
     "$WIN" close "$current"
-    rm -f "${STATE:?}/current"
+    forget current
   fi
   stop zpid
   "$WIN" close-cloaked
@@ -446,7 +506,7 @@ end_command() {
   echo "list-topmost:"
   "$WIN" list-topmost
   echo "ended $(et)" >> "$STATE/history"
-  rm -f "${STATE:?}/mode"
+  forget mode
 }
 
 case "${1:-}" in
@@ -476,7 +536,7 @@ case "${1:-}" in
   disarm)
     use_session
     disarm
-    echo "disarmed ($(basename "$STATE"))"
+    echo "disarmed (${STATE##*/})"
     ;;
   status)
     use_session

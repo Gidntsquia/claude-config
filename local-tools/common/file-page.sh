@@ -12,7 +12,8 @@ Failure is one line "not built: <reason>", exit 1.
 HELP
 }
 
-here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+here="$(exec readlink -f "${BASH_SOURCE[0]}")"
+here="${here%/*}"
 [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || {
   usage >&2
   exit 2

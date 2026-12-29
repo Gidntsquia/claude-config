@@ -5,8 +5,8 @@ With --expected, write the expected totals for BOTH machines to FILE."""
 
 import argparse
 import json
-import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -72,26 +72,34 @@ def expected():
     return out
 
 
-def git(repo, *words, env=None):
-    command = ["git", "-C", str(repo), *words]
-    subprocess.run(command, check=True, capture_output=True, env={**os.environ, **(env or {})})
+def git(repo, *words, stdin=""):
+    subprocess.run(["git", "-C", str(repo), *words], check=True, capture_output=True, input=stdin.encode())
 
 
 def make_repo(root, letter):
     name, commits = REPOS[letter]
     repo = Path(root) / "files" / name
     repo.mkdir(parents=True, exist_ok=True)
-    git(repo, "init", "-q")
-    git(repo, "config", "user.email", "t@example.com")
-    git(repo, "config", "user.name", "Test")
-    git(repo, "remote", "add", "origin", f"https://github.com/test/{name}")
+    git(repo, "init", "-q", "-b", "main")
+    with (repo / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write("[user]\n\temail = t@example.com\n\tname = Test\n")
+        config.write(f'[remote "origin"]\n\turl = https://github.com/test/{name}\n')
     before_the_week = "2026-10-01T12:00:00+00:00"
     within_it = [f"2026-10-0{5 + day}T12:00:00+00:00" for day in range(commits)]
+    history = []  # what `git fast-import` reads: every commit in one start of git
     for number, date in enumerate([before_the_week, *within_it]):
-        (repo / f"f{number}.txt").write_text(f"{name} {number}\n", encoding="utf-8")
-        git(repo, "add", ".")
-        dates = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
-        git(repo, "commit", "-q", "-m", f"{name} commit {number}", env=dates)
+        text, message = f"{name} {number}\n", f"{name} commit {number}\n"
+        (repo / f"f{number}.txt").write_text(text, encoding="utf-8")
+        seconds = int(datetime.fromisoformat(date).timestamp())
+        history += [
+            "commit refs/heads/main",
+            f"author Test <t@example.com> {seconds} +0000",
+            f"committer Test <t@example.com> {seconds} +0000",
+            f"data {len(message)}\n{message}",
+            f"M 100644 inline f{number}.txt\ndata {len(text)}\n{text}",
+        ]
+    git(repo, "fast-import", "--quiet", stdin="\n".join(history) + "\n")
+    git(repo, "read-tree", "HEAD")
 
 
 def usage(tokens_in, tokens_out, cache_read=0, cache_5m=0):

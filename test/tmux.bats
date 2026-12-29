@@ -21,12 +21,15 @@ teardown_file() { ra_file_tree_end; }
 # Session hand is the pane test 3 hands off from.
 setup_file() {
   on_windows && return 0
-  local now R usage pane=(bash --norc --noprofile)
+  local now R usage load="" seconds=9 pane=(bash --norc --noprofile)
   ra_file_tree
   ra_setup window
   command -v tmux > /dev/null 2>&1 || return 0
+  # both runs have to be scheduled before the window ends, 2 to 3 s of work on a quiet Mac: more time anywhere else
+  if on_mac && [ "${CI:-}" != true ]; then load=$(exec sysctl -n vm.loadavg); fi
+  case "$load" in "{ "[0-3].*) seconds=6 ;; esac
   now=$(exec date +%s)
-  R=$((now + 7))
+  R=$((now + seconds))
   echo "$R" > "$T/R"
   usage="$RUN_AGENT_USAGE_FILE"
   usage_at "$R"
@@ -108,7 +111,7 @@ claude --agent worker"
   TQ="$(exec mktemp -d "${TMPDIR:-/tmp}/tq.XXXXXX")" # short: a socket path has a length limit
   # the real tmux on a server of this test's own (test/fixtures/stand-ins/own-server), detached
   export TQ REAL_TMUX="$real"
-  PATH="$FIX/stand-ins/own-server:$PATH" SHELL=/bin/sh without_bats_fds bash "$REPO/bin/tmux-quad" > "$W/quad.log" 2>&1 < /dev/null
+  PATH="$FIX/stand-ins/own-server:$PATH" SHELL="$RA_FIX/sh-norc" without_bats_fds bash "$REPO/bin/tmux-quad" > "$W/quad.log" 2>&1 < /dev/null
   run "$real" -S "$TQ/s" list-panes -a -F pane
   assert_output "$(printf 'pane\npane\npane\npane')"
 }

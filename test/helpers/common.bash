@@ -71,8 +71,9 @@ step() {
 saw() {
   local d="${STORY:-$BATS_FILE_TMPDIR}"
   [ -f "$d/step.$1.rc" ] || fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)" || return 1
-  output="$(< "$d/step.$1")"
-  status="$(< "$d/step.$1.rc")"
+  IFS= read -r -d '' output < "$d/step.$1" || true
+  while [[ $output == *$'\n' ]]; do output="${output%$'\n'}"; done
+  read -r status < "$d/step.$1.rc"
 }
 # story <name> (in setup_file): the long scenario helpers/stories.bash calls by that name; its steps are in "$STORY".
 # A full run has a folder for it in $TEST_STORIES and runs it beside the tests; this waits for its end.

@@ -9,7 +9,7 @@ suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
 # and a map line for a missing file, a deleted test (and the test over its limit, on a quiet machine). Two of them run
 # the static checks: the first and the edited file's.
 scratch_runs() {
-  local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.3; }' new='@test "three is new" { true; }'
+  local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.1; }' new='@test "three is new" { true; }'
   local p="$BATS_TEST_TMPDIR/p" py="$BATS_TEST_TMPDIR/py"
   # the linters come from the real home's uv cache, as in helpers/stories.bash: an empty one downloads them again
   if command -v uv > /dev/null 2>&1; then
@@ -24,11 +24,16 @@ scratch_runs() {
   # as in this repo: with the results folder ignored no pass was saved and nothing replayed
   printf '%s\n' /test/results/ __pycache__/ > .gitignore
   printf '#!/bin/bash\necho hi\n' > tool.sh
+  # where the outer run found the linters, so that the inner ones do not start uvx to ask again
+  [ ! -f "$REPO/test/results/linters" ] || {
+    mkdir test/results
+    cp "$REPO/test/results/linters" test/results/
+  }
   printf 'def test_py():\n    pass\n' > test/test_x.py
   # pytest stands in: the real one is started by the run this test is part of
   printf 'def main(args, plugins=None):\n    print("1 passed in 0.01s")\n    return 0\n' > "$py/pytest.py"
   export PYTHONPATH="$py" CI=
-  printf '%s\n' 'test 0.2' 'aim_test 1' > test/limits.txt
+  printf '%s\n' 'test 0.05' 'aim_test 1' > test/limits.txt
   printf '%s\n' 'tool.sh test/a.bats:one' 'ruff.toml test/test_x.py' '.gitignore -' > test/map.txt
   suite "$one" "$sleeper"
   echo 3 > test/ceiling.txt
@@ -66,7 +71,7 @@ scratch_runs() {
   assert_success
   a_line '^PASS 3 tests$'
   # why: branch test/runner/times.py:judge (a test over its limit warns on a busy machine and fails by name on a quiet one)
-  a_line '^WARN sleeper: took [0-9.]+ s, over its limit of 0.2 s'
+  a_line '^WARN sleeper: took [0-9.]+ s, over its limit of 0.05 s'
   a_line '^slowest: [0-9]+ ms  (one|sleeper)$'
   # why: branch test/runner/times.py:end (the processes a run started stand beside its seconds, and each test's ms are kept)
   a_line '^time: [0-9.]+ s; load .* per core, .* power.*, Low Power Mode .*: (quiet|busy); ([0-9]+ processes|processes unknown)$'
@@ -110,7 +115,7 @@ scratch_runs() {
   saw lowered
   assert_failure 1
   a_line '^ceiling lowered to 2$'
-  a_line '^FAIL sleeper: took [0-9.]+ s, over its limit of 0.2 s'
+  a_line '^FAIL sleeper: took [0-9.]+ s, over its limit of 0.05 s'
   a_line '^failed: sleeper: took'
   a_line '^FAIL 1 of 1$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'

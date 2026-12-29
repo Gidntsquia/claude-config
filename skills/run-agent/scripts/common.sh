@@ -18,7 +18,7 @@ WORKER_ENV="CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_MAX_CONCURRENT_SUBAGEN
 # shellcheck disable=SC2016
 WORKER_ENV_SH='w=(); [ "$3" = worker ] && w=(env '"$WORKER_ENV"');'
 
-# real <path>: its nearest folder that exists, links resolved, and the rest of the path behind it (BSD realpath has no -m)
+# real <path>: sets REAL, its nearest folder that exists, links resolved, and the rest of the path behind it (BSD realpath has no -m)
 real() {
   local dir="$1" rest=""
   until [ -d "$dir" ]; do
@@ -34,30 +34,37 @@ real() {
         ;;
     esac
   done
-  dir="$(cd -P "$dir" && pwd -P)"
-  printf '%s\n' "${dir%/}$rest"
+  # cd and back, no subshell; a folder that cannot be entered stays as it was given
+  local from="$PWD"
+  if cd -P "$dir" 2> /dev/null; then
+    dir="$PWD"
+    cd "$from" || return 1
+  fi
+  REAL="${dir%/}$rest"
 }
+
+# fmt's date: the system's own on a Mac, where one from Homebrew may stand before it
+case "${OSTYPE:-}" in darwin*) MAC_DATE=/bin/date ;; *) MAC_DATE="" ;; esac
 
 # inside <path> <dir>: <path> is <dir> or under it, whether or not it exists
 inside() {
   local path dir
-  path="$(real "$1")"
-  dir="$(real "$2")"
+  real "$1"
+  path="$REAL"
+  real "$2"
+  dir="$REAL"
   case "$path/" in
     "${dir%/}"/*) return 0 ;;
     *) return 1 ;;
   esac
 }
 
-# fmt <epoch> [format]: 8:20 PM ET
+# fmt <epoch> [format]: 8:20 PM ET. Only as $(fmt ...): it becomes the date program, one process a time shown.
 fmt() {
-  local shown
-  shown="$(
-    export TZ="${RUN_AGENT_TZ:-$EASTERN}" LC_ALL=C
-    format="+${2:-%I:%M %p}"
-    date -d "@$1" "$format" 2> /dev/null || date -r "$1" "$format" # GNU date, BSD date
-  )"
-  echo "${shown#0} ET"
+  local format="+${2:-%-I:%M %p} ET"
+  export TZ="${RUN_AGENT_TZ:-$EASTERN}" LC_ALL=C
+  [ -z "$MAC_DATE" ] || exec "$MAC_DATE" -r "$1" "$format"
+  exec date -d "@$1" "$format"
 }
 
 # Test mode (RUN_AGENT_TEST=1). tm_guard <tmux command> <socket>: a command that changes panes runs only on the test's
@@ -78,7 +85,8 @@ tm_guard() {
 # store_guard: in test mode the job store must be a scratch one, RUN_AGENT_HOME set and outside ~/.claude
 store_guard() {
   [ "${RUN_AGENT_TEST:-}" = 1 ] || return 0
-  [ -n "${RUN_AGENT_HOME:-}" ] && ! inside "$RUN_AGENT_HOME" "$HOME/.claude" && return 0
+  [ "${guarded:-}" != "${RUN_AGENT_HOME:-} $HOME" ] || return 0 # looked at already in this shell
+  [ -n "${RUN_AGENT_HOME:-}" ] && ! inside "$RUN_AGENT_HOME" "$HOME/.claude" && guarded="$RUN_AGENT_HOME $HOME" && return 0
   echo "test mode: refusing the real job store" >&2
   exit 2
 }
@@ -99,7 +107,7 @@ read_job() {
   {
     for key in "$@"; do IFS= read -r -d '' "${key//./_}"; done
     while IFS= read -r -d '' word; do cmd+=("$word"); done
-  } < <(job fields ${pid[@]+"${pid[@]}"} "$id" "$@" argv)
+  } < <(exec python3 "$HERE/jobs.py" fields ${pid[@]+"${pid[@]}"} "$id" "$@" argv)
 }
 
 # tmux_on <socket>: sets TM, the tmux command for the server on that socket ("" = the default one)

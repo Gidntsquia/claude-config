@@ -13,7 +13,8 @@ usage: win-app.sh [--path] [--hidden --title t] firefox [args...]
 HELP
 }
 
-. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/maclib.sh"
+here="$(exec readlink -f "${BASH_SOURCE[0]}")"
+. "${here%/*}/maclib.sh"
 
 # absolute_file <path>: the path from the root, with ~ as the home folder; 1 = no such file
 absolute_file() {
@@ -22,7 +23,8 @@ absolute_file() {
     \~/*) file="$HOME/${file#\~/}" ;;
   esac
   [ -e "$file" ] || return 1
-  echo "$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
+  file="${file%/}"
+  echo "$(cd "${file%/*}/" && pwd)/${file##*/}"
 }
 
 # record_hidden <title> <target>

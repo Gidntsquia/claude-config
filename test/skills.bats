@@ -190,18 +190,28 @@ blocked on the summary menu: stuck worker"
   assert_equal "$(tail -1 "$W/result")" "DONE"
 }
 
+# header <SKILL.md>: sets output to its lines between the first two `---`
+header() {
+  local line
+  output=""
+  {
+    IFS= read -r line
+    while IFS= read -r line && [ "$line" != --- ]; do output+="$line"$'\n'; done
+  } < "$1"
+}
+
 # why: branch skills/*/SKILL.md:frontmatter
 @test "smoke doc-skills: every skill is named after its folder and says when to use it" {
   local f d n=0
   for f in "$REPO"/skills/*/SKILL.md; do
     d="${f%/SKILL.md}"
     n=$((n + 1))
-    run sed -n '2,/^---$/p' "$f"
+    header "$f"
     a_line "^name: ${d##*/}$"
     a_line "^description: .{40}"
   done
   [ "$n" -ge 9 ] || fail "only $n skills found"
-  run sed -n '2,/^---$/p' "$REPO/skills/code-cleanup/SKILL.md"
+  header "$REPO/skills/code-cleanup/SKILL.md"
   a_line "^disable-model-invocation: true$"
 }
 

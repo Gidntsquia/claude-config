@@ -391,7 +391,10 @@ print_eastern() {
   if [ -z "${2:-}" ]; then
     TZ="$zone" date "+$1"
   else
-    # GNU date takes -d @epoch, macOS date takes -r epoch
+    # GNU date takes -d @epoch, macOS date takes -r epoch: the system's own first on a Mac
+    case "${OSTYPE:-}" in
+      darwin*) TZ="$zone" /bin/date -r "$2" "+$1" && return ;;
+    esac
     TZ="$zone" date -d "@$2" "+$1" 2> /dev/null || TZ="$zone" date -r "$2" "+$1"
   fi
 }

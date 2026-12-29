@@ -20,7 +20,7 @@ test/helpers/autopilot.bash     test/autopilot.bats
 test/fixtures/autopilot/        test/autopilot.bats
 test/fixtures/agent-hooks/     test/agents.bats
 test/fixtures/calls.py          test/judge-loop.bats test/agents.bats
-test/fixtures/wait_for_line.py  test/tmux.bats
+test/fixtures/wait_for_line.py  test/tmux.bats test/tools.bats
 test/fixtures/agent-prompts/    test/agents.bats
 test/fixtures/context-trims/    test/agents.bats
 test/fixtures/defer-artifact/   test/skills.bats

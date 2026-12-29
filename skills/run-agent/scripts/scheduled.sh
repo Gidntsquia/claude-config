@@ -8,14 +8,14 @@
 # `runner.sh`, by which job_store.py knows it. Its output goes to logs/<id>.log, empty unless something went wrong.
 start_runner() {
   store_guard
-  mkdir -p "$STATE/logs"
+  [ -d "$STATE/logs" ] || mkdir -p "$STATE/logs"
   # a session of its own, so closing the pane or the terminal never reaches it; macOS has no setsid(1)
   local new_session=(setsid)
   command -v setsid > /dev/null 2>&1 ||
     new_session=(python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])')
   # shellcheck disable=SC2016
   local loop='id=$1; at=$2; runner=$3
-while :; do t=$(( at - $(date +%s) )); [ "$t" -le 0 ] && break; sleep "$t"; done
+while :; do t=$(( at - $(exec date +%s) )); [ "$t" -le 0 ] && break; sleep "$t"; done
 exec bash "$runner" "$id"'
   "${new_session[@]}" nohup bash -c "$loop" runner.sh "$1" "$2" "$HERE/runner.sh" \
     >> "$STATE/logs/$1.log" 2>&1 < /dev/null 9>&- &
@@ -58,13 +58,13 @@ fire_waiting() {
   grep -qs '"waiting"' "$STATE"/jobs/*.json || return 0 # mostly none waits: no python start to find that out
   find_caller
   [ -z "$caller" ] || return 0
-  for id in $(job waiting "${TMUX%%,*}"); do
+  for id in $(exec python3 "$HERE/jobs.py" waiting "${TMUX%%,*}"); do
     read_job "$id" cwd agent folder shown
     if [ ! -d "$cwd" ]; then
       start_of "$PWD"
       cwd="$START"
     fi
-    wrap_claude "scheduled run #$id fired at $(fmt "$(date +%s)") (was waiting: no pane): $shown" "$agent" "${cmd[@]}"
+    wrap_claude "scheduled run #$id fired at $(fmt "$(exec date +%s)") (was waiting: no pane): $shown" "$agent" "${cmd[@]}"
     if open_target window "$TMUX_PANE" "$cwd" "$agent: $folder" "${wrap[@]}" > /dev/null; then
       job "done" "$id" "fired in new window" "was waiting: no pane" > /dev/null
       echo "waiting job #$id started in a new window: $shown"
@@ -76,8 +76,8 @@ fire_waiting() {
 # it is later and sets source (live | assumed, "" when unknown). Never the cache or the session estimate: either can be early. No answer
 # leaves a time the call brought alone: parse.py had asked for it.
 at_window_reset() {
-  IFS=$'\t' read -r reset source < <(python3 "$HERE/parse.py" --window-reset)
-  if [ "$source" != live ] && [ "$run_at" -gt "$(date +%s)" ]; then
+  IFS=$'\t' read -r reset source < <(exec python3 "$HERE/parse.py" --window-reset)
+  if [ "$source" != live ] && [ "$run_at" -gt "$(exec date +%s)" ]; then
     reset="$run_at" source=""
   fi
   [ "$reset" -le "$run_at" ] || run_at="$reset"
@@ -95,7 +95,7 @@ skip_after_until() {
 
 # schedule: save the run as a job and start its runner
 schedule() {
-  local reset="" source="" id typed socket="${TMUX:-}" session="" server_pid="" optional=()
+  local reset="" source="" id typed socket="${TMUX:-}" session="" server_pid="" by_agent=0 claude_bin optional=()
   store_guard
   if [ "$need_tmux" = 1 ] && [ -z "${TMUX:-}" ]; then
     echo "not scheduled — not in tmux" >&2
@@ -109,9 +109,10 @@ schedule() {
   fi
   if [ -n "$socket" ]; then
     socket="${socket%%,*}"
-    session=$(tmux display -p '#{session_name}' || true)
-    server_pid=$(tmux display -p '#{pid}' || true)
+    IFS=' ' read -r server_pid session < <(exec tmux display -p '#{pid} #{session_name}') || true
   fi
+  [ -z "$caller" ] || by_agent=1
+  claude_bin=$(command -v claude) || claude_bin="$HOME/.local/bin/claude"
   # the words the time came from, as the job list shows them: at_shown is `8:20 PM ET (<words>, in 3h 12m)`
   typed="$at_text"
   if [ -n "$at_shown" ]; then
@@ -122,11 +123,11 @@ schedule() {
   [ -z "$until_at" ] || optional+=(--until "$until_at")
   [ -z "$source" ] || optional+=(--source "$source")
   IFS=$'\t' read -r id _ < <(
-    job write --run-at "$run_at" --at-text "$typed" --window "$window" ${optional[@]+"${optional[@]}"} \
+    exec python3 "$HERE/jobs.py" write --run-at "$run_at" --at-text "$typed" --window "$window" ${optional[@]+"${optional[@]}"} \
       --cwd "$start" --target "$target" --pane "${TMUX_PANE:-}" --session "$session" --socket "$socket" \
-      --server-pid "$server_pid" --from-agent "$([ -n "$caller" ] && echo 1 || echo 0)" \
+      --server-pid "$server_pid" --from-agent "$by_agent" \
       --shown "$shown" --agent "$agent" --folder "$folder" \
-      --claude-bin "$(command -v claude || echo "$HOME/.local/bin/claude")" \
+      --claude-bin "$claude_bin" \
       --path "${PATH:-}" --home "$HOME" --shell "${SHELL:-bash}" --model-default "$model_default" -- "${cmd[@]}"
   )
   start_runner "$id" "$run_at"

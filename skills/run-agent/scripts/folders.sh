@@ -7,7 +7,7 @@
 start_of() {
   START=""
   MOVED=""
-  IFS=$'\t' read -r START MOVED < <(python3 "$HERE/startdir.py" "$1") || true
+  IFS=$'\t' read -r START MOVED < <(exec python3 "$HERE/startdir.py" "$1") || true
   if [ ! -d "$START" ]; then
     START="$1"
     MOVED=""
@@ -68,31 +68,36 @@ resolve() {
   fi
 }
 
+# list_once <agent>: prints it unless list_agents, which holds `listed`, has
+list_once() {
+  [[ $listed != *"/$1/"* ]] || return 0
+  listed+="/$1/ "
+  echo "$1"
+}
+
 # list_agents [<start folder>]: the agents a run may name there (else in this folder), each once. An agent file opens
 # with `---`, which the README beside it does not.
 list_agents() {
-  local dir file first
+  local dir file first listed=" "
   local dirs=("$HOME/.claude/agents" "${1:-$PWD}/.claude/agents")
   [ -z "${RUN_AGENT_AGENTS_DIR:-}" ] || dirs=("$RUN_AGENT_AGENTS_DIR") # tests: one fixed agents folder
-  {
-    for dir in "${dirs[@]}"; do
-      for file in "$dir"/*.md; do
-        [ -f "$file" ] || continue
-        read -r first < "$file" || true
-        [[ $first == ---* ]] || continue
-        file="${file##*/}"
-        echo "${file%.md}"
-      done
+  for dir in "${dirs[@]}"; do
+    for file in "$dir"/*.md; do
+      [ -f "$file" ] || continue
+      read -r first < "$file" || true
+      [[ $first == ---* ]] || continue
+      file="${file##*/}"
+      list_once "${file%.md}"
     done
-    printf '%s\n' "${BUILTINS[@]}"
-  } | awk '!seen[$0]++'
+  done
+  for file in "${BUILTINS[@]}"; do list_once "$file"; done
 }
 
 # check_agent <name> <start folder>
 check_agent() {
   local known
   known=$(list_agents "$2")
-  grep -qxF -- "$1" <<< "$known" && return 0
+  [[ $'\n'$known$'\n' != *$'\n'"$1"$'\n'* ]] || return 0
   {
     echo "unknown agent: $1"
     echo "valid agents:"

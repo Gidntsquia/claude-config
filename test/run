@@ -119,20 +119,23 @@ run_all() {
   python3 test/runner/times.py report "$work" test/results "${all:-part}" "$words"
 }
 
-# this_tree: the tree of the tracked and untracked files as they are now, without test/results
+# this_tree: sets tree, the tree of the tracked and untracked files as they are now, without test/results
 this_tree() {
-  local index="$work/index"
-  cp "$(git rev-parse --git-path index)" "$index" 2> /dev/null
+  local index="$work/index" own=.git/index
+  [ -f "$own" ] || own="$(exec git rev-parse --git-path index)" # a worktree's
+  cp "$own" "$index" 2> /dev/null
   # the results folder is taken out afterwards: naming it in `git add` is an error where .gitignore holds it
-  (export GIT_INDEX_FILE="$index" && git add -A . > /dev/null 2>&1 &&
-    git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 && git write-tree 2> /dev/null)
+  GIT_INDEX_FILE="$index" git add -A . > /dev/null 2>&1 &&
+    GIT_INDEX_FILE="$index" git rm -r -q --cached --ignore-unmatch test/results > /dev/null 2>&1 &&
+    tree="$(GIT_INDEX_FILE="$index" exec git write-tree 2> /dev/null)"
 }
 
-# files_key: one line that changes when a tracked or untracked file does, or the merge-base with origin/main
+# files_key: sets now_key, one line that changes when a tracked or untracked file does, or the merge-base with origin/main
 files_key() {
-  local tree
-  tree="$(this_tree)" || return 1
-  echo "$tree ${TEST_BASE:-no-base} $(TZ=America/New_York date +%F)"
+  local tree=""
+  now_key=""
+  this_tree || return 1
+  now_key="$tree ${TEST_BASE:-no-base} $(TZ=America/New_York exec date +%F)"
 }
 
 # replay: the saved pass again, when it was made on these files today
@@ -167,7 +170,7 @@ usage() {
 }
 
 main() {
-  local status words="" rerun="" all="" results=test/results key=""
+  local status words="" rerun="" all="" results=test/results key="" now_key="" state=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --all) all=all ;;
@@ -195,7 +198,7 @@ main() {
   # test of test/run starts keeps the one it was given
   export TEST_PYCACHE="${TEST_PYCACHE:-$PWD/test/results/pycache}"
   # asked once here: count.py, the static checks and the key below all read it (empty: no origin/main)
-  TEST_BASE="$(git merge-base HEAD origin/main 2> /dev/null)" || TEST_BASE=""
+  TEST_BASE="$(exec git merge-base HEAD origin/main 2> /dev/null)" || TEST_BASE=""
   export TEST_BASE
 
   if [ -n "$words" ]; then
@@ -203,7 +206,8 @@ main() {
     exit $?
   fi
   if [ "${CI:-}" != true ]; then
-    key="$(files_key)"
+    files_key
+    key="$now_key"
     [ -n "$all" ] || [ -z "$key" ] || changed_files
     # nothing to run again: an --all run on the files of today's pass, a plain run with no file changed since it
     if [ -z "$rerun" ] && { [ -n "$all" ] || [ ! -s "$work/changed" ]; } && replay; then
@@ -214,19 +218,21 @@ main() {
     (run_all)
     exit $?
   fi
-  mkdir -p "$results"
+  [ -d "$results" ] || mkdir -p "$results"
+  state="$(exec git rev-parse --short HEAD 2> /dev/null)" || state=no-commit
+  git diff --quiet HEAD 2> /dev/null || state="$state with changes"
   {
-    echo "test/run --all at $(git rev-parse --short HEAD 2> /dev/null || echo no-commit)$(git diff --quiet HEAD 2> /dev/null || echo ' with changes'), $(TZ=America/New_York date '+%Y-%m-%d %I:%M %p') ET"
+    echo "test/run --all at $state, $(TZ=America/New_York exec date '+%Y-%m-%d %I:%M %p') ET"
     (run_all)
   } 2>&1 | tee "$results/last-run.log.part"
   status=${PIPESTATUS[0]}
   mv "$results/last-run.log.part" "$results/last-run.log"
-  rm -f "$results/last-pass"
-  if [ "$status" -eq 0 ] && [ -n "$key" ] && [ "$key" = "$(files_key)" ]; then # a FAIL, a CI run and a run that changed a file are not replayed
+  [ ! -f "$results/last-pass" ] || rm -f "$results/last-pass"
+  if [ "$status" -eq 0 ] && [ -n "$key" ] && files_key && [ "$key" = "$now_key" ]; then # a FAIL, a CI run and a run that changed a file are not replayed
     {
       echo "$key"
       TZ=America/New_York date '+%I:%M %p'
-      cat "$work/summary"
+      printf '%s\n' "$(< "$work/summary")"
     } > "$results/last-pass"
   fi
   exit "$status"

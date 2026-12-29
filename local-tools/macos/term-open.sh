@@ -3,7 +3,8 @@
 # Makes a detached tmux session <Title> in <dir>, runs the command in it and records it as an item, with nothing on screen:
 # "opened <Title> id=<id> (deferred)". `win.sh show "<Title>"` shows a page of what the session holds at that moment.
 # Drive it with `tmux send-keys -t <Title> ...`; close it with `term-close.sh <Title> <id>`.
-. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/maclib.sh"
+here="$(exec readlink -f "${BASH_SOURCE[0]}")"
+. "${here%/*}/maclib.sh"
 
 refuse() {
   echo "not opened: $1"

@@ -21,7 +21,8 @@ The arguments of WSL's win.sh are taken and places (X Y W H) are ignored: no win
 HELP
 }
 
-. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/maclib.sh"
+here="$(exec readlink -f "${BASH_SOURCE[0]}")"
+. "${here%/*}/maclib.sh"
 use_mac_state || {
   echo "error: no session state dir (no transcript for this cwd; set EVSHOW_STATE)"
   exit 1
@@ -40,18 +41,24 @@ need() {
 
 # firefox_pid <id>: the recorded pid while it is still the Firefox started on that item's profile, else nothing
 firefox_pid() {
-  local pid
-  pid=$(cat "$STATE/item/$1.pid" 2> /dev/null)
+  local pid=""
+  if [ -s "$STATE/item/$1.pid" ]; then read -r pid < "$STATE/item/$1.pid"; fi
   case "$pid" in
     '' | *[!0-9]*) return ;;
   esac
-  if ps -o command= -p "$pid" 2> /dev/null | grep -qF -- "$STATE/ffprof/$1"; then echo "$pid"; fi
+  if [[ $(exec ps -ww -o command= -p "$pid" 2> /dev/null) == *"$STATE/ffprof/$1"* ]]; then echo "$pid"; fi
+}
+
+# shown_now: sets SHOWN, the id of the item whose Firefox is open, if any
+shown_now() {
+  SHOWN=""
+  [ ! -s "$STATE/ffcur" ] || read -r SHOWN < "$STATE/ffcur"
 }
 
 # remove_profile <id>
 remove_profile() {
   local id=$1
-  rm -rf "${STATE:?}/ffprof/${id:?}"
+  [ ! -e "$STATE/ffprof/$id" ] || rm -rf "${STATE:?}/ffprof/${id:?}"
 }
 
 # end_firefox <id>: ends that item's Firefox (TERM, after 3 s KILL) and deletes its profile
@@ -71,7 +78,8 @@ end_firefox() {
   fi
   rm -f "${STATE:?}/item/${id:?}.pid"
   remove_profile "$id"
-  if [ "$(cat "$STATE/ffcur" 2> /dev/null)" = "$id" ]; then rm -f "${STATE:?}/ffcur"; fi
+  shown_now
+  [ "$SHOWN" != "$id" ] || rm -f "${STATE:?}/ffcur"
 }
 
 # no first-run page, no question at the start or the end, no update, nothing sent
@@ -172,8 +180,9 @@ open_firefox() {
 # terminal_page <id>: sets PAGE, a snapshot page of the item's tmux session; 1 = the reason in ERR
 terminal_page() {
   local id=$1 session capture errors rc=0
-  session=$(item_get "$id" title)
-  mkdir -p "$STATE/pages"
+  item_get "$id" title
+  session=$VALUE
+  [ -d "$STATE/pages" ] || mkdir -p "$STATE/pages"
   PAGE="$STATE/pages/term-$id.html"
   capture="$STATE/pages/term-$id.ansi"
   errors="$capture.err"
@@ -198,7 +207,8 @@ close_item() {
     echo "refused: window $id was not opened by this session"
     return 1
   }
-  case "$(item_get "$id" state)" in
+  item_get "$id" state
+  case "$VALUE" in
     deferred)
       item_set "$id" state closed
       echo "closed: $id (recorded, never opened)"
@@ -209,7 +219,7 @@ close_item() {
       ;;
     *)
       item_set "$id" state closed
-      if [ "$(item_get "$id" mode)" = browser ]; then
+      if item_is "$id" mode browser; then
         echo "closed: $id (the page stays in your browser: it is yours to close)"
       else
         end_firefox "$id"
@@ -222,27 +232,30 @@ close_item() {
 # end_item_before <id>: the Firefox of the item shown before this one goes first, whoever asked
 end_item_before() {
   local before
-  before=$(cat "$STATE/ffcur" 2> /dev/null)
+  shown_now
+  before=$SHOWN
   [ -n "$before" ] && [ "$before" != "$1" ] || return 0
   end_firefox "$before"
-  if [ "$(item_get "$before" state)" = shown ]; then item_set "$before" state closed; fi
+  if item_is "$before" state shown; then item_set "$before" state closed; fi
 }
 
 # still_shown <id>: 1 = not shown yet, or the user has quit its Firefox since
 still_shown() {
-  [ "$(item_get "$1" state)" = shown ] || return 1
-  [ "$(item_get "$1" mode)" != firefox ] || [ -n "$(firefox_pid "$1")" ]
+  item_is "$1" state shown || return 1
+  ! item_is "$1" mode firefox || [ -n "$(firefox_pid "$1")" ]
 }
 
 say_shown() {
-  echo "shown: $1 $2 mode=$(item_get "$1" mode)"
+  item_get "$1" mode
+  echo "shown: $1 $2 mode=$VALUE"
   echo "shown-at $(et)"
 }
 
 # show_item <title> [<old id to close>]
 show_item() {
   local title=$1 old=${2:-} id failure mode=firefox
-  id=$(items_titled "$title" | head -1)
+  id=$(items_titled "$title")
+  id=${id%%$'\n'*} # the newest
   if [ -n "$old" ] && [ "$old" != "$id" ]; then close_item "$old" > /dev/null; fi
   [ -n "$id" ] || {
     echo "not shown: no window matches '$title' (this session recorded no item under that title)"
@@ -253,8 +266,9 @@ show_item() {
     return
   fi
   end_item_before "$id"
-  PAGE=$(item_get "$id" target)
-  if [ "$(item_get "$id" kind)" = term ]; then
+  item_get "$id" target
+  PAGE=$VALUE
+  if item_is "$id" kind term; then
     terminal_page "$id" || {
       echo "not shown: $ERR"
       return 1
@@ -290,11 +304,15 @@ find_item() {
   ids=$(items_titled "$1")
   count=$(printf '%s' "$ids" | grep -c .)
   if [ "$count" -eq 1 ]; then
-    echo "$ids $(item_get "$ids" title)"
+    item_get "$ids" title
+    echo "$ids $VALUE"
     return
   fi
   for id in $ids; do
-    list="$list${list:+; }$id|$(item_get "$id" state)|$(item_get "$id" title)"
+    item_get "$id" state
+    list="$list${list:+; }$id|$VALUE"
+    item_get "$id" title
+    list="$list|$VALUE"
   done
   echo "not found: $count windows hold '$1'${list:+: $list}"
   return 1
@@ -304,9 +322,10 @@ find_item() {
 close_never_shown() {
   local id pid_file
   for id in $(items_titled "${1:-}"); do
-    [ "$(item_get "$id" state)" = deferred ] || continue
+    item_is "$id" state deferred || continue
     item_set "$id" state closed
-    echo "closed: $id (recorded, never opened) $(item_get "$id" title)"
+    item_get "$id" title
+    echo "closed: $id (recorded, never opened) $VALUE"
   done
   [ -z "${1:-}" ] || return 0
   for pid_file in "$STATE"/item/*.pid; do

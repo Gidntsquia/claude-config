@@ -243,7 +243,8 @@ fi
 base="$1"
 kind="$2"
 shift 2
-here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+here="$(exec readlink -f "${BASH_SOURCE[0]}")"
+here="${here%/*}"
 mkdir -p "$(dirname "$base")"
 if [ "$kind" = set ]; then
   make_set "$@"
