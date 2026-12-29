@@ -19,6 +19,7 @@ report <folder> <results> <all|part> [words]
                         agents/worker/wait.py reads that file; no line here speaks of the aims.
 """
 
+import itertools
 import os
 import re
 import subprocess
@@ -115,7 +116,7 @@ def judged(folder: Path) -> tuple:
         name, slow, story, test = line.split("\t", 3)
         about.setdefault(test, (name, slow == "1", story == "1"))
     started = {}  # a driven test's name: the processes it started
-    for line in lines_of(folder / "driven.processes"):
+    for line in lines_of(folder / "driven.processes") + lines_of(folder / "driven-after.processes"):
         name, _, count = line.rpartition("\t")
         started[name] = count
     over = []  # (what, seconds, limit)
@@ -123,7 +124,8 @@ def judged(folder: Path) -> tuple:
     apart = []  # what is no test: each file's setup_file and each lane step, with its seconds
     rows = []
     last = last_file = None
-    for line in lines_of(folder / "bats.stamped") + lines_of(folder / "driven.stamped"):
+    stamped = [lines_of(folder / f"{stream}.stamped") for stream in ("bats", "driven", "driven-after")]
+    for line in itertools.chain(*stamped):
         at, _, text = line.partition("\t")
         test = TEST_LINE.match(text)
         if not test:
@@ -220,7 +222,7 @@ def report(folder: Path, results: Path, part: str, words: str) -> int:
     count = lines_of(folder / "count")  # count.py printed these itself
     checks = lines_of(folder / "checks")
     bats = lines_of(folder / "bats.out")
-    driven = lines_of(folder / "driven.out")
+    driven = lines_of(folder / "driven.out") + lines_of(folder / "driven-after.out")
     drive_log = lines_of(folder / "drive.log")
     out += checks + shown(driven, part) + drive_log
     tests = [line for line in bats + driven if line.startswith(("ok ", "not ok "))]

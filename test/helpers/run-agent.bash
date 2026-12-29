@@ -87,3 +87,41 @@ date_at() {
 logged() {
   python3 "$FIX/wait_for_line.py" "$1" "$LOG" "$2" || fail "jobs.log has no: $2" "$(cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log 2>&1)"
 }
+
+# story_panes, what test/tmux.bats reads, begun (its folder is in the file `top`): sessions t and u schedule a run each for the end of a window that ends in some seconds, u after t. Then the
+# API moves on to the next window's reset (18000 s later): the runner must not ask, wait or skip. t's run may start until
+# 60 s after its time, u's until 6 h after. Session late schedules a run two hours in the past.
+# Session hand is the pane test 3 hands off from.
+story_panes() {
+  on_windows && return 0
+  local now R usage load="" seconds=9 pane=(bash --norc --noprofile)
+  ra_file_tree || return 1
+  echo "$RA_TOP" > "$BATS_FILE_TMPDIR/top"
+  ra_setup window
+  command -v tmux > /dev/null 2>&1 || return 0
+  # both runs have to be scheduled before the window ends, 2 to 3 s of work on a quiet Mac: more time anywhere else
+  if on_mac && [ "${CI:-}" != true ]; then load=$(exec sysctl -n vm.loadavg); fi
+  case "$load" in "{ "[0-3].*) seconds=6 ;; esac
+  now=$(exec date +%s)
+  R=$((now + seconds))
+  echo "$R" > "$T/R"
+  usage="$RUN_AGENT_USAGE_FILE"
+  usage_at "$R"
+  usage_at $((R + 18000)) "$T/moved.json"
+  usage_at $((now + 600)) "$T/usage-hand.json"
+  : > "$T/claude-late.out"
+  # The socket is named run-agent-test-*, the name run-agent's test mode lets a test change panes on. The server gets this
+  # environment, with the fake claude first on PATH, and so do the panes the detached runner starts in it.
+  # Keys typed before a shell has started wait in its terminal.
+  without_bats_fds env PATH="$T/bin:$PATH" SHELL="$T/bin/sh-norc" tmux -S "$T/run-agent-test-file" -f /dev/null \
+    new-session -d -s t -c "$T/repo" "${pane[*]}" \; \
+    new-session -d -s u -c "$T/repo" "${pane[*]}" \; \
+    new-session -d -s late -e RUN_AGENT_HOME="$T/home-late" -e RA_OUT="$T/claude-late.out" -c "$T/repo" "${pane[*]}" \; \
+    new-session -d -s hand -P -F '#{socket_path},0,0 #{pane_id}' -c "$T/repo" 'exec tail -f /dev/null' \; \
+    send-keys -t =t: "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 60)) -- --model fable > '$T/sched.out' 2>&1; '$S' --jobs > '$T/jobs1.out'" Enter \; \
+    send-keys -t =t: "tmux send-keys -t =u: '. $T/second' Enter" Enter \; \
+    send-keys -t =late: "'$S' worker '.' --at $((now - 7200)) --at-text 'in 10m'" Enter \
+    > "$T/hand" 2> "$T/tmux.err" || return 1
+  printf '%s\n' "'$S' worker '.' --at $R --at-text 'after window' --window --until $((R + 21600)) -- --model fable" \
+    "read -r moved < '$T/moved.json'; printf '%s\n' \"\$moved\" > '$usage'; echo moved > '$T/moved-on'" > "$T/second"
+}

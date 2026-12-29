@@ -3,10 +3,11 @@
 # other. A story's steps are kept in <folder>/<name>/ (`step`), its own output in <folder>/<name>.log, and
 # <folder>/<name>/end is written when it is over. test/run starts all of them beside the tests; a test file run on its
 # own starts its own (`story <name>` in its setup_file, helpers/common.bash).
-BATS_TEST_DIRNAME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+BATS_TEST_DIRNAME="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd -P)"
 . "$BATS_TEST_DIRNAME/helpers/common.bash"
 . "$BATS_TEST_DIRNAME/helpers/install.bash"
 . "$BATS_TEST_DIRNAME/helpers/autopilot.bash"
+. "$BATS_TEST_DIRNAME/helpers/run-agent.bash"
 
 # the two MCP servers with the real `mcp` package, asked for their tools over stdio as Claude Code asks
 story_servers() {

@@ -40,10 +40,14 @@ run by name: a new script or test file gets its line in the same change.
 
 `test/runner/drive.py` runs every `.bats` file that has no `# stays bats: <why>` line: one python for all of them and
 pytest, one bash a file, one subshell a test, with `load`, `run`, `skip`, `setup`, `teardown` and the `BATS_*` folders
-as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The files that type into
-a real tmux (`test/run-agent.bats`, `test/tools.bats`) and the CI-only ones stay on bats, and so does every file on
-Windows; `TEST_DRIVER=bats test/run --all` runs them all with bats. The bats files run one after the other, then the
-static checks; beside them goes one lane with the long scenarios, then drive.py.
+as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The file that types into
+a real tmux (`test/tmux.bats`) and the CI-only ones stay on bats, and so does every file on Windows;
+`TEST_DRIVER=bats test/run --all` runs them all with bats.
+
+A run has two streams, one thing at a time in each. The one: the static checks, then `test/tools.bats` through drive.py,
+then the bats files one after the other. Beside it one lane: the scenarios of `test/helpers/stories.bash`, then drive.py
+with the other files. The scenario of `test/tmux.bats` begins first of all, because its panes sleep until a usage window
+of some seconds ends, and the static checks fill that time.
 
 ## Seconds
 

@@ -1,4 +1,5 @@
-"""drive.py <folder>   the test files that need no bats, and pytest, in this one process: a step of test/run's lane.
+"""drive.py <folder> [<list>]   the test files that need no bats, and pytest, in this one process: a step of test/run's
+lane. <list> is `driven`; `driven-after` is the few files test/run starts after the static checks, without pytest.
 
 <folder>/driven names the .bats files (one a line, in the order they run) and <folder>/tests the tests of them this
 run starts (count.py wrote both). Each file is handed to test/runner/harness.bash once: one bash for the file, one
@@ -61,10 +62,10 @@ def child_of(pid: int) -> int:
 class Out:
     """The lines of this run, numbered, to driven.out and with their moment to driven.stamped."""
 
-    def __init__(self, folder: Path) -> None:
-        self.plain = (folder / "driven.out").open("w", encoding="utf-8", newline="\n")
-        self.stamped = (folder / "driven.stamped").open("w", encoding="utf-8", newline="\n")
-        self.processes = (folder / "driven.processes").open("w", encoding="utf-8", newline="\n")
+    def __init__(self, folder: Path, files: str) -> None:
+        self.plain = (folder / f"{files}.out").open("w", encoding="utf-8", newline="\n")
+        self.stamped = (folder / f"{files}.stamped").open("w", encoding="utf-8", newline="\n")
+        self.processes = (folder / f"{files}.processes").open("w", encoding="utf-8", newline="\n")
         self.number = 0
 
     def line(self, text: str) -> None:
@@ -169,21 +170,22 @@ def run_pytest(folder: Path, files: list[str]) -> None:
 
 def main() -> None:
     folder = Path(sys.argv[1])
+    listed = sys.argv[2] if len(sys.argv) > 2 else "driven"
     env = dict(os.environ)
     if env.get("DRIVE_PATH"):  # under `uv run`: the tests get the PATH and python test/run was started with
         env["PATH"] = env.pop("DRIVE_PATH")
         env.pop("VIRTUAL_ENV", None)
-    files = lines_of(folder / "pytest")
+    files = lines_of(folder / "pytest") if listed == "driven" else []
     if files and not importlib.util.find_spec("pytest"):
         sys.exit(NO_PYTEST)  # before any test ran: test/run starts this again under `uv run`
     chosen = {}  # file: the names of its tests this run starts
     for line in lines_of(folder / "tests"):
         name, _, _, test = line.split("\t", 3)
         chosen.setdefault(name, []).append(test)
-    top = folder / "drive"
+    top = folder / f"drive-{listed}"
     (top / "run").mkdir(parents=True)
-    out = Out(folder)
-    for name in lines_of(folder / "driven"):
+    out = Out(folder, listed)
+    for name in lines_of(folder / listed):
         drive(Path(name), chosen.get(name, []), top, out, env)
     out.plain.close()
     out.stamped.close()

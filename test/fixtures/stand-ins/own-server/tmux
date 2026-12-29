@@ -1,5 +1,5 @@
 #!/bin/sh
-# tmux for test/tools.bats: the real tmux ($REAL_TMUX) on a server of the test's own ($TQ/s), detached because a test
+# tmux for test/tmux.bats: the real tmux ($REAL_TMUX) on a server of the test's own ($TQ/s), detached because a test
 # has no terminal
 if [ "$1" = new-session ]; then
   shift

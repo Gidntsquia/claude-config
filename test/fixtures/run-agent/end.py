@@ -1,8 +1,8 @@
 """end.py <folder>   the end of a file of run-agent tests: everything started in the folder stops, and the folder goes.
 
-Its tmux servers (every socket in it), each process that names the folder in its command or works in it (a runner killed
-on its own leaves a sleep that names no folder), and the group of each, which holds a runner's sleep. One look at the
-process table for all of them.
+Its tmux servers (every socket in it), each process that names the folder in its command, and each run-agent runner that
+sleeps in it: found by its sleep, which names no folder, and ended as a group, because a runner whose sleep alone is
+killed sleeps again and writes into the folder ten minutes later. One look at the process table for all of them.
 """
 
 import os
@@ -51,16 +51,17 @@ def main() -> None:
     for socket in sockets(Path(top)):
         said("tmux", "-S", str(socket), "kill-server")
     mine = {os.getpid(), os.getppid()}
-    ours, groups = working_in(top) - mine, {}
+    ours, groups, commands = working_in(top) - mine, {}, {}
     for line in said("ps", "-A", "-o", "pid=,pgid=,command=").splitlines():
         pid, group, command = line.split(None, 2)
-        groups[int(pid)] = int(group)
+        groups[int(pid)], commands[int(pid)] = int(group), command
         if top in command and int(pid) not in mine:
             ours.add(int(pid))
     for pid in ours:
+        leader = groups.get(pid)
         with suppress(OSError):
-            if groups.get(pid) == pid:  # a runner leads a group of its own, with its sleep in it
-                os.killpg(pid, signal.SIGKILL)
+            if leader == pid or "runner.sh" in commands.get(leader, ""):  # start_runner gives each a group of its own
+                os.killpg(leader, signal.SIGKILL)
             else:
                 os.kill(pid, signal.SIGKILL)
     shutil.rmtree(top, ignore_errors=True)

@@ -32,6 +32,10 @@ MAP = Path("test/map.txt")
 STAYS_BATS = re.compile(r"^# stays bats( in CI)?: \S", re.M)
 # the order drive.py takes its files in; the others follow by name
 DRIVEN_FIRST = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
+# driven too, but by a second start of drive.py after the static checks: the lane alone would be the longer stream
+DRIVEN_AFTER_CHECKS = ["tools"]
+# the scenario that begins before the others: its panes sleep while the rest of the run goes on
+FIRST_STORY = "panes"
 FILTER_SPECIAL = re.compile(r"[][\\.*^$()+?{}|]")
 ONLY_USER = "only the user raises it"
 TEST_TAGS = re.compile(r" *# bats test_tags=(.*)")
@@ -348,11 +352,13 @@ def main() -> None:
     bats = sorted(with_bats, key=lambda name: name in stories)
     driven = sorted((name for name in chosen if name.endswith(".bats") and name not in with_bats), key=by_drive_order)
     write_lines(folder / "bats", bats)
-    write_lines(folder / "driven", driven)
+    after_checks = [name for name in driven if Path(name).stem in DRIVEN_AFTER_CHECKS]
+    write_lines(folder / "driven", [name for name in driven if name not in after_checks])
+    write_lines(folder / "driven-after", after_checks)
     if words or part is not None:
         names = [FILTER_SPECIAL.sub(lambda sign: "\\" + sign[0], test.name) for name in bats for test in starts[name]]
         write_lines(folder / "bats-filter", [f"^({'|'.join(names)})$"])
-    write_lines(folder / "stories", list(stories.values()))
+    write_lines(folder / "stories", sorted(stories.values(), key=lambda story: story != FIRST_STORY))
     write_lines(
         folder / "tests",
         [
