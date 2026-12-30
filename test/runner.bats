@@ -11,8 +11,10 @@ suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
 scratch_runs() {
   local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.1; }' new='@test "three is new" { true; }'
   local p="$BATS_TEST_TMPDIR/p" py="$BATS_TEST_TMPDIR/py"
+  # with bats these runs start 479 programs, without it 191 (on a Mac), and on Windows the test took 14 s with it
+  if on_windows; then export TEST_DRIVER=drive; fi
   # the linters come from the real home's uv cache, as in helpers/stories.bash: an empty one downloads them again
-  if command -v uv > /dev/null 2>&1; then
+  if [ -z "${UV_CACHE_DIR:-}" ] && command -v uv > /dev/null 2>&1; then
     UV_CACHE_DIR="$(HOME="$REAL_HOME" uv cache dir)"
     export UV_CACHE_DIR
   fi
@@ -37,7 +39,7 @@ scratch_runs() {
   printf '%s\n' 'tool.sh test/a.bats:one' 'ruff.toml test/test_x.py' '.gitignore -' > test/map.txt
   suite "$one" "$sleeper"
   echo 3 > test/ceiling.txt
-  git init -q -b main
+  git init -q -b main --template= # no sample hooks to copy five times
   git add .
   git commit -qm start
   git update-ref refs/remotes/origin/main HEAD
@@ -103,7 +105,7 @@ scratch_runs() {
   a_line '^WARN sleeper: took [0-9.]+ s, over its limit of 0.05 s'
   a_line '^slowest: [0-9]+ ms  (one|sleeper)$'
   # why: branch test/runner/times.py:end (the processes a run started stand beside its seconds, and each test's ms are kept)
-  a_line '^time: [0-9.]+ s; load .* per core, .* power.*, Low Power Mode .*: (quiet|busy); ([0-9]+ processes|processes unknown)$'
+  a_line '^time: [0-9.]+ s; load ([0-9.]+ per core|unknown), (AC power|battery power|power source unknown), Low Power Mode (on|off|unknown): (quiet|busy); ([0-9]+ processes|processes unknown)$'
   local row tab=$'\t' rows=0 sleepers=0
   while IFS= read -r row; do
     [[ ! $row =~ ^[0-9].*test/a.bats ]] || rows=$((rows + 1))

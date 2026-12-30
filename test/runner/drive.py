@@ -105,8 +105,12 @@ def drive(file: Path, names: list[str], top: Path, env: dict) -> Callable[[Out],
     for number, _ in chosen:
         (folder / str(number) / "home").mkdir(parents=True)  # temp_home's: a `mkdir` less a test
     started = time.time()
-    command = [os.environ.get("BASH") or "bash", str(HERE / "harness.bash"), str(folder / "copy.bash")]
-    command += [str(file.resolve()), str(top / "run"), str(folder / "file"), str(AT_ONCE), *(str(n) for n, _ in chosen)]
+    bash = os.environ.get("BASH") or "bash"
+    if sys.platform == "win32" and not bash.endswith(".exe"):
+        bash += ".exe"
+    paths = (HERE / "harness.bash", folder / "copy.bash", file.resolve(), top / "run", folder / "file")
+    # as_posix: harness.bash cuts folders off at `/`, on Windows too
+    command = [bash, *(path.as_posix() for path in paths), str(AT_ONCE), *(str(number) for number, _ in chosen)]
     # what the file printed outside its tests; a file, because a process a test left would hold a pipe open
     loose = folder / "loose"
     with loose.open("wb") as said:

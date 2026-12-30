@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # stays bats in CI: a real iTerm2, as CI has run it; on your machine every test of it but one skips
-# iTerm2 on a real Mac. The first test needs a Mac without iTerm2, the others install it, so they stay in
-# this order in this file. All change the account they run in, so they run on a CI runner only.
+# iTerm2 on a real Mac. All but the last change the account they run in, so they run on a CI runner only, where the
+# workflow has put iTerm2 (get_iterm2 fetches it where it is missing).
 #
-# From the second test on: error 1d with the real app. iTerm2 is open and reading its preferences from the clone
+# Error 1d with the real app. iTerm2 is open and reading its preferences from the clone
 # while the update runs (a September install whose clone tracks the plist, then the steps UPDATING.md "Coming from
-# an install before v1.3" gives). The update happens once, in the first of these tests that runs (`flow`), which
-# records what it saw at each point; each test reads one of those records.
+# an install before v1.3" gives). The update happens once, in three parts (`flow <part>`): each runs in the first test
+# that reads what it recorded, after the parts before it.
 
 load helpers/common
 
@@ -26,13 +26,22 @@ went_well() {
     saw "$name" && assert_success || return 1
   done
 }
+# flow start|install|check: the update up to and with this part, each part once
 flow() {
+  local part
   if ! ci_mac; then skip "changes the account's real iTerm2 preferences: a CI Mac only (ITERM2_LIVE=1 to run anyway)"; fi
   F="$BATS_FILE_TMPDIR/flow"
-  mkdir "$F" 2> /dev/null || return 0 # already run by an earlier test
+  mkdir -p "$F"
   temp_home
   export HOME="$REAL_HOME" # this one works in the account's own home
-  update_run
+  K="$REAL_HOME/files/claude-config-iterm2-live"
+  C="$REAL_HOME/.claude"
+  B="$C/iterm2-prefs-backup"
+  DP="$REAL_HOME/Library/Application Support/iTerm2/DynamicProfiles/claude-tmux.json"
+  for part in start install check; do
+    if mkdir "$F/$part" 2> /dev/null; then "update_$part"; fi # else an earlier test ran it
+    [ "$part" != "$1" ] || return 0
+  done
 }
 
 in_clone() { (cd "$K" && /bin/bash "$REPO/test/helpers/stock-mac.sh" ./install.sh "$@"); }
@@ -52,14 +61,9 @@ not_from_clone() { ! defaults read "$DOM" PrefsCustomFolder > /dev/null 2>&1 && 
 started_or_refused() { pgrep -x iTerm2 || [ -e "$F/open.refused" ]; }
 process_gone() { ! kill -0 "$1" 2> /dev/null; }
 
-update_run() {
-  local head C B
-  K="$REAL_HOME/files/claude-config-iterm2-live"
-  C="$REAL_HOME/.claude"
-  B="$C/iterm2-prefs-backup"
-  DP="$REAL_HOME/Library/Application Support/iTerm2/DynamicProfiles/claude-tmux.json"
-
-  head="$(git -C "$REPO" rev-parse HEAD)"
+# update_start: iTerm2 open on the September clone's plist, then UPDATING.md "Coming from an install before v1.3", steps
+# 1 to 3, with iTerm2 open the whole time
+update_start() {
   get_iterm2
   september_install || return 0
   open_iterm2
@@ -67,8 +71,28 @@ update_run() {
   printf 'what iTerm2 saved while open\n' >> "$K/$PLIST"
   cp "$K/$PLIST" "$F/plist.orig" # iTerm2 rewrites its file
   step dirty sees_change
-  update_by_the_page
-  look_after_the_update
+  mkdir -p "$B" && cp -p "$K/$PLIST" "$B/"                  # 1
+  git -C "$K" restore iterm2/                               # 2
+  step pulled merge_head "$(git -C "$REPO" rev-parse HEAD)" # 3
+}
+
+# update_install: step 4 of the page, and what it left
+update_install() {
+  [ -e "$K/$PLIST" ] || cp -p "$B/$(basename "$PLIST")" "$K/$PLIST"
+  step install in_clone --projects "$(printf '\176/files')" --terminal --statusline squid --settings replace # 4
+  step still_running pgrep -x iTerm2
+  step plist_there test -f "$K/$PLIST"
+  step plist_same cmp "$K/$PLIST" "$F/plist.orig"
+  step said_added grep 'iTerm2: added the "Claude tmux" profile' "$BATS_FILE_TMPDIR/step.install"
+  step linked profile_linked
+  step named profile_named
+  step converts plutil -convert xml1 -o /dev/null "$DP"
+  step unloaded not_from_clone
+}
+
+update_check() {
+  step check in_clone --check
+  step check_line grep '^PASS.*iTerm2 Claude tmux profile' "$BATS_FILE_TMPDIR/step.check"
 }
 
 get_iterm2() {
@@ -117,59 +141,37 @@ open_iterm2() {
   wait_until 30 test -d "$REAL_HOME/Library/Application Support/iTerm2" || true
 }
 
-# update_by_the_page: UPDATING.md "Coming from an install before v1.3", steps 1 to 4, with iTerm2 open the whole time
-update_by_the_page() {
-  mkdir -p "$B" && cp -p "$K/$PLIST" "$B/" # 1
-  git -C "$K" restore iterm2/              # 2
-  step pulled merge_head "$head"           # 3
-  [ -e "$K/$PLIST" ] || cp -p "$B/$(basename "$PLIST")" "$K/$PLIST"
-  step install in_clone --projects "$(printf '\176/files')" --terminal --statusline squid --settings replace # 4
-}
-
-look_after_the_update() {
-  step still_running pgrep -x iTerm2
-  step plist_there test -f "$K/$PLIST"
-  step plist_same cmp "$K/$PLIST" "$F/plist.orig"
-  step said_added grep 'iTerm2: added the "Claude tmux" profile' "$BATS_FILE_TMPDIR/step.install"
-  step linked profile_linked
-  step named profile_named
-  step converts plutil -convert xml1 -o /dev/null "$DP"
-  step unloaded not_from_clone
-  step check in_clone --check
-  step check_line grep '^PASS.*iTerm2 Claude tmux profile' "$BATS_FILE_TMPDIR/step.check"
-}
-
 teardown_file() {
   if [ -f "$BATS_FILE_TMPDIR/flow/launched" ]; then pkill -x iTerm2 || true; fi
 }
 
 # why: bug 1d (escape:1d) a pull would have taken away iTerm2's preferences
 @test "macOS: the update starts as it did on the real Mac: iTerm2 running on the clone's plist, its own write a local change, the pull deleting it" {
-  flow
+  flow start
   went_well installed clone tracks running reads_clone dirty pulled
 }
 
 # why: bug 1d (escape:1d) a pull would have taken away iTerm2's preferences
 @test "macOS: install.sh under bash 3.2 and the stock PATH succeeds during the update and iTerm2 stays running" {
-  flow
+  flow install
   went_well install still_running
 }
 
 # why: bug 1d (escape:1d) a pull would have taken away iTerm2's preferences
 @test "macOS: an update run while the real iTerm2 reads its preferences from the clone keeps its plist, byte for byte" {
-  flow
+  flow install
   went_well plist_there plist_same
 }
 
 # why: bug 1d (escape:1d) a pull would have taken away iTerm2's preferences
 @test "macOS: the Claude tmux profile is added as a file iTerm2 can read, linked into the clone, and iTerm2 no longer loads its preferences from the clone" {
-  flow
+  flow install
   went_well said_added linked named converts unloaded
 }
 
 # why: bug 1d (escape:1d) a pull would have taken away iTerm2's preferences
 @test "macOS: install.sh --check after the update ends all checks passed and passes the iTerm2 profile" {
-  flow
+  flow check
   went_well check
   assert_equal "$(tail -n 1 "$BATS_FILE_TMPDIR/step.check")" "all checks passed"
   went_well check_line

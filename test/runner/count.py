@@ -2,7 +2,8 @@
 
 Into <folder> go `bats`, `driven` and `pytest` (the test files, one a line, in the order they run: `driven` are the
 .bats files the two starts of test/runner/drive.py take one after the other, without bats: every one without a `# stays bats: <why>` line (`# stays
-bats in CI: <why>` keeps a file on bats only with CI=true), and none on Windows or with TEST_DRIVER=bats), `bats-filter` (the names bats is held to, when not every test runs),
+bats in CI: <why>` keeps a file on bats only with CI=true), and none with TEST_DRIVER=bats, or on Windows
+without TEST_DRIVER=drive, which the runs of test/runner.bats have), `bats-filter` (the names bats is held to, when not every test runs),
 `stories` (the scenarios the run starts beside them), `tests` (file, slow, reads a scenario, name: the tests of .bats
 files this run starts), `machine` (times.py) and `last-line`.
 With TEST_CHANGED naming a file of changed paths (a plain run), only the tests test/map.txt gives for those paths
@@ -343,7 +344,8 @@ def main() -> None:
     stories = {}
     if not words:
         stories = {name: story[2] for name, story in reads.items() if name in chosen and (everything or not story[1])}
-    no_driver = sys.platform == "win32" or os.environ.get("TEST_DRIVER") == "bats"
+    driver = os.environ.get("TEST_DRIVER")
+    no_driver = driver == "bats" or (sys.platform == "win32" and driver != "drive")
 
     def stays_bats(name: str) -> bool:
         stays = STAYS_BATS.search(texts[name])

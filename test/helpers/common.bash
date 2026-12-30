@@ -71,9 +71,12 @@ step() {
   echo "$rc" > "$n.rc"
 }
 saw() {
-  local d="${STORY:-$BATS_FILE_TMPDIR}"
+  local d="$BATS_FILE_TMPDIR"
+  # a step the test made itself stands in its file's folder, also where the file reads a story (CI's agents.bats)
+  [ -f "$d/step.$1.rc" ] || d="${STORY:-$d}"
   [ -f "$d/step.$1.rc" ] || fail "never got as far as '$1': $(cat "$d.log" 2> /dev/null)" || return 1
   IFS= read -r -d '' output < "$d/step.$1" || true
+  if on_windows; then output="${output//$'\r'/}"; fi # Python ends its lines with CRLF there; $(...) took that off
   while [[ $output == *$'\n' ]]; do output="${output%$'\n'}"; done
   read -r status < "$d/step.$1.rc"
 }

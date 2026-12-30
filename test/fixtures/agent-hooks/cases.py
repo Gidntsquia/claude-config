@@ -9,6 +9,7 @@ import collections
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import sys
@@ -68,14 +69,14 @@ check("worker/wait.py" in (AGENTS / "worker.md").read_text(encoding="utf-8"), "a
 os.environ["WORKER_ALLOWANCE_DIR"] = str(W / "allowance")
 (W / "proj/plans").mkdir(parents=True)
 PLAN = W / "proj/plans/PLAN.md"
+PROJ = json.dumps(str(W / "proj"))  # quoted as Claude Code quotes it: a Windows path is full of backslashes
 wait = loaded(WAIT)
 
 
 def hook(event: str, rest: str) -> str:
     """hook <event> <rest of the JSON after tool_input's opening>: what wait.py prints for this made-up call"""
-    proj = W / "proj"
     return said(
-        wait, f'{{"hook_event_name":"{event}","tool_name":"Bash","session_id":"s","cwd":"{proj}","tool_input":{rest}}}'
+        wait, f'{{"hook_event_name":"{event}","tool_name":"Bash","session_id":"s","cwd":{PROJ},"tool_input":{rest}}}'
     )
 
 
@@ -103,7 +104,7 @@ os.utime(behind, (time.time() + 150,) * 2)
 clock = hook(
     "PostToolUse",
     '{"command":"./sim.sh","run_in_background":true},"duration_ms":5,'
-    f'"tool_response":{{"backgroundTaskId":"b1","backgroundOutputPath":"{behind}"}}',
+    f'"tool_response":{{"backgroundTaskId":"b1","backgroundOutputPath":{json.dumps(str(behind))}}}',
 )
 clock += hook("PostToolUse", '{"command":"ls"},"duration_ms":200')
 check(
@@ -168,8 +169,7 @@ check(outcomes == {"counted": 6, "not counted": 3, "refused": 5}, f"the log's ou
 
 
 def prompt(text: str) -> None:
-    proj = W / "proj"
-    said(wait, f'{{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"{proj}","prompt":"{text}"}}')
+    said(wait, f'{{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":{PROJ},"prompt":"{text}"}}')
 
 
 # why: branch agents/worker/wait.py:Round.new_times (a test run that left a test over its aim is followed by a line

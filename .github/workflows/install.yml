@@ -30,24 +30,24 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The bottles brew downloads for tmux and bats-core (and what they need), kept between runs; with no
+      # What brew downloads for tmux, bats-core (and what they need) and iTerm2, kept between runs; with no
       # `brew update` first, the formulas are the runner image's own, so the kept files are the ones asked for.
       - name: Keep Homebrew's downloads (macOS)
         if: runner.os == 'macOS'
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew/downloads
-          key: brew-tmux-bats-${{ runner.os }}-${{ runner.arch }}-${{ matrix.os }}-1
+          key: brew-tmux-bats-iterm2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.os }}-1
 
       - uses: astral-sh/setup-uv@v5   # for pytest, the linters and the MCP servers' own tests
 
-      - name: Install tmux and bats
+      - name: Install tmux and bats (and iTerm2 on macOS)
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           case "$RUNNER_OS" in
-            macOS)   brew install tmux bats-core ;;
+            macOS)   brew install tmux bats-core && brew install --cask iterm2 ;;   # iTerm2: test/iterm2.bats
             Linux)   sudo apt-get update && sudo apt-get install -y tmux bats ;;
             Windows) npm install -g bats ;;
           esac
