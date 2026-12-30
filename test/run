@@ -5,9 +5,9 @@
 #                         test/run --test "<words>"   only the tests whose name holds the words
 #                         test/run --rerun            run even when the same files passed earlier today
 # First the ceilings, the map and which tests start (test/runner/count.py). Then three things side by side: the static
-# checks (test/runner/checks.sh); the test files that need bats, behind some that do not (test/runner/drive.py); and one
-# lane: the long scenarios some tests read (test/helpers/stories.bash), then the other test files and pytest in one
-# python. In each of the two streams of tests the files run one after the other.
+# checks (test/runner/checks.sh); a stream of test files, those that need bats last; and one lane, the second stream: the
+# long scenarios some tests read (test/helpers/stories.bash), then test files. In each stream the files run one after the
+# other (test/runner/drive.py), each taking the next one that is left, and pytest follows the stream that ends first.
 # Then what came of it (test/runner/times.py report): a test, a setup_file or a lane step over its limit in
 # test/limits.txt fails the run on a quiet machine and is a WARN line on a busy one.
 # The last lines: the five slowest tests; PASS <n> tests | FAIL <failed> of <n>, with the failed names above it;
@@ -53,13 +53,13 @@ stop_beside() { [ -z "$beside" ] || kill $beside 2> /dev/null; }
 
 # ---- the lane beside the bats files ----
 
-# the lane's test files that need no bats, then the pytest files. The python that runs pytest starts at once and waits
-# until one of the two streams of tests is over (drive.py), so its start and its imports cost the run nothing and there
-# are never more than two; it comes from uv where python3 has no pytest
+# test files that need no bats, as long as there are any, then the pytest files. The python that runs pytest starts at
+# once and waits until one of the two streams of tests is over (drive.py), so its start and its imports cost the run
+# nothing and there are never more than two; it comes from uv where python3 has no pytest
 run_driven() {
   local driving=""
   export TEST_STORIES="$work/story" TEST_WORDS="$words"
-  if [ -s "$work/driven" ]; then
+  if [ -s "$work/driven" ] && [ -z "$alone" ]; then
     {
       BASH="$BASH" python3 test/runner/drive.py "$work" driven || echo "FAIL test/runner/drive.py ended with status $?"
       : > "$work/driven.end"
@@ -92,17 +92,26 @@ static_checks() {
 }
 
 lane() {
-  local lines name seconds
+  local lines name seconds first panes=""
   read_lines "$work/stories"
+  if [ "${lines[0]:-}" = panes ]; then # it only waits for its panes to start: the test files need not wait too
+    mkdir -p "$work/story/panes" # there at once: a test file that finds no folder starts the scenario itself
+    bash test/helpers/stories.bash "$work/story" panes &
+    panes=$!
+  fi
+  first=${panes:+1} # where the other scenarios begin
+  if [ ${#lines[@]} -gt "${first:=0}" ]; then
+    bash test/helpers/stories.bash "$work/story" "${lines[@]:first}"
+  fi
+  run_driven
+  [ -z "$panes" ] || wait "$panes"
   if [ ${#lines[@]} -gt 0 ]; then
-    bash test/helpers/stories.bash "$work/story" "${lines[@]}"
     for name in "${lines[@]}"; do
       seconds=0
       [ ! -f "$work/story/$name.seconds" ] || read -r seconds < "$work/story/$name.seconds"
       printf 'the %s scenario\t%s\n' "$name" "$seconds" >> "$work/lane-times"
     done
   fi
-  run_driven
 }
 
 # ---- the bats files ----
@@ -133,16 +142,19 @@ run_bats() {
 }
 
 run_all() {
+  local lines alone="" # set when there is one file for drive.py: the lane starts none then
   trap stop_beside EXIT
   : > "$work/start"
   python3 test/runner/count.py "$work" "$words" || exit 1 # it makes the folder said, for the static checks
+  read_lines "$work/driven"
+  [ ${#lines[@]} -ne 1 ] || alone=1
   lane &
   beside="$!"
   if [ -z "$words" ]; then
     static_checks &
     beside="$beside $!"
   fi
-  if [ -s "$work/driven-first" ]; then
+  if [ -s "$work/driven" ]; then
     TEST_STORIES="$work/story" BASH="$BASH" python3 test/runner/drive.py "$work" driven-first > "$work/first.log" 2>&1 ||
       echo "FAIL test/runner/drive.py ended with status $?" >> "$work/first.log"
   fi

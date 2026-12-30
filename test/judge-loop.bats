@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # The judge-loop script in number mode (a command prints the score, no session is started): two rounds, run by the one
 # test that reads them.
+# runs beside the others: it starts some fifty small programs, each after the one before it
 load helpers/common
 
 JL="$REPO/skills/judge-loop/scripts/judge-loop.py"

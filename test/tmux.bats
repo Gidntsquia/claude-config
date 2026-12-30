@@ -12,6 +12,7 @@ teardown() {
     tmux -S "$TQ/s" kill-server 2> /dev/null
     rm -rf "$TQ"
   }
+  [ -z "${AGAIN:-}" ] || ra_file_tree_end
 }
 teardown_file() { ra_file_tree_end; }
 
@@ -26,19 +27,21 @@ setup_file() {
 # why: bug 1f (escape:1f) scheduling failed on macOS's BSD tools
 @test "scheduling prints one line, writes the job and --jobs lists it" {
   ra_setup window
-  local R
+  local R id
   R="$(< "$T/R")"
   python3 "$FIX/wait_for_line.py" 20 "$T/jobs1.out" || fail "nothing scheduled: $(cat "$T/sched.out" "$T/tmux.err")"
   output="$(< "$T/sched.out")"
-  a_line "^scheduled #1: ${SHOWN//[()]/.} at .* ET live \(after window, in [0-9]*m\)\$"
+  id="${output#scheduled #}" # 1 or 2: another pane schedules at the same time
+  id="${id%%:*}"
+  a_line "^scheduled #[12]: ${SHOWN//[()]/.} at .* ET live \(after window, in [0-9]*m\)\$"
   output="$(< "$T/jobs1.out")"
-  a_line "^#1  ${SHOWN//[()]/.}  at .* ET live \(after window, in [0-9]*m\)  until .* ET  \[sleeping \(pid [0-9]*\)\]\$"
+  a_line "^#$id  ${SHOWN//[()]/.}  at .* ET live \(after window, in [0-9]*m\)  until .* ET  \[sleeping \(pid [0-9]*\)\]\$"
   run python3 -c '
 import json, os, sys
 path = next(path for path in sys.argv[1:] if os.path.exists(path))  # the run may have started since
 job = json.load(open(path, encoding="utf-8"))
 print(job["run_at"], job["at_text"], job["window"], job["source"], job["pane"][0], job["session"], job["cwd"])
-print(*job["argv"][:3])' "$RUN_AGENT_HOME/jobs/1.json" "$RUN_AGENT_HOME/done/1.json"
+print(*job["argv"][:3])' "$RUN_AGENT_HOME/jobs/$id.json" "$RUN_AGENT_HOME/done/$id.json"
   assert_output "$R after window 1 live % t $T/repo
 claude --agent worker"
 }
@@ -83,6 +86,13 @@ claude --agent worker"
 @test "a window run fires at its stored time although the API moved on" {
   ra_setup window
   local R due n
+  python3 "$FIX/wait_for_line.py" 60 "$T/moved-on" || fail "not both scheduled: $(cat "$T/sched.out" "$T/tmux.err")"
+  if [ ! "$T/moved-on" -ot "$T/R" ]; then # the window was over before both slept (panes_window): once more, a longer one
+    ra_file_tree
+    AGAIN=1
+    ra_setup window
+    panes_window 8
+  fi
   R="$(< "$T/R")"
   due="$(TZ=America/New_York date_at "$R" '+%I:%M:%S %p')"
   python3 "$FIX/wait_for_line.py" 60 "$LOG" '(?s)  #1  fired  .*  #2  |  #2  fired  .*  #1  ' || fail "not both fired: $(cat "$LOG" "$RUN_AGENT_HOME"/logs/*.log 2>&1)"

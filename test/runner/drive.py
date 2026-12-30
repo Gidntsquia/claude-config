@@ -1,13 +1,15 @@
-"""drive.py <folder> <list>   the test files that need no bats, or the pytest files, one after the other in this process.
+"""drive.py <folder> <stream>   the test files that need no bats, or the pytest files, one after the other in this process.
 
-<list> is `driven`, the files of test/run's lane, `driven-first`, the files it runs beside the lane before those that
+<stream> is `driven`, the start of it in test/run's lane, `driven-first`, the one beside the lane before the files that
 need bats, or `pytest`.
-<folder>/<list> names the .bats files (one a line, in the order they run) and <folder>/tests the tests of them this
-run starts (count.py wrote both). Each file is handed to test/runner/harness.bash once: one bash for the file, one
+<folder>/driven names the .bats files (one a line) and <folder>/tests the tests of them this run starts (count.py wrote
+both). Both starts read that list: each takes the next file nobody has taken, so neither waits while files are left. A
+file with a line `# runs beside the others: <why>` is one row of small programs, never two at once: it is started and the
+stream goes on with its next file meanwhile. Each file is handed to test/runner/harness.bash once: one bash for the file, one
 subshell a test, AT_ONCE of them side by side, those first that took longest in the last run
 (test/results/last-times.tsv). bats itself took 170 to 390 ms a test before the test did anything.
-Writes <folder>/<list>.out (the lines bats would print: `ok <n> <name> in <ms>ms`, `not ok ...` with the test's output
-under it, `# skip <why>`) and <folder>/<list>.stamped (the same with the moment each came, for times.py).
+Writes <folder>/<stream>.out (the lines bats would print: `ok <n> <name> in <ms>ms`, `not ok ...` with the test's output
+under it, `# skip <why>`) and <folder>/<stream>.stamped (the same with the moment each came, for times.py).
 `pytest`: loads pytest, waits until <folder>/driven.end or stream.end says the lane's other files or those beside it are
 over (the pytest files follow the stream that ends first, so two run at a time and never three), and runs the files of
 <folder>/pytest, with their output in <folder>/pytest.out, their status in pytest.status and each test's ms in
@@ -22,15 +24,18 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
 HERE = Path(__file__).resolve().parent
 TEST_LINE = re.compile(r"^@test +([\"'])(.*)\1 *\{")
+BESIDE = re.compile(r"^# runs beside the others: \S", re.M)
 NO_PYTEST = 3
 # How many tests of one file run side by side: most of a test is waiting for a small program, and on a Mac with other
 # work each gets only its share of a core. The files still run one after the other, so the machine stays usable.
-AT_ONCE = 8
+AT_ONCE = 12
 LAST_TIMES = Path("test/results/last-times.tsv")
 
 
@@ -91,20 +96,27 @@ def last_ms() -> dict[str, int]:
     return took
 
 
-def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
+def drive(file: Path, names: list[str], top: Path, env: dict) -> Callable[[Out], None]:
+    """Runs these tests of the file; what it returns writes their lines."""
     folder = top / file.stem
     (folder / "file").mkdir(parents=True)
     numbers = copy_of(file, folder / "copy.bash")
     chosen = [(numbers[name], name) for name in names if name in numbers]
     for number, _ in chosen:
         (folder / str(number) / "home").mkdir(parents=True)  # temp_home's: a `mkdir` less a test
-    out.line(f"1..{len(chosen)}", time.time())
+    started = time.time()
     command = [os.environ.get("BASH") or "bash", str(HERE / "harness.bash"), str(folder / "copy.bash")]
     command += [str(file.resolve()), str(top / "run"), str(folder / "file"), str(AT_ONCE), *(str(n) for n, _ in chosen)]
     # what the file printed outside its tests; a file, because a process a test left would hold a pipe open
     loose = folder / "loose"
     with loose.open("wb") as said:
         subprocess.run(command, check=False, stdout=said, stderr=said, stdin=subprocess.DEVNULL, env=env)
+    return lambda out: write_result(out, folder, chosen, started)
+
+
+def write_result(out: Out, folder: Path, chosen: list[tuple], started: float) -> None:
+    """The plan line and a line a test, from the files harness.bash left in the folder."""
+    out.line(f"1..{len(chosen)}", started)
     ended = []  # (when, number, name), in the order they ended
     for number, name in chosen:
         end = folder / f"{number}.end"
@@ -112,7 +124,7 @@ def drive(file: Path, names: list[str], top: Path, out: Out, env: dict) -> None:
     for at, number, name in sorted(ended):
         status = said_in(folder / f"{number}.end").strip()
         if not status:  # setup_file failed, or the test's shell was killed
-            why = said_in(loose) + said_in(folder / "setup_file.out") + said_in(folder / f"{number}.out")
+            why = said_in(folder / "loose") + said_in(folder / "setup_file.out") + said_in(folder / f"{number}.out")
             out.test(name, at, 0, False, None, f"this test did not run to its end\n{why}")
             continue
         ms = round((at - (folder / f"{number}.begin").stat().st_mtime) * 1000)
@@ -153,9 +165,19 @@ def run_pytest(folder: Path) -> None:
     (folder / "pytest.status").write_text(f"{int(status)}\n", encoding="utf-8")
 
 
+def next_file(folder: Path) -> Iterator[Path]:
+    """The files of <folder>/driven the other stream has not taken: the one that makes `taken-<n>` has file n."""
+    for number, name in enumerate(lines_of(folder / "driven")):
+        try:
+            (folder / f"taken-{number}").touch(exist_ok=False)
+        except FileExistsError:
+            continue
+        yield Path(name)
+
+
 def main() -> None:
-    folder, listed = Path(sys.argv[1]), sys.argv[2]
-    if listed == "pytest":
+    folder, stream = Path(sys.argv[1]), sys.argv[2]
+    if stream == "pytest":
         run_pytest(folder)
         return
     took = last_ms()
@@ -165,12 +187,19 @@ def main() -> None:
     for line in lines_of(folder / "tests"):
         name, _, _, test = line.split("\t", 3)
         chosen.setdefault(name, []).append(test)
-    top = folder / f"drive-{listed}"
+    top = folder / f"drive-{stream}"
     (top / "run").mkdir(parents=True)
-    out = Out(folder, listed)
-    for name in lines_of(folder / listed):
-        longest_first = sorted(chosen.get(name, []), key=lambda test: -took.get(test, 0))
-        drive(Path(name), longest_first, top, out, env)
+    out = Out(folder, stream)
+    with ThreadPoolExecutor() as beside:
+        later = []
+        for file in next_file(folder):
+            longest_first = sorted(chosen.get(file.as_posix(), []), key=lambda test: -took.get(test, 0))
+            if BESIDE.search(file.read_text(encoding="utf-8")):
+                later.append(beside.submit(drive, file, longest_first, top, env))
+            else:
+                drive(file, longest_first, top, env)(out)
+        for running in later:
+            running.result()(out)
     out.close()
     shutil.rmtree(top, ignore_errors=True)
 

@@ -160,12 +160,13 @@ usage_window.fetch_reset()' "$P"
 @test "smoke usage-api: the window reset shown is the five-hour window's, not the weekly one" {
   export RUN_AGENT_USAGE_FILE="$TEST_HOME/usage.json" RUN_AGENT_HOME="$TEST_HOME/run-agent" RUN_AGENT_NOW=1792706400
   printf '%s\n' '{"five_hour":{"utilization":40,"resets_at":"2026-10-23T00:20:00.251269+00:00"},"seven_day":{"utilization":10,"resets_at":"2026-10-27T12:00:00.000000+00:00"}}' > "$RUN_AGENT_USAGE_FILE"
-  run python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset
-  assert_success
-  assert_output --partial "$(printf '1792714801\tlive')" # rounded up to a whole second
+  step reset python3 "$REPO/skills/run-agent/scripts/parse.py" --window-reset & # read at the end: the login check goes on beside it
 
   # the login check of the same account names one cause and its fix in its last line
-  on_windows && return 0 # it runs on WSL and macOS
+  if on_windows; then # it runs on WSL and macOS
+    window_reset_shown
+    return
+  fi
   local lock="$HOME/.claude/.oauth_refresh.lock"
   login_stand_ins
   login_check
@@ -202,6 +203,13 @@ STEPS
   output="$(< "$HOME/.claude/login-check.log")"
   assert_equal "$(exec grep -c ' ET | ' <<< "$output")" 6
   no_line 'sk-ant|made-up|private'
+  window_reset_shown
+}
+window_reset_shown() {
+  wait
+  saw reset
+  assert_success
+  assert_output --partial "$(printf '1792714801\tlive')" # rounded up to a whole second
 }
 
 # login_check: scripts/login-check.sh in the throwaway home with stand-ins for all it asks

@@ -4,10 +4,10 @@ load helpers/common
 
 # suite <line...>: the project's one .bats file
 suite() { printf '%s\n' '#!/usr/bin/env bats' "$@" > test/a.bats; }
-# scratch_runs: the project and its first run: every test passes, with a test over its limit, on a busy machine. Then, side
-# by side and each on a copy of the project as that run left it: the same again; one file edited (and broken); over the
-# ceiling; two new tests with a looser aim and a map line for a missing file; a deleted test (and the test over its limit,
-# on a quiet machine). Two of the runs make the static checks: the first and the edited file's.
+# scratch_runs: side by side, each on a copy of the project: every test passes, with a test over its limit, on a busy
+# machine, and then the same again; one file edited (and broken); over the ceiling; two new tests with a looser aim and a
+# map line for a missing file; a deleted test (and the test over its limit, on a quiet machine). Two of the runs make the
+# static checks: the first and the edited file's.
 scratch_runs() {
   local one='@test "one" { true; }' sleeper='@test "sleeper" { sleep 0.1; }' new='@test "three is new" { true; }'
   local p="$BATS_TEST_TMPDIR/p" py="$BATS_TEST_TMPDIR/py"
@@ -41,14 +41,19 @@ scratch_runs() {
   git add .
   git commit -qm start
   git update-ref refs/remotes/origin/main HEAD
-  TEST_RUN_BUSY=1 step same bash test/run --all
-  cp test/results/last-times.tsv "$BATS_TEST_TMPDIR/times"
+  mkdir -p test/results
+  echo "the last full run" > test/results/last-run.log
   local copy
   for copy in touched unknown over new lowered; do cp -R "$p" "$p-$copy" & done
   wait
-  step again bash test/run --all &
   (
+    TEST_RUN_BUSY=1 step same bash test/run --all
+    cp test/results/last-times.tsv "$BATS_TEST_TMPDIR/times"
+    step again bash test/run --all
+  ) &
+  ( # what changed is read from the tree of the last full pass
     cd "$p-touched" && echo 'if then' > tool.sh
+    git rev-parse 'HEAD^{tree}' > test/results/last-pass
     step touched bash test/run
   ) &
   ( # a path under no line of the map: count.py alone says what would start
@@ -151,13 +156,14 @@ scratch_runs() {
   a_line '^FAIL 1 of 1$'
   a_line '^tests: 2 of 2; added 0, deleted 1, ceiling same$'
   assert_equal "$(< "$BATS_TEST_TMPDIR/p-lowered/test/ceiling.txt")" 2
-  # why: branch test/run:main (only an --all run is kept: the log still holds the first run, not the runs after it)
+  # why: branch test/run:main (only an --all run is kept: the log still holds what it held before the other runs)
   local copy
   for copy in touched new; do
-    # shellcheck disable=SC2034  # a_line reads it
-    IFS= read -r -d '' output < "$BATS_TEST_TMPDIR/p-$copy/test/results/last-run.log" || true
-    a_line '^PASS 3 tests$'
+    assert_equal "$(< "$BATS_TEST_TMPDIR/p-$copy/test/results/last-run.log")" "the last full run"
   done
+  # shellcheck disable=SC2034  # a_line reads it
+  IFS= read -r -d '' output < "$BATS_TEST_TMPDIR/p/test/results/last-run.log" || true
+  a_line '^PASS 3 tests$'
 }
 
 # why: bug 6 (escape:6) the Windows CI job broke unseen because CI ran only at a release

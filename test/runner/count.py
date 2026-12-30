@@ -1,7 +1,7 @@
 """count.py <folder> [words]   the files the tests are in, and how many tests there may be: the first step of test/run.
 
 Into <folder> go `bats`, `driven` and `pytest` (the test files, one a line, in the order they run: `driven` are the
-.bats files test/runner/drive.py runs without bats, which is every one without a `# stays bats: <why>` line (`# stays
+.bats files the two starts of test/runner/drive.py take one after the other, without bats: every one without a `# stays bats: <why>` line (`# stays
 bats in CI: <why>` keeps a file on bats only with CI=true), and none on Windows or with TEST_DRIVER=bats), `bats-filter` (the names bats is held to, when not every test runs),
 `stories` (the scenarios the run starts beside them), `tests` (file, slow, reads a scenario, name: the tests of .bats
 files this run starts), `machine` (times.py) and `last-line`.
@@ -30,12 +30,10 @@ CEILING = Path("test/ceiling.txt")
 LIMITS = Path("test/limits.txt")
 MAP = Path("test/map.txt")
 STAYS_BATS = re.compile(r"^# stays bats( in CI)?: \S", re.M)
-# the order drive.py takes its files in; the others follow by name, and the last one waits for a window of some seconds
-DRIVE_ORDER = ["statusline", "hooks-missing", "judge-loop", "agents", "skills"]
+# the order the two starts of drive.py take the files in, the longest first, so that both end at about the same time; the
+# others follow by name, and the last one waits for a window of some seconds
+DRIVE_ORDER = ["judge-loop", "runner", "agents", "tools", "statusline", "run-agent", "skills", "hooks-missing"]
 DRIVE_LAST = "tmux"
-# driven too, but by a second start of drive.py beside the lane, before the files that need bats: the two streams are
-# about equally long that way (2026-12-29)
-DRIVEN_FIRST_STREAM = ["judge-loop", "tools", "skills", "tmux"]
 # the scenario that begins before the others: its panes sleep while the rest of the run goes on
 FIRST_STORY = "panes"
 FILTER_SPECIAL = re.compile(r"[][\\.*^$()+?{}|]")
@@ -355,9 +353,7 @@ def main() -> None:
     bats = sorted(with_bats, key=lambda name: name in stories)
     driven = sorted((name for name in chosen if name.endswith(".bats") and name not in with_bats), key=by_drive_order)
     write_lines(folder / "bats", bats)
-    beside_lane = [name for name in driven if Path(name).stem in DRIVEN_FIRST_STREAM]
-    write_lines(folder / "driven", [name for name in driven if name not in beside_lane])
-    write_lines(folder / "driven-first", beside_lane)
+    write_lines(folder / "driven", driven)
     if words or part is not None:
         names = [FILTER_SPECIAL.sub(lambda sign: "\\" + sign[0], test.name) for name in bats for test in starts[name]]
         write_lines(folder / "bats-filter", [f"^({'|'.join(names)})$"])

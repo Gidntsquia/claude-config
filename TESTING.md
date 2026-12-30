@@ -11,14 +11,14 @@ CI=true test/run             # the tests tagged `slow` too, and shellcheck over 
 `test/run --all` is the run before a hand-off. It ends with these lines (this MacBook, 2026-12-29, on mains power, with Godot, Firefox and Steam running):
 
 ```
-slowest: 2581 ms  a window run fires at its stored time although the API moved on
-slowest: 2309 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
-slowest: 1059 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
-slowest: 1031 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
-slowest: 774 ms  smoke evaluator-tools: the Mac tools open a file and a terminal as pages in a Firefox of their own
-beside the tests: the static checks 2.7 s, setup_file of test/run-agent.bats 0.1 s, setup_file of test/hooks-missing.bats 0.1 s
+slowest: 2590 ms  smoke judge-loop: number mode keeps the best candidate that passes the guard and ends when one reaches the target
+slowest: 1716 ms  smoke test-runner: a test over the ceiling fails the run, a deleted one lowers it, and a new one says why it is there
+slowest: 1562 ms  smoke usage-api: the window reset shown is the five-hour window's, not the weekly one
+slowest: 1488 ms  a window run fires at its stored time although the API moved on
+slowest: 1460 ms  macOS: parse.py reads the login token from the Keychain through the real security
+beside the tests: the static checks 1.6 s, the panes scenario 1.0 s, setup_file of test/run-agent.bats 0.1 s
 PASS 53 tests
-time: 6.5 s; load 1.53 per core, AC power, Low Power Mode off: busy; 1345 processes
+time: 5.1 s; load 2.99 per core, AC power, Low Power Mode off: busy; 1358 processes
 tests: 69 of 69; added 4, deleted 7, ceiling same
 ```
 
@@ -44,13 +44,15 @@ as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test 
 marked `# stays bats in CI: <why>` (the one that types into a real tmux and the CI-only ones) run with bats there, and
 so does every file on Windows; `TEST_DRIVER=bats test/run --all` runs them all with bats.
 
-The test files run in two streams, one file at a time in each. The one: some files through drive.py
-(`DRIVEN_FIRST_STREAM` in `count.py`), then the bats files. The other, the lane: the scenarios of
-`test/helpers/stories.bash`, then drive.py with the other files. The static checks go beside both. The scenario of
-`test/tmux.bats` begins first of all, because its panes sleep until a usage window of some seconds ends, and the other
-files fill that time.
+The test files run in two streams, one file at a time in each, and each stream takes the next file that is left (the
+order is `DRIVE_ORDER` in `count.py`, the longest first), so both end at about the same time. The one ends with the
+bats files; the other, the lane, begins with the scenarios of `test/helpers/stories.bash`. The static checks go beside
+both. A file with a line `# runs beside the others: <why>` (`test/judge-loop.bats`, a row of some fifty small programs)
+goes beside them too. So does the scenario of `test/tmux.bats`: its panes sleep until a usage window ends, and the other
+files fill that time. `test/fixtures/run-agent/window.py` makes that window as short as the machine allows at that moment
+(2 to 8 s), and where it was too short for both runs to be scheduled the test makes it once more with 8 s.
 
-drive.py runs up to eight tests of one file side by side, those first that took longest in the last run, and shellcheck gets
+drive.py runs up to twelve tests of one file side by side, those first that took longest in the last run, and shellcheck gets
 its files in 12 parts: on a Mac with other work a step gets only its share of a core, so steps that wait for each other
 are what made a run slow. The python that runs pytest starts with the lane and takes its files when one of the two
 streams is over. A test therefore
