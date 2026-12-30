@@ -42,7 +42,8 @@ run by name: a new script or test file gets its line in the same change.
 pytest, one bash a file, one subshell a test, with `load`, `run`, `skip`, `setup`, `teardown` and the `BATS_*` folders
 as bats gives them. bats itself took 0.17 to 0.39 s a test here before the test did anything. The files
 marked `# stays bats in CI: <why>` (the one that types into a real tmux and the CI-only ones) run with bats there, and
-so does every file on Windows; `TEST_DRIVER=bats test/run --all` runs them all with bats.
+so does every file on Windows, where only the runs `test/runner.bats` starts go without it (`TEST_DRIVER=drive`);
+`TEST_DRIVER=bats test/run --all` runs them all with bats.
 
 The test files run in two streams, one file at a time in each, and each stream takes the next file that is left (the
 order is `DRIVE_ORDER` in `count.py`, the longest first), so both end at about the same time. The one ends with the

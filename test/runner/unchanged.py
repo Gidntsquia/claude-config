@@ -31,6 +31,7 @@ def lines_of(path: str) -> list[str]:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     kept, version, keys, listed = sys.argv[1:]
     asked = [line for line in sys.stdin.read().splitlines() if line]
     texts = {path: text_of(path) for path in {*lines_of(listed), *asked}}

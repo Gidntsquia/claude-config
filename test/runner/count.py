@@ -260,7 +260,7 @@ def ceiling_for(count: int) -> int:
     if count > ceiling:
         stop(f"FAIL tests {count} over ceiling {ceiling}: delete a test or ask the user to raise {CEILING.as_posix()}")
     if count < ceiling:
-        CEILING.write_text(f"{count}\n", encoding="utf-8")
+        write_lines(CEILING, [str(count)])
         print(f"ceiling lowered to {count}")
     return count
 
